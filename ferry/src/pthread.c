@@ -164,6 +164,11 @@ struct start {
 /* Where pthread_exit on one of Ferry's threads goes back to. */
 static __thread jmp_buf *exit_point;
 static __thread void *exit_value;
+/* Set once the thread's own function has returned or it called
+ * pthread_exit, while its keys' destructors run (freemac 1.NEXT, JabRef:
+ * WebKit asks pthread_self_is_exiting_np before it touches a dying
+ * thread's data). */
+static __thread int exiting;
 
 /* Cleanup handlers (freemac 1.226, Ferry 0.50.0). pthread_cleanup_push and
  * pthread_cleanup_pop are macros in Ferry's <pthread.h>, as on a Mac, that
@@ -234,6 +239,7 @@ static void *thread_main(void *p)
         result = s.fn(s.arg);
     else
         result = exit_value;
+    exiting = 1;
     exit_point = NULL;
     cleanup_stack = NULL;
     forget(pthread_self());
@@ -277,6 +283,7 @@ int ferry_pthread_is_main(void) { return pthread_equal(pthread_self(), main_thre
 static void mac_pthread_exit(void *value)
 {
     run_cleanup_handlers();
+    exiting = 1;
     if (exit_point) {
         exit_value = value;
         longjmp(*exit_point, 1);
@@ -289,6 +296,7 @@ static int mac_pthread_detach(pthread_t t) { return err(pthread_detach(t)); }
 static pthread_t mac_pthread_self(void) { return pthread_self(); }
 static int mac_pthread_equal(pthread_t a, pthread_t b) { return pthread_equal(a, b); }
 static int mac_pthread_main_np(void) { return pthread_equal(pthread_self(), main_thread); }
+static int mac_pthread_self_is_exiting_np(void) { return exiting; }
 static int mac_pthread_is_threaded_np(void) { return __atomic_load_n(&threaded, __ATOMIC_ACQUIRE); }
 
 static int mac_pthread_threadid_np(pthread_t t, uint64_t *id)
@@ -1127,7 +1135,7 @@ static int mac_sched_yield(void) { return sched_yield(); }
 #define F(name) {#name, (void *)mac_##name}
 const struct ferry_symbol ferry_pthread_symbols[] = {
     F(pthread_create), F(pthread_join), F(pthread_detach), F(pthread_self), F(pthread_equal), F(pthread_exit),
-    F(pthread_main_np), F(pthread_is_threaded_np), F(pthread_threadid_np), F(pthread_mach_thread_np), F(pthread_from_mach_thread_np),
+    F(pthread_main_np), F(pthread_self_is_exiting_np), F(pthread_is_threaded_np), F(pthread_threadid_np), F(pthread_mach_thread_np), F(pthread_from_mach_thread_np),
     F(mach_thread_self), F(pthread_setname_np), F(pthread_getname_np), F(pthread_get_stacksize_np),
     F(pthread_get_stackaddr_np), F(pthread_once), F(pthread_getschedparam), F(pthread_setschedparam),
     F(sched_get_priority_max), F(sched_get_priority_min), F(sched_yield), F(pthread_setcancelstate),

@@ -1,0 +1,17 @@
+suspend 0, stays still: yes
+get_state 0, count 42, stack pointer on its stack: yes, at code: yes
+float state 0, count 131
+suspended twice: 0
+resume 0
+one resume of two, still still: yes
+resume 0
+runs again: yes
+resume when not suspended: 5
+registers of a running thread: 5
+suspend an ended thread: 5
+exiting while running: 0
+exiting in its key's destructor: 1
+dyld info 0, count 5, format 1, libSystem started 1
+approximate time keeps up: yes
+128 GB reserved: yes
+exit=0

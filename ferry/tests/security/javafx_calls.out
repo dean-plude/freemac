@@ -1,0 +1,8 @@
+deep copy equal 1, mutable all through 1, original untouched 1
+immutable copy is its own: 1
+set domain 0, get 0, domain 0
+added 0, content 0, class generic 1, password secret
+modify 0
+now changed
+delete 0
+exit=0
