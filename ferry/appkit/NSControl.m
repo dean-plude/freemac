@@ -109,12 +109,17 @@ BOOL AIsAppsCell(NSCell *cell)
 
 void ACellChanged(NSCell *cell)
 {
+    /* Ferry's own cells, such as the one a button made in code gets, are
+     * left alone, and the control's cell is asked with syncing already on:
+     * asking a button for its cell sets that cell's title again */
+    if (ACellSyncing || !AIsAppsCell(cell) || [cell isKindOfClass:[NSPopUpButtonCell class]])
+        return;
     NSControl *control = (NSControl *)[cell controlView];
-    if (ACellSyncing || ![control isKindOfClass:[NSControl class]] || [control cell] != cell || !AIsAppsCell(cell) ||
-        [cell isKindOfClass:[NSPopUpButtonCell class]])
+    if (![control isKindOfClass:[NSControl class]])
         return;
     ACellSyncing = YES;
-    [control _takeValueFromCell:cell];
+    if ([control cell] == cell)
+        [control _takeValueFromCell:cell];
     ACellSyncing = NO;
 }
 

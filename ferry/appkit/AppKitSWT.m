@@ -252,20 +252,6 @@ static CGFloat default_flatness = 0.6;
 {
     return [self lineFragmentUsedRectForGlyphAtIndex:i effectiveRange:range];
 }
-/* the glyph under a point, and how far across it the point is (0 to 1) */
-- (NSUInteger)glyphIndexForPoint:(NSPoint)p inTextContainer:(NSTextContainer *)c fractionOfDistanceThroughGlyph:(CGFloat *)fraction
-{
-    NSUInteger i = [self glyphIndexForPoint:p inTextContainer:c], n = [self numberOfGlyphs];
-    if (fraction) {
-        *fraction = 0;
-        if (i < n) {
-            NSRect g = [self boundingRectForGlyphRange:NSMakeRange(i, 1) inTextContainer:c];
-            if (NSWidth(g) > 0)
-                *fraction = fmin(fmax((p.x - NSMinX(g)) / NSWidth(g), 0), 1);
-        }
-    }
-    return i;
-}
 - (BOOL)usesScreenFonts { return [objc_getAssociatedObject(self, &kUsesScreenFonts) boolValue]; }
 - (void)setUsesScreenFonts:(BOOL)flag
 {
@@ -523,10 +509,6 @@ static void add_element(void *info, const CGPathElement *e)
 
 @implementation NSApplication (FerrySWT)
 - (void)replyToOpenOrPrint:(NSApplicationDelegateReply)reply {}
-@end
-
-@implementation NSWorkspace (FerrySWT)
-- (NSURL *)URLForApplicationToOpenContentType:(id)type { return nil; }
 @end
 
 @implementation NSPrintInfo (FerrySWT)

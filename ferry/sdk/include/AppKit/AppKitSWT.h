@@ -109,7 +109,6 @@ typedef NS_ENUM(NSUInteger, NSApplicationDelegateReply) {
 - (NSPoint)locationForGlyphAtIndex:(NSUInteger)index;
 - (NSRect)lineFragmentRectForGlyphAtIndex:(NSUInteger)index effectiveRange:(NSRangePointer)range withoutAdditionalLayout:(BOOL)flag;
 - (NSRect)lineFragmentUsedRectForGlyphAtIndex:(NSUInteger)index effectiveRange:(NSRangePointer)range withoutAdditionalLayout:(BOOL)flag;
-- (NSUInteger)glyphIndexForPoint:(NSPoint)point inTextContainer:(NSTextContainer *)container fractionOfDistanceThroughGlyph:(CGFloat *)fraction;
 - (NSRectArray)rectArrayForGlyphRange:(NSRange)range withinSelectedGlyphRange:(NSRange)selected
                       inTextContainer:(NSTextContainer *)container rectCount:(NSUInteger *)count;
 - (NSRectArray)rectArrayForCharacterRange:(NSRange)range withinSelectedCharacterRange:(NSRange)selected
@@ -152,10 +151,6 @@ typedef NS_ENUM(NSUInteger, NSApplicationDelegateReply) {
 
 @interface NSApplication (FerrySWT)
 - (void)replyToOpenOrPrint:(NSApplicationDelegateReply)reply;
-@end
-
-@interface NSWorkspace (FerrySWT)
-- (NSURL *)URLForApplicationToOpenContentType:(id)type;
 @end
 
 @interface NSPrintInfo (FerrySWT)
