@@ -456,7 +456,8 @@ static void drain_wake(int fd)
      * first, and an observer may push the timer back (winit's waker, a
      * repeating timer every tenth of a microsecond, which its observer
      * stops before the loop sleeps), and the display's events are taken in
-     * the same turn (freemac 1.272: Alacritty's window never drew). */
+     * the same turn (freemac 1.272: Alacritty's window never drew, and
+     * Neovide never heard the events winit queues for BeforeWaiting). */
     NSTimeInterval t = [NSDate timeIntervalSinceReferenceDate];
     BOOL timer_due = NO;
     NSTimeInterval next = limit;
@@ -818,7 +819,13 @@ CFAbsoluteTime CFRunLoopTimerGetNextFireDate(CFRunLoopTimerRef timer) { return T
 void CFRunLoopTimerSetNextFireDate(CFRunLoopTimerRef timer, CFAbsoluteTime fireDate)
 {
     TIMER(timer)->_fire = fireDate;
-    [TIMER(timer)->_loop _wakeUp];
+    /* The loop works out how long to wait each time round, after its
+     * BeforeWaiting observers, so only another thread need wake it. winit
+     * moves its timer from BeforeWaiting every time round; waking the loop
+     * for it kept Neovide's main thread spinning (freemac 1.NEXT). */
+    NSRunLoop *loop = TIMER(timer)->_loop;
+    if (loop && loop != FRunLoopOfThread([NSThread currentThread], NO))
+        [loop _wakeUp];
 }
 CFTimeInterval CFRunLoopTimerGetInterval(CFRunLoopTimerRef timer) { return [TIMER(timer) timeInterval]; }
 Boolean CFRunLoopTimerDoesRepeat(CFRunLoopTimerRef timer) { return TIMER(timer)->_repeats; }
