@@ -1,0 +1,4 @@
+CountingZone first: malloc from it yes, its mallocs 1, frees 1
+PartitionAlloc first: malloc from it no, its mallocs 0, frees 0
+back to this system's malloc
+exit=0

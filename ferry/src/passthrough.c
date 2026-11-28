@@ -58,7 +58,8 @@ const char *const ferry_passthrough[] = {
     /* folders' changes, for FSEvents (foundation/FSEvents.m) */
     "inotify_init1", "inotify_add_watch", "inotify_rm_watch",
     /* memory maps (mmap itself is converted) */
-    "munmap", "mprotect", "msync", "madvise", "mlock", "munlock",
+    "munmap", "mprotect", "msync", "mlock", "munlock",
+    /* (madvise is converted: src/libc_firefox.c) */
     /* time */
     "time", "difftime", "mktime", "timegm", "localtime", "localtime_r", "gmtime", "gmtime_r",
     "asctime", "asctime_r", "ctime", "ctime_r", "strftime", "strptime", "gettimeofday",

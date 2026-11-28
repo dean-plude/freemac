@@ -1159,6 +1159,23 @@ CFURLRef LSCopyDefaultApplicationURLForURL(CFURLRef url, LSRolesMask roles, CFEr
     return NULL;
 }
 
+/* The app for a MIME type (Firefox asks before it offers to open a
+ * download): no Mac app is set to open one here (freemac 1.273). */
+OSStatus LSCopyApplicationForMIMEType(CFStringRef mimeType, LSRolesMask roles, CFURLRef *outAppURL)
+{
+    if (outAppURL)
+        *outAppURL = NULL;
+    return kLSApplicationNotFoundErr;
+}
+/* An attribute of an item given as an FSRef: Ferry has no FSRefs to give
+ * one of, so there is none (kLSAttributeNotFoundErr). */
+OSStatus LSCopyItemAttribute(const void *item, LSRolesMask roles, CFStringRef attribute, CFTypeRef *outValue)
+{
+    if (outValue)
+        *outValue = NULL;
+    return -10817;
+}
+
 CFStringRef LSCopyDefaultHandlerForURLScheme(CFStringRef scheme) { return NULL; }
 CFArrayRef LSCopyAllHandlersForURLScheme(CFStringRef scheme) { return NULL; }
 OSStatus LSSetDefaultHandlerForURLScheme(CFStringRef scheme, CFStringRef bundleID) { return kLSCannotSetInfoErr; }

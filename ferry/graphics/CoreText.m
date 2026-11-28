@@ -9,6 +9,7 @@
  * one unit of user space, as on a Mac. */
 #import "GInternal.h"
 #include <objc/message.h>
+#include <pthread.h>
 
 const CFStringRef kCTFontAttributeName = (CFStringRef)@"NSFont";
 const CFStringRef kCTForegroundColorAttributeName = (CFStringRef)@"CTForegroundColor";
@@ -37,6 +38,24 @@ static NSString *const shadow_key = @"NSShadow", *const attachment_key = @"NSAtt
 /* The Pango context everything is laid out in: 72 dots per inch, so a size
  * in points is a size in user-space units, and no hinting of metrics, so
  * widths scale exactly with the size. */
+static pthread_mutex_t pango_lock;
+static pthread_once_t pango_lock_once = PTHREAD_ONCE_INIT;
+static void pango_lock_init(void)
+{
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&pango_lock, &a);
+    pthread_mutexattr_destroy(&a);
+}
+void GPangoLock(void)
+{
+    pthread_once(&pango_lock_once, pango_lock_init);
+    pthread_mutex_lock(&pango_lock);
+}
+void GPangoUnlock(void) { pthread_mutex_unlock(&pango_lock); }
+
+/* (with the Pango lock held) */
 static PangoContext *pango_context(void)
 {
     static PangoContext *context;
@@ -174,12 +193,15 @@ static GFont *load_font(NSString *family, int weight, int style, CGFloat size, c
     pango_font_description_set_weight(f->desc, weight);
     pango_font_description_set_style(f->desc, style);
     pango_font_description_set_absolute_size(f->desc, size * PANGO_SCALE);
+    GPangoLock();
     f->font = pango_context_load_font(pango_context(), f->desc);
     if (!f->font) {
+        GPangoUnlock();
         [f release];
         return nil;
     }
     PangoFontDescription *real = pango_font_describe(f->font);
+    GPangoUnlock();
     const char *name = pango_font_description_get_family(real);
     f->family = [[NSString alloc] initWithUTF8String:name ? name : "Unknown"];
     f->weight = pango_font_description_get_weight(real);
@@ -466,7 +488,15 @@ CGPathRef CTFontCreatePathForGlyph(CTFontRef font, CGGlyph glyph, const CGAffine
     /* Flip, so the outline comes out with y going up. */
     cairo_matrix_t flip = {1, 0, 0, -1, 0, 0};
     cairo_set_matrix(cr, &flip);
-    cairo_set_scaled_font(cr, pango_cairo_font_get_scaled_font(FONT->font));
+    GPangoLock();
+    cairo_scaled_font_t *sf = pango_cairo_font_get_scaled_font(FONT->font);
+    if (sf)
+        cairo_scaled_font_reference(sf);
+    GPangoUnlock();
+    if (sf) {
+        cairo_set_scaled_font(cr, sf);
+        cairo_scaled_font_destroy(sf);
+    }
     cairo_glyph_t g = {glyph, 0, 0};
     cairo_glyph_path(cr, &g, 1);
     /* Read back without the flip: the outline now has y going up. */
@@ -488,11 +518,18 @@ void CTFontDrawGlyphs(CTFontRef font, const CGGlyph glyphs[], const CGPoint posi
     for (size_t i = 0; i < count; i++)
         g[i] = (cairo_glyph_t){glyphs[i], positions[i].x, -positions[i].y};
     GContext *c = (GContext *)context;
+    GPangoLock();
     cairo_scaled_font_t *sf = pango_cairo_font_get_scaled_font(FONT->font);
-    GContextDrawText(c, 0, 0, ^(BOOL path) {
-        cairo_set_scaled_font(c->cr, sf);
-        (path ? cairo_glyph_path : cairo_show_glyphs)(c->cr, g, (int)count);
-    });
+    if (sf)
+        cairo_scaled_font_reference(sf);
+    GPangoUnlock();
+    if (sf) {
+        GContextDrawText(c, 0, 0, ^(BOOL path) {
+            cairo_set_scaled_font(c->cr, sf);
+            (path ? cairo_glyph_path : cairo_show_glyphs)(c->cr, g, (int)count);
+        });
+        cairo_scaled_font_destroy(sf);
+    }
     free(g);
 }
 
@@ -638,7 +675,9 @@ static GLayout *make_layout(NSAttributedString *as, NSRange range)
     utf8[pos] = 0;
     free(chars);
 
+    GPangoLock();
     l->layout = pango_layout_new(pango_context());
+    GPangoUnlock();
     pango_layout_set_text(l->layout, utf8, (int)pos);
     free(utf8);
     pango_layout_set_font_description(l->layout, default_font()->desc);

@@ -159,6 +159,8 @@ struct gstate {
     GColorSpace *space;
     struct gfmt fmt;
     BOOL shadowOnly;    /* draw only the shadows of what is drawn (a text run's shadow, under the line) */
+    void (*releaseData)(void *info, void *data); /* CGBitmapContextCreateWithData's */
+    void *releaseInfo;
 }
 @end
 
@@ -195,6 +197,12 @@ void GContextDrawText(GContext *c, CGFloat x, CGFloat y, void (^body)(BOOL path)
 
 /* A font. AppKit's NSFont and NSParagraphStyle are subclasses of these two
  * that add no instance variables, so Core Text calls work on them. */
+/* Pango's font maps and contexts serve one thread at a time: every use of
+ * the shared ones, from any thread, holds this (recursive) lock. Firefox
+ * draws text from several threads at once (freemac 1.273). */
+void GPangoLock(void);
+void GPangoUnlock(void);
+
 @interface GFont : NSObject <NSCopying> {
 @public
     PangoFontDescription *desc;

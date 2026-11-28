@@ -14,6 +14,10 @@ a core context: yes
 both planes as textures: yes
 Y read back from the R8 texture: yes
 Cb and Cr read back from the RG8 texture: yes
+a framebuffer on a surface's texture: yes
+cleared to blue: in the surface after a flush: yes
+its left half red: in the surface once the framebuffer is left: yes
+the read framebuffer and pack state left as they were: yes
 a texture cache: yes
 a texture from a BGRA buffer: yes
 flipped, with clean coordinates in pixels: yes

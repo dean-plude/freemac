@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.273 "Firefox" (done)
+
+Ferry 0.96.0: Firefox 161, from its official Mac download, opens its window, draws its tabs, toolbar and pages with its own engine (WebRender, through OpenGL), takes clicks and typing in pages and runs their scripts, and goes where you type in its address bar. Firefox runs each page in a helper process and draws in another, so it tested how Ferry's processes talk to each other, how its OpenGL hands drawings to Core Animation, and how its heap matches a Mac's.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A process that holds another's task port can make, change and take out rights in that task (Firefox's parent sets up each helper this way); thread ports can be sent; pid_for_task names the process; a message to another process is in its queue when the send returns | Ferry Mach | done |
+| 2 | Drawing into a framebuffer whose texture is an IOSurface reaches the surface, so Core Animation shows what WebRender drew | Ferry OpenGL | done |
+| 3 | A view's backing layer marked for display marks its view, as on a Mac | Ferry AppKit / Core Animation | done |
+| 4 | One heap for the process: while a program's own malloc zone is first (Firefox's mozjemalloc), malloc itself comes from it; Chromium's PartitionAlloc keeps this system's malloc, so Electron apps draw as before | Ferry libSystem | done |
+| 5 | The calls Firefox makes besides: KBGetLayoutType, madvise with the Mac's advice numbers, vm_copy, os_unfair_lock_lock_with_options, DNS-SD queries that report no service, CFMessagePort, folder enumeration and others | Ferry | done |
+| 6 | Gecko apps run their helpers without the Mac app sandbox, which Ferry doesn't have, and Firefox says so in its bar | Ferry | done |
+| 7 | Firefox draws pages, types, runs scripts and follows its address bar | Ferry / Firefox | done |
+
 ## 1.272 "Alacritty" (done)
 
 Ferry 0.95.0: Alacritty 0.14.0, the GPU terminal written in Rust, from its official download, opens a window, starts a shell, takes typing and draws the shell's output with OpenGL. Alacritty brings its own copy of winit, glutin and crossfont, the Rust libraries that talk to Cocoa, OpenGL and Core Text, so it tested how closely Ferry's run loop, OpenGL pixel formats and font lists match a Mac's.

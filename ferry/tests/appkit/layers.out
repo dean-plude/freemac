@@ -16,6 +16,7 @@ cornerRadius 10: the corner clear, the edge's middle red
 updateLayer: 1 calls, drawRect 0 calls, drawn yellow
 not needing display: still 1 calls
 after setNeedsDisplay: 2 calls
+after the layer's setNeedsDisplay: 3 calls
 hosted layer: kept yes, delegate not the view yes, frame {{60, 10}, {30, 30}}, drawn purple, drawRect calls 0
 the context outside a group: duration 0.25, implicit no
 default animations: frame CABasicAnimation, alphaValue CABasicAnimation, toolTip yes

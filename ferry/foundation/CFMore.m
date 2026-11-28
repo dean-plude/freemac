@@ -1000,6 +1000,25 @@ Boolean CFURLCopyResourcePropertyForKey(CFURLRef u, CFStringRef key, void *value
         *(CFTypeRef *)valuePtr = value ? CFRetain(value) : NULL;
     return true;
 }
+Boolean CFURLSetResourcePropertyForKey(CFURLRef u, CFStringRef key, CFTypeRef value, CFErrorRef *error)
+{
+    if (error)
+        *error = NULL;
+    return [OBJ(u) setResourceValue:OBJ(value) forKey:OBJ(key) error:(NSError **)error];
+}
+/* A path relative to a directory URL; an absolute path ignores the base
+ * (freemac 1.273, Firefox). */
+CFURLRef CFURLCreateFromFileSystemRepresentationRelativeToBase(CFAllocatorRef alloc, const UInt8 *buffer, CFIndex len,
+                                                               Boolean isDir, CFURLRef base)
+{
+    NSString *p = [[NSFileManager defaultManager] stringWithFileSystemRepresentation:(const char *)buffer
+                                                                              length:(NSUInteger)len];
+    if (!p)
+        return NULL;
+    if (!base || [p isAbsolutePath])
+        return (CFURLRef)[[NSURL fileURLWithPath:p isDirectory:isDir] retain];
+    return (CFURLRef)[[NSURL fileURLWithPath:p isDirectory:isDir relativeToURL:OBJ(base)] retain];
+}
 /* CFURLGetFSRef is in FSRefs.m (freemac 1.221, Ferry 0.45.0). */
 
 /* ---- bundles ----------------------------------------------------------------------------- */

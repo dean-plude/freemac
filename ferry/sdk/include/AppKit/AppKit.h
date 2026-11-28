@@ -249,6 +249,7 @@ typedef NS_ENUM(NSInteger, NSColorType) {
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL selectedTextBackgroundColor, * FERRY_SWIFT_NONNULL placeholderTextColor, * FERRY_SWIFT_NONNULL textInsertionPointColor;
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL controlColor, * FERRY_SWIFT_NONNULL controlBackgroundColor, * FERRY_SWIFT_NONNULL controlTextColor;
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL disabledControlTextColor, * FERRY_SWIFT_NONNULL selectedControlColor;
+@property (class, readonly) NSColor * FERRY_SWIFT_NONNULL secondarySelectedControlColor;
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL windowBackgroundColor, * FERRY_SWIFT_NONNULL underPageBackgroundColor, * FERRY_SWIFT_NONNULL gridColor;
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL separatorColor, * FERRY_SWIFT_NONNULL controlAccentColor, * FERRY_SWIFT_NONNULL keyboardFocusIndicatorColor;
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL alternateSelectedControlColor, * FERRY_SWIFT_NONNULL headerTextColor, * FERRY_SWIFT_NONNULL headerColor, * FERRY_SWIFT_NONNULL linkColor;
@@ -4102,6 +4103,8 @@ APPKIT_EXTERN NSString *const NSWorkspaceApplicationKey;
 - (NSString *)absolutePathForAppBundleWithIdentifier:(NSString *)identifier;
 - (NSString *)fullPathForApplication:(NSString *)name;
 - (NSURL *)URLForApplicationToOpenURL:(NSURL *)url;
+- (NSURL *)URLForApplicationToOpenContentType:(id)contentType;
+- (NSArray *)URLsForApplicationsToOpenContentType:(id)contentType;
 - (BOOL)isFilePackageAtPath:(NSString *)path;
 - (NSString *)typeOfFile:(NSString *)path error:(NSError **)error;
 - (NSString *)localizedDescriptionForType:(NSString *)type;

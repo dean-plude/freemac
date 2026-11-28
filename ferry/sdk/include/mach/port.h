@@ -52,6 +52,7 @@ typedef int mach_msg_id_notify_t;
 #define MACH_PORT_DNREQUESTS_SIZE 3
 #define MACH_PORT_QLIMIT_DEFAULT 5
 #define MACH_PORT_QLIMIT_MAX 1024
+#define MACH_PORT_QLIMIT_LARGE 1024
 
 typedef struct mach_port_limits {
     mach_port_msgcount_t mpl_qlimit;

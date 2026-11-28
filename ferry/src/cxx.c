@@ -141,6 +141,7 @@ static void open_cxx(int soft)
         _exit(127);
     }
     abi_handle = dlopen("libc++abi.so.1", RTLD_NOW | RTLD_LOCAL | RTLD_NOLOAD);
+    ferry_heap_bind_cxx(); /* their operator new uses the process's one heap (src/heap.c) */
     unwind_handle = dlopen("libunwind.so.1", RTLD_NOW | RTLD_LOCAL | RTLD_NOLOAD);
     const char *missing = NULL;
     NEED(raise, "_Unwind_RaiseException");

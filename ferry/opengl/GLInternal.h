@@ -131,6 +131,19 @@ int FerryGLOpen(void);
 void FerryGLBindCurrent(void);
 extern volatile int ferry_gl_pending;
 
+/* CGL.m: the calls that read what was drawn into a surface's texture back
+ * into the surface (see CGLTexImageIOSurface2D); GLForward.m gives them
+ * for the calls of the same names. */
+void FerryGLSurfaceFlush(void);
+void FerryGLSurfaceFinish(void);
+void FerryGLSurfaceBindFramebuffer(GLenum target, GLuint framebuffer);
+void FerryGLSurfaceBindFramebufferEXT(GLenum target, GLuint framebuffer);
+void FerryGLSurfaceFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level);
+void FerryGLSurfaceFramebufferTexture2DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture,
+                                           GLint level);
+void FerryGLSurfaceDeleteTextures(GLsizei n, const GLuint *textures);
+void FerryGLSurfaceDeleteFramebuffers(GLsizei n, const GLuint *framebuffers);
+
 /* ---- the objects ------------------------------------------------------------------ */
 struct _CGLPixelFormatObject {
     int refs;

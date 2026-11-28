@@ -482,15 +482,19 @@ CTFontRef CTFontCreateForString(CTFontRef current, CFStringRef string, CFRange r
     if (c < 0x20 || (c >= 0x7F && c < 0xA0))
         return (CTFontRef)[font retain];
     static PangoContext *context;
+    GPangoLock();
     if (!context)
         context = pango_font_map_create_context(pango_font_get_font_map(font->font));
     PangoFontset *set = pango_context_load_fontset(context, font->desc, NULL);
     PangoFont *other = set ? pango_fontset_get_font(set, c) : NULL;
     if (set)
         g_object_unref(set);
-    if (!other)
+    if (!other) {
+        GPangoUnlock();
         return (CTFontRef)[font retain];
+    }
     PangoFontDescription *d = pango_font_describe(other);
+    GPangoUnlock();
     const char *family = pango_font_description_get_family(d);
     GFont *result = family ? GFontCreate(@(family), pango_font_description_get_weight(d),
                                          pango_font_description_get_style(d), font->size)

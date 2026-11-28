@@ -1,0 +1,16 @@
+check in: 0
+spawn: 0
+hello: 0 id 700
+the child's thread port: a send right 1, not our own 1
+pid_for_task: 0, the child 1
+the message sent before the pipe: 0, 5
+allocate in the child: 0
+its queue limit: 0
+extract a send right: 0, a send right 1
+send through it: 0
+tell the child its name: 0
+the child: holds the receive right 1, got the message 1
+drop it in the child: 0
+the name is gone from the child: 0xf
+child exit: 0
+exit=0

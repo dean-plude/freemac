@@ -42,6 +42,8 @@ extern mach_port_t mach_task_self_;
 #define mach_task_self() mach_task_self_
 #define current_task() mach_task_self()
 mach_port_t mach_host_self(void);
+mach_port_t mach_thread_self(void);
+kern_return_t pid_for_task(mach_port_name_t task, int *pid);
 kern_return_t mach_port_deallocate(ipc_space_t task, mach_port_name_t name);
 kern_return_t host_page_size(host_t host, vm_size_t *size);
 
