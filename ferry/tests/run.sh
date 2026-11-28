@@ -1000,6 +1000,11 @@ run_one appkit_sparkle_prompt "$here/appkit/sparkle_prompt.m" "$here/appkit/spar
 run_one appkit_videotoolbox_vlc "$here/appkit/videotoolbox_vlc.c" "$here/appkit/videotoolbox_vlc.out" -framework QuartzCore -framework VideoToolbox -framework CoreMedia -framework CoreFoundation
 run_one appkit_set_frame "$here/appkit/set_frame.m" "$here/appkit/set_frame.out" -fobjc-arc -framework Cocoa
 run_one appkit_control_sizes "$here/appkit/control_sizes.m" "$here/appkit/control_sizes.out" -fobjc-arc -framework Cocoa
+# What Hammerspoon calls besides window management (freemac 1.274): gamma
+# tables, display configuration and modes, NSHost, Foundation's extras, the
+# paragraph style's extras, flattened paths, text markers, the desktop picture
+run_one appkit_hammerspoon_calls "$here/appkit/hammerspoon_calls.m" "$here/appkit/hammerspoon_calls.out" -fobjc-arc \
+    -framework Cocoa -framework ApplicationServices
 # NSAccessibility: the names, the protocol's methods and the older API
 run_one appkit_nsaccessibility "$here/appkit/nsaccessibility.m" "$here/appkit/nsaccessibility.out" -fobjc-arc \
     -framework Cocoa -framework ApplicationServices
@@ -1760,6 +1765,17 @@ if command -v python3 > /dev/null 2>&1; then
         echo "FAIL appkit_accessibility (did not compile)"; sed 's/^/    /' "$build/appkit_accessibility.cc.log"
         fail=$((fail + 1))
     fi
+    # Watching other apps' windows as Hammerspoon does (freemac 1.274): the
+    # desktop's programs and the Dock as running apps, an AXObserver, hiding
+    # through AXHidden, another app forward by its process number, Spaces
+    if "$top/sdk/ferry-cc" -O1 -fobjc-arc -fblocks -o "$build/appkit_window_watching" "$here/appkit/window_watching.m" \
+            -framework Cocoa -framework Carbon -framework ApplicationServices 2> "$build/appkit_window_watching.cc.log"
+    then
+        wayfire_test appkit_window_watching "$build/appkit_window_watching" "$here/appkit/window_watching.out"
+    else
+        echo "FAIL appkit_window_watching (did not compile)"; sed 's/^/    /' "$build/appkit_window_watching.cc.log"
+        fail=$((fail + 1))
+    fi
     # Quartz window and event services (freemac 1.220, Ferry 0.44.0): the
     # window list, Flycut's Command-V and MacPass's typing as Strata's key
     # presses, all behind the same say as Accessibility
@@ -1786,7 +1802,7 @@ if command -v python3 > /dev/null 2>&1; then
         fail=$((fail + 1))
     fi
 else
-    echo "skip appkit_hotkeys, appkit_hotkeys_plain, appkit_accessibility, appkit_cgservices, appkit_agent_app (they need python3)"
+    echo "skip appkit_hotkeys, appkit_hotkeys_plain, appkit_accessibility, appkit_window_watching, appkit_cgservices, appkit_agent_app (they need python3)"
 fi
 # What Sequel Pro, SPMySQL and MariaDB Connector/C need (freemac 1.226,
 # Ferry 0.50.0): pthread cleanup handlers and cancellation, memset_pattern,

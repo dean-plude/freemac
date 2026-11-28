@@ -1092,6 +1092,8 @@ enum {
 - (void)removeAllObjects;
 - (NSDictionary<KeyType, ObjectType> *)dictionaryRepresentation;
 @end
+NSArray *NSAllMapTableKeys(NSMapTable *table);
+NSArray *NSAllMapTableValues(NSMapTable *table);
 
 @interface NSHashTable<ObjectType> : NSObject <NSCopying, NSFastEnumeration>
 - (instancetype FERRY_SWIFT_NONNULL)initWithOptions:(NSPointerFunctionsOptions)options capacity:(NSUInteger)initialCapacity;
@@ -2291,6 +2293,33 @@ typedef NS_OPTIONS(NSUInteger, NSVolumeEnumerationOptions) {
     NSVolumeEnumerationProduceFileReferenceURLs = 1UL << 2,
 };
 
+/* Hammerspoon's Foundation calls (foundation/FoundationHammerspoon.m, freemac 1.274) */
+typedef NS_OPTIONS(NSUInteger, NSFileManagerItemReplacementOptions) {
+    NSFileManagerItemReplacementUsingNewMetadataOnly = 1UL << 0,
+    NSFileManagerItemReplacementWithoutDeletingBackupItem = 1UL << 1,
+};
+@interface NSDictionary<KeyType, ObjectType> (FerryKeysPassingTest)
+- (NSSet<KeyType> *)keysOfEntriesPassingTest:(BOOL (^)(KeyType key, ObjectType obj, BOOL *stop))predicate;
+- (NSSet<KeyType> *)keysOfEntriesWithOptions:(NSEnumerationOptions)opts
+                                 passingTest:(BOOL (^)(KeyType key, ObjectType obj, BOOL *stop))predicate;
+@end
+@interface NSData (FerryByteRanges)
+- (void)enumerateByteRangesUsingBlock:(void (^)(const void *bytes, NSRange byteRange, BOOL *stop))block;
+@end
+@interface NSUserDefaults (FerryForced)
+- (BOOL)objectIsForcedForKey:(NSString *)key;
+- (BOOL)objectIsForcedForKey:(NSString *)key inDomain:(NSString *)domain;
+@end
+@interface NSURL (FerryBookmarkValues)
++ (NSDictionary<NSString *, id> *)resourceValuesForKeys:(NSArray<NSString *> *)keys
+                                             fromBookmarkData:(NSData *)bookmarkData;
+@end
+@interface NSFileManager (FerryReplaceItem)
+- (BOOL)replaceItemAtURL:(NSURL *)originalItemURL withItemAtURL:(NSURL *)newItemURL
+          backupItemName:(NSString *)backupItemName options:(NSFileManagerItemReplacementOptions)options
+        resultingItemURL:(NSURL **)resultingURL error:(NSError **)error;
+@end
+
 @interface NSFileManager (FerryFileAccess)
 - (NSDirectoryEnumerator<NSString *> *)enumeratorAtPath:(NSString *)path;
 - (NSDirectoryEnumerator<NSURL *> *)enumeratorAtURL:(NSURL *)url includingPropertiesForKeys:(NSArray *)keys
@@ -3166,6 +3195,8 @@ enum { NSFormattingError = 2048 };
 #include <Foundation/NSUserActivity.h>
 /* Units, measurements and the background activity scheduler (freemac 1.271, Ferry 0.94.0). */
 #include <Foundation/NSMeasurement.h>
+/* A computer on the network by its names and addresses (freemac 1.274). */
+#include <Foundation/NSHost.h>
 
 __FERRY_END
 #endif

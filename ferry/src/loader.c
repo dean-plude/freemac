@@ -450,7 +450,8 @@ static int looks_like_string_constant(const char *raw)
 {
     static const char *const ends[] = {"Key", "Notification", "Name", "Operation", "Attribute", "Identifier",
                                        "Binding", "Option", "Domain", "AccountID", "Mode", "Type", "Template",
-                                       NULL};
+                                       /* NSAccessibilityPointsUnitValue (freemac 1.274) */
+                                       "Value", NULL};
     const char *n = raw[0] == '_' ? raw + 1 : raw;
     if (n[0] == 'k' && n[1] >= 'A' && n[1] <= 'Z')
         return 1;
@@ -997,6 +998,12 @@ static const struct { const char *name, *served_by; } framework_aliases[] = {
     {"PIP", "AppKit"},               /* picture in picture (a private framework), appkit/PIP.m (1.262) */
     {"VideoToolbox", "AppKit"},      /* no hardware codecs, appkit/VideoToolbox.m (1.262) */
     {"LocalAuthentication", "Security"}, /* LAContext: no Touch ID here, security/LocalAuthentication.m */
+    /* ColorSync's display profile walk lives beside CoreDisplay's in graphics/ColorSync.m
+     * (IINA, 1.262); Hammerspoon's screen module links ColorSync (freemac 1.274) */
+    {"ColorSync", "CoreGraphics"},
+    /* the private framework of display brightness, which Hammerspoon opens by its path:
+     * DisplayServicesGet/SetBrightness, appkit/CGDisplay.m (freemac 1.274) */
+    {"DisplayServices", "AppKit"},
     {NULL, NULL},
 };
 

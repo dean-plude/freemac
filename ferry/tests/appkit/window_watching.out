@@ -1,0 +1,17 @@
+trusted 1
+running: Editor (0), Browser (0), Dock (1)
+the Dock: com.apple.dock, its Spaces' button "Go to %@", ended 0, hidden 0
+pid 4242: Editor
+observer: 0
+add: 0 0 0, again -25209
+multiple: 0, "Notes" and error -25205
+parameterized: 0 0
+hide: settable 1, 0
+hidden now 1
+heard: AXWindowMiniaturized (a window), AXWindowMiniaturized (a window), AXWindowMiniaturized (a window), AXWindowMoved (a window)
+remove: 0, again -25210
+process 5151: 0, back 5151, to the front 0
+focused view 12
+spaces: 2 displays, the first "Main" on space 1, active 1
+observer type 1
+exit=0
