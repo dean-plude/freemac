@@ -15,6 +15,7 @@
 @class WebView, WebFrame, WebDataSource, WebPreferences, WebScriptObject;
 @class WebFrameView, DOMDocument, DOMHTMLElement;   /* WebFrameView.h, DOM.h (freemac 1.217, Ferry 0.42.0) */
 @class DOMRange, JSContext;   /* DOM.h, JavaScriptCore (freemac 1.225) */
+typedef struct OpaqueJSContext *JSGlobalContextRef; /* as JavaScriptCore names it (freemac 1.NEXT) */
 
 /* ---- preferences -------------------------------------------------------------------- */
 
@@ -117,6 +118,9 @@ WEBKIT_EXTERN NSString *const WebPreferencesChangedNotification;
 /* a JavaScriptCore context whose scripts run in the frame's page; what
  * they give back comes as a copy, as JSON carries it (freemac 1.225) */
 @property (readonly) JSContext *javaScriptContext;
+/* that context's global context, which JSEvaluateScript runs in the page;
+ * NULL without this system's JavaScriptCore (freemac 1.NEXT) */
+@property (readonly) JSGlobalContextRef globalContext;
 @end
 
 /* ---- the delegates ------------------------------------------------------------------ */

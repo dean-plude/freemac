@@ -147,6 +147,17 @@ static int program_links(const char *framework)
     return 0;
 }
 
+/* Whether this system's OpenGL can draw, asked of Ferry's OpenGL framework
+ * when it's loaded. A library that links both Metal and OpenGL draws with
+ * OpenGL when it can, and with Metal when there is no OpenGL to draw with:
+ * Java's 2D drawing (libawt_lwawt) tries Metal first and then OpenGL, and
+ * stops if neither has a device (freemac 1.NEXT, DBeaver). */
+static int system_has_opengl(void)
+{
+    int (*available)(void) = (int (*)(void))dlsym(RTLD_DEFAULT, "FerryGLAvailable");
+    return available ? available() : 0;
+}
+
 /* On or off for the whole program, or (-1) for each library that asks: a
  * program that links neither Metal nor OpenGL, such as Python, hosts the
  * library that draws (Blender's module), so that library's own links
@@ -172,7 +183,7 @@ static FerryMTLDevice *device_for(const void *caller)
     if (metal_on == -1 && caller) {
         Dl_info info;
         if (dladdr(caller, &info) && image_links(info.dli_fbase, "/Metal.framework/") &&
-            !image_links(info.dli_fbase, "/OpenGL.framework/")) {
+            (!image_links(info.dli_fbase, "/OpenGL.framework/") || !system_has_opengl())) {
             metal_on = 1;
             if (mtl_verbose) mtl_log("the Ferry Software Renderer is on, for %s", info.dli_fname);
         }

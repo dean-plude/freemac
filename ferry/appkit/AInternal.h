@@ -23,6 +23,15 @@
 
 /* From Ferry's Foundation: lets AppKit add GLib's file descriptors and
  * timeout to every run-loop wait, and dispatch GLib when they fire. */
+/* A cell of the program's own class (SWT's SWTTextFieldCell, SWTButtonCell),
+ * which it reads and sets as the control's state, as on a Mac, where the
+ * cell holds it: the two are kept alike both ways (NSControl.m). */
+BOOL AIsAppsCell(NSCell *cell);
+void ACellChanged(NSCell *cell);   /* the cell's value, font or state was set */
+extern BOOL ACellSyncing;
+@interface NSRunLoop (FerryPoll)
+- (void)_pollMode:(NSRunLoopMode)mode; /* one pass that waits for nothing (NSRunLoop.m) */
+@end
 void FerryRunLoopSetPollHook(int (*prepare)(void *ctx, int *timeout_ms, struct pollfd *fds, int max),
                              BOOL (*dispatch)(void *ctx, struct pollfd *fds, int count), void *ctx);
 /* From Ferry's Core Graphics: a context drawing on a Cairo surface. */
@@ -166,6 +175,19 @@ void AWindowDidClose(NSWindow *window);
 - (void)_drawContentInContext:(CGContextRef)ctx dirty:(NSRect)dirty screen:(BOOL)screen;
 - (void)_subviewNeedsDisplay;           /* NSStatusBarButton: a view inside it wants drawing */
 - (BOOL)_needsDisplayAnywhere;
+/* YES only for the view a window's content view sits in (freemac 1.NEXT) */
+- (BOOL)_isWindowFrameView;
+- (void)_setFrameViewWindow:(NSWindow *)window;
+@end
+
+/* The view a window's content view sits in, which a Mac app reaches as the
+ * content view's superview, as SWT does to clip its drawing (freemac 1.NEXT,
+ * DBeaver). It fills the window, draws nothing, and its window draws the
+ * content view as before: the content view's own superview stays nil. */
+NSView *AMakeWindowFrameView(NSWindow *window);
+void AWindowFrameViewDetach(NSView *frame);
+@interface NSWindow (FerryFrameView)
+- (NSView *)_frameView;
 @end
 
 /* Drag and drop (NSDragging.m): makes a window's GTK drawing area a drop
@@ -194,6 +216,7 @@ NSDraggingSession *ABeginDragSession(NSPasteboard *pb, NSArray *items, id<NSDrag
 @interface NSControl (FerryPrivate)
 - (void)_setDefaults;
 - (void)_takeFromCell:(NSCell *)cell;
+- (void)_takeValueFromCell:(NSCell *)cell;   /* the program's own cell was set (NSControl.m) */
 @end
 
 /* ---- bindings (NSKeyValueBinding.m) --------------------------------------------------- */

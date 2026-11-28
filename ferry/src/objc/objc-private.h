@@ -120,7 +120,11 @@ enum {
     RT_CONSTRUCTING = 1 << 8,       /* objc_allocateClassPair, not registered yet */
     RT_LOADED = 1 << 9,             /* +load has run */
     RT_FUTURE = 1 << 10,
+    RT_ZOMBIE = 1 << 11,            /* _NSZombie_: the class of a freed object (NSZombieEnabled) */
 };
+
+Class ferry_objc_zombie_class(Class cls);
+int ferry_objc_zombies_enabled(void);
 
 struct fclass_rt {
     Class cls;

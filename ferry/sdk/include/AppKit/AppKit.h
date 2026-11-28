@@ -1282,7 +1282,7 @@ typedef NS_ENUM(NSInteger, NSWindowAnimationBehavior) {
 - (NSRect)convertRectFromScreen:(NSRect)rect;
 - (NSPoint)convertPointToScreen:(NSPoint)point;
 - (NSPoint)convertPointFromScreen:(NSPoint)point;
-- (void)setDefaultButtonCell:(id)cell;
+- (void)setDefaultButtonCell:(NSButtonCell *)cell;
 - (BOOL)setFrameUsingName:(NSString *)name;
 - (BOOL)setFrameAutosaveName:(NSString *)name;
 - (void)setTitleWithRepresentedFilename:(NSString *)path;
@@ -4825,6 +4825,10 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 /* ---- what Chromium and Electron call besides (AppKitElectron.m), for Obsidian */
 
 #import <AppKit/AppKitElectron.h>
+
+/* ---- what Eclipse's SWT toolkit calls besides (AppKitSWT.m), for DBeaver */
+
+#import <AppKit/AppKitSWT.h>
 
 __FERRY_END
 #endif

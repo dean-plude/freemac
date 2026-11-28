@@ -315,7 +315,16 @@ void CFBundleUnloadExecutable(CFBundleRef bundle) {}
 void *CFBundleGetFunctionPointerForName(CFBundleRef bundle, CFStringRef name)
 {
     void *handle = [OBJ(bundle) _ferryHandle];
-    return handle && name ? dlsym(handle, [OBJ(name) UTF8String]) : NULL;
+    if (!handle || !name)
+        return NULL;
+    void *fn = dlsym(handle, [OBJ(name) UTF8String]);
+    /* A Mac's umbrella frameworks carry their parts' calls (CoreServices
+     * has UCKeyTranslate and Launch Services), which Ferry keeps in other
+     * frameworks of its own: a system framework's call is looked for in
+     * every loaded one (freemac 1.NEXT, Eclipse's SWT). */
+    if (!fn && [[OBJ(bundle) bundleIdentifier] hasPrefix:@"com.apple."])
+        fn = dlsym(RTLD_DEFAULT, [OBJ(name) UTF8String]);
+    return fn;
 }
 void *CFBundleGetDataPointerForName(CFBundleRef bundle, CFStringRef name)
 {

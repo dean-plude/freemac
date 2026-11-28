@@ -18,6 +18,8 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <objc/runtime.h>
 
 void *ferry_jsc_symbol(const char *name);
 
@@ -100,8 +102,89 @@ __asm__("\t.text\n"
             "_" #name ":\n"                                                                                 \
             "\tleaq _JSCEntry_" #name "(%rip), %r11\n"                                                      \
             "\tjmpq *(%r11)\n");
+/* Each W(name) gets a forwarder under a name of Ferry's own,
+ * FerryJSC_name, which the call of the same name below goes through. */
+#define W(name)                                                                                             \
+    __attribute__((visibility("hidden"))) struct JSCEntry JSCEntry_##name = {(void *)JSCResolve, #name};    \
+    __asm__("\t.text\n"                                                                                     \
+            "\t.private_extern _FerryJSC_" #name "\n"                                                       \
+            "\t.p2align 4\n"                                                                                \
+            "_FerryJSC_" #name ":\n"                                                                         \
+            "\tleaq _JSCEntry_" #name "(%rip), %r11\n"                                                      \
+            "\tjmpq *(%r11)\n");
 #include "JSCNames.h"
 #undef X
+#undef W
+
+JSValueRef FerryJSC_JSEvaluateScript(JSContextRef, JSStringRef, JSObjectRef, JSStringRef, int, JSValueRef *);
+JSStringRef FerryJSC_JSStringCreateWithUTF8CString(const char *);
+void FerryJSC_JSStringRelease(JSStringRef);
+id FerryJSCContextFor(JSContextRef ctx);
+
+/* A web view's own scripts (freemac 1.NEXT, DBeaver). A program written for
+ * the old WebView, such as one built on Eclipse's SWT, runs a script in a
+ * page by asking the page's WebFrame for its global context and passing it
+ * to JSEvaluateScript. That context belongs to the frame's JSContext, which
+ * runs what it is given in the page (webkit/WebEditing.m), so a script
+ * given to it here goes there too.
+ *
+ * Without this system's JavaScriptCore there is no page to run it in (no
+ * WebKitGTK either): the frame's global context is NULL, and the three
+ * calls such a program makes then answer as an empty page would, a
+ * string of their own made and freed, and no value, rather than ending
+ * the program. Any other call still ends it, saying the library is
+ * missing. */
+static int jsc_present(void)
+{
+    static int present = -1;
+    if (present < 0)
+        present = ferry_jsc_symbol("JSGlobalContextCreate") != NULL;
+    return present;
+}
+
+#define LONE_STRING_TAG 0x46524a53u /* a string made without the library */
+struct lone_string {
+    unsigned tag;
+};
+
+JSStringRef JSStringCreateWithUTF8CString(const char *string)
+{
+    if (jsc_present())
+        return FerryJSC_JSStringCreateWithUTF8CString(string);
+    struct lone_string *s = malloc(sizeof *s);
+    s->tag = LONE_STRING_TAG;
+    return (JSStringRef)s;
+}
+
+void JSStringRelease(JSStringRef string)
+{
+    if (jsc_present()) {
+        FerryJSC_JSStringRelease(string);
+        return;
+    }
+    if (string && ((struct lone_string *)string)->tag == LONE_STRING_TAG) {
+        ((struct lone_string *)string)->tag = 0;
+        free((void *)string);
+    }
+}
+
+JSValueRef JSEvaluateScript(JSContextRef ctx, JSStringRef script, JSObjectRef thisObject, JSStringRef url,
+                            int line, JSValueRef *exception)
+{
+    if (!ctx && !jsc_present()) {
+        if (exception)
+            *exception = NULL;
+        return NULL;
+    }
+    id context = ctx ? FerryJSCContextFor(ctx) : nil;
+    if (context && !strcmp(object_getClassName(context), "FerryWebFrameJSContext")) {
+        NSString *text = script ? [(NSString *)JSStringCopyCFString(kCFAllocatorDefault, script) autorelease] : @"";
+        if (exception)
+            *exception = NULL;
+        return [[context evaluateScript:text] JSValueRef];
+    }
+    return FerryJSC_JSEvaluateScript(ctx, script, thisObject, url, line, exception);
+}
 
 /* All zero, as the C API's documentation gives it. */
 const JSClassDefinition kJSClassDefinitionEmpty = {0};

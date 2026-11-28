@@ -464,6 +464,8 @@ BOOL AValidateItem(id target, id item)
 - (BOOL)isAlternate { return _alternate; }
 - (void)setAlternate:(BOOL)alternate { _alternate = alternate; }
 - (NSMenu *)menu { return _menu; }
+/* the menu the item is in, which the menu sets itself; SWT sets it too */
+- (void)setMenu:(NSMenu *)menu { [self _setMenu:menu]; }
 - (void)_setMenu:(NSMenu *)menu
 {
     _menu = menu;
@@ -756,6 +758,9 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     NSMenu *_windowsMenu, *_servicesMenu, *_helpMenu;
     id _servicesProvider;
     BOOL _running, _launched, _active;
+    BOOL _activationPending;    /* the activation that follows the launch */
+    BOOL _finishing;            /* in finishLaunching */
+    BOOL _activationAsked;      /* the pending activation was asked for by the app */
     NSEvent *_current;
     NSApplicationActivationPolicy _policy;
     id _icon;
@@ -857,6 +862,16 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
 
 - (void)activateIgnoringOtherApps:(BOOL)flag
 {
+    /* asked while launching (SWT asks from its applicationDidFinishLaunching:),
+     * the app becomes active once the run loop runs, as above */
+    if (_finishing && !_active) {
+        if (!_activationPending)
+            [self performSelector:@selector(_activateAfterLaunch) withObject:nil afterDelay:0
+                          inModes:@[ NSRunLoopCommonModes ]];
+        _activationPending = _activationAsked = YES;
+        return;
+    }
+    _activationPending = NO;
     if (_active)
         return;
     [self _post:NSApplicationWillBecomeActiveNotification selector:@selector(applicationWillBecomeActive:)];
@@ -866,8 +881,15 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     [self _post:NSApplicationDidBecomeActiveNotification selector:@selector(applicationDidBecomeActive:)];
 }
 - (void)activate { [self activateIgnoringOtherApps:YES]; }
+/* unless the app was made active, or told to step back, in the meantime */
+- (void)_activateAfterLaunch
+{
+    if (_activationPending && (_activationAsked || _policy == NSApplicationActivationPolicyRegular))
+        [self activateIgnoringOtherApps:YES];
+}
 - (void)deactivate
 {
+    _activationPending = NO;
     if (!_active)
         return;
     [self _post:NSApplicationWillResignActiveNotification selector:@selector(applicationWillResignActive:)];
@@ -1175,6 +1197,7 @@ static void listen_for_open_requests(void)
     if (_launched)
         return;
     _launched = YES;
+    _finishing = YES;
     if (ADisplayAvailable())
         register_app_icon();
     [self _post:NSApplicationWillFinishLaunchingNotification selector:@selector(applicationWillFinishLaunching:)];
@@ -1185,8 +1208,14 @@ static void listen_for_open_requests(void)
         [NSDocumentController sharedDocumentController];
     /* An agent app isn't made active by starting, as on a Mac: the app in
      * front stays in front (freemac 1.224, Ferry 0.48.0). */
-    if (_policy == NSApplicationActivationPolicyRegular)
-        [self activateIgnoringOtherApps:YES];
+    /* The app becomes active once its run loop runs, after it has finished
+     * launching, as on a Mac, where activation comes as an event of its own:
+     * SWT sets up what its activation handler needs only after
+     * finishLaunching returns (freemac 1.NEXT, DBeaver). */
+    _activationPending = _policy == NSApplicationActivationPolicyRegular;
+    if (_activationPending)
+        [self performSelector:@selector(_activateAfterLaunch) withObject:nil afterDelay:0
+                      inModes:@[ NSRunLoopCommonModes ]];
     [self _openLaunchFiles];
     if (_policy == NSApplicationActivationPolicyRegular)
         listen_for_open_requests();
@@ -1196,6 +1225,7 @@ static void listen_for_open_requests(void)
     [[NSNotificationCenter defaultCenter] postNotificationName:NSApplicationDidFinishRestoringWindowsNotification
                                                         object:self];
     [self _post:NSApplicationDidFinishLaunchingNotification selector:@selector(applicationDidFinishLaunching:)];
+    _finishing = NO;
     ADockLaunched();
 }
 
@@ -1453,6 +1483,7 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
                            dequeue:(BOOL)dequeue
 {
     NSTimeInterval limit = date ? [date timeIntervalSinceReferenceDate] : 0;
+    BOOL polled = NO;
     for (;;) {
         for (NSEvent *e in queue) {
             if (!wanted(e, mask))
@@ -1469,7 +1500,18 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
             GContextSyncAll();   /* bitmap contexts' drawing out to their memory (CGContext.m) */
             NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
             if (now >= limit) {
-                done = YES;
+                /* a date already past still reads what the window system has
+                 * sent, once, as on a Mac */
+                if (polled)
+                    done = YES;
+                else {
+                    polled = YES;
+                    [[NSRunLoop currentRunLoop] _pollMode:mode ?: NSDefaultRunLoopMode];
+                    /* the pass may end at a queued block or a due timer
+                     * before it reads the window system: read it too */
+                    if (glib && pthread_main_np())
+                        g_main_context_iteration(glib, FALSE);
+                }
             } else {
                 NSDate *until = [NSDate dateWithTimeIntervalSinceReferenceDate:limit];
                 if (![[NSRunLoop currentRunLoop] runMode:mode ?: NSDefaultRunLoopMode beforeDate:until]) {

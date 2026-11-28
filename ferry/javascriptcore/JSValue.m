@@ -112,6 +112,12 @@ static JSContext *ContextFor(JSContextRef ctx)
     return found;
 }
 
+/* the JSContext that owns a context, if there is one, for JSCForward.m */
+__attribute__((visibility("hidden"))) id FerryJSCContextFor(JSContextRef ctx)
+{
+    return ctx ? ContextFor(ctx) : nil;
+}
+
 struct current {
     JSContext *context;
     JSObjectRef callee, thisObject;

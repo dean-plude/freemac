@@ -100,6 +100,17 @@ id object_dispose(id obj)
     if (!obj)
         return nil;
     objc_destructInstance(obj);
+    /* NSZombieEnabled=YES, as on a Mac: a freed object's memory is kept and
+     * its class becomes _NSZombie_<class>, so a message sent to it later
+     * stops the program with what was sent, not a corrupted heap
+     * (freemac 1.NEXT) */
+    if (ferry_objc_zombies_enabled()) {
+        Class z = ferry_objc_zombie_class(obj->isa);
+        if (z) {
+            obj->isa = z;
+            return nil;
+        }
+    }
     free(OBJ_HEADER(obj));
     return nil;
 }
