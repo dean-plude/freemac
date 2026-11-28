@@ -80,6 +80,22 @@ int main(void)
     if (!check("no context current at first", CGLGetCurrentContext() == NULL))
         return 1;
 
+    /* the colour size counts alpha, as a Mac's does: 32 for 8 bits a
+     * channel, from which Alacritty (glutin) takes the alpha size */
+    {
+        CGLPixelFormatAttribute a[] = {kCGLPFAColorSize, (CGLPixelFormatAttribute)32, kCGLPFAAlphaSize,
+                                       (CGLPixelFormatAttribute)8, (CGLPixelFormatAttribute)0};
+        CGLPixelFormatObj pix = NULL;
+        GLint n = 0, color = 0, alpha = 0;
+        CGLChoosePixelFormat(a, &pix, &n);
+        if (pix) {
+            CGLDescribePixelFormat(pix, 0, kCGLPFAColorSize, &color);
+            CGLDescribePixelFormat(pix, 0, kCGLPFAAlphaSize, &alpha);
+            CGLDestroyPixelFormat(pix);
+        }
+        check("colour size 32 with alpha 8", color == 32 && alpha == 8);
+    }
+
     /* the legacy profile */
     CGLContextObj legacy = make(kCGLOGLPVersion_Legacy, NULL);
     if (!check("legacy context", legacy != NULL))

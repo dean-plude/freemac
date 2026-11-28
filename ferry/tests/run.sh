@@ -1806,6 +1806,12 @@ run_one appkit_macvim "$here/appkit/macvim.m" "$here/appkit/macvim.out" -framewo
 # empty dictionary, file system sizes, measurements, language names, network
 # interfaces, IOReport with no channels and libcompression; then a status
 # item button's window and the occlusion state its panel checks.
+# (1.272) Alacritty: winit's waker timer stopped by a BeforeWaiting observer, its zsh shell,
+# and Menlo's faces as crossfont finds them
+run_one foundation_alacritty_calls "$here/foundation/alacritty_calls.m" "$here/foundation/alacritty_calls.out" \
+    -framework Foundation
+run_one graphics_alacritty_fonts "$here/graphics/alacritty_fonts.m" "$here/graphics/alacritty_fonts.out" -fobjc-arc \
+    -framework CoreText -framework Foundation
 run_one foundation_stats_calls "$here/foundation/stats_calls.m" "$here/foundation/stats_calls.out" \
     -framework Foundation -framework SystemConfiguration -lcompression
 run_one appkit_stats_calls "$here/appkit/stats_calls.m" "$here/appkit/stats_calls.out" -framework Cocoa

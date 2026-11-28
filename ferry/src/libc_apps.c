@@ -241,6 +241,21 @@ static void sigset_from_mac(uint32_t mac, sigset_t *set)
             sigaddset(set, ferry_signal_to_linux(i));
 }
 
+/* Shells every Mac has that this system may not: macOS has kept zsh at
+ * /bin/zsh since 10.15, and Alacritty starts its shell as
+ * "/bin/zsh -fc 'exec -a -bash /bin/bash'". When that file isn't here the
+ * program is bash, which takes the same -f, -c and exec -a, or sh
+ * (freemac 1.272). */
+static const char *mac_shell_path(const char *path)
+{
+    if (!path || access(path, X_OK) == 0)
+        return path;
+    if (!strcmp(path, "/bin/zsh") || !strcmp(path, "/usr/bin/zsh") || !strcmp(path, "/bin/ksh") ||
+        !strcmp(path, "/bin/tcsh") || !strcmp(path, "/bin/csh"))
+        return access("/bin/bash", X_OK) == 0 ? "/bin/bash" : "/bin/sh";
+    return path;
+}
+
 static int is_mach_o(const char *path)
 {
     unsigned char m[4];
@@ -471,6 +486,7 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
     const char *path = file;
     if (search && !strchr(file, '/') && search_path(file, found, sizeof found))
         path = found;
+    path = mac_shell_path(path);
 
     /* a Mac program runs through Ferry: ferry -- PROGRAM ARGS... */
     char self[PATH_MAX];
@@ -649,6 +665,7 @@ static int mac_execve(const char *path, char *const argv[], char *const envp[])
 {
     if (path && !strcmp(path, "/usr/bin/login") && argv && argv[0])
         return login_exec(argv, envp);
+    path = mac_shell_path(path);
     if (path && strchr(path, '/') && is_mach_o(path)) {
         char self[PATH_MAX];
         ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);

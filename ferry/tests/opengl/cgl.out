@@ -1,4 +1,5 @@
 no context current at first: yes
+colour size 32 with alpha 8: yes
 legacy context: yes
 current: yes
 legacy profile has OpenGL 2.1 or later: yes

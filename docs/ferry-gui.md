@@ -3396,6 +3396,17 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Alacritty runs a shell (freemac 1.272, Ferry 0.95.0)
+
+Alacritty 0.14.0, the GPU terminal written in Rust, installs from its official disk image, opens its window and starts a shell. Typing goes to the shell, and the output is drawn with OpenGL in a monospace font. Alacritty uses its own copies of winit (windows and events through Cocoa), glutin (OpenGL through CGL) and crossfont (Core Text), so it needed Ferry to behave like a Mac in a few places that other apps never reached:
+
+- **Run-loop timers after the observers.** winit wakes its event loop with a timer that its BeforeWaiting observer pushes back far into the future. A Mac's run loop runs those observers before it handles due timers; Ferry fired due timers first, so the waker fired on every turn, the loop never waited, and the window was never drawn. Ferry now fires a due timer after the turn's observers and the display's events, as a Mac does.
+- **Colour size with alpha.** A Mac reports an RGBA8888 pixel format's colour size as 32, counting alpha. glutin subtracts the alpha size from it to find the colour bits, so Ferry's 24 left it asking for 16-bit colour, which no format matched. Ferry now reports 32.
+- **A shell where a Mac has one.** Alacritty starts `/bin/zsh -fc "exec -a -bash /bin/bash"`, the way a Mac's login shell is started. When zsh isn't installed, Ferry starts bash, which takes the same options.
+- **Mac font families in collections.** Asking Core Text for every face of Menlo now finds the stand-in faces under the Mac family, with Mac style names (Regular, Bold) and PostScript names (Menlo-Regular), so crossfont picks a regular face and its bold.
+
+Not there yet: Alacritty's window has no title-bar tabs, and its IME preedit hasn't been tried.
+
 ## Stats in the menu bar (freemac 1.271, Ferry 0.94.0)
 
 Stats 3.1.1, the menu bar system monitor, installs from its official disk image and starts in under a second. Its items show CPU use, memory, disk use and network speeds in the menu bar and update every second; clicking one opens its panel. What it needed:
