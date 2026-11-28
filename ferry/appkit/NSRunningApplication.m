@@ -20,13 +20,15 @@
 #import "AWayfire.h"
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 
 @implementation NSRunningApplication {
     pid_t _pid;
     NSURL *_bundleURL, *_executableURL;
     NSString *_identifier, *_name;
     NSDate *_launched;
-    BOOL _current, _front;
+    BOOL _current, _front, _native, _dock;
 }
 
 /* The whole of a /proc file, which reports no size of its own. */
@@ -189,6 +191,8 @@ static NSRunningApplication *from_process(pid_t pid, NSString *ferry)
     return app;
 }
 
+static NSArray *native_apps(NSSet *known);
+static NSRunningApplication *desktop_dock(void);
 static NSArray *all_running(void)
 {
     NSString *ferry = proc_link(0, "exe");
@@ -201,10 +205,195 @@ static NSArray *all_running(void)
             [pids addObject:@(pid)];
     }
     [pids sortUsingSelector:@selector(compare:)];
+    NSMutableSet *known = [NSMutableSet setWithObject:@(getpid())];
     for (NSNumber *n in pids) {
         NSRunningApplication *a = from_process([n intValue], ferry);
-        if (a)
+        if (a) {
             [out addObject:a];
+            [known addObject:n];
+        }
+    }
+    [out addObjectsFromArray:native_apps(known)];
+    NSRunningApplication *dock = desktop_dock();
+    if (dock && ![known containsObject:@(dock->_pid)])
+        [out addObject:dock];
+    return out;
+}
+
+/* ---- the desktop as the Dock (freemac 1.274) ----------------------------------------
+ *
+ * On a Mac the Dock is a running application (com.apple.dock) that also
+ * shows Mission Control and the Spaces; window managers such as
+ * Hammerspoon find Spaces through it and stop if it isn't running. On
+ * freemac the desktop itself, the Wayfire compositor, does that job, so it
+ * is listed under that identifier as "Dock", with a small bundle of its own
+ * that Ferry writes, holding the wording of its Spaces' buttons. */
+
+static pid_t compositor_pid(void)
+{
+    NSString *path = AWayfireSocketPath();
+    if (![path length])
+        return 0;
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    if ([path lengthOfBytesUsingEncoding:NSUTF8StringEncoding] >= sizeof addr.sun_path)
+        return 0;
+    strcpy(addr.sun_path, [path fileSystemRepresentation]);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return 0;
+    pid_t pid = 0;
+    if (connect(fd, (struct sockaddr *)&addr, sizeof addr) == 0) {
+        socklen_t len = sizeof pid;
+        if (getsockopt(fd, 0 /* SOL_LOCAL */, 2 /* LOCAL_PEERPID */, &pid, &len) != 0)
+            pid = 0;
+    }
+    close(fd);
+    return pid;
+}
+
+static NSURL *dock_bundle(void)
+{
+    const char *cache = getenv("XDG_CACHE_HOME");
+    NSString *base = cache && *cache ? @(cache) : [NSHomeDirectory() stringByAppendingPathComponent:@".cache"];
+    NSString *app = [base stringByAppendingPathComponent:@"ferry/Dock.app"];
+    NSString *strings = [app stringByAppendingPathComponent:@"Contents/Resources/en.lproj/Accessibility.strings"];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if (![fm fileExistsAtPath:strings]) {
+        [fm createDirectoryAtPath:[strings stringByDeletingLastPathComponent] withIntermediateDirectories:YES
+                       attributes:nil error:NULL];
+        [@{
+            @"CFBundleIdentifier" : @"com.apple.dock",
+            @"CFBundleName" : @"Dock",
+            @"CFBundlePackageType" : @"APPL",
+        } writeToFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"] atomically:YES];
+        /* Ferry's own wording for a Space's button in Mission Control */
+        [@{
+            @"AXExitToDesktop" : @"Go to %@",
+            @"AXExitToFullscreenDesktop" : @"Go to full screen %@",
+        } writeToFile:strings atomically:YES];
+    }
+    return [fm fileExistsAtPath:strings] ? [NSURL fileURLWithPath:app isDirectory:YES] : nil;
+}
+
+static NSRunningApplication *desktop_dock(void)
+{
+    pid_t pid = AWayfireAvailable() ? compositor_pid() : 0;
+    NSURL *bundle = pid > 0 ? dock_bundle() : nil;
+    if (!bundle)
+        return nil;
+    NSRunningApplication *app = [[[NSRunningApplication alloc] init] autorelease];
+    app->_pid = pid;
+    app->_identifier = [@"com.apple.dock" copy];
+    app->_name = [@"Dock" copy];
+    app->_bundleURL = [bundle retain];
+    NSString *exe = proc_link(pid, "exe");
+    if (exe)
+        app->_executableURL = [[NSURL fileURLWithPath:exe] copy];
+    app->_launched = [started(pid) retain];
+    app->_dock = YES;
+    return app;
+}
+
+/* A desktop file's Name, by the app id Wayfire reports (org.gnome.Nautilus
+ * is "Files"), from the folders the desktop's launcher reads. */
+static NSString *desktop_name(NSString *appID)
+{
+    if (![appID length] || [appID containsString:@"/"])
+        return nil;
+    NSMutableArray *dirs = [NSMutableArray array];
+    const char *home = getenv("XDG_DATA_HOME");
+    [dirs addObject:home && *home ? @(home) : [NSHomeDirectory() stringByAppendingPathComponent:@".local/share"]];
+    const char *data = getenv("XDG_DATA_DIRS");
+    [dirs addObjectsFromArray:[(data && *data ? @(data) : @"/usr/local/share:/usr/share") componentsSeparatedByString:@":"]];
+    for (NSString *dir in dirs) {
+        NSString *file = [NSString stringWithFormat:@"%@/applications/%@.desktop", dir, appID];
+        NSString *text = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
+        BOOL entry = NO;
+        for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+            if ([line hasPrefix:@"["])
+                entry = [line hasPrefix:@"[Desktop Entry]"];
+            else if (entry && [line hasPrefix:@"Name="])
+                return [line substringFromIndex:5];
+        }
+    }
+    return nil;
+}
+
+/* A program that isn't one of Ferry's but has a window on freemac's
+ * desktop (Files, Terminal, a Linux browser), as Wayfire tells of it: it
+ * is a running application as on a Mac, named by its desktop file or its
+ * app id (freemac 1.274). */
+static NSRunningApplication *native_app(pid_t pid, NSDictionary *info)
+{
+    NSString *appID = [info[@"app-id"] isKindOfClass:[NSString class]] ? info[@"app-id"] : nil;
+    if (![appID length] && pid <= 0)
+        return nil;
+    NSRunningApplication *app = [[[NSRunningApplication alloc] init] autorelease];
+    app->_pid = pid > 0 ? pid : -1;
+    app->_identifier = [appID copy];
+    app->_native = YES;
+    NSString *name = desktop_name(appID) ?: [[appID componentsSeparatedByString:@"."] lastObject];
+    app->_name = [([name length] ? name : [info[@"title"] description]) copy];
+    NSString *exe = pid > 0 ? proc_link(pid, "exe") : nil;
+    if (exe)
+        app->_executableURL = [[NSURL fileURLWithPath:exe] copy];
+    app->_launched = [(pid > 0 ? started(pid) : nil) retain];
+    return app;
+}
+
+/* Wayfire's windows' processes, by view id */
+static NSDictionary *view_pids(void)
+{
+    NSMutableDictionary *out = [NSMutableDictionary dictionary];
+    id pids = AWayfireCall(@"strata/view-pids", nil);
+    id views = [pids isKindOfClass:[NSDictionary class]] ? pids[@"views"] : nil;
+    for (id v in [views isKindOfClass:[NSArray class]] ? views : @[])
+        if ([v isKindOfClass:[NSDictionary class]] && v[@"id"] && [v[@"pid"] intValue] > 0)
+            out[@([v[@"id"] longLongValue])] = @([v[@"pid"] intValue]);
+    return out;
+}
+
+/* A process's windows on the desktop, the one focused last first. */
+static NSArray *views_of(pid_t pid)
+{
+    if (pid <= 0 || !AWayfireAvailable())
+        return @[];
+    NSDictionary *pids = view_pids();
+    id list = AWayfireCall(@"window-rules/list-views", nil);
+    NSMutableArray *mine = [NSMutableArray array];
+    for (id v in [list isKindOfClass:[NSArray class]] ? list : @[])
+        if ([v isKindOfClass:[NSDictionary class]] && [v[@"type"] isEqual:@"toplevel"] &&
+            [pids[@([v[@"id"] longLongValue])] intValue] == pid)
+            [mine addObject:v];
+    [mine sortUsingComparator:^NSComparisonResult(id a, id b) {
+        double ta = [a[@"last-focus-timestamp"] doubleValue], tb = [b[@"last-focus-timestamp"] doubleValue];
+        return ta > tb ? NSOrderedAscending : ta < tb ? NSOrderedDescending : NSOrderedSame;
+    }];
+    return mine;
+}
+
+/* The programs with a window of their own on the desktop that aren't
+ * Ferry's, one each, in the order of their first window. */
+static NSArray *native_apps(NSSet *known)
+{
+    if (!AWayfireAvailable())
+        return @[];
+    id list = AWayfireCall(@"window-rules/list-views", nil);
+    NSDictionary *pids = view_pids();
+    NSString *ferry = proc_link(0, "exe");
+    NSMutableArray *out = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet setWithSet:known];
+    for (id v in [list isKindOfClass:[NSArray class]] ? list : @[]) {
+        if (![v isKindOfClass:[NSDictionary class]] || ![v[@"type"] isEqual:@"toplevel"] ||
+            ([v[@"mapped"] isKindOfClass:[NSNumber class]] && ![v[@"mapped"] boolValue]))
+            continue;
+        NSNumber *pid = pids[@([v[@"id"] longLongValue])];
+        if (!pid || [seen containsObject:pid] || from_process([pid intValue], ferry))
+            continue;
+        [seen addObject:pid];
+        NSRunningApplication *app = native_app([pid intValue], v);
+        if (app)
+            [out addObject:app];
     }
     return out;
 }
@@ -219,30 +408,14 @@ static NSRunningApplication *wayfire_frontmost(void)
     NSDictionary *info = [reply isKindOfClass:[NSDictionary class]] ? reply[@"info"] : nil;
     if (![info isKindOfClass:[NSDictionary class]] || !info[@"id"])
         return nil;
-    pid_t pid = 0;
-    id pids = AWayfireCall(@"strata/view-pids", nil);
-    id views = [pids isKindOfClass:[NSDictionary class]] ? pids[@"views"] : nil;
-    for (id v in [views isKindOfClass:[NSArray class]] ? views : @[])
-        if ([v isKindOfClass:[NSDictionary class]] && [v[@"id"] longLongValue] == [info[@"id"] longLongValue])
-            pid = [v[@"pid"] intValue];
+    pid_t pid = [view_pids()[@([info[@"id"] longLongValue])] intValue];
     if (pid == getpid())
         return [NSRunningApplication currentApplication];
     NSRunningApplication *app = pid > 0 ? from_process(pid, proc_link(0, "exe")) : nil;
-    if (!app) {
-        NSString *appID = [info[@"app-id"] isKindOfClass:[NSString class]] ? info[@"app-id"] : nil;
-        if (![appID length] && pid <= 0)
-            return nil;
-        app = [[[NSRunningApplication alloc] init] autorelease];
-        app->_pid = pid > 0 ? pid : -1;
-        app->_identifier = [appID copy];
-        NSString *name = [[appID componentsSeparatedByString:@"."] lastObject];
-        app->_name = [([name length] ? name : [info[@"title"] description]) copy];
-        NSString *exe = pid > 0 ? proc_link(pid, "exe") : nil;
-        if (exe)
-            app->_executableURL = [[NSURL fileURLWithPath:exe] copy];
-        app->_launched = [(pid > 0 ? started(pid) : nil) retain];
-    }
-    app->_front = YES;
+    if (!app)
+        app = native_app(pid, info);
+    if (app)
+        app->_front = YES;
     return app;
 }
 
@@ -250,7 +423,14 @@ static NSRunningApplication *wayfire_frontmost(void)
 {
     if (pid <= 0)
         return nil;
-    return from_process(pid, proc_link(0, "exe"));
+    NSRunningApplication *app = from_process(pid, proc_link(0, "exe"));
+    if (app)
+        return app;
+    for (NSRunningApplication *a in native_apps([NSSet set]))
+        if (a->_pid == pid)
+            return a;
+    NSRunningApplication *dock = desktop_dock();
+    return dock && dock->_pid == pid ? dock : nil;
 }
 + (NSArray *)runningApplicationsWithBundleIdentifier:(NSString *)identifier
 {
@@ -307,26 +487,55 @@ static NSRunningApplication *wayfire_frontmost(void)
 {
     if (_current)
         return NSApp ? [NSApp activationPolicy] : NSApplicationActivationPolicyProhibited;
-    return _bundleURL ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyProhibited;
+    if (_dock)
+        return NSApplicationActivationPolicyAccessory;
+    return _bundleURL || _native ? NSApplicationActivationPolicyRegular : NSApplicationActivationPolicyProhibited;
 }
 
+/* Another program is hidden by minimizing its windows, and shown again by
+ * bringing them back, through Wayfire (freemac 1.274). */
+static BOOL minimize_all(pid_t pid, BOOL on)
+{
+    BOOL any = NO;
+    for (NSDictionary *v in views_of(pid))
+        if (!AWayfireError(AWayfireCall(@"wm-actions/set-minimized", @{@"view_id" : v[@"id"], @"state" : @(on)})))
+            any = YES;
+    return any;
+}
 - (BOOL)hide
 {
-    if (!_current || !NSApp)
+    if (_dock)
+        return NO;
+    if (!_current)
+        return minimize_all(_pid, YES);
+    if (!NSApp)
         return NO;
     [NSApp hide:nil];
     return YES;
 }
 - (BOOL)unhide
 {
-    if (!_current || !NSApp)
+    if (!_current)
+        return minimize_all(_pid, NO);
+    if (!NSApp)
         return NO;
     [NSApp unhide:nil];
     return YES;
 }
 - (BOOL)activateWithOptions:(NSApplicationActivationOptions)options
 {
-    if (!_current || !NSApp)
+    /* another program: its window focused last comes forward (freemac 1.274) */
+    if (_dock)
+        return NO;
+    if (!_current) {
+        NSArray *views = views_of(_pid);
+        if (![views count])
+            return NO;
+        if ([views[0][@"minimized"] boolValue])
+            AWayfireCall(@"wm-actions/set-minimized", @{@"view_id" : views[0][@"id"], @"state" : @NO});
+        return AWayfireError(AWayfireCall(@"window-rules/focus-view", @{@"id" : views[0][@"id"]})) == nil;
+    }
+    if (!NSApp)
         return NO;
     [NSApp activateIgnoringOtherApps:(options & NSApplicationActivateIgnoringOtherApps) != 0];
     return YES;
@@ -337,11 +546,14 @@ static NSRunningApplication *wayfire_frontmost(void)
         [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0];
         return NSApp != nil;
     }
+    /* the desktop standing in for the Dock isn't ended from here */
+    if (_dock)
+        return NO;
     return kill(_pid, SIGTERM) == 0;
 }
 - (BOOL)forceTerminate
 {
-    if (_current)
+    if (_current || _dock)
         return NO;
     return kill(_pid, SIGKILL) == 0;
 }

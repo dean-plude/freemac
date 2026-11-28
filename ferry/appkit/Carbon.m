@@ -32,6 +32,8 @@
 #import "AWayfire.h"
 #include <Carbon/Carbon.h>
 #include <math.h>
+#include <errno.h>
+#include <signal.h>
 #include <unistd.h>
 
 /* Something to hand out where Carbon hands out an opaque reference. */
@@ -963,6 +965,17 @@ static BOOL is_self(const ProcessSerialNumber *psn)
 {
     return psn && psn->highLongOfPSN == 0 && psn->lowLongOfPSN == kCurrentProcess;
 }
+static pid_t other_pid(const ProcessSerialNumber *psn)
+{
+    if (!psn || psn->highLongOfPSN != 1 || !psn->lowLongOfPSN || psn->lowLongOfPSN == (UInt32)getpid())
+        return 0;
+    return (pid_t)psn->lowLongOfPSN;
+}
+static NSRunningApplication *other_app(const ProcessSerialNumber *psn)
+{
+    pid_t pid = other_pid(psn);
+    return pid ? [NSRunningApplication runningApplicationWithProcessIdentifier:pid] : nil;
+}
 OSErr GetCurrentProcess(ProcessSerialNumber *psn)
 {
     if (!psn)
@@ -987,14 +1000,29 @@ OSStatus GetProcessPID(const ProcessSerialNumber *psn, pid_t *pid)
 {
     if (!pid)
         return paramErr;
-    if (!is_self(psn))
+    if (is_self(psn)) {
+        *pid = getpid();
+        return noErr;
+    }
+    pid_t other = other_pid(psn);
+    if (!other)
         return procNotFound;
-    *pid = getpid();
+    *pid = other;
     return noErr;
 }
+/* Another process's number is {1, its pid} (freemac 1.274: Hammerspoon
+ * brings another app forward by it). */
 OSStatus GetProcessForPID(pid_t pid, ProcessSerialNumber *psn)
 {
-    return pid == getpid() ? GetCurrentProcess(psn) : procNotFound;
+    if (pid == getpid())
+        return GetCurrentProcess(psn);
+    if (!psn)
+        return paramErr;
+    if (pid <= 0 || (kill(pid, 0) != 0 && errno != EPERM && ![NSRunningApplication runningApplicationWithProcessIdentifier:pid]))
+        return procNotFound;
+    psn->highLongOfPSN = 1;
+    psn->lowLongOfPSN = (UInt32)pid;
+    return noErr;
 }
 OSErr SameProcess(const ProcessSerialNumber *a, const ProcessSerialNumber *b, Boolean *result)
 {
@@ -1077,7 +1105,13 @@ OSStatus TransformProcessType(const ProcessSerialNumber *psn, UInt32 type)
         [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     return noErr;
 }
-OSErr SetFrontProcess(const ProcessSerialNumber *psn) { return is_self(psn) ? noErr : procNotFound; }
+OSErr SetFrontProcess(const ProcessSerialNumber *psn)
+{
+    if (is_self(psn))
+        return noErr;
+    NSRunningApplication *app = other_app(psn);
+    return !app ? procNotFound : [app activateWithOptions:0] ? noErr : procNotFound;
+}
 /* CoreProcessServices, the older private names for the same calls, which
  * SWT still uses to name the app before its menu bar exists (freemac 1.NEXT,
  * DBeaver). The serial numbers are laid out as ProcessSerialNumber. */
@@ -1098,8 +1132,12 @@ OSErr CPSSetProcessName(ProcessSerialNumber *psn, const char *name)
 OSErr SetFrontProcessWithOptions(const ProcessSerialNumber *psn, OptionBits options) { return SetFrontProcess(psn); }
 OSErr ShowHideProcess(const ProcessSerialNumber *psn, Boolean visible)
 {
-    if (!is_self(psn))
-        return procNotFound;
+    if (!is_self(psn)) {
+        NSRunningApplication *app = other_app(psn);
+        if (!app)
+            return procNotFound;
+        return (visible ? [app unhide] : [app hide]) ? noErr : procNotFound;
+    }
     if (visible)
         [NSApp unhide:nil];
     else
@@ -1538,6 +1576,7 @@ static id copy_value(id value) { return value ? [value retain] : nil; }
 
 static id ax_bool(BOOL b) { return b ? (id)kCFBooleanTrue : (id)kCFBooleanFalse; }
 
+static BOOL window_minimized(NSDictionary *w);
 static AXValueRef point_value(CGPoint p) { return AXValueCreate(kAXValueTypeCGPoint, &p); }
 static AXValueRef size_value(CGSize s) { return AXValueCreate(kAXValueTypeCGSize, &s); }
 
@@ -1622,14 +1661,19 @@ static AXError application_attribute(AAXElement *e, NSString *a, id *out)
         *out = [@"AXApplication" retain];
         return kAXErrorSuccess;
     }
-    if ([a isEqual:@"AXHidden"]) {
-        *out = ax_bool(NO);
-        return kAXErrorSuccess;
-    }
     NSArray *windows = wayfire_windows();
     if (!windows)
         return kAXErrorCannotComplete;
     NSArray *mine = windows_of(e, windows);
+    /* hidden: it has windows and every one is minimized (freemac 1.274) */
+    if ([a isEqual:@"AXHidden"]) {
+        BOOL hidden = [mine count] > 0;
+        for (NSDictionary *w in mine)
+            if (!window_minimized(w))
+                hidden = NO;
+        *out = ax_bool(hidden);
+        return kAXErrorSuccess;
+    }
     if ([a isEqual:@"AXTitle"]) {
         NSString *title = e->pid == getpid() ? app_name() : e->appID ?: [mine firstObject][@"app-id"];
         *out = [([title isKindOfClass:[NSString class]] ? title : @"") retain];
@@ -1740,7 +1784,7 @@ static BOOL settable(AAXElement *e, NSString *a)
     if (e->kind == AX_WINDOW)
         return [@[ @"AXPosition", @"AXSize", @"AXMinimized", @"AXFullScreen", @"AXMain", @"AXFocused" ]
             containsObject:a];
-    return e->kind == AX_APPLICATION && [a isEqual:@"AXFrontmost"];
+    return e->kind == AX_APPLICATION && ([a isEqual:@"AXFrontmost"] || [a isEqual:@"AXHidden"]);
 }
 
 AXError AXUIElementIsAttributeSettable(AXUIElementRef element, CFStringRef attribute, Boolean *result)
@@ -1821,6 +1865,18 @@ AXError AXUIElementSetAttributeValue(AXUIElementRef element, CFStringRef attribu
             NSDictionary *w = [windows_of(e, windows) firstObject];
             return !windows ? kAXErrorCannotComplete : w ? focus([w[@"id"] longLongValue]) : kAXErrorNoValue;
         }
+        /* an app is hidden by minimizing its windows, and shown by bringing them back */
+        if (e->kind == AX_APPLICATION && [a isEqual:@"AXHidden"]) {
+            NSArray *windows = wayfire_windows();
+            if (!windows)
+                return kAXErrorCannotComplete;
+            BOOL on = [(id)value boolValue];
+            for (NSDictionary *w in windows_of(e, windows))
+                if (window_minimized(w) != on &&
+                    AWayfireError(AWayfireCall(@"wm-actions/set-minimized", @{@"view_id" : w[@"id"], @"state" : @(on)})))
+                    return kAXErrorCannotComplete;
+            return kAXErrorSuccess;
+        }
         return [names_for(e) containsObject:a] ? kAXErrorIllegalArgument : kAXErrorAttributeUnsupported;
     }
 }
@@ -1891,6 +1947,380 @@ AXError AXUIElementCopyElementAtPosition(AXUIElementRef application, float x, fl
     return r ? r : kAXErrorNoValue;
 }
 
+/* ---- several attributes at once, parameterized attributes (freemac 1.274) ---------- */
+
+AXError AXUIElementCopyMultipleAttributeValues(AXUIElementRef element, CFArrayRef attributes,
+                                               AXCopyMultipleAttributeOptions options,
+                                               CFArrayRef *values)
+{
+    if (!values || !attributes)
+        return kAXErrorIllegalArgument;
+    *values = NULL;
+    AXError r = usable(element);
+    if (r)
+        return r;
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *a in (NSArray *)attributes) {
+        CFTypeRef v = NULL;
+        AXError e = AXUIElementCopyAttributeValue(element, (CFStringRef)a, &v);
+        if (e) {
+            if (options & 1) /* kAXCopyMultipleAttributeOptionStopOnError */
+                return e;
+            AXValueRef err = AXValueCreate(kAXValueTypeAXError, &e);
+            [out addObject:(id)err];
+            [(id)err release];
+        } else {
+            [out addObject:v ? (id)v : [NSNull null]];
+            if (v)
+                [(id)v release];
+        }
+    }
+    *values = (CFArrayRef)[out copy];
+    return kAXErrorSuccess;
+}
+
+/* Ferry looks at other apps' windows, not inside them, so there are no
+ * parameterized attributes (text ranges and the like). */
+AXError AXUIElementCopyParameterizedAttributeNames(AXUIElementRef element, CFArrayRef *names)
+{
+    AXError r = usable(element);
+    if (r)
+        return r;
+    if (names)
+        *names = (CFArrayRef)[@[] copy];
+    return kAXErrorSuccess;
+}
+
+AXError AXUIElementCopyParameterizedAttributeValue(AXUIElementRef element, CFStringRef attribute, CFTypeRef parameter,
+                                                   CFTypeRef *result)
+{
+    if (result)
+        *result = NULL;
+    AXError r = usable(element);
+    return r ? r : kAXErrorParameterizedAttributeUnsupported;
+}
+
+AXError AXUIElementCopyActionDescription(AXUIElementRef element, CFStringRef action, CFStringRef *description)
+{
+    AXError r = usable(element);
+    if (r)
+        return r;
+    if (((AAXElement *)element)->kind != AX_WINDOW || ![(NSString *)action isEqual:@"AXRaise"])
+        return kAXErrorActionUnsupported;
+    if (description)
+        *description = (CFStringRef)[@"raise" copy];
+    return kAXErrorSuccess;
+}
+
+/* ---- AXObserver: what happens to other apps' windows (freemac 1.274) ---------------
+ *
+ * A Mac app learns of other apps' windows opening, closing, moving and
+ * taking focus from an AXObserver, one for each app it watches. Ferry
+ * hears of none of this from Wayfire as it happens, so one timer, shared by
+ * every observer, looks at Wayfire's windows four times a second and tells
+ * each observer what changed in its app since the last look. */
+
+typedef void (*FerryAXObserverCallback)(id observer, id element, CFStringRef notification, void *refcon);
+typedef void (*FerryAXObserverInfoCallback)(id observer, id element, CFStringRef notification,
+                                            CFDictionaryRef info, void *refcon);
+
+@interface AAXRegistration : NSObject {
+@public
+    AAXElement *element;
+    NSString *notification;
+    void *refcon;
+}
+@end
+@implementation AAXRegistration
+- (void)dealloc
+{
+    [element release];
+    [notification release];
+    [super dealloc];
+}
+@end
+
+@interface AAXObserver : NSObject {
+@public
+    pid_t pid;
+    FerryAXObserverCallback callback;
+    FerryAXObserverInfoCallback info_callback;
+    NSMutableArray *registrations;
+    CFRunLoopSourceRef source;
+    NSDictionary *last;   /* view id: what the window was at the last look */
+    int64_t last_focus;   /* this app's focused window then, or 0 */
+    BOOL was_frontmost, looked;
+}
+@end
+
+/* The observers with something to watch, not retained: each takes itself
+ * off when it goes. */
+static AAXObserver **live_observers;
+static size_t live_count, live_room;
+static NSTimer *observer_timer;
+
+static BOOL is_live(AAXObserver *o)
+{
+    for (size_t i = 0; i < live_count; i++)
+        if (live_observers[i] == o)
+            return YES;
+    return NO;
+}
+
+static void set_live(AAXObserver *o, BOOL on)
+{
+    if (on == is_live(o))
+        return;
+    if (on) {
+        if (live_count == live_room) {
+            live_room = live_room ? live_room * 2 : 8;
+            live_observers = realloc(live_observers, live_room * sizeof *live_observers);
+        }
+        live_observers[live_count++] = o;
+        return;
+    }
+    for (size_t i = 0; i < live_count; i++)
+        if (live_observers[i] == o) {
+            live_observers[i] = live_observers[--live_count];
+            return;
+        }
+}
+
+@implementation AAXObserver
+- (CFTypeID)_ferryCFTypeID { return (CFTypeID)[AAXObserver class]; }
+- (void)dealloc
+{
+    set_live(self, NO);
+    [registrations release];
+    [last release];
+    if (source) {
+        CFRunLoopSourceInvalidate(source);
+        CFRelease(source);
+    }
+    [super dealloc];
+}
+@end
+
+CFTypeID AXObserverGetTypeID(void) { return (CFTypeID)[AAXObserver class]; }
+
+static void source_perform(void *info) {}
+
+static AXError new_observer(pid_t pid, void *callback, void *info_callback, id *out)
+{
+    if (!out || pid <= 0 || (!callback && !info_callback))
+        return kAXErrorIllegalArgument;
+    *out = nil;
+    if (!AXIsProcessTrusted())
+        return kAXErrorAPIDisabled;
+    AAXObserver *o = [[AAXObserver alloc] init];
+    o->pid = pid;
+    o->callback = (FerryAXObserverCallback)callback;
+    o->info_callback = (FerryAXObserverInfoCallback)info_callback;
+    o->registrations = [[NSMutableArray alloc] init];
+    CFRunLoopSourceContext ctx = {0};
+    ctx.info = o;
+    ctx.perform = source_perform;
+    o->source = CFRunLoopSourceCreate(NULL, 0, &ctx);
+    *out = o;
+    return kAXErrorSuccess;
+}
+
+AXError AXObserverCreate(pid_t application, AXObserverCallback callback, AXObserverRef *outObserver)
+{
+    return new_observer(application, (void *)callback, NULL, (id *)outObserver);
+}
+
+AXError AXObserverCreateWithInfoCallback(pid_t application, AXObserverCallbackWithInfo callback,
+                                         AXObserverRef *outObserver)
+{
+    return new_observer(application, NULL, (void *)callback, (id *)outObserver);
+}
+
+CFRunLoopSourceRef AXObserverGetRunLoopSource(AXObserverRef observer)
+{
+    return [(id)observer isKindOfClass:[AAXObserver class]] ? ((AAXObserver *)observer)->source : NULL;
+}
+
+static NSString *window_title(NSDictionary *w)
+{
+    return [w[@"title"] isKindOfClass:[NSString class]] ? w[@"title"] : @"";
+}
+
+static BOOL window_minimized(NSDictionary *w)
+{
+    id state = w[@"state"];
+    id m = w[@"minimized"] ?: ([state isKindOfClass:[NSDictionary class]] ? state[@"minimized"] : nil);
+    return [m boolValue];
+}
+
+/* What the observer's app has now: view id: {title, frame, minimized}. */
+static NSDictionary *app_windows(AAXObserver *o, NSArray *windows, NSDictionary *pids)
+{
+    NSMutableDictionary *now = [NSMutableDictionary dictionary];
+    for (NSDictionary *w in windows) {
+        int64_t view = [w[@"id"] longLongValue];
+        if ([pids[@(view)] intValue] != o->pid)
+            continue;
+        NSRect f = json_rect(w[@"geometry"]);
+        now[@(view)] = @{
+            @"title" : window_title(w),
+            @"origin" : [NSValue valueWithPoint:f.origin],
+            @"size" : [NSValue valueWithSize:f.size],
+            @"minimized" : @(window_minimized(w)),
+        };
+    }
+    return now;
+}
+
+static void deliver(AAXObserver *o, AAXElement *target, NSString *notification)
+{
+    /* copied, as a callback may remove registrations */
+    for (AAXRegistration *r in [[o->registrations copy] autorelease]) {
+        if (![r->notification isEqual:notification])
+            continue;
+        AAXElement *on = r->element;
+        BOOL match = [on isEqual:target] ||
+                     (on->kind == AX_APPLICATION && target->kind == AX_WINDOW && on->pid == o->pid);
+        if (!match)
+            continue;
+        if (o->info_callback)
+            o->info_callback(o, target, (CFStringRef)notification, (CFDictionaryRef)@{}, r->refcon);
+        else
+            o->callback(o, target, (CFStringRef)notification, r->refcon);
+    }
+}
+
+static void look(AAXObserver *o, NSArray *windows, NSDictionary *pids, int64_t focus)
+{
+    NSDictionary *now = app_windows(o, windows, pids);
+    BOOL mine = [pids[@(focus)] intValue] == o->pid;
+    int64_t my_focus = mine ? focus : 0;
+    if (!o->looked) {
+        o->looked = YES;
+        o->last = [now retain];
+        o->last_focus = my_focus;
+        o->was_frontmost = mine;
+        return;
+    }
+    NSDictionary *before = o->last;
+    [o retain];
+    AAXElement *app = new_element(AX_APPLICATION, o->pid, nil, 0);
+    for (NSNumber *view in now) {
+        NSDictionary *n = now[view], *b = before[view];
+        AAXElement *w = new_element(AX_WINDOW, o->pid, nil, [view longLongValue]);
+        if (!b)
+            deliver(o, w, @"AXWindowCreated");
+        else {
+            if (![n[@"origin"] isEqual:b[@"origin"]])
+                deliver(o, w, @"AXWindowMoved");
+            if (![n[@"size"] isEqual:b[@"size"]])
+                deliver(o, w, @"AXWindowResized");
+            if (![n[@"title"] isEqual:b[@"title"]])
+                deliver(o, w, @"AXTitleChanged");
+            if ([n[@"minimized"] boolValue] != [b[@"minimized"] boolValue])
+                deliver(o, w, [n[@"minimized"] boolValue] ? @"AXWindowMiniaturized" : @"AXWindowDeminiaturized");
+        }
+        [w release];
+    }
+    for (NSNumber *view in before)
+        if (!now[view]) {
+            AAXElement *w = new_element(AX_WINDOW, o->pid, nil, [view longLongValue]);
+            deliver(o, w, @"AXUIElementDestroyed");
+            [w release];
+        }
+    if (my_focus && my_focus != o->last_focus) {
+        AAXElement *w = new_element(AX_WINDOW, o->pid, nil, my_focus);
+        deliver(o, w, @"AXFocusedWindowChanged");
+        deliver(o, w, @"AXMainWindowChanged");
+        [w release];
+    }
+    if (mine != o->was_frontmost)
+        deliver(o, app, mine ? @"AXApplicationActivated" : @"AXApplicationDeactivated");
+    [app release];
+    [o->last release];
+    o->last = [now retain];
+    o->last_focus = my_focus;
+    o->was_frontmost = mine;
+    [o release];
+}
+
+@interface AAXObserverTimer : NSObject
+@end
+@implementation AAXObserverTimer
++ (void)fire:(NSTimer *)t
+{
+    if (!live_count || !AWayfireAvailable())
+        return;
+    @autoreleasepool {
+        NSArray *windows = wayfire_windows();
+        NSDictionary *pids = window_pids();
+        if (!windows || !pids)
+            return;
+        int64_t focus = focused_view();
+        /* a callback may make or drop observers, so each is looked up again */
+        size_t n = live_count;
+        AAXObserver **now = malloc((n ? n : 1) * sizeof *now);
+        memcpy(now, live_observers, n * sizeof *now);
+        for (size_t i = 0; i < n; i++)
+            if (is_live(now[i]))
+                look(now[i], windows, pids, focus);
+        free(now);
+    }
+}
+@end
+
+AXError AXObserverAddNotification(AXObserverRef observer, AXUIElementRef element, CFStringRef notification,
+                                  void *refcon)
+{
+    if (![(id)observer isKindOfClass:[AAXObserver class]])
+        return kAXErrorInvalidUIElementObserver;
+    if (!notification)
+        return kAXErrorIllegalArgument;
+    AXError r = usable(element);
+    if (r)
+        return r;
+    AAXObserver *o = (AAXObserver *)observer;
+    for (AAXRegistration *x in o->registrations)
+        if ([x->element isEqual:(id)element] && [x->notification isEqual:(NSString *)notification])
+            return kAXErrorNotificationAlreadyRegistered;
+    AAXRegistration *x = [[AAXRegistration alloc] init];
+    x->element = [(id)element retain];
+    x->notification = [(NSString *)notification copy];
+    x->refcon = refcon;
+    [o->registrations addObject:x];
+    [x release];
+    set_live(o, YES);
+    if (!o->looked && AWayfireAvailable()) {
+        NSArray *windows = wayfire_windows();
+        NSDictionary *pids = window_pids();
+        if (windows && pids)
+            look(o, windows, pids, focused_view());
+    }
+    if (!observer_timer) {
+        observer_timer = [[NSTimer timerWithTimeInterval:0.25 target:[AAXObserverTimer class]
+                                                selector:@selector(fire:) userInfo:nil repeats:YES] retain];
+        [[NSRunLoop mainRunLoop] addTimer:observer_timer forMode:NSRunLoopCommonModes];
+    }
+    return kAXErrorSuccess;
+}
+
+AXError AXObserverRemoveNotification(AXObserverRef observer, AXUIElementRef element, CFStringRef notification)
+{
+    if (![(id)observer isKindOfClass:[AAXObserver class]])
+        return kAXErrorInvalidUIElementObserver;
+    AAXObserver *o = (AAXObserver *)observer;
+    for (NSUInteger i = 0; i < [o->registrations count]; i++) {
+        AAXRegistration *x = o->registrations[i];
+        if ([x->element isEqual:(id)element] && [x->notification isEqual:(NSString *)notification]) {
+            [o->registrations removeObjectAtIndex:i];
+            if (![o->registrations count])
+                set_live(o, NO);
+            return kAXErrorSuccess;
+        }
+    }
+    return kAXErrorNotificationNotRegistered;
+}
+
 /* The keys these calls take, defined where the calls are (a program that
  * checks for a call before using it weak-links its key too). */
 const CFStringRef kAXTrustedCheckOptionPrompt = (CFStringRef)@"AXTrustedCheckOptionPrompt";
@@ -1941,3 +2371,80 @@ static char carbon_ref_key;
 }
 - (const void *)eventRef { return objc_getAssociatedObject(self, &carbon_ref_key); }
 @end
+
+/* ---- text markers (freemac 1.274) ----------------------------------------------------
+ * An app's opaque note of a place in its text, which Ferry only keeps: it doesn't look
+ * inside other apps' text, so none comes from it. */
+
+@interface AAXTextMarker : NSObject {
+@public
+    NSData *bytes;
+}
+@end
+@implementation AAXTextMarker
+- (CFTypeID)_ferryCFTypeID { return (CFTypeID)[AAXTextMarker class]; }
+- (BOOL)isEqual:(id)o { return [o isKindOfClass:[AAXTextMarker class]] && [bytes isEqual:((AAXTextMarker *)o)->bytes]; }
+- (NSUInteger)hash { return [bytes hash]; }
+- (void)dealloc
+{
+    [bytes release];
+    [super dealloc];
+}
+@end
+
+@interface AAXTextMarkerRange : NSObject {
+@public
+    AAXTextMarker *start, *end;
+}
+@end
+@implementation AAXTextMarkerRange
+- (CFTypeID)_ferryCFTypeID { return (CFTypeID)[AAXTextMarkerRange class]; }
+- (void)dealloc
+{
+    [start release];
+    [end release];
+    [super dealloc];
+}
+@end
+
+CFTypeID AXTextMarkerGetTypeID(void) { return (CFTypeID)[AAXTextMarker class]; }
+CFTypeID AXTextMarkerRangeGetTypeID(void) { return (CFTypeID)[AAXTextMarkerRange class]; }
+
+CFTypeRef AXTextMarkerCreate(CFAllocatorRef allocator, const UInt8 *bytes, CFIndex length)
+{
+    if (length < 0 || (length && !bytes))
+        return NULL;
+    AAXTextMarker *m = [[AAXTextMarker alloc] init];
+    m->bytes = [[NSData alloc] initWithBytes:bytes length:(NSUInteger)length];
+    return m;
+}
+
+CFIndex AXTextMarkerGetLength(CFTypeRef marker)
+{
+    return [(id)marker isKindOfClass:[AAXTextMarker class]] ? (CFIndex)[((AAXTextMarker *)marker)->bytes length] : 0;
+}
+
+const UInt8 *AXTextMarkerGetBytePtr(CFTypeRef marker)
+{
+    return [(id)marker isKindOfClass:[AAXTextMarker class]] ? [((AAXTextMarker *)marker)->bytes bytes] : NULL;
+}
+
+CFTypeRef AXTextMarkerRangeCreate(CFAllocatorRef allocator, CFTypeRef start, CFTypeRef end)
+{
+    if (![(id)start isKindOfClass:[AAXTextMarker class]] || ![(id)end isKindOfClass:[AAXTextMarker class]])
+        return NULL;
+    AAXTextMarkerRange *r = [[AAXTextMarkerRange alloc] init];
+    r->start = [(id)start retain];
+    r->end = [(id)end retain];
+    return r;
+}
+
+CFTypeRef AXTextMarkerRangeCopyStartMarker(CFTypeRef range)
+{
+    return [(id)range isKindOfClass:[AAXTextMarkerRange class]] ? [((AAXTextMarkerRange *)range)->start retain] : NULL;
+}
+
+CFTypeRef AXTextMarkerRangeCopyEndMarker(CFTypeRef range)
+{
+    return [(id)range isKindOfClass:[AAXTextMarkerRange class]] ? [((AAXTextMarkerRange *)range)->end retain] : NULL;
+}

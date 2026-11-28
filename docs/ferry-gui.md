@@ -3396,6 +3396,19 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Hammerspoon automates the desktop (freemac 1.274, Ferry 0.97.0)
+
+Hammerspoon 1.0.0 installs from its official zip and runs the Lua config in `~/.hammerspoon/init.lua`. Alerts, timers, the clipboard, its menu bar item, drawing with `hs.canvas` and its console all work; hotkeys move and tile other apps' windows; `hs.window.filter` hears windows open, move and minimise; and `hs.application` lists running apps, brings one to the front and hides one. Hammerspoon works almost entirely on other apps, through accessibility, Carbon's process calls and the window server's private calls, so it needed Ferry to see past its own process:
+
+- **Accessibility observers.** `AXObserverCreate`, `AXObserverAddNotification` and the rest, with the observer's run-loop source. Ferry has no window server to send notifications, so one shared timer on the main run loop looks at each watched app four times a second: its windows (title, place, size, minimised), the focused window and the app in front. What changed is delivered as AXWindowCreated, AXUIElementDestroyed, AXWindowMoved, AXWindowResized, AXTitleChanged, AXWindowMiniaturized and AXWindowDeminiaturized, AXFocusedWindowChanged, AXMainWindowChanged and AXApplicationActivated and Deactivated. A notification registered on an app's element also covers that app's windows, as on a Mac.
+- **More accessibility calls.** `AXUIElementCopyMultipleAttributeValues` (an attribute that fails goes in as an error value, or stops the call when asked), parameterized attribute names and values (none yet), action descriptions, the text marker types, and AXHidden on an app: reading it says whether all its windows are minimised, and setting it minimises them, which is how Hammerspoon hides an app.
+- **Other apps' process numbers.** `GetProcessForPID`, `GetProcessPID`, `SetFrontProcess` and `ShowHideProcess` now reach other running apps, not only the caller.
+- **The Dock.** Hammerspoon's Spaces support looks for the running app called com.apple.dock and reads strings from its bundle. Ferry lists the desktop (the compositor, found by asking its socket who is on the other end) as that app, with a small bundle in the cache folder holding the strings. It is never hidden, activated or quit, so nothing can stop the desktop through it. Spaces calls (`SLSCopyManagedDisplaySpaces` and friends) report one space on each display.
+- **Displays.** Gamma tables (`CGGetDisplayTransferByTable` and the rest), display configuration transactions, display modes and brightness.
+- **The rest.** `CGSEventIsAppUnresponsive`, `CGEventPostToPSN`, keyboard lock state, `NSHost`, `CFAttributedStringGetTypeID`, `NSAllMapTableKeys` and `NSAllMapTableValues`, replacing a file while keeping its backup, the older bezier path element names, and constants whose names end in Value (`NSAccessibilityPointsUnitValue`) are now read as strings when Ferry doesn't have them, so the app gets their names instead of crashing.
+
+Not there yet: other apps' windows are what the desktop reports, so Hammerspoon can't read their buttons, menus or text, and the accessibility notifications arrive up to a quarter of a second late.
+
 ## Firefox draws pages (freemac 1.273, Ferry 0.96.0)
 
 Firefox 161 installs from its official disk image and opens its window. Its tabs, toolbar and pages are drawn by its own engine, WebRender, through OpenGL; pages take clicks and typing, run their scripts and draw on a canvas, and typing an address in the bar goes there. Firefox splits itself into processes as it does on a Mac: the browser, a content process for pages and a GPU process for drawing. What it needed:

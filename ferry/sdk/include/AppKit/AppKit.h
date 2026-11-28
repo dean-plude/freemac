@@ -418,6 +418,10 @@ APPKIT_EXTERN NSTextTabOptionKey const NSTabColumnTerminatorsAttributeName;
 @property (readonly) CGFloat defaultTabInterval;
 /* twelve left tabs 28 points apart unless set */
 @property (readonly, copy) NSArray<NSTextTab *> *tabStops;
+/* kept, not yet used in laying out text (freemac 1.274) */
+@property (readonly) float hyphenationFactor, tighteningFactorForTruncation;
+@property (readonly) BOOL usesDefaultHyphenation, allowsDefaultTighteningForTruncation;
+@property (readonly) NSInteger headerLevel;
 @end
 @interface NSMutableParagraphStyle : NSParagraphStyle
 @property NSTextAlignment alignment;
@@ -428,6 +432,9 @@ APPKIT_EXTERN NSTextTabOptionKey const NSTabColumnTerminatorsAttributeName;
 @property CGFloat minimumLineHeight, maximumLineHeight, lineHeightMultiple;
 @property CGFloat defaultTabInterval;
 @property (copy) NSArray<NSTextTab *> *tabStops;
+@property float hyphenationFactor, tighteningFactorForTruncation;
+@property BOOL usesDefaultHyphenation, allowsDefaultTighteningForTruncation;
+@property NSInteger headerLevel;
 - (void)addTabStop:(NSTextTab *)tab;
 - (void)removeTabStop:(NSTextTab *)tab;
 - (void)setParagraphStyle:(NSParagraphStyle *)style;
@@ -483,6 +490,11 @@ typedef NS_ENUM(NSUInteger, NSBezierPathElement) {
     NSBezierPathElementMoveTo = 0, NSBezierPathElementLineTo = 1, NSBezierPathElementCurveTo = 2,
     NSBezierPathElementClosePath = 3,
 };
+/* the older names */
+enum {
+    NSMoveToBezierPathElement = NSBezierPathElementMoveTo, NSLineToBezierPathElement = NSBezierPathElementLineTo,
+    NSCurveToBezierPathElement = NSBezierPathElementCurveTo, NSClosePathBezierPathElement = NSBezierPathElementClosePath,
+};
 
 @interface NSBezierPath : NSObject <NSCopying>
 + (NSBezierPath *)bezierPath;
@@ -494,6 +506,11 @@ typedef NS_ENUM(NSUInteger, NSBezierPathElement) {
 + (void)strokeLineFromPoint:(NSPoint)a toPoint:(NSPoint)b;
 + (void)clipRect:(NSRect)rect;
 @property (class) CGFloat defaultLineWidth;
+@property (class) CGFloat defaultMiterLimit;
+@property (class) CGFloat defaultFlatness;
+@property (class) NSLineCapStyle defaultLineCapStyle;
+@property (class) NSLineJoinStyle defaultLineJoinStyle;
+@property (class) NSWindingRule defaultWindingRule;
 - (void)moveToPoint:(NSPoint)p;
 - (void)lineToPoint:(NSPoint)p;
 - (void)curveToPoint:(NSPoint)p controlPoint1:(NSPoint)c1 controlPoint2:(NSPoint)c2;
@@ -4819,6 +4836,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 #import <AppKit/AppKitZed.h>
 /* ---- what Stats calls besides (AppKitStats.m), (freemac 1.271) */
 #import <AppKit/AppKitStats.h>
+/* ---- what Hammerspoon calls besides (AppKitHammerspoon.m), (freemac 1.274) */
+#import <AppKit/AppKitHammerspoon.h>
 
 /* ---- OpenGL: NSOpenGLPixelFormat, NSOpenGLContext, NSOpenGLView (NSOpenGL.m)
  * (freemac 1.235, Ferry 0.59.0) */

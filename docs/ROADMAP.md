@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.274 "Hammerspoon" (done)
+
+Ferry 0.97.0: Hammerspoon 1.0.0, the Mac automation app, from its official download, loads its Lua config and runs it: hotkeys move and tile other apps' windows, window filters hear windows open, move and minimise, and it can list, switch to and hide other apps. Hammerspoon drives the whole desktop through accessibility and the window server's private calls, so it tested how much of another app Ferry can see and change. DBeaver, the database tool, also runs from its official download.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Accessibility observers: an app hears when another app's windows open, close, move, resize, change title, minimise or take focus, and when apps come to the front | Ferry HIServices | done |
+| 2 | Several attributes in one call, parameterized attribute lists, action descriptions, text markers, and hiding an app through its AXHidden attribute | Ferry HIServices | done |
+| 3 | Other apps' process numbers: GetProcessForPID, SetFrontProcess and ShowHideProcess reach other running apps | Ferry Carbon | done |
+| 4 | The desktop itself answers as the Dock (com.apple.dock), which is never hidden or quit, and Spaces calls report one space on each display | Ferry AppKit / CoreGraphics | done |
+| 5 | Display gamma tables, display configuration, display modes and brightness calls | Ferry CoreGraphics | done |
+| 6 | NSHost, keyboard lock state, events posted to a process, attributed string types, map table keys and values, replacing a file with its backup kept, and other calls Hammerspoon makes | Ferry Foundation / AppKit | done |
+| 7 | Constants whose names end in Value read as strings when an app uses one Ferry doesn't have, rather than crash | Ferry loader | done |
+| 8 | Hammerspoon runs its config: alerts, timers, clipboard, menu bar item, drawing, hotkeys that tile windows, window filters | Ferry / Hammerspoon | done |
+| 9 | DBeaver CE 26.2.5, the database tool written in Java with Eclipse SWT, from its official download: opens, browses a database in its navigator and runs queries in its SQL editor with autocomplete and shortcut keys | Ferry / DBeaver | done |
+
 ## 1.273 "Firefox" (done)
 
 Ferry 0.96.0: Firefox 161, from its official Mac download, opens its window, draws its tabs, toolbar and pages with its own engine (WebRender, through OpenGL), takes clicks and typing in pages and runs their scripts, and goes where you type in its address bar. Firefox runs each page in a helper process and draws in another, so it tested how Ferry's processes talk to each other, how its OpenGL hands drawings to Core Animation, and how its heap matches a Mac's.

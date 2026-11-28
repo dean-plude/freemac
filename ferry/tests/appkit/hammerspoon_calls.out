@@ -1,0 +1,24 @@
+gamma: capacity 256, set 0, get 0 with 256 samples, mid 0.252
+formula: 0.0 to 1.0, gamma 2.0
+restored: mid 0.502
+unchanged: 0
+moved: 1001
+cancel: 0
+modes: 1, current 0, depth 32 density 1, the display's size 1
+host: has names 1, localhost among them 1, has addresses 1, named 1
+localhost resolves: 1
+keys over 1: b c
+byte ranges: 1 with 5 bytes
+replaced: 1, now "new", backup "old", new file gone 1
+map table keys: 2
+attributed string type: 1
+forced default: 0
+paragraph: hyphenation 0.0, tightening 0.05
+copied: hyphenation 0.5, tightening allowed 1
+flattened: more than 4 segments 1, curves left 0, same end 1
+defaults: flatness 0.25, new path 0.25
+text marker: 3 bytes, the last 3
+desktop picture: set 1, read back 1
+settings: [background]
+image = DIR/a \#1.png
+exit=0
