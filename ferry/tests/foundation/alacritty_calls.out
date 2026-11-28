@@ -1,0 +1,5 @@
+the observer stopped the waker: yes
+the waker fired a few times, not without end: yes
+exec of /bin/zsh: "started", exit 0
+posix_spawn of /bin/zsh: "spawned", exit 0
+exit=0

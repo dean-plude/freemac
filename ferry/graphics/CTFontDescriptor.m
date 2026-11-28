@@ -431,14 +431,42 @@ static NSArray *matching_faces(NSDictionary *a)
     }];
 }
 
+/* A face of the installed family standing in for a Mac one (DejaVu Sans
+ * Mono for Menlo), named as the Mac family's: an app that asks for Menlo's
+ * faces looks for that family in what it gets back, and asks for them again
+ * by those names (freemac 1.272, Alacritty) */
+static NSDictionary *named_for(NSDictionary *face, NSString *mac)
+{
+    NSMutableDictionary *f = [[face mutableCopy] autorelease];
+    NSString *style = face[(id)kCTFontStyleNameAttribute];
+    if (!style.length || [style caseInsensitiveCompare:@"Book"] == NSOrderedSame ||
+        [style caseInsensitiveCompare:@"Roman"] == NSOrderedSame)
+        style = @"Regular";
+    BOOL regular = [style isEqualToString:@"Regular"];
+    f[(id)kCTFontFamilyNameAttribute] = mac;
+    f[(id)kCTFontStyleNameAttribute] = style;
+    f[(id)kCTFontDisplayNameAttribute] = regular ? mac : [NSString stringWithFormat:@"%@ %@", mac, style];
+    f[(id)kCTFontNameAttribute] = [NSString stringWithFormat:@"%@-%@",
+        [mac stringByReplacingOccurrencesOfString:@" " withString:@""],
+        [style stringByReplacingOccurrencesOfString:@" " withString:@""]];
+    return f;
+}
+
 CFArrayRef CTFontDescriptorCreateMatchingFontDescriptors(CTFontDescriptorRef descriptor, CFSetRef mandatoryAttributes)
 {
     (void)mandatoryAttributes;
-    NSArray *faces = matching_faces(attrs_of(descriptor));
+    NSDictionary *a = attrs_of(descriptor);
+    NSArray *faces = matching_faces(a);
     if (!faces.count)
         return NULL;
+    NSString *asked = a[(id)kCTFontFamilyNameAttribute];
+    NSString *got = faces[0][(id)kCTFontFamilyNameAttribute];
+    BOOL standin = [asked isKindOfClass:[NSString class]] && [got isKindOfClass:[NSString class]] &&
+                   [squeeze(asked) caseInsensitiveCompare:squeeze(got)] != NSOrderedSame;
     NSMutableArray *out = [[NSMutableArray alloc] initWithCapacity:faces.count];
     for (NSDictionary *f in faces) {
+        if (standin)
+            f = named_for(f, asked);
         CTFontDescriptorRef d = make_descriptor(f);
         [out addObject:(id)d];
         CFRelease(d);

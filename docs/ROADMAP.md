@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.272 "Alacritty" (done)
+
+Ferry 0.95.0: Alacritty 0.14.0, the GPU terminal written in Rust, from its official download, opens a window, starts a shell, takes typing and draws the shell's output with OpenGL. Alacritty brings its own copy of winit, glutin and crossfont, the Rust libraries that talk to Cocoa, OpenGL and Core Text, so it tested how closely Ferry's run loop, OpenGL pixel formats and font lists match a Mac's.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A due run-loop timer fires after the loop's BeforeWaiting observers, which may push it back, as on a Mac (winit's waker kept the window from ever drawing) | Ferry Foundation | done |
+| 2 | An OpenGL pixel format's colour size counts alpha, 32 for RGBA8888, as a Mac reports it | Ferry OpenGL | done |
+| 3 | Programs that start /bin/zsh, the shell every Mac has, get bash when zsh isn't installed | Ferry | done |
+| 4 | Menlo and the other Mac font families match in font collections, with Mac style and PostScript names | Ferry Core Text | done |
+| 5 | Alacritty opens a shell, types and runs commands | Ferry / Alacritty | done |
+
 ## 1.271 "Stats in the menu bar" (done)
 
 Ferry 0.94.0: Stats 3.1.1, the system monitor, from its official download, starts in under a second and shows live CPU, memory, disk and network readings in the menu bar. Clicking an item opens its panel (Network: speeds, usage history, connectivity). Stats is a Swift app that reads the machine the way a Mac's monitors do, so this release adds those readings and fixes two places where Swift classes and Ferry's runtime disagreed.

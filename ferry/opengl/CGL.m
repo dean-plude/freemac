@@ -498,7 +498,11 @@ CGLError CGLDescribePixelFormat(CGLPixelFormatObj p, GLint pix_num, CGLPixelForm
     case kCGLPFATripleBuffer: *value = 0; break;
     case kCGLPFAStereo: *value = 0; break;
     case kCGLPFAAuxBuffers: *value = 0; break;
-    case kCGLPFAColorSize: *value = cfg(c, EGL_RED_SIZE) + cfg(c, EGL_GREEN_SIZE) + cfg(c, EGL_BLUE_SIZE); break;
+    /* a Mac counts alpha in the colour size, 32 for RGBA8888, and apps such
+     * as Alacritty (glutin) take the alpha size off it (freemac 1.272) */
+    case kCGLPFAColorSize:
+        *value = cfg(c, EGL_RED_SIZE) + cfg(c, EGL_GREEN_SIZE) + cfg(c, EGL_BLUE_SIZE) + cfg(c, EGL_ALPHA_SIZE);
+        break;
     case kCGLPFAAlphaSize: *value = cfg(c, EGL_ALPHA_SIZE); break;
     case kCGLPFADepthSize: *value = cfg(c, EGL_DEPTH_SIZE); break;
     case kCGLPFAStencilSize: *value = cfg(c, EGL_STENCIL_SIZE); break;
