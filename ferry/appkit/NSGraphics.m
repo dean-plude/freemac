@@ -914,6 +914,17 @@ NSFont *ADefaultFont(void) { return [NSFont systemFontOfSize:13]; }
 
 /* the tab stops a style was given (freemac 1.224) */
 static char tab_stops_key;
+/* the settings Core Text's paragraph style has no place for (hyphenation,
+ * tightening, header level; freemac 1.274), kept as a dictionary beside
+ * the tab stops and copied with them */
+static char extras_key;
+static id extra(NSParagraphStyle *p, NSString *key) { return [objc_getAssociatedObject(p, &extras_key) objectForKey:key]; }
+static void set_extra(NSParagraphStyle *p, NSString *key, id value)
+{
+    NSMutableDictionary *d = [[objc_getAssociatedObject(p, &extras_key) mutableCopy] autorelease] ?: [NSMutableDictionary dictionary];
+    [d setValue:value forKey:key];
+    objc_setAssociatedObject(p, &extras_key, [d count] ? [[d copy] autorelease] : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 
 @implementation NSParagraphStyle
 + (NSParagraphStyle *)defaultParagraphStyle
@@ -960,6 +971,7 @@ static char tab_stops_key;
     memcpy(p->values, values, sizeof values);
     objc_setAssociatedObject(p, &tab_stops_key, objc_getAssociatedObject(self, &tab_stops_key),
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(p, &extras_key, objc_getAssociatedObject(self, &extras_key), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return p;
 }
 - (NSArray *)tabStops
@@ -997,6 +1009,16 @@ static char tab_stops_key;
 - (CGFloat)maximumLineHeight { return values[kCTParagraphStyleSpecifierMaximumLineHeight]; }
 - (CGFloat)lineHeightMultiple { return values[kCTParagraphStyleSpecifierLineHeightMultiple]; }
 - (CGFloat)defaultTabInterval { return values[kCTParagraphStyleSpecifierDefaultTabInterval]; }
+/* kept, not yet used in laying out text: no hyphens are put in, no line is tightened */
+- (float)hyphenationFactor { return [extra(self, @"hyphenationFactor") floatValue]; }
+- (BOOL)usesDefaultHyphenation { return [extra(self, @"usesDefaultHyphenation") boolValue]; }
+- (float)tighteningFactorForTruncation
+{
+    NSNumber *n = extra(self, @"tighteningFactorForTruncation");
+    return n ? [n floatValue] : 0.05f;
+}
+- (BOOL)allowsDefaultTighteningForTruncation { return [extra(self, @"allowsDefaultTighteningForTruncation") boolValue]; }
+- (NSInteger)headerLevel { return [extra(self, @"headerLevel") integerValue]; }
 @end
 
 @implementation NSMutableParagraphStyle
@@ -1037,6 +1059,8 @@ static char tab_stops_key;
 {
     objc_setAssociatedObject(self, &tab_stops_key, style ? objc_getAssociatedObject(style, &tab_stops_key) : nil,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(self, &extras_key, style ? objc_getAssociatedObject(style, &extras_key) : nil,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     GParagraphStyle *s = (GParagraphStyle *)style;
     alignment = s ? s->alignment : kCTTextAlignmentNatural;
     lineBreakMode = s ? s->lineBreakMode : 0;
@@ -1046,6 +1070,14 @@ static char tab_stops_key;
     else
         memset(values, 0, sizeof values);
 }
+- (void)setHyphenationFactor:(float)f { set_extra(self, @"hyphenationFactor", f ? @(f) : nil); }
+- (void)setUsesDefaultHyphenation:(BOOL)b { set_extra(self, @"usesDefaultHyphenation", b ? @YES : nil); }
+- (void)setTighteningFactorForTruncation:(float)f { set_extra(self, @"tighteningFactorForTruncation", @(f)); }
+- (void)setAllowsDefaultTighteningForTruncation:(BOOL)b
+{
+    set_extra(self, @"allowsDefaultTighteningForTruncation", b ? @YES : nil);
+}
+- (void)setHeaderLevel:(NSInteger)l { set_extra(self, @"headerLevel", l ? @(l) : nil); }
 @end
 
 /* ---- tab stops (freemac 1.224) ---- */
@@ -1340,6 +1372,11 @@ static NSAttributedString *with_default_font(NSAttributedString *s)
 /* ---- NSBezierPath -------------------------------------------------------------------- */
 
 static CGFloat default_line_width = 1;
+/* the class's other defaults, for paths made after they are set (freemac 1.274) */
+static CGFloat default_miter = 10, default_flatness = 0.6;
+static NSLineCapStyle default_cap = NSLineCapStyleButt;
+static NSLineJoinStyle default_join = NSLineJoinStyleMiter;
+static NSWindingRule default_rule = NSWindingRuleNonZero;
 
 @implementation NSBezierPath {
     CGMutablePathRef _path;
@@ -1383,14 +1420,27 @@ static CGFloat default_line_width = 1;
 + (void)clipRect:(NSRect)rect { if (current_cg()) CGContextClipToRect(current_cg(), rect); }
 + (CGFloat)defaultLineWidth { return default_line_width; }
 + (void)setDefaultLineWidth:(CGFloat)w { default_line_width = w; }
++ (CGFloat)defaultMiterLimit { return default_miter; }
++ (void)setDefaultMiterLimit:(CGFloat)m { default_miter = m; }
++ (CGFloat)defaultFlatness { return default_flatness; }
++ (void)setDefaultFlatness:(CGFloat)f { default_flatness = f; }
++ (NSLineCapStyle)defaultLineCapStyle { return default_cap; }
++ (void)setDefaultLineCapStyle:(NSLineCapStyle)c { default_cap = c; }
++ (NSLineJoinStyle)defaultLineJoinStyle { return default_join; }
++ (void)setDefaultLineJoinStyle:(NSLineJoinStyle)j { default_join = j; }
++ (NSWindingRule)defaultWindingRule { return default_rule; }
++ (void)setDefaultWindingRule:(NSWindingRule)r { default_rule = r; }
 
 - (instancetype)init
 {
     if ((self = [super init])) {
         _path = CGPathCreateMutable();
         _lineWidth = default_line_width;
-        _miter = 10;
-        _flatness = 0.6;
+        _miter = default_miter;
+        _flatness = default_flatness;
+        _cap = default_cap;
+        _join = default_join;
+        _rule = default_rule;
     }
     return self;
 }

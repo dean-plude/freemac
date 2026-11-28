@@ -144,52 +144,8 @@ static char kFileWrapperIcon, kTemporaryAttributes, kImageInterpolation, kPatter
 }
 @end
 
-static CGFloat default_flatness = 0.6;
-
-@implementation NSBezierPath (FerrySWT)
-+ (CGFloat)defaultFlatness { return default_flatness; }
-+ (void)setDefaultFlatness:(CGFloat)flatness { default_flatness = flatness; }
-/* the path with its curves as runs of short lines */
-- (NSBezierPath *)bezierPathByFlatteningPath
-{
-    NSBezierPath *flat = [NSBezierPath bezierPath];
-    [flat setWindingRule:[self windingRule]];
-    NSPoint cur = NSZeroPoint, start = NSZeroPoint;
-    for (NSInteger i = 0; i < [self elementCount]; i++) {
-        NSPoint p[3];
-        switch ([self elementAtIndex:i associatedPoints:p]) {
-        case NSBezierPathElementMoveTo:
-            [flat moveToPoint:p[0]];
-            cur = start = p[0];
-            break;
-        case NSBezierPathElementLineTo:
-            [flat lineToPoint:p[0]];
-            cur = p[0];
-            break;
-        case NSBezierPathElementCurveTo: {
-            CGFloat len = hypot(p[0].x - cur.x, p[0].y - cur.y) + hypot(p[1].x - p[0].x, p[1].y - p[0].y) +
-                          hypot(p[2].x - p[1].x, p[2].y - p[1].y);
-            int n = (int)fmin(fmax(ceil(len / fmax(default_flatness * 4, 0.5)), 2), 200);
-            for (int k = 1; k <= n; k++) {
-                CGFloat t = (CGFloat)k / n, u = 1 - t;
-                CGFloat a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-                [flat lineToPoint:NSMakePoint(a * cur.x + b * p[0].x + c * p[1].x + d * p[2].x,
-                                              a * cur.y + b * p[0].y + c * p[1].y + d * p[2].y)];
-            }
-            cur = p[2];
-            break;
-        }
-        case NSBezierPathElementClosePath:
-            [flat closePath];
-            cur = start;
-            break;
-        default:
-            break;
-        }
-    }
-    return flat;
-}
-@end
+/* a path made flat (bezierPathByFlatteningPath) and the default flatness are
+ * NSBezierPath's own, in AppKitHammerspoon.m and NSGraphics.m */
 
 /* ---- text ----------------------------------------------------------------------------- */
 

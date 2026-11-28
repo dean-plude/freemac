@@ -180,5 +180,45 @@ boolean_t CGDisplayFadeOperationInProgress(void);
 @protocol MTLDevice;
 id<MTLDevice> CGDirectDisplayCopyCurrentMetalDevice(CGDirectDisplayID display);
 #endif
+/* gamma and transfer tables (CGDisplayConfiguration.h's neighbour,
+ * CGDisplayGamma): kept per display and read back; the compositor's own
+ * colours are left as they are (freemac 1.274) */
+typedef float CGGammaValue;
+uint32_t CGDisplayGammaTableCapacity(CGDirectDisplayID display);
+CGError CGSetDisplayTransferByFormula(CGDirectDisplayID display, CGGammaValue redMin, CGGammaValue redMax,
+                                      CGGammaValue redGamma, CGGammaValue greenMin, CGGammaValue greenMax,
+                                      CGGammaValue greenGamma, CGGammaValue blueMin, CGGammaValue blueMax,
+                                      CGGammaValue blueGamma);
+CGError CGGetDisplayTransferByFormula(CGDirectDisplayID display, CGGammaValue *redMin, CGGammaValue *redMax,
+                                      CGGammaValue *redGamma, CGGammaValue *greenMin, CGGammaValue *greenMax,
+                                      CGGammaValue *greenGamma, CGGammaValue *blueMin, CGGammaValue *blueMax,
+                                      CGGammaValue *blueGamma);
+CGError CGSetDisplayTransferByTable(CGDirectDisplayID display, uint32_t tableSize, const CGGammaValue *redTable,
+                                    const CGGammaValue *greenTable, const CGGammaValue *blueTable);
+CGError CGGetDisplayTransferByTable(CGDirectDisplayID display, uint32_t capacity, CGGammaValue *redTable,
+                                    CGGammaValue *greenTable, CGGammaValue *blueTable, uint32_t *sampleCount);
+CGError CGSetDisplayTransferByByteTable(CGDirectDisplayID display, uint32_t tableSize, const uint8_t *redTable,
+                                        const uint8_t *greenTable, const uint8_t *blueTable);
+void CGDisplayRestoreColorSyncSettings(void);
+void CGDisplayForceToGray(boolean_t forceToGray);
+void CGDisplaySetInvertedPolarity(boolean_t invertedPolarity);
+
+/* display configuration (CGDisplayConfiguration.h): a configuration can be
+ * begun and cancelled; completing one that moves or mirrors a display is
+ * refused, as Ferry's compositor arranges its outputs itself */
+typedef uint32_t CGConfigureOption;
+enum { kCGConfigureForAppOnly = 0, kCGConfigureForSession = 1, kCGConfigurePermanently = 2 };
+CGError CGBeginDisplayConfiguration(CGDisplayConfigRef *config);
+CGError CGConfigureDisplayOrigin(CGDisplayConfigRef config, CGDirectDisplayID display, int32_t x, int32_t y);
+CGError CGConfigureDisplayMirrorOfDisplay(CGDisplayConfigRef config, CGDirectDisplayID display, CGDirectDisplayID master);
+CGError CGConfigureDisplayWithDisplayMode(CGDisplayConfigRef config, CGDirectDisplayID display, CGDisplayModeRef mode,
+                                          CFDictionaryRef options);
+CGError CGConfigureDisplayStereoOperation(CGDisplayConfigRef config, CGDirectDisplayID display, boolean_t stereo,
+                                          boolean_t forceBlueLine);
+CGError CGCancelDisplayConfiguration(CGDisplayConfigRef config);
+CGError CGCompleteDisplayConfiguration(CGDisplayConfigRef config, CGConfigureOption option);
+void CGRestorePermanentDisplayConfiguration(void);
+/* the display's IOKit framebuffer: none, as no IOKit driver drives it */
+io_service_t CGDisplayIOServicePort(CGDirectDisplayID display);
 __FERRY_END
 #endif
