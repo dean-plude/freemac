@@ -21,7 +21,9 @@ GPU, so it suits a program's windows and previews more than games.
   `.metallib`, built for Apple's GPUs, holds each shader as LLVM bitcode,
   and `ferry-airc` builds that bitcode again as x86-64 code, with the
   reflection the framework needs. It also notes which functions take
-  derivatives or wait at barriers. Its results are kept in the same cache.
+  derivatives or wait at barriers. It reads single texels and asks whether
+  a texture, sampler or buffer was bound, as Java's 2D shaders do. Its
+  results are kept in the same cache.
 - **`fw/`** is the framework: the device, buffers, textures and samplers,
   shader libraries and functions with their reflection and function
   constants, render and compute pipelines, depth and stencil states,
@@ -50,7 +52,9 @@ here, unless it links MetalKit.framework too, as Neovide does: only a program
 that draws with Metal links that. In a program that links neither, such as Python, the library asking for
 the device decides the same way: Blender's `bpy` module links Metal and not
 OpenGL, so it gets one, and its Workbench and EEVEE engines render with it,
-EEVEE's shadows included.
+EEVEE's shadows included. A library that links both, such as Java's 2D
+drawing in a Java app like DBeaver, gets a device only when this system has
+no OpenGL to draw with: Java tries Metal first, then OpenGL.
 `FERRY_METAL=1` turns Metal on for any program, and `FERRY_METAL=0` turns it
 off.
 

@@ -761,6 +761,21 @@ static BOOL choosable(NSMenuItem *item)
     return [[self _shownItem] title] ?: @"";
 }
 - (NSString *)title { return [self _shownTitle]; }
+/* the shown item's title and image, with room for the arrows, as the
+ * button's own size has (freemac 1.NEXT: SWT sizes its pop-ups by this) */
+- (NSSize)cellSize
+{
+    NSMenuItem *item = [self _shownItem];
+    CGFloat w = ALineSize(AAttributed([self _shownTitle], [self font] ?: ADefaultFont(), nil), NULL, NULL).width;
+    if ([item image])
+        w += fmin([[item image] size].width, 16) + 4;
+    NSControlSize size = [self controlSize];
+    if (size == NSControlSizeSmall)
+        return NSMakeSize(ceil(w) + 36, 19);
+    if (size == NSControlSizeMini)
+        return NSMakeSize(ceil(w) + 30, 15);
+    return NSMakeSize(ceil(w) + 42, 22);
+}
 /* For a pop-up list, the item with that title is chosen, added if need
  * be; a pull-down list's title is its first item's. */
 - (void)setTitle:(NSString *)title

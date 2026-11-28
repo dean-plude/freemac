@@ -361,7 +361,19 @@ static NSColor *cell_text_color(NSCell *cell, NSColor *own)
 - (BOOL)_isCheck { return [self _hasButtonType] && ([self _buttonType] == NSButtonTypeSwitch || [self _buttonType] == NSButtonTypeRadio); }
 - (NSSize)cellSize
 {
-    NSSize s = [super cellSize];
+    /* the title as given, in its own fonts, and an image beside it */
+    NSSize s;
+    NSImage *image = [self image];
+    if ([[self title] length]) {
+        s = ALineSize([self attributedTitle], NULL, NULL);
+        s = NSMakeSize(ceil(s.width) + 4, ceil(s.height) + 2);
+        if (image && [self imagePosition] != NSNoImage && [self imagePosition] != NSImageOnly)
+            s = NSMakeSize(s.width + [image size].width + 4, fmax(s.height, [image size].height));
+        else if (image && [self imagePosition] == NSImageOnly)
+            s = [image size];
+    } else {
+        s = [super cellSize];
+    }
     return [self _isCheck] ? NSMakeSize(s.width + 20, fmax(s.height, 16)) : NSMakeSize(s.width + 16, fmax(s.height, 20));
 }
 - (void)drawInteriorWithFrame:(NSRect)frame inView:(NSView *)view

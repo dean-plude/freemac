@@ -705,13 +705,69 @@ static void initialize_class(Class cls)
     pthread_mutex_unlock(&init_lock);
 }
 
+/* ---- zombies (NSZombieEnabled) ----------------------------------------------- */
+
+Class objc_allocateClassPair(Class superclass, const char *name, size_t extra);
+void objc_registerClassPair(Class cls);
+
+int ferry_objc_zombies_enabled(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("NSZombieEnabled");
+        on = e && (*e == 'Y' || *e == 'y' || *e == '1');
+    }
+    return on;
+}
+
+/* _NSZombie_<name>: a root class with no methods, so every message to an
+ * object of it comes to ferry_objc_lookup */
+Class ferry_objc_zombie_class(Class cls)
+{
+    static pthread_mutex_t zombie_lock = PTHREAD_MUTEX_INITIALIZER;
+    if (!cls)
+        return NULL;
+    struct fclass_rt *crt = class_rt(cls);
+    if (crt->flags & (RT_ZOMBIE | RT_STATIC_INSTANCES))
+        return NULL;
+    char name[512];
+    snprintf(name, sizeof name, "_NSZombie_%s", crt->name);
+    pthread_mutex_lock(&zombie_lock);
+    Class z = objc_getClass(name);
+    if (!z) {
+        z = objc_allocateClassPair(NULL, name, 0);
+        if (z) {
+            objc_registerClassPair(z);
+            LOCK();
+            class_rt(z)->flags |= RT_ZOMBIE | RT_RR_KNOWN | RT_INITIALIZED;
+            class_rt(z)->flags &= ~RT_DEFAULT_RR;
+            class_rt(object_getClass((id)z))->flags |= RT_INITIALIZED;
+            UNLOCK();
+        }
+    }
+    pthread_mutex_unlock(&zombie_lock);
+    return z;
+}
+
+static void zombie_message(id receiver, SEL sel, Class cls)
+{
+    fflush(stdout);
+    fprintf(stderr, "*** -[%s %s]: message sent to deallocated instance %p\n",
+            class_rt(cls)->name + strlen("_NSZombie_"), sel_getName(sel), (void *)receiver);
+    __asm__ volatile("int3"); /* a breakpoint, as on a Mac */
+    abort();
+}
+
 IMP ferry_objc_lookup(id receiver, SEL sel, Class cls, int stret)
 {
-    (void)receiver;
     LOCK();
     if (!class_is_realized(cls))
         realize_class(cls);
     struct fclass_rt *rt = class_rt(cls);
+    if (rt->flags & RT_ZOMBIE) {
+        UNLOCK();
+        zombie_message(receiver, sel, cls);
+    }
     Class nonmeta = rt->nonmeta ? rt->nonmeta : cls;
     int initialized = (class_rt(nonmeta)->flags & RT_INITIALIZED) != 0;
     UNLOCK();

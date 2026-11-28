@@ -47,6 +47,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSString *_title;
     NSString *_miniwindowTitle;
     NSView *_contentView;
+    NSView *_frameView;               /* AMakeWindowFrameView, made when asked */
     id _delegate;
     NSInteger _number;
     BOOL _visible, _released, _acceptsMoved, _needsDisplay, _miniaturized, _zoomed, _closing, _opaque, _shadow;
@@ -225,11 +226,22 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
 
 - (void)dealloc
 {
+    /* work queued on this window from its own teardown must not outlive it */
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
     [self _destroyGtk];
     [_draggedTypes release];
-    [_contentView _setWindow:nil];
-    [_contentView setNextResponder:nil];
-    [_contentView release];
+    /* The content view is no longer the window's before it is told it is
+     * leaving: its superview, the frame view, was being asked for (and its
+     * frame) from there after it was freed, and tracking work queued on this
+     * window, which outlived it (freemac 1.NEXT, DBeaver closing a popup). */
+    NSView *content = _contentView;
+    _contentView = nil;
+    [content _setWindow:nil];
+    [content setNextResponder:nil];
+    [content release];
+    AWindowFrameViewDetach(_frameView);
+    [_frameView release];
+    _frameView = nil;
     [_overlay _setWindow:nil];
     [_overlay release];
     [_toolbar _setWindow:nil];
@@ -330,6 +342,15 @@ static char subtitle_key;
     [self setRepresentedURL:[path length] ? [NSURL fileURLWithPath:path] : nil];
 }
 - (NSView *)contentView { return _contentView; }
+- (NSView *)_frameView
+{
+    if (!_frameView)
+        _frameView = AMakeWindowFrameView(self);
+    NSRect f = {NSZeroPoint, _frame.size};
+    if (!NSEqualRects([_frameView frame], f))
+        [_frameView setFrame:f];
+    return _frameView;
+}
 - (void)setContentView:(NSView *)view
 {
     if (view == _contentView)
@@ -592,7 +613,26 @@ NSColor *ADarkText(NSColor *c)
     return _ctx ? [NSGraphicsContext graphicsContextWithCGContext:_ctx flipped:NO] : nil;
 }
 - (NSEvent *)currentEvent { return _current; }
-- (void)setDefaultButtonCell:(id)cell { AWarnOnce("-[NSWindow setDefaultButtonCell:] (give the button the key equivalent \\r)"); }
+/* The default button is the one with Return as its key equivalent, which
+ * draws in the accent colour and answers Return (freemac 1.NEXT: SWT's
+ * dialogs choose theirs this way). */
+static char default_cell_key;
+- (NSButtonCell *)defaultButtonCell { return objc_getAssociatedObject(self, &default_cell_key); }
+- (void)setDefaultButtonCell:(NSButtonCell *)cell
+{
+    NSButtonCell *old = [self defaultButtonCell];
+    if (old == cell)
+        return;
+    NSButton *was = (NSButton *)[old controlView];
+    if ([was isKindOfClass:[NSButton class]] && [[was keyEquivalent] isEqualToString:@"\r"])
+        [was setKeyEquivalent:@""];
+    objc_setAssociatedObject(self, &default_cell_key, cell, OBJC_ASSOCIATION_ASSIGN);
+    NSButton *now = (NSButton *)[cell controlView];
+    if ([now isKindOfClass:[NSButton class]])
+        [now setKeyEquivalent:@"\r"];
+    else
+        [cell setKeyEquivalent:@"\r"];
+}
 /* Each pass of the event loop (as on a Mac): the toolbar's items are
  * validated. */
 - (void)update
@@ -1006,12 +1046,16 @@ static void dump_view(NSView *v, int depth)
     for (int i = 0; i < 4 && !full; i++)
         full = roots[i] && ![roots[i] _collectDirty:rects count:&n max:MAXDIRTY];
     _needsDisplay = NO;
+    /* FERRY_VIEW_TREE=1 dumps the first 12 full redraws; any other value,
+     * every redraw of a window whose title holds it */
+    static int dumps;
+    const char *tree = getenv("FERRY_VIEW_TREE");
+    BOOL titled = tree && strcmp(tree, "1") && strstr([[self title] UTF8String] ?: "", tree);
+    if (tree && ((full && !strcmp(tree, "1") && dumps++ < 12) || titled)) {
+        fprintf(stderr, "window %p frame %gx%g:\n", (void *)self, _frame.size.width, _frame.size.height);
+        dump_view(_contentView, 1);
+    }
     if (full) {
-        static int dumps;
-        if (getenv("FERRY_VIEW_TREE") && dumps++ < 12) {
-            fprintf(stderr, "window %p frame %gx%g:\n", (void *)self, _frame.size.width, _frame.size.height);
-            dump_view(_contentView, 1);
-        }
         [self _drawWindowInContext:_ctx screen:YES];
     } else {
         NSRect all = NSMakeRect(0, 0, _frame.size.width, _frame.size.height);
@@ -1220,6 +1264,10 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
 - (void)orderFront:(id)sender
 {
     AMainThreadOnly("-[NSWindow orderFront:]");
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p orderFront: %s frame (%g,%g %gx%g) alpha %g closing %d\n", (void *)self,
+                [NSStringFromClass([self class]) UTF8String], _frame.origin.x, _frame.origin.y, _frame.size.width,
+                _frame.size.height, _alpha, _closing);
     if (_closing)
         return;
     BOOL was = _visible;

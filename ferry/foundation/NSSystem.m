@@ -303,10 +303,17 @@ static NSArray *loaded_bundles(BOOL frameworks)
 /* Frameworks a Mac has as their own, whose calls Ferry keeps inside another
  * of its frameworks: HIToolbox (Carbon's keyboard layouts and the rest) is
  * in AppKit. GLFW, in kitty, opens com.apple.HIToolbox for its keyboard
- * calls. Such a bundle answers with the host's library. */
+ * calls. Such a bundle answers with the host's library. CoreServices and
+ * LaunchServices answer too: Eclipse's SWT finds UCKeyTranslate through
+ * com.apple.CoreServices, and CFBundleGetFunctionPointerForName looks past
+ * the host for a call a Mac's umbrella framework would carry (freemac
+ * 1.NEXT, DBeaver's shortcut keys). */
 static NSBundle *hosted_framework_bundle(NSString *identifier, NSString *name)
 {
-    static NSString *const hosted[][2] = {{@"HIToolbox", @"AppKit"}, {@"Carbon", @"AppKit"}};
+    static NSString *const hosted[][2] = {{@"HIToolbox", @"AppKit"},          {@"Carbon", @"AppKit"},
+                                          {@"CoreServices", @"Foundation"},   {@"LaunchServices", @"Foundation"},
+                                          {@"CarbonCore", @"Foundation"},     {@"CoreFoundation", @"Foundation"},
+                                          {@"ApplicationServices", @"CoreGraphics"}};
     NSString *host = nil;
     for (size_t i = 0; i < sizeof hosted / sizeof hosted[0]; i++)
         if ([name caseInsensitiveCompare:hosted[i][0]] == NSOrderedSame) {

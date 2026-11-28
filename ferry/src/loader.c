@@ -81,6 +81,7 @@ struct image {
     int complete;                       /* loaded, fixed up and protected */
     int linking;                        /* its fixups are being applied */
     char *real;                         /* real path, to load each file once */
+    const char *id;                     /* LC_ID_DYLIB, the library's own install name */
 };
 
 #define MAX_IMAGES 512
@@ -265,6 +266,9 @@ static void parse_commands(struct image *im)
             im->dylibs[im->ndylibs++] = (const char *)lc + d->name_offset;
             break;
         }
+        case LC_ID_DYLIB:
+            im->id = (const char *)lc + ((struct macho_dylib_command *)lc)->name_offset;
+            break;
         case LC_RPATH:
             if (im->nrpaths < 16)
                 im->rpaths[im->nrpaths++] = (const char *)lc + ((struct macho_rpath *)lc)->path_offset;
@@ -462,6 +466,16 @@ static int looks_like_string_constant(const char *raw)
     /* NSURLIsExcludedFromBackupKey: a prefix, an acronym and a word (1.266) */
     if (upper < 3 || upper > 7 || n[upper] < 'a' || n[upper] > 'z')
         return 0;
+    /* a function's verb: CPSSetProcessName, CFTimeZoneCreateWithName,
+     * CGConfigureDisplayWithDisplayMode, which end like constants (freemac
+     * 1.NEXT, DBeaver's SWT and Java) */
+    static const char *const verbs[] = {"Create", "Copy", "Get", "Set", "Configure", NULL};
+    for (int i = 0; verbs[i]; i++) {
+        size_t e = strlen(verbs[i]);
+        for (const char *m = strstr(n + upper - 1, verbs[i]); m; m = strstr(m + 1, verbs[i]))
+            if (m[e] >= 'A' && m[e] <= 'Z' && (m == n + upper - 1 || (m[-1] >= 'a' && m[-1] <= 'z')))
+                return 0;
+    }
     size_t len = strlen(n);
     for (int i = 0; ends[i]; i++) {
         size_t e = strlen(ends[i]);
@@ -1111,6 +1125,14 @@ static struct image *load_library(struct image *loader, const char *install_name
         found = expand_path(loader, install_name, path, sizeof path) && file_exists(path);
         if (!found)     /* an app that expects its own copy of Swift's libraries */
             found = ferry_find_swift_library(install_name, path, sizeof path);
+        /* A library already loaded under this install name, as dyld does: Java's
+         * libraries all link @rpath/libjvm.dylib, which no rpath of theirs
+         * reaches; the launcher loaded it from lib/server first (freemac 1.NEXT,
+         * DBeaver). */
+        if (!found && install_name[0] == '@')
+            for (int i = 0; i < nimages; i++)
+                if (images[i] && images[i]->id && !strcmp(images[i]->id, install_name))
+                    return images[i];
     }
     if (!found) {
         if (weak)

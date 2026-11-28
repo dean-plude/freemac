@@ -276,6 +276,37 @@ static int mac_lutimes(const char *path, const struct mac_timeval *m)
     struct timeval t[2];
     return lutimes(path, linux_times(m, t));
 }
+/* chflags(2): a Mac file's flags (hidden, immutable...). Linux files keep
+ * none and stat reports none, so clearing them, or setting only the ones a
+ * Mac treats as hints (no dump, hidden, tracked), succeeds once the file is
+ * found; the rest can't be kept. Eclipse sets a saved file's flags back as
+ * it found them (freemac 1.NEXT, DBeaver saving a script). */
+#define MAC_FLAG_HINTS (0x1u /* UF_NODUMP */ | 0x40u /* UF_TRACKED */ | 0x8000u /* UF_HIDDEN */)
+static int flags_settable(int found, unsigned flags)
+{
+    if (found != 0)
+        return -1;
+    if (flags & ~MAC_FLAG_HINTS) {
+        errno = ENOTSUP;
+        return -1;
+    }
+    return 0;
+}
+static int mac_chflags(const char *path, unsigned flags)
+{
+    struct stat st;
+    return flags_settable(stat(path, &st), flags);
+}
+static int mac_lchflags(const char *path, unsigned flags)
+{
+    struct stat st;
+    return flags_settable(lstat(path, &st), flags);
+}
+static int mac_fchflags(int fd, unsigned flags)
+{
+    struct stat st;
+    return flags_settable(fstat(fd, &st), flags);
+}
 static int mac_renameat(int fromfd, const char *from, int tofd, const char *to)
 {
     return renameat(at_fd(fromfd), from, at_fd(tofd), to);
@@ -1673,6 +1704,9 @@ const struct ferry_symbol ferry_posix_symbols[] = {
     {"renameat", mac_renameat},
     {"utimes", mac_utimes},
     {"futimes", mac_futimes},
+    {"chflags", mac_chflags},
+    {"lchflags", mac_lchflags},
+    {"fchflags", mac_fchflags},
     {"lutimes", mac_lutimes},
     {"renameatx_np", mac_renameatx_np},
     {"creat", mac_creat},

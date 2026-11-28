@@ -817,7 +817,10 @@ void *TISGetInputSourceProperty(TISInputSourceRef ref, CFStringRef key)
 /* The characters a key types, from Ferry's English (US) layout data. The
  * modifier state is Carbon's modifier bits shifted right by 8. Option types
  * what the key types without it, and no key is a dead key. Caps Lock makes
- * letters capitals with or without Shift, as on a Mac. */
+ * letters capitals with or without Shift, as on a Mac. A key going up names
+ * the same characters as going down, as a Mac's layouts do: Eclipse's SWT
+ * asks with the key-up action for the key of a typed character, and its
+ * shortcuts (Command-A in DBeaver's editor) go by that key (freemac 1.NEXT). */
 OSStatus UCKeyTranslate(const UCKeyboardLayout *layoutPtr, UInt16 key, UInt16 action, UInt32 modifiers,
                         UInt32 kbdType, OptionBits options, UInt32 *deadKeyState, UniCharCount max,
                         UniCharCount *actualLength, UniChar *chars)
@@ -829,7 +832,7 @@ OSStatus UCKeyTranslate(const UCKeyboardLayout *layoutPtr, UInt16 key, UInt16 ac
         action > kUCKeyActionDisplay)
         return paramErr;
     *deadKeyState = 0;
-    if (action == kUCKeyActionUp || key >= 128)
+    if (key >= 128)
         return noErr;
     BOOL shift = (modifiers & ((shiftKey | rightShiftKey) >> 8)) != 0;
     BOOL caps = (modifiers & (alphaLock >> 8)) != 0;
@@ -1067,6 +1070,23 @@ OSStatus TransformProcessType(const ProcessSerialNumber *psn, UInt32 type)
     return noErr;
 }
 OSErr SetFrontProcess(const ProcessSerialNumber *psn) { return is_self(psn) ? noErr : procNotFound; }
+/* CoreProcessServices, the older private names for the same calls, which
+ * SWT still uses to name the app before its menu bar exists (freemac 1.NEXT,
+ * DBeaver). The serial numbers are laid out as ProcessSerialNumber. */
+OSErr CPSGetCurrentProcess(ProcessSerialNumber *psn) { return GetCurrentProcess(psn); }
+OSErr CPSSetFrontProcess(ProcessSerialNumber *psn) { return SetFrontProcess(psn); }
+OSErr CPSEnableForegroundOperation(ProcessSerialNumber *psn, UInt32 a, UInt32 b, UInt32 c, UInt32 d)
+{
+    return TransformProcessType(psn, kProcessTransformToForegroundApplication);
+}
+OSErr CPSSetProcessName(ProcessSerialNumber *psn, const char *name)
+{
+    if (!is_self(psn))
+        return procNotFound;
+    if (name && *name)
+        [[NSProcessInfo processInfo] setProcessName:[NSString stringWithUTF8String:name]];
+    return noErr;
+}
 OSErr SetFrontProcessWithOptions(const ProcessSerialNumber *psn, OptionBits options) { return SetFrontProcess(psn); }
 OSErr ShowHideProcess(const ProcessSerialNumber *psn, Boolean visible)
 {

@@ -370,3 +370,17 @@ NSPredicate *FNonePredicate(NSPredicate *anyComparison)
 {
     return [[[FNoneCompoundPredicate alloc] initWithType:NSNotPredicateType subpredicates:@[ anyComparison ]] autorelease];
 }
+
+/* NSScriptWhoseTests' LIKE on strings, which SWT asks of a font name
+ * (freemac 1.NEXT, DBeaver) */
+@implementation NSString (FerryLike)
+- (BOOL)isLike:(NSString *)pattern
+{
+    return pattern && like(self, 0, pattern, 0);
+}
+- (BOOL)isCaseInsensitiveLike:(NSString *)pattern
+{
+    return pattern && like(fold(self, NSCaseInsensitivePredicateOption), 0,
+                           fold(pattern, NSCaseInsensitivePredicateOption), 0);
+}
+@end

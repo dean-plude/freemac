@@ -603,6 +603,23 @@ OSStatus AuthorizationCopyPrivilegedReference(AuthorizationRef *authorization, A
 #define kAuthorizationRuleClassAllow "allow"
 #define kAuthorizationRuleClassDeny "deny"
 #define kAuthorizationRuleIsAdmin "is-admin"
+
+/* AuthSession.h: security sessions */
+typedef UInt32 SecuritySessionId;
+typedef UInt32 SessionAttributeBits;
+enum {
+    noSecuritySession = 0,
+    callerSecuritySession = (SecuritySessionId)-1
+};
+enum {
+    sessionIsRoot = 0x0001,
+    sessionHasGraphicAccess = 0x0010,
+    sessionHasTTY = 0x0020,
+    sessionIsRemote = 0x1000
+};
+enum { errSessionSuccess = 0, errSessionInvalidId = -60500 };
+OSStatus SessionGetInfo(SecuritySessionId session, SecuritySessionId *sessionId, SessionAttributeBits *attributes);
+
 #define kAuthorizationRuleAuthenticateAsSessionUser "authenticate-session-owner"
 #define kAuthorizationRuleAuthenticateAsAdmin "authenticate-admin"
 #define kAuthorizationRightRule "rule"

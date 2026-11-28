@@ -10,6 +10,10 @@
 #include "SInternal.h"
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+/* the id of the one security session, as a Mac numbers a login session */
+#define FERRY_SECURITY_SESSION 100000u
 
 struct AuthorizationOpaqueRef {
     uint32_t magic;
@@ -169,4 +173,19 @@ S_EXPORT OSStatus AuthorizationRightRemove(AuthorizationRef authorization, const
     if (!valid(authorization))
         return errAuthorizationInvalidRef;
     return deny("AuthorizationRightRemove");
+}
+
+/* ---- security sessions (AuthSession.h) ----------------------------------
+ * One session, the caller's, which has the screen and a terminal; a program
+ * asks before it draws anything, as Java's AWT does (freemac 1.NEXT, DBeaver). */
+S_EXPORT OSStatus SessionGetInfo(SecuritySessionId session, SecuritySessionId *sessionId,
+                                 SessionAttributeBits *attributes)
+{
+    if (session != callerSecuritySession && session != FERRY_SECURITY_SESSION)
+        return errSessionInvalidId;
+    if (sessionId)
+        *sessionId = FERRY_SECURITY_SESSION;
+    if (attributes)
+        *attributes = sessionHasGraphicAccess | sessionHasTTY | (geteuid() == 0 ? sessionIsRoot : 0);
+    return errSecSuccess;
 }

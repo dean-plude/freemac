@@ -58,7 +58,8 @@ static char constraints_key, guides_key, solved_key, update_key, guide_key;
 
 static NSView *root_of(NSView *v)
 {
-    while ([v superview])
+    /* the window's frame view isn't laid out: its content view is the root */
+    while ([v superview] && ![[v superview] _isWindowFrameView])
         v = [v superview];
     return v;
 }
@@ -266,7 +267,7 @@ static NSView *common_ancestor(NSView *a, NSView *b)
         return b;
     if (!b)
         return a;
-    for (NSView *x = a; x; x = [x superview])
+    for (NSView *x = a; x && ![x _isWindowFrameView]; x = [x superview])
         if (b == x || [b isDescendantOf:x])
             return x;
     return nil;
