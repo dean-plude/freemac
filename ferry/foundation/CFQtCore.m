@@ -95,6 +95,40 @@ Boolean CFPropertyListIsValid(CFPropertyListRef plist, CFPropertyListFormat form
                                             isValidForFormat:(NSPropertyListFormat)format];
 }
 
+/* A copy all the way down, its containers (and with ...AndLeaves its
+ * strings and data) mutable as asked (freemac 1.NEXT, JabRef's Java
+ * runtime copies its preferences this way). */
+static id deep_copy(id v, CFOptionFlags options)
+{
+    BOOL boxes = (options & (kCFPropertyListMutableContainers | kCFPropertyListMutableContainersAndLeaves)) != 0;
+    BOOL leaves = (options & kCFPropertyListMutableContainersAndLeaves) != 0;
+    if ([v isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *d = [NSMutableDictionary dictionaryWithCapacity:[v count]];
+        for (id k in v)
+            d[[[k copy] autorelease]] = deep_copy(v[k], options);
+        return boxes ? d : [[d copy] autorelease];
+    }
+    if ([v isKindOfClass:[NSArray class]]) {
+        NSMutableArray *a = [NSMutableArray arrayWithCapacity:[v count]];
+        for (id e in v)
+            [a addObject:deep_copy(e, options)];
+        return boxes ? a : [[a copy] autorelease];
+    }
+    if (leaves && ([v isKindOfClass:[NSString class]] || [v isKindOfClass:[NSData class]]))
+        return [[v mutableCopy] autorelease];
+    return [[v copy] autorelease];
+}
+
+CFPropertyListRef CFPropertyListCreateDeepCopy(CFAllocatorRef allocator, CFPropertyListRef propertyList,
+                                               CFOptionFlags mutabilityOption)
+{
+    if (!propertyList)
+        return NULL;
+    @autoreleasepool {
+        return (CFPropertyListRef)[deep_copy(OBJ(propertyList), mutabilityOption) retain];
+    }
+}
+
 /* ---- calendars and time zones ------------------------------------------------------ */
 
 CFCalendarRef CFCalendarCopyCurrent(void) { return (CFCalendarRef)[[NSCalendar currentCalendar] retain]; }

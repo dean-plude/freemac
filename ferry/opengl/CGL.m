@@ -1499,13 +1499,15 @@ void FerryGLSurfaceFlush(void)
 {
     if (__atomic_load_n(&surface_texture_count, __ATOMIC_ACQUIRE))
         surface_write_back(CGLGetCurrentContext(), draw_framebuffer());
-    ferry_gl.Flush();
+    if (ferry_gl.Flush) /* none without this system's OpenGL (freemac 1.NEXT, JabRef) */
+        ferry_gl.Flush();
 }
 void FerryGLSurfaceFinish(void)
 {
     if (__atomic_load_n(&surface_texture_count, __ATOMIC_ACQUIRE))
         surface_write_back(CGLGetCurrentContext(), draw_framebuffer());
-    ferry_gl.Finish();
+    if (ferry_gl.Finish)
+        ferry_gl.Finish();
 }
 static void bind_framebuffer(const char *name, void **slot, GLenum target, GLuint framebuffer)
 {

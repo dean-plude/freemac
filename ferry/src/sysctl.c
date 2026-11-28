@@ -1378,10 +1378,34 @@ static void running_threads_time(long long *user_us, long long *system_us)
         closedir(d);
 }
 
+/* What TASK_DYLD_INFO points at (freemac 1.NEXT, JabRef): dyld's public
+ * record of the process's images, in its version 2 layout from the
+ * <mach-o/dyld_images.h> documentation. Ferry keeps no list here, so the
+ * count is 0; what programs ask of it is whether libSystem has started,
+ * as WebKit does before it trusts its threads, and it has. */
+static struct {
+    uint32_t version, info_array_count;
+    const void *info_array, *notification;
+    uint8_t process_detached_from_shared_region, libsystem_initialized;
+    const void *dyld_image_load_address;
+} all_image_infos = {2, 0, NULL, NULL, 0, 1, NULL};
+#define MAC_TASK_DYLD_INFO 17
+
 static int mac_task_info(mac_port_t task, int flavor, int32_t *info, uint32_t *count)
 {
     if (task != MAC_TASK_PORT || !info || !count)
         return KERN_INVALID_ARGUMENT;
+    if (flavor == MAC_TASK_DYLD_INFO) {
+        if (*count < 5)
+            return KERN_FAILURE;
+        uint64_t addr = (uint64_t)(uintptr_t)&all_image_infos, size = sizeof all_image_infos;
+        int32_t format = 1; /* TASK_DYLD_ALL_IMAGE_INFO_64 */
+        memcpy(info, &addr, 8);
+        memcpy(info + 2, &size, 8);
+        memcpy(info + 4, &format, 4);
+        *count = 5;
+        return KERN_SUCCESS;
+    }
     if (flavor == MAC_TASK_THREAD_TIMES_INFO || flavor == MAC_TASK_BASIC_INFO_64) {
         long long ru = 0, rs = 0, lu, ls;
         struct rusage r;

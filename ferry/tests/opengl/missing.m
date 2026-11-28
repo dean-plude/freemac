@@ -3,11 +3,18 @@
  * points FERRY_EGL at a library that isn't there. No pixel format and no
  * context, said once on stderr, AppKit's and Core Animation's OpenGL
  * classes give nil or draw nothing, and Core Video's pixel buffers, which
- * need no OpenGL, still work. */
+ * need no OpenGL, still work. glFlush and glFinish do nothing, and GLU's
+ * search of an extension list needs no OpenGL either (freemac 1.NEXT,
+ * JabRef). */
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <CoreVideo/CoreVideo.h>
+#import <OpenGL/glu.h>
+/* declared here, as <OpenGL/gl.h> declares its calls only where this system has OpenGL's headers */
+void glFlush(void);
+void glFinish(void);
 #include <stdio.h>
+#include <string.h>
 
 static int check(const char *what, int ok)
 {
@@ -66,6 +73,18 @@ int main(void)
         check("no texture cache without a context",
               CVOpenGLTextureCacheCreate(NULL, NULL, NULL, NULL, NULL, &cache) != kCVReturnSuccess && cache == NULL);
         CVPixelBufferRelease(pb);
+
+        glFlush();
+        glFinish();
+        check("glFlush and glFinish do nothing", 1);
+        const GLubyte *list = (const GLubyte *)"GL_ARB_texture_rectangle GL_EXT_framebuffer_object  GL_ARB_vertex";
+        check("gluCheckExtension finds whole names only",
+              gluCheckExtension((const GLubyte *)"GL_EXT_framebuffer_object", list) &&
+                  gluCheckExtension((const GLubyte *)"GL_ARB_vertex", list) &&
+                  !gluCheckExtension((const GLubyte *)"GL_ARB_texture", list) &&
+                  !gluCheckExtension((const GLubyte *)"GL_ARB_vertex_buffer_object", list) &&
+                  !gluCheckExtension((const GLubyte *)"GL_EXT_framebuffer_object", NULL));
+        check("gluErrorString", !strcmp((const char *)gluErrorString(0x0502), "invalid operation"));
     }
     return 0;
 }

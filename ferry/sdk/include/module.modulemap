@@ -23,6 +23,7 @@ module AppKit [system] {
     header "AppKit/AppKitGodot.h"
     header "AppKit/AppKitHammerspoon.h"
     header "AppKit/AppKitIINA.h"
+    header "AppKit/AppKitJavaFX.h"
     header "AppKit/AppKitMore.h"
     header "AppKit/AppKitNewer.h"
     header "AppKit/AppKitOlder.h"
@@ -528,6 +529,7 @@ module OpenGL [system] {
     header "OpenGL/gl3ext.h"
     header "OpenGL/glext.h"
     header "OpenGL/gltypes.h"
+    header "OpenGL/glu.h"
     export *
     link framework "OpenGL"
 }

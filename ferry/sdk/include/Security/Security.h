@@ -307,6 +307,18 @@ OSStatus SecKeychainFindInternetPassword(CFTypeRef keychainOrArray, UInt32 serve
                                         const char *path, UInt16 port, SecProtocolType protocol,
                                         SecAuthenticationType authenticationType, UInt32 *passwordLength,
                                         void **passwordData, SecKeychainItemRef *itemRef);
+typedef CF_ENUM(int, SecPreferencesDomain) {
+    kSecPreferencesDomainUser = 0,
+    kSecPreferencesDomainSystem = 1,
+    kSecPreferencesDomainCommon = 2,
+    kSecPreferencesDomainDynamic = 3,
+};
+OSStatus SecKeychainSetPreferenceDomain(SecPreferencesDomain domain);
+OSStatus SecKeychainGetPreferenceDomain(SecPreferencesDomain *domain);
+OSStatus SecKeychainItemCopyContent(SecKeychainItemRef itemRef, SecItemClass *itemClass,
+                                    SecKeychainAttributeList *attrList, UInt32 *length, void **outData);
+OSStatus SecKeychainItemModifyContent(SecKeychainItemRef itemRef, const SecKeychainAttributeList *attrList,
+                                      UInt32 length, const void *data);
 OSStatus SecKeychainItemModifyAttributesAndData(SecKeychainItemRef itemRef, const SecKeychainAttributeList *attrList,
                                                 UInt32 length, const void *data);
 OSStatus SecKeychainItemDelete(SecKeychainItemRef itemRef);

@@ -146,6 +146,16 @@ typedef struct task_thread_times_info task_thread_times_info_data_t;
 typedef struct task_thread_times_info *task_thread_times_info_t;
 #define TASK_THREAD_TIMES_INFO_COUNT                                                                              \
     ((mach_msg_type_number_t)(sizeof(task_thread_times_info_data_t) / sizeof(natural_t)))
+/* where dyld's record of the process's images is (freemac 1.NEXT) */
+#define TASK_DYLD_INFO 17
+#define TASK_DYLD_ALL_IMAGE_INFO_64 1
+struct task_dyld_info {
+    uint64_t all_image_info_addr;
+    uint64_t all_image_info_size;
+    integer_t all_image_info_format;
+} __attribute__((packed, aligned(4)));
+typedef struct task_dyld_info task_dyld_info_data_t;
+#define TASK_DYLD_INFO_COUNT ((mach_msg_type_number_t)(sizeof(task_dyld_info_data_t) / sizeof(natural_t)))
 kern_return_t task_info(task_t task, task_flavor_t flavor, task_info_t info, mach_msg_type_number_t *count);
 /* the size of a page of memory, 4096 bytes on an Intel Mac (freemac OBS work) */
 extern vm_size_t vm_page_size;
@@ -156,4 +166,5 @@ __FERRY_END
 #include <mach/vm_map.h>
 #include <mach/mach_vm.h>
 #include <mach/port.h>
+#include <mach/thread_act.h>
 #endif

@@ -1079,6 +1079,65 @@ S_EXPORT OSStatus SecKeychainItemModifyAttributesAndData(SecKeychainItemRef item
     return status;
 }
 
+/* An item's data, and its class (freemac 1.NEXT: JabRef reads its saved
+ * passwords through the java-keyring library this way). Attributes are not
+ * given back: a list with any asks for one Ferry can't hand out this way. */
+S_EXPORT OSStatus SecKeychainItemCopyContent(SecKeychainItemRef itemRef, SecItemClass *itemClass,
+                                             SecKeychainAttributeList *attrList, UInt32 *length, void **outData)
+{
+    if (attrList && attrList->count)
+        return errSecNoSuchAttr;
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    NSDictionary *q = item_query(itemRef);
+    OSStatus status = q ? errSecSuccess : errSecInvalidItemRef;
+    if (status == errSecSuccess && itemClass)
+        *itemClass = [q[(id)kSecClass] isEqual:(id)kSecClassInternetPassword] ? kSecInternetPasswordItemClass
+                                                                                : kSecGenericPasswordItemClass;
+    if (status == errSecSuccess && (length || outData)) {
+        NSMutableDictionary *m = [[q mutableCopy] autorelease];
+        [m setObject:(id)kCFBooleanTrue forKey:(id)kSecReturnData];
+        CFTypeRef got = NULL;
+        status = SecItemCopyMatching((CFDictionaryRef)m, &got);
+        if (status == errSecItemNotFound)
+            status = errSecInvalidItemRef;
+        if (status == errSecSuccess) {
+            NSData *d = [(id)got autorelease];
+            if (length)
+                *length = (UInt32)[d length];
+            if (outData) {
+                *outData = malloc([d length] ? [d length] : 1);
+                memcpy(*outData, [d bytes], [d length]);
+            }
+        }
+    }
+    [pool drain];
+    return status;
+}
+
+/* the same as changing its attributes and data (freemac 1.NEXT, JabRef) */
+S_EXPORT OSStatus SecKeychainItemModifyContent(SecKeychainItemRef itemRef, const SecKeychainAttributeList *attrList,
+                                               UInt32 length, const void *data)
+{
+    return SecKeychainItemModifyAttributesAndData(itemRef, attrList, length, data);
+}
+
+/* Which keychains a program sees: Ferry has the one, whatever the domain,
+ * so the domain is remembered and answered back (freemac 1.NEXT, JabRef's
+ * java-keyring sets the user's). */
+static SecPreferencesDomain preferenceDomain = kSecPreferencesDomainUser;
+S_EXPORT OSStatus SecKeychainSetPreferenceDomain(SecPreferencesDomain domain)
+{
+    preferenceDomain = domain;
+    return errSecSuccess;
+}
+S_EXPORT OSStatus SecKeychainGetPreferenceDomain(SecPreferencesDomain *domain)
+{
+    if (!domain)
+        return errSecParam;
+    *domain = preferenceDomain;
+    return errSecSuccess;
+}
+
 /* ---- items made from attribute lists, searches and access lists ----------------------------
  * (freemac 1.226, Ferry 0.50.0) */
 

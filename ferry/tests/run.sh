@@ -127,7 +127,7 @@ run_one() {
             HOME="$build/home_$name" XDG_DATA_HOME= "$top/ferry" "$exe" first > "$build/$name.got" 2> "$build/$name.err" &&
                 HOME="$build/home_$name" XDG_DATA_HOME= "$top/ferry" "$exe" second >> "$build/$name.got" \
                     2>> "$build/$name.err" ;;
-        security_older)
+        security_older|security_javafx_calls)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_DATA_HOME= "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         security_keepassxc_calls)
@@ -254,6 +254,9 @@ run_one libsystem_more "$here/libsystem_more.c" "$here/libsystem_more.out" -lz
 # malloc zones as PartitionAlloc reorders them and vm_region_64, for
 # Electron apps (freemac 1.265)
 run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electron.out"
+# a thread stopped and its registers read, dyld's record, the cheap clock and a
+# 128 GB reservation, as JavaScriptCore in JavaFX's web view asks (freemac 1.NEXT, JabRef)
+run_one libsystem_webkit "$here/libsystem_webkit.c" "$here/libsystem_webkit.out"
 # A program's own malloc zone, first, serves malloc itself (Firefox), but not PartitionAlloc (1.273).
 run_one malloc_program_zone "$here/malloc_program_zone.c" "$here/malloc_program_zone.out"
 # Mach ports and messages in one process, with kevent's EVFILT_MACHPORT and
@@ -503,6 +506,9 @@ run_one security_keychain "$here/security/keychain.m" "$here/security/keychain.o
 # cards in the Mac's layout, with no smart card service.
 run_one security_keepassxc_calls "$here/security/keepassxc_calls.m" "$here/security/keepassxc_calls.out" -fblocks \
     -framework Foundation -framework Security -framework LocalAuthentication -framework PCSC
+# a deep copy of a property list, and passwords read and changed through an item, as JabRef does (freemac 1.NEXT)
+run_one security_javafx_calls "$here/security/javafx_calls.m" "$here/security/javafx_calls.out" -fobjc-arc \
+    -framework Foundation -framework Security
 run_one security_code "$here/security/code.m" "$here/security/code.out" -framework Foundation -framework Security
 # The older keychain calls Sequel Pro makes (freemac 1.226, Ferry 0.50.0):
 # items from attribute lists, searches and access lists, in a home of its
@@ -2019,6 +2025,8 @@ run_one appkit_darktable_calls "$here/appkit/darktable_calls.m" "$here/appkit/da
 run_one appkit_qt_layers "$here/appkit/qt_layers.m" "$here/appkit/qt_layers.out" -fobjc-arc -framework Cocoa \
     -framework QuartzCore -framework IOSurface
 # Buttons drawn through their cells, as Qt 6's Mac style draws them (OBS).
+# what JavaFX's Glass toolkit calls on windows and views (freemac 1.NEXT, JabRef)
+run_one appkit_javafx "$here/appkit/javafx.m" "$here/appkit/javafx.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
     -framework Foundation -framework CoreVideo -framework IOSurface
