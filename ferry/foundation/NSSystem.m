@@ -63,8 +63,11 @@ static NSOperatingSystemVersion FSystemVersion(const char **build)
     int argc = *_NSGetArgc();
     char **argv = *_NSGetArgv();
     NSMutableArray *a = [NSMutableArray array];
-    for (int i = 0; i < argc; i++)
-        [a addObject:[NSString stringWithUTF8String:argv[i]]];
+    /* an argument the program has since taken out (Firefox's helpers clear
+     * the ones they read) is left out: a Mac's list was copied at start */
+    for (int i = 0; i < argc && argv; i++)
+        if (argv[i])
+            [a addObject:[NSString stringWithUTF8String:argv[i]]];
     return a;
 }
 - (NSDictionary *)environment

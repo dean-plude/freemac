@@ -466,14 +466,18 @@ static int looks_like_string_constant(const char *raw)
     /* NSURLIsExcludedFromBackupKey: a prefix, an acronym and a word (1.266) */
     if (upper < 3 || upper > 7 || n[upper] < 'a' || n[upper] > 'z')
         return 0;
-    /* a function's verb: CPSSetProcessName, CFTimeZoneCreateWithName,
-     * CGConfigureDisplayWithDisplayMode, which end like constants (freemac
-     * 1.NEXT, DBeaver's SWT and Java) */
-    static const char *const verbs[] = {"Create", "Copy", "Get", "Set", "Configure", NULL};
+    /* a function named for what it does: LSCopyApplicationForMIMEType,
+     * CPSSetProcessName, CFTimeZoneCreateWithName and
+     * CGConfigureDisplayWithDisplayMode end like constants but are calls
+     * (freemac 1.273; 1.NEXT, DBeaver's SWT and Java) */
+    static const char *const verbs[] = {"Copy", "Create", "Get", "Set", "Configure", "Make", "Find", "Open",
+                                        "Register", "Release", "Retain", "Remove", "Add", NULL};
     for (int i = 0; verbs[i]; i++) {
         size_t e = strlen(verbs[i]);
-        for (const char *m = strstr(n + upper - 1, verbs[i]); m; m = strstr(m + 1, verbs[i]))
-            if (m[e] >= 'A' && m[e] <= 'Z' && (m == n + upper - 1 || (m[-1] >= 'a' && m[-1] <= 'z')))
+        /* the first five anywhere in the name, the rest only as its first word
+         * (NSImageNameAddTemplate is a constant) */
+        for (const char *m = strstr(n + upper - 1, verbs[i]); m; m = i < 5 ? strstr(m + 1, verbs[i]) : NULL)
+            if ((m[e] < 'a' || m[e] > 'z') && (m == n + upper - 1 || (i < 5 && m[-1] >= 'a' && m[-1] <= 'z')))
                 return 0;
     }
     size_t len = strlen(n);
@@ -518,13 +522,13 @@ static void *missing_string_constant(struct image *im, const char *raw)
 
 static const char *short_name(const char *path);
 
-static void *resolve(struct image *im, const char *raw, int weak, int ordinal)
+static void *resolve_as(struct image *im, const char *raw, int weak, int ordinal, int is_function)
 {
     void *addr = lookup_symbol(im, raw, ordinal);
     if (!addr) {
         if (weak)
             return NULL;
-        if (looks_like_string_constant(raw) && (addr = missing_string_constant(im, raw)))
+        if (!is_function && looks_like_string_constant(raw) && (addr = missing_string_constant(im, raw)))
             return addr;
         if (!strncmp(raw, "_OBJC_EHTYPE_$_", 15)) {
             /* a @catch of a class Ferry doesn't have: one that never matches */
@@ -549,6 +553,11 @@ static void *resolve(struct image *im, const char *raw, int weak, int ordinal)
         note("  missing %s (in %s, library %d)", raw, short_name(im->path), ordinal);
     }
     return addr;
+}
+
+static void *resolve(struct image *im, const char *raw, int weak, int ordinal)
+{
+    return resolve_as(im, raw, weak, ordinal, 0);
 }
 
 /* ---- classic rebase and bind opcodes ---------------------------------------- */
@@ -671,7 +680,8 @@ static void do_binds(struct image *im, uint32_t offset, uint32_t size, int lazy,
             while (times--) {
                 if (!symbol)
                     die("%s: bind without a symbol", im->path);
-                void *target = resolve(im, symbol, weak || weak_stream, weak_stream ? -2 : ordinal);
+                /* a lazy bind is always a call */
+                void *target = resolve_as(im, symbol, weak || weak_stream, weak_stream ? -2 : ordinal, lazy);
                 if (target || !weak_stream)
                     *(uint64_t *)seg_addr(im, seg, off) = (uint64_t)target + addend;
                 off += 8 + skip;
@@ -1238,8 +1248,8 @@ static void do_classic(struct image *im)
             if (symnum >= im->symtab->nsyms || syms[symnum].n_strx >= im->symtab->strsize)
                 continue;
             const struct macho_nlist *sym = &syms[symnum];
-            slots[k] = (uint64_t)resolve(im, strs + sym->n_strx, sym->n_desc & N_WEAK_REF,
-                                         classic_ordinal(sym->n_desc));
+            slots[k] = (uint64_t)resolve_as(im, strs + sym->n_strx, sym->n_desc & N_WEAK_REF,
+                                            classic_ordinal(sym->n_desc), type == S_LAZY_SYMBOL_POINTERS);
             count++;
         }
     }

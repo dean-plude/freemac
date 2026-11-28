@@ -143,6 +143,15 @@ static const struct {
     {"glFlushRenderAPPLE", (void *)apple_FlushRender},
     {"glFinishRenderAPPLE", (void *)apple_FinishRender},
     {"glSwapAPPLE", (void *)apple_Swap},
+    /* what is drawn into a surface's texture goes back into the surface (CGL.m) */
+    {"glFlush", (void *)FerryGLSurfaceFlush},
+    {"glFinish", (void *)FerryGLSurfaceFinish},
+    {"glBindFramebuffer", (void *)FerryGLSurfaceBindFramebuffer},
+    {"glBindFramebufferEXT", (void *)FerryGLSurfaceBindFramebufferEXT},
+    {"glFramebufferTexture2D", (void *)FerryGLSurfaceFramebufferTexture2D},
+    {"glFramebufferTexture2DEXT", (void *)FerryGLSurfaceFramebufferTexture2DEXT},
+    {"glDeleteTextures", (void *)FerryGLSurfaceDeleteTextures},
+    {"glDeleteFramebuffers", (void *)FerryGLSurfaceDeleteFramebuffers},
 };
 
 /* ---- looking a call up --------------------------------------------------------------- */

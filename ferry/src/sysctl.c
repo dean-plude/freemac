@@ -1488,6 +1488,16 @@ static int mac_vm_deallocate(mac_port_t task, uintptr_t addr, uintptr_t size)
     return 0;
 }
 
+/* Copies size bytes, whole pages, from src to dst in this task: a Mac's
+ * allocators (Firefox's mozjemalloc) grow a large block with it. */
+static int mac_vm_copy(mac_port_t task, uintptr_t src, uintptr_t size, uintptr_t dst)
+{
+    if (task != MAC_TASK_PORT)
+        return MAC_KERN_INVALID_ARGUMENT;
+    memmove((void *)dst, (const void *)src, size);
+    return 0;
+}
+
 /* Only a copy, into fresh memory anywhere: the new pages hold what the old
  * ones held and may be read and written. */
 static int mac_vm_remap(mac_port_t task, uintptr_t *addr, uintptr_t size, uintptr_t mask, int flags,
@@ -1807,6 +1817,8 @@ const struct ferry_symbol ferry_sysctl_symbols[] = {
     {"vm_allocate", mac_vm_allocate},
     {"vm_deallocate", mac_vm_deallocate},
     {"vm_remap", mac_vm_remap},
+    {"vm_copy", mac_vm_copy},
+    {"mach_vm_copy", mac_vm_copy},
     {"mach_vm_remap", mac_vm_remap},
     {"vm_region_64", mac_vm_region_64},
     {"vm_region", mac_vm_region_64},

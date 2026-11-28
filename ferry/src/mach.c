@@ -555,10 +555,49 @@ static void free_entry(struct entry *e)
 /* Take a right out of the space, as a disposition says; the right comes
  * back holding a reference to its port. */
 /* The task's own port, as a right in a message (Chromium's helpers send
- * theirs to the browser): a port of its own that nobody receives on, and
- * that dies with the process, so a send right to it in another process
- * becomes a dead name when this one ends (freemac 1.266). */
+ * theirs to the browser): a port of its own that dies with the process, so
+ * a send right to it in another process becomes a dead name when this one
+ * ends (freemac 1.266). A thread of this process receives on it and does
+ * what the process holding the right asks of this task's ports
+ * (task_server below, freemac 1.273). */
 static struct port *task_object;
+static mac_port_t task_server_name;
+static void task_server_start_locked(void);
+
+/* A thread's port here is its thread id (pthread.c). Put in a message, or
+ * taken out by another process with mach_port_extract_right (Firefox's
+ * helpers hand their main thread to the browser that way), it becomes a
+ * port of its own for that thread, like the task's (freemac 1.273). */
+struct thread_object {
+    unsigned tid;
+    struct port *p;
+    struct thread_object *next;
+};
+static struct thread_object *thread_objects;
+
+/* (with mach_lock held) */
+static struct port *thread_object_of(mac_port_t name)
+{
+    if (is_ours(name) || name == TASK_PORT || name < 2 || name >= 0x400000u)
+        return NULL;
+    for (struct thread_object *t = thread_objects; t; t = t->next)
+        if (t->tid == name)
+            return t->p;
+    char path[48];
+    snprintf(path, sizeof path, "/proc/self/task/%u", name);
+    if (access(path, F_OK) != 0)
+        return NULL;
+    struct thread_object *t = calloc(1, sizeof *t);
+    if (!t || !(t->p = port_new(0))) {
+        free(t);
+        return NULL;
+    }
+    t->p->refs = 1; /* the thread's own, for good */
+    t->tid = name;
+    t->next = thread_objects;
+    thread_objects = t;
+    return t->p;
+}
 
 static kern_return_t copyin(mac_port_t name, int disp, struct right *out, int is_dest)
 {
@@ -567,8 +606,8 @@ static kern_return_t copyin(mac_port_t name, int disp, struct right *out, int is
     if (name == MACH_PORT_NULL || name == MACH_PORT_DEAD)
         return KERN_SUCCESS;
     if (name == TASK_PORT && !is_dest && (disp == MOVE_SEND || disp == COPY_SEND)) {
-        if (!task_object && (task_object = port_new(0)))
-            task_object->refs = 1; /* the task's own, for good */
+        if (!task_object)
+            task_server_start_locked();
         if (!task_object)
             return KERN_RESOURCE_SHORTAGE;
         task_object->srights++;
@@ -577,6 +616,15 @@ static kern_return_t copyin(mac_port_t name, int disp, struct right *out, int is
         return KERN_SUCCESS;
     }
     struct entry *e = entry_of(name);
+    if (!e && !is_dest && (disp == MOVE_SEND || disp == COPY_SEND)) {
+        struct port *tp = thread_object_of(name);
+        if (tp) {
+            tp->srights++;
+            port_ref(tp);
+            *out = (struct right){tp, MOVE_SEND};
+            return KERN_SUCCESS;
+        }
+    }
     if (!e)
         return KERN_INVALID_NAME;
     if (e->type & T_DEAD_NAME)
@@ -1129,6 +1177,11 @@ static kern_return_t receive_locked(struct mach_header_ *h, int option, unsigned
     return r;
 }
 
+static int out_pending_mine(void);
+static void out_wait_mine(void);
+static int net_drain_ready(void);
+static void net_drain(void);
+
 static kern_return_t mac_mach_msg_overwrite(void *msg, int option, unsigned send_size, unsigned rcv_size,
                                             mac_port_t rcv_name, unsigned timeout, mac_port_t notify,
                                             void *rcv_msg, unsigned rcv_limit)
@@ -1142,9 +1195,26 @@ static kern_return_t mac_mach_msg_overwrite(void *msg, int option, unsigned send
         if (r != KERN_SUCCESS && trace_level() >= 1)
             fprintf(stderr, "ferry-mach %d: a send to %#x failed: %#x\n", getpid(),
                     ((struct mach_header_ *)msg)->remote, r);
+        /* A message to another process is in that process's queue when the
+         * send returns, as on a Mac: Firefox sends one, then tells the other
+         * process on its own socket to take it with no wait (freemac 1.273). */
+        if (out_pending_mine()) {
+            pthread_mutex_unlock(&mach_lock);
+            out_wait_mine();
+            pthread_mutex_lock(&mach_lock);
+        }
     }
-    if (r == KERN_SUCCESS && (option & MACH_RCV_MSG))
-        r = receive_locked(rcv_msg ? rcv_msg : msg, option, rcv_size, rcv_name, timeout);
+    if (r == KERN_SUCCESS && (option & MACH_RCV_MSG)) {
+        void *m = rcv_msg ? rcv_msg : msg;
+        r = receive_locked(m, option, rcv_size, rcv_name, timeout);
+        if (r == MACH_RCV_TIMED_OUT && net_drain_ready()) {
+            /* what other processes have already sent is taken in before saying so */
+            pthread_mutex_unlock(&mach_lock);
+            net_drain();
+            pthread_mutex_lock(&mach_lock);
+            r = receive_locked(m, option | MACH_RCV_TIMEOUT, rcv_size, rcv_name, 0);
+        }
+    }
     pthread_mutex_unlock(&mach_lock);
     return r;
 }
@@ -1258,10 +1328,22 @@ static kern_return_t allocate_locked(int right, mac_port_t *name)
     return KERN_SUCCESS;
 }
 
+/* another process's task (its port came in a message), whose ports these calls then work on */
+static int remote_task(mac_port_t task);
+static kern_return_t task_call(mac_port_t task, int op, mac_port_t name, int a, int b, const int *info,
+                               unsigned ninfo, mac_port_t *out_name, unsigned *out_type);
+#define TASK_OP_ALLOCATE 0x46540001
+#define TASK_OP_DEALLOCATE 0x46540002
+#define TASK_OP_MOD_REFS 0x46540003
+#define TASK_OP_SET_ATTRIBUTES 0x46540004
+#define TASK_OP_EXTRACT_RIGHT 0x46540005
+
 static kern_return_t mac_mach_port_allocate(mac_port_t task, int right, mac_port_t *name)
 {
     if (!name)
         return KERN_INVALID_ARGUMENT;
+    if (remote_task(task))
+        return task_call(task, TASK_OP_ALLOCATE, 0, right, 0, NULL, 0, name, NULL);
     *name = MACH_PORT_NULL;
     pthread_mutex_lock(&mach_lock);
     kern_return_t r = allocate_locked(right, name);
@@ -1417,6 +1499,8 @@ static kern_return_t mod_refs_locked(mac_port_t name, int right, int delta)
 
 static kern_return_t mac_mach_port_mod_refs(mac_port_t task, mac_port_t name, int right, int delta)
 {
+    if (remote_task(task))
+        return task_call(task, TASK_OP_MOD_REFS, name, right, delta, NULL, 0, NULL, NULL);
     pthread_mutex_lock(&mach_lock);
     kern_return_t r = mod_refs_locked(name, right, delta);
     pthread_mutex_unlock(&mach_lock);
@@ -1427,6 +1511,8 @@ static kern_return_t mac_mach_port_mod_refs(mac_port_t task, mac_port_t name, in
  * to let go of. */
 static kern_return_t mac_mach_port_deallocate(mac_port_t task, mac_port_t name)
 {
+    if (remote_task(task))
+        return task_call(task, TASK_OP_DEALLOCATE, name, 0, 0, NULL, 0, NULL, NULL);
     pthread_mutex_lock(&mach_lock);
     kern_return_t r = dealloc_locked(name);
     pthread_mutex_unlock(&mach_lock);
@@ -1508,6 +1594,8 @@ static kern_return_t mac_mach_port_extract_right(mac_port_t task, mac_port_t nam
 {
     if (!out || !out_type)
         return KERN_INVALID_ARGUMENT;
+    if (remote_task(task))
+        return task_call(task, TASK_OP_EXTRACT_RIGHT, name, (int)type, 0, NULL, 0, out, out_type);
     pthread_mutex_lock(&mach_lock);
     struct right rt;
     kern_return_t r = copyin(name, (int)type, &rt, 0);
@@ -1734,6 +1822,8 @@ static kern_return_t mac_mach_port_get_attributes(mac_port_t task, mac_port_t na
 static kern_return_t mac_mach_port_set_attributes(mac_port_t task, mac_port_t name, int flavor, int *info,
                                                   unsigned count)
 {
+    if (remote_task(task))
+        return task_call(task, TASK_OP_SET_ATTRIBUTES, name, flavor, 0, info, count, NULL, NULL);
     pthread_mutex_lock(&mach_lock);
     struct entry *e = entry_of(name);
     kern_return_t r = KERN_SUCCESS;
@@ -2009,13 +2099,204 @@ static void key_remove(struct port *p)
     p->knext = NULL;
 }
 
+/* the task's own port goes to other processes under a number of its own, so the process that
+ * gets it can tell whose task it is (pid_for_task: Firefox's parent checks each child that
+ * sends it its task port, freemac 1.273) */
+#define TASK_KID 0x80000000u
+
 static void key_assign(struct port *p)
 {
     if (p->kid)
         return;
     p->kpid = my_pid;
-    p->kid = ++next_kid;
+    p->kid = p == task_object ? TASK_KID : ++next_kid;
     key_insert(p);
+}
+
+/* the process whose task a name stands for, or 0 */
+int ferry_mach_task_pid(uint32_t name)
+{
+    if (name == TASK_PORT)
+        return getpid();
+    int pid = 0;
+    pthread_mutex_lock(&mach_lock);
+    struct entry *e = entry_of(name);
+    if (e && e->p && !(e->type & T_DEAD_NAME))
+        pid = e->p == task_object ? getpid() : e->p->kid == TASK_KID ? e->p->kpid : 0;
+    pthread_mutex_unlock(&mach_lock);
+    return pid;
+}
+
+/* ---- another process's task --------------------------------------------------------------
+ * On a Mac, a send right to a task's port lets its holder work on that
+ * task's ports: Firefox's parent makes a receive right in a child, takes a
+ * send-once right to it and moves send rights out of the child with
+ * mach_port_allocate, mach_port_set_attributes and mach_port_extract_right
+ * on the child's task port. Here each of those becomes a message to the
+ * task's port, which a thread of that process receives on: it does the
+ * call on its own ports and replies, with the right asked for moved in the
+ * reply. */
+
+#pragma pack(push, 4)
+struct task_msg {
+    struct mach_header_ h;
+    uint32_t count;
+    uint32_t pname, pad1;
+    uint16_t pad2;
+    uint8_t disposition, kind; /* one port descriptor (null unless a right comes back) */
+    int32_t kr;
+    uint32_t name, out_type;
+    int32_t a, b;
+    int32_t info[4];
+    uint32_t ninfo;
+};
+#pragma pack(pop)
+
+static int remote_task(mac_port_t task)
+{
+    if (task == TASK_PORT || task == MACH_PORT_NULL || task == MACH_PORT_DEAD)
+        return 0;
+    pthread_mutex_lock(&mach_lock);
+    struct entry *e = entry_of(task);
+    int remote = e && e->p && e->p != task_object && (e->type & T_SEND) && e->p->kid == TASK_KID &&
+                 e->p->kpid != getpid();
+    pthread_mutex_unlock(&mach_lock);
+    return remote;
+}
+
+static kern_return_t task_call(mac_port_t task, int op, mac_port_t name, int a, int b, const int *info,
+                               unsigned ninfo, mac_port_t *out_name, unsigned *out_type)
+{
+    mac_port_t reply = MACH_PORT_NULL;
+    kern_return_t r = mac_mach_port_allocate(TASK_PORT, MACH_PORT_RIGHT_RECEIVE, &reply);
+    if (r != KERN_SUCCESS)
+        return r;
+    union {
+        struct task_msg m;
+        char space[sizeof(struct task_msg) + 128]; /* the reply's trailer */
+    } u;
+    memset(&u, 0, sizeof u);
+    u.m.h.bits = COPY_SEND | (MAKE_SEND_ONCE << 8) | MACH_MSGH_BITS_COMPLEX;
+    u.m.h.size = sizeof u.m;
+    u.m.h.remote = task;
+    u.m.h.local = reply;
+    u.m.h.id = op;
+    u.m.count = 1;
+    u.m.disposition = COPY_SEND; /* the null right */
+    u.m.name = name;
+    u.m.a = a;
+    u.m.b = b;
+    for (unsigned i = 0; info && i < ninfo && i < 4; i++)
+        u.m.info[i] = info[i];
+    u.m.ninfo = ninfo < 4 ? ninfo : 4;
+    r = mac_mach_msg(&u, MACH_SEND_MSG | MACH_RCV_MSG | MACH_RCV_TIMEOUT, sizeof u.m, sizeof u, reply, 10000, 0);
+    if (r == KERN_SUCCESS) {
+        r = u.m.kr;
+        if (out_name)
+            *out_name = op == TASK_OP_EXTRACT_RIGHT ? u.m.pname : u.m.name;
+        if (out_type)
+            *out_type = u.m.disposition;
+    } else if (trace_level() >= 1) {
+        fprintf(stderr, "ferry-mach %d: a call on another task's ports (%#x) failed: %#x\n", getpid(), op, r);
+    }
+    mac_mach_port_mod_refs(TASK_PORT, reply, MACH_PORT_RIGHT_RECEIVE, -1);
+    return r == MACH_RCV_TIMED_OUT ? KERN_FAILURE : r;
+}
+
+static void *task_server(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        union {
+            struct task_msg m;
+            char space[4096];
+        } u;
+        memset(&u.m, 0, sizeof u.m);
+        if (mac_mach_msg(&u, MACH_RCV_MSG, 0, sizeof u, task_server_name, 0, 0) != KERN_SUCCESS)
+            continue;
+        mac_port_t reply = u.m.h.remote;
+        int op = u.m.h.id;
+        if (u.m.h.size < sizeof u.m || !reply) {
+            if (reply)
+                mac_mach_port_deallocate(TASK_PORT, reply);
+            continue;
+        }
+        if (u.m.count >= 1 && u.m.pname) /* no right is expected in a request */
+            mac_mach_port_deallocate(TASK_PORT, u.m.pname);
+        struct task_msg out;
+        memset(&out, 0, sizeof out);
+        out.disposition = COPY_SEND;
+        mac_port_t n = MACH_PORT_NULL;
+        unsigned type = 0;
+        switch (op) {
+        case TASK_OP_ALLOCATE:
+            out.kr = mac_mach_port_allocate(TASK_PORT, u.m.a, &n);
+            out.name = n;
+            break;
+        case TASK_OP_DEALLOCATE:
+            out.kr = mac_mach_port_deallocate(TASK_PORT, u.m.name);
+            break;
+        case TASK_OP_MOD_REFS:
+            out.kr = mac_mach_port_mod_refs(TASK_PORT, u.m.name, u.m.a, u.m.b);
+            break;
+        case TASK_OP_SET_ATTRIBUTES:
+            out.kr = mac_mach_port_set_attributes(TASK_PORT, u.m.name, u.m.a, u.m.info, u.m.ninfo);
+            break;
+        case TASK_OP_EXTRACT_RIGHT:
+            /* the right, taken out here, goes in the reply */
+            out.kr = mac_mach_port_extract_right(TASK_PORT, u.m.name, (unsigned)u.m.a, &n, &type);
+            if (out.kr == KERN_SUCCESS) {
+                out.pname = n;
+                out.disposition = (uint8_t)type;
+            }
+            break;
+        default:
+            out.kr = KERN_INVALID_ARGUMENT;
+        }
+        if (out.kr != KERN_SUCCESS && trace_level() >= 1)
+            fprintf(stderr, "ferry-mach %d: another process's call %#x on name %#x (%d, %d) failed here: %#x\n",
+                    getpid(), op, u.m.name, u.m.a, u.m.b, out.kr);
+        if (out.kr != KERN_SUCCESS && trace_level() >= 3) {
+            pthread_mutex_lock(&mach_lock);
+            unsigned i = (u.m.name >> 8) - NAME_BASE;
+            if (i < table_len)
+                fprintf(stderr, "ferry-mach %d: slot %u: type %#x gen %#x urefs %u\n", getpid(), i, table[i].type,
+                        table[i].gen, table[i].urefs);
+            fprintf(stderr, "ferry-mach %d: table_len %u\n", getpid(), table_len);
+            pthread_mutex_unlock(&mach_lock);
+        }
+        out.h.bits = MOVE_SEND_ONCE | MACH_MSGH_BITS_COMPLEX;
+        out.h.size = sizeof out;
+        out.h.remote = reply;
+        out.h.id = op + 100;
+        out.count = 1;
+        out.kind = 0; /* a port descriptor */
+        if (mac_mach_msg(&out, MACH_SEND_MSG, sizeof out, 0, 0, 0, 0) != KERN_SUCCESS) {
+            mac_mach_port_deallocate(TASK_PORT, reply);
+            if (out.pname)
+                mac_mach_port_deallocate(TASK_PORT, out.pname);
+        }
+    }
+    return NULL;
+}
+
+/* (with mach_lock held) */
+static void task_server_start_locked(void)
+{
+    mac_port_t n = MACH_PORT_NULL;
+    if (allocate_locked(MACH_PORT_RIGHT_RECEIVE, &n) != KERN_SUCCESS)
+        return;
+    struct entry *e = entry_of(n);
+    if (!e || !e->p)
+        return;
+    task_object = e->p;
+    task_server_name = n;
+    pthread_t t;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_create(&t, &attr, task_server, NULL);
+    pthread_attr_destroy(&attr);
 }
 
 static void holder_add(struct port *p, int pid)
@@ -2086,11 +2367,27 @@ struct outmsg {
 };
 static pthread_mutex_t out_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t out_cond = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t out_done = PTHREAD_COND_INITIALIZER;
 static struct outmsg *out_head, *out_tail;
+static uint64_t out_seq, out_sent;       /* messages queued, and sent */
+static __thread uint64_t out_mine;        /* the last this thread queued */
+static __thread uint64_t out_mine_waited; /* and the last it waited for */
+
+static int out_pending_mine(void) { return out_mine > out_mine_waited; }
+
+static void out_wait_mine(void)
+{
+    pthread_mutex_lock(&out_lock);
+    while (out_sent < out_mine)
+        pthread_cond_wait(&out_done, &out_lock);
+    pthread_mutex_unlock(&out_lock);
+    out_mine_waited = out_mine;
+}
 
 static void out_push(struct outmsg *o)
 {
     pthread_mutex_lock(&out_lock);
+    out_mine = ++out_seq;
     o->next = NULL;
     if (out_tail)
         out_tail->next = o;
@@ -2173,6 +2470,10 @@ static void *sender_main(void *arg)
             fprintf(stderr, "ferry: a Mach message to process %d wasn't sent (%s)\n", o->to, strerror(-r));
         }
         out_free(o);
+        pthread_mutex_lock(&out_lock);
+        out_sent++;
+        pthread_cond_broadcast(&out_done);
+        pthread_mutex_unlock(&out_lock);
     }
     return NULL;
 }
@@ -2248,11 +2549,72 @@ static void peer_died(int pid)
 
 static void deliver_locked(const unsigned char *buf, size_t len, int *fds, unsigned nfds);
 
+/* Takes in one datagram waiting on the socket: 1 if there was one. One
+ * thread at a time, so that messages are delivered in the order sent. */
+static pthread_mutex_t drain_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned char *drain_buf;
+static const size_t drain_cap = W_INLINE + 4096;
+
+static int net_take_one(void)
+{
+    union {
+        char b[CMSG_SPACE(sizeof(int) * (W_MAXFD + 1))];
+        struct cmsghdr align;
+    } c;
+    struct iovec iov = {drain_buf, drain_cap};
+    struct msghdr mh = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = c.b, .msg_controllen = sizeof c.b};
+    ssize_t got = recvmsg(net_sock, &mh, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
+    if (got < 0)
+        return 0;
+    unsigned char *buf = drain_buf;
+    int fds[W_MAXFD + 1];
+    unsigned nfds = 0;
+    for (struct cmsghdr *cm = CMSG_FIRSTHDR(&mh); cm; cm = CMSG_NXTHDR(&mh, cm))
+        if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) {
+            unsigned k = (unsigned)((cm->cmsg_len - CMSG_LEN(0)) / sizeof(int));
+            if (nfds + k > W_MAXFD + 1)
+                k = W_MAXFD + 1 - nfds;
+            memcpy(fds + nfds, CMSG_DATA(cm), k * sizeof(int));
+            nfds += k;
+        }
+    uint32_t magic = 0;
+    if (got >= 4)
+        memcpy(&magic, buf, 4);
+    if (magic == W_BIG && got >= (ssize_t)sizeof(struct w_note) && nfds >= 1) {
+        struct w_note note;
+        memcpy(&note, buf, sizeof note);
+        unsigned char *big = malloc(note.len ? note.len : 1);
+        if (big && pread(fds[0], big, note.len, 0) == (ssize_t)note.len) {
+            close(fds[0]);
+            pthread_mutex_lock(&mach_lock);
+            deliver_locked(big, note.len, fds + 1, nfds - 1);
+            pthread_mutex_unlock(&mach_lock);
+        } else {
+            for (unsigned k = 0; k < nfds; k++)
+                close(fds[k]);
+        }
+        free(big);
+    } else {
+        pthread_mutex_lock(&mach_lock);
+        deliver_locked(buf, (size_t)got, fds, nfds);
+        pthread_mutex_unlock(&mach_lock);
+    }
+    return 1;
+}
+
+static int net_drain_ready(void) { return net_state == 1 && drain_buf; }
+
+static void net_drain(void)
+{
+    pthread_mutex_lock(&drain_lock);
+    while (net_take_one())
+        ;
+    pthread_mutex_unlock(&drain_lock);
+}
+
 static void *receiver_main(void *arg)
 {
     (void)arg;
-    size_t cap = W_INLINE + 4096;
-    unsigned char *buf = malloc(cap);
     for (;;) {
         struct epoll_event ev[16];
         int n = epoll_wait(net_epoll, ev, 16, -1);
@@ -2263,49 +2625,7 @@ static void *receiver_main(void *arg)
                 pthread_mutex_unlock(&mach_lock);
                 continue;
             }
-            for (;;) {
-                union {
-                    char b[CMSG_SPACE(sizeof(int) * (W_MAXFD + 1))];
-                    struct cmsghdr align;
-                } c;
-                struct iovec iov = {buf, cap};
-                struct msghdr mh = {.msg_iov = &iov, .msg_iovlen = 1, .msg_control = c.b, .msg_controllen = sizeof c.b};
-                ssize_t got = recvmsg(net_sock, &mh, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
-                if (got < 0)
-                    break;
-                int fds[W_MAXFD + 1];
-                unsigned nfds = 0;
-                for (struct cmsghdr *cm = CMSG_FIRSTHDR(&mh); cm; cm = CMSG_NXTHDR(&mh, cm))
-                    if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) {
-                        unsigned k = (unsigned)((cm->cmsg_len - CMSG_LEN(0)) / sizeof(int));
-                        if (nfds + k > W_MAXFD + 1)
-                            k = W_MAXFD + 1 - nfds;
-                        memcpy(fds + nfds, CMSG_DATA(cm), k * sizeof(int));
-                        nfds += k;
-                    }
-                uint32_t magic = 0;
-                if (got >= 4)
-                    memcpy(&magic, buf, 4);
-                if (magic == W_BIG && got >= (ssize_t)sizeof(struct w_note) && nfds >= 1) {
-                    struct w_note note;
-                    memcpy(&note, buf, sizeof note);
-                    unsigned char *big = malloc(note.len ? note.len : 1);
-                    if (big && pread(fds[0], big, note.len, 0) == (ssize_t)note.len) {
-                        close(fds[0]);
-                        pthread_mutex_lock(&mach_lock);
-                        deliver_locked(big, note.len, fds + 1, nfds - 1);
-                        pthread_mutex_unlock(&mach_lock);
-                    } else {
-                        for (unsigned k = 0; k < nfds; k++)
-                            close(fds[k]);
-                    }
-                    free(big);
-                } else {
-                    pthread_mutex_lock(&mach_lock);
-                    deliver_locked(buf, (size_t)got, fds, nfds);
-                    pthread_mutex_unlock(&mach_lock);
-                }
-            }
+            net_drain();
         }
     }
     return NULL;
@@ -2351,6 +2671,12 @@ static int net_up(void)
         return -1;
     }
     net_sock = s;
+    if (!drain_buf && !(drain_buf = malloc(drain_cap))) {
+        net_sock = -1;
+        close(s);
+        unlink(a.sun_path);
+        return -1;
+    }
     /* the threads take no signals meant for the program */
     sigset_t all, old;
     sigfillset(&all);

@@ -406,6 +406,8 @@ NAMED2(controlBackgroundColor, 1, 1, 1, 1, 0.12, 0.12, 0.13, 1)
 NAMED2(controlTextColor, 0, 0, 0, 0.88, 1, 1, 1, 0.86)
 NAMED2(disabledControlTextColor, 0, 0, 0, 0.3, 1, 1, 1, 0.26)
 NAMED2(selectedControlColor, 0.70, 0.83, 1.0, 1, 0.25, 0.38, 0.58, 1)
+/* the selection colour of a list that doesn't have keyboard focus (freemac 1.273: Firefox reads it at start) */
+NAMED2(secondarySelectedControlColor, 0.86, 0.86, 0.86, 1, 0.27, 0.27, 0.28, 1)
 NAMED2(windowBackgroundColor, 0.93, 0.93, 0.93, 1, 0.19, 0.19, 0.20, 1)
 NAMED2(underPageBackgroundColor, 0.59, 0.59, 0.59, 1, 0.14, 0.14, 0.15, 1)
 NAMED2(gridColor, 0.88, 0.88, 0.88, 1, 0.28, 0.28, 0.29, 1)

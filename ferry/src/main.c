@@ -18,7 +18,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.94.0"
+#define FERRY_VERSION "0.96.0"
 
 static void usage(FILE *out)
 {
@@ -222,7 +222,27 @@ int main(int argc, char **argv, char **envp)
         snprintf(electron, sizeof electron, "%s/Contents/Frameworks/Electron Framework.framework", argv[i]);
         char webengine[PATH_MAX];
         snprintf(webengine, sizeof webengine, "%s/Contents/Frameworks/QtWebEngineCore.framework", argv[i]);
+        char gecko[PATH_MAX];
+        snprintf(gecko, sizeof gecko, "%s/Contents/MacOS/XUL", argv[i]);
         argv[i] = program;
+        /* A Gecko app (Firefox, Thunderbird): its content, graphics, media
+         * and network helpers each ask for the Mac app sandbox and stop if
+         * they can't have it. Gecko's own switches run them without one, so
+         * that it knows (about:support shows it), and its crash reporter is
+         * left off: it checks in with a helper process of its own over a
+         * channel Ferry doesn't carry yet (freemac 1.273). The helpers
+         * inherit them. */
+        if (access(gecko, F_OK) == 0) {
+            static const char *const off[] = {
+                "MOZ_DISABLE_CONTENT_SANDBOX", "MOZ_DISABLE_GPU_SANDBOX",     "MOZ_DISABLE_RDD_SANDBOX",
+                "MOZ_DISABLE_SOCKET_PROCESS_SANDBOX", "MOZ_DISABLE_GMP_SANDBOX", "MOZ_DISABLE_UTILITY_SANDBOX",
+                "MOZ_CRASHREPORTER_DISABLE",
+            };
+            for (size_t k = 0; k < sizeof off / sizeof off[0]; k++)
+                setenv(off[k], "1", 0);
+            if (ferry_verbose)
+                fprintf(stderr, "ferry: a Gecko app; Ferry has no Mac app sandbox, so its helpers run without one\n");
+        }
         if (is_dir(electron)) {
             int sandbox = 0, gpu = 0;
             for (int k = i + 1; k < argc; k++) {

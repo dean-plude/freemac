@@ -156,6 +156,10 @@ int main(void)
         [u setNeedsDisplay:YES];
         snapshot(box);
         printf("after setNeedsDisplay: %d calls\n", u.updates);
+        /* marking the view's layer marks the view, as Firefox does (1.273) */
+        [u.layer setNeedsDisplay];
+        snapshot(box);
+        printf("after the layer's setNeedsDisplay: %d calls\n", u.updates);
         [u removeFromSuperview];
 
         /* ---- a hosted layer ---- */

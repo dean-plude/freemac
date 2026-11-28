@@ -451,55 +451,24 @@ static void drain_wake(int fd)
         *handled = YES;
         return YES;
     }
+    /* A due timer fires after the loop's turn of waiting, as a Mac's run
+     * loop handles timers once it wakes: the BeforeWaiting observers come
+     * first, and an observer may push the timer back (winit's waker, a
+     * repeating timer every tenth of a microsecond, which its observer
+     * stops before the loop sleeps), and the display's events are taken in
+     * the same turn (freemac 1.272: Alacritty's window never drew, and
+     * Neovide never heard the events winit queues for BeforeWaiting). */
     NSTimeInterval t = [NSDate timeIntervalSinceReferenceDate];
-    /* On a Mac a timer fires after the loop's wait, which a due timer ends at
-     * once, so BeforeWaiting and AfterWaiting come before it fires: winit
-     * handles its queued events in BeforeWaiting, and with a timer always due
-     * (its polling timer) never heard them (freemac 1.NEXT, Neovide). */
-    BOOL anyDue = NO;
-    os_unfair_lock_lock(&_lock);
-    for (NSTimer *timer in _timers)
-        if (timer->_fire <= t) {
-            anyDue = YES;
-            break;
-        }
-    os_unfair_lock_unlock(&_lock);
-    if (anyDue) {
-        [self _tellObservers:kCFRunLoopBeforeWaiting];
-        [self _tellObservers:kCFRunLoopAfterWaiting];
-        t = [NSDate timeIntervalSinceReferenceDate];
-    }
-    NSTimer *due = nil;
+    BOOL timer_due = NO;
     NSTimeInterval next = limit;
     os_unfair_lock_lock(&_lock);
     for (NSTimer *timer in _timers) {
-        if (timer->_fire <= t && (!due || timer->_fire < due->_fire))
-            due = timer;
+        if (timer->_fire <= t)
+            timer_due = YES;
         if (timer->_fire < next)
             next = timer->_fire;
     }
-    if (due) {
-        [due retain];
-        if (due->_repeats) {
-            NSTimeInterval f = due->_fire + due->_interval;
-            if (f <= t) /* skip the firings that were missed */
-                f = t + due->_interval - fmod(t - due->_fire, due->_interval);
-            due->_fire = f;
-        } else {
-            [_timers removeObjectIdenticalTo:due];
-        }
-    }
     os_unfair_lock_unlock(&_lock);
-    if (due) {
-        @autoreleasepool {
-            [due fire];
-        }
-        if (!due->_repeats)
-            [due invalidate];
-        [due release];
-        *handled = YES;
-        return YES;
-    }
     double wait = next - t;
     int ms = wait <= 0 ? 0 : wait > 2e6 ? 2000000000 : (int)ceil(wait * 1000);
     if (_main) {
@@ -535,7 +504,7 @@ static void drain_wake(int fd)
             all += pcount[i];
         }
     }
-    BOOL waiting = ms > 0;
+    BOOL waiting = ms > 0 || timer_due;
     if (waiting) {
         [self _tellObservers:kCFRunLoopBeforeWaiting];
         /* An observer of BeforeWaiting may set a timer to fire sooner, or
@@ -583,6 +552,40 @@ static void drain_wake(int fd)
     }
     free(snapshot);
     free(fds);
+    if (timer_due && [self _fireDueTimer])
+        *handled = YES;
+    return YES;
+}
+
+/* Fires the timer that is due first, if one still is. */
+- (BOOL)_fireDueTimer
+{
+    NSTimeInterval t = [NSDate timeIntervalSinceReferenceDate];
+    NSTimer *due = nil;
+    os_unfair_lock_lock(&_lock);
+    for (NSTimer *timer in _timers)
+        if (timer->_fire <= t && (!due || timer->_fire < due->_fire))
+            due = timer;
+    if (due) {
+        [due retain];
+        if (due->_repeats) {
+            NSTimeInterval f = due->_fire + due->_interval;
+            if (f <= t) /* skip the firings that were missed */
+                f = t + due->_interval - fmod(t - due->_fire, due->_interval);
+            due->_fire = f;
+        } else {
+            [_timers removeObjectIdenticalTo:due];
+        }
+    }
+    os_unfair_lock_unlock(&_lock);
+    if (!due)
+        return NO;
+    @autoreleasepool {
+        [due fire];
+    }
+    if (!due->_repeats)
+        [due invalidate];
+    [due release];
     return YES;
 }
 - (BOOL)runMode:(NSRunLoopMode)mode beforeDate:(NSDate *)limitDate

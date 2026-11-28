@@ -22,6 +22,8 @@ OSStatus UnregisterEventHotKey(void *ref);
 void *TISCopyCurrentKeyboardInputSource(void);
 void *TISGetInputSourceProperty(void *source, CFStringRef key);
 extern const CFStringRef kTISPropertyUnicodeKeyLayoutData;
+uint8_t LMGetKbdType(void);
+uint32_t KBGetLayoutType(int16_t keyboardType);
 
 int main(void)
 {
@@ -81,6 +83,8 @@ int main(void)
         printf("background style %ld\n", (long)cell.backgroundStyle);
         NSURL *tmp = [NSURL fileURLWithPath:@"/tmp/../tmp/."];
         printf("resolved %s\n", [[[tmp URLByResolvingSymlinksInPath] path] UTF8String]);
+        /* the keyboard's physical layout, which Firefox asks (1.273) */
+        printf("keyboard layout ANSI %d\n", KBGetLayoutType(LMGetKbdType()) == 40 /* kKeyboardANSI */);
     }
     return 0;
 }

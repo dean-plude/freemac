@@ -3396,6 +3396,31 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Firefox draws pages (freemac 1.273, Ferry 0.96.0)
+
+Firefox 161 installs from its official disk image and opens its window. Its tabs, toolbar and pages are drawn by its own engine, WebRender, through OpenGL; pages take clicks and typing, run their scripts and draw on a canvas, and typing an address in the bar goes there. Firefox splits itself into processes as it does on a Mac: the browser, a content process for pages and a GPU process for drawing. What it needed:
+
+- **Another process's task.** Firefox's parent receives each helper's task port and then works on the helper's ports through it: it makes a receive right in the helper, sets its queue limit and takes a send right out of it. A thread in each process now receives on that process's task port and makes those calls for whoever holds it. Thread ports can be sent too, pid_for_task tells which process a task port belongs to, and a message sent to another process is in that process's queue by the time the send returns, as Firefox expects when it then tells the process on its own socket to look.
+- **IOSurface drawing reaches the surface.** WebRender draws each tile into a framebuffer whose texture came from CGLTexImageIOSurface2D, then hands the IOSurface to Core Animation as a layer's contents. Ferry's IOSurface textures are copies, so when such a framebuffer is flushed, finished or swapped out, Ferry now reads it back into the surface.
+- **A marked backing layer marks its view.** Firefox asks its view's own layer to redisplay, and commits its drawing from the view's updateLayer; as on a Mac, the layer now marks its view.
+- **One heap.** Firefox's allocator registers its own malloc zone first, then frees with its own free() blocks that system calls made. While a program's own zone is first, every malloc in the process now comes from it, as on a Mac. Chromium's PartitionAlloc, in every Electron app, is the exception: on a Mac it passes blocks it didn't make on to the zone it displaced, and served from it this system's own libraries left Electron's windows blank, so Electron apps keep this system's malloc.
+- **The rest.** KBGetLayoutType (Firefox's helpers stopped without it), madvise with the Mac's own advice numbers (Firefox's JavaScript engine marks code pages MADV_FREE_REUSABLE), vm_copy, os_unfair_lock_lock_with_options, DNS-SD record queries that say the service isn't running, so Firefox uses its own resolver, CFMessagePort, folder enumeration, and a lazy bind that is always taken as a call.
+
+Firefox's helpers ask for the Mac app sandbox, which Ferry doesn't have, so a Gecko app runs them with Gecko's own switches for no sandbox, and Firefox shows "The security sandbox is disabled" under its toolbar. Its crash reporter is left off.
+
+Not there yet: only local pages and Firefox's own pages have been tried (the test machine can't reach the web), and video, sound and printing haven't been tried.
+
+## Alacritty runs a shell (freemac 1.272, Ferry 0.95.0)
+
+Alacritty 0.14.0, the GPU terminal written in Rust, installs from its official disk image, opens its window and starts a shell. Typing goes to the shell, and the output is drawn with OpenGL in a monospace font. Alacritty uses its own copies of winit (windows and events through Cocoa), glutin (OpenGL through CGL) and crossfont (Core Text), so it needed Ferry to behave like a Mac in a few places that other apps never reached:
+
+- **Run-loop timers after the observers.** winit wakes its event loop with a timer that its BeforeWaiting observer pushes back far into the future. A Mac's run loop runs those observers before it handles due timers; Ferry fired due timers first, so the waker fired on every turn, the loop never waited, and the window was never drawn. Ferry now fires a due timer after the turn's observers and the display's events, as a Mac does.
+- **Colour size with alpha.** A Mac reports an RGBA8888 pixel format's colour size as 32, counting alpha. glutin subtracts the alpha size from it to find the colour bits, so Ferry's 24 left it asking for 16-bit colour, which no format matched. Ferry now reports 32.
+- **A shell where a Mac has one.** Alacritty starts `/bin/zsh -fc "exec -a -bash /bin/bash"`, the way a Mac's login shell is started. When zsh isn't installed, Ferry starts bash, which takes the same options.
+- **Mac font families in collections.** Asking Core Text for every face of Menlo now finds the stand-in faces under the Mac family, with Mac style names (Regular, Bold) and PostScript names (Menlo-Regular), so crossfont picks a regular face and its bold.
+
+Not there yet: Alacritty's window has no title-bar tabs, and its IME preedit hasn't been tried.
+
 ## Stats in the menu bar (freemac 1.271, Ferry 0.94.0)
 
 Stats 3.1.1, the menu bar system monitor, installs from its official disk image and starts in under a second. Its items show CPU use, memory, disk use and network speeds in the menu bar and update every second; clicking one opens its panel. What it needed:

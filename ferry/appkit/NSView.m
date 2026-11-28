@@ -891,6 +891,12 @@ static NSSize abs_size(NSSize s) { return NSMakeSize(fabs(s.width), fabs(s.heigh
     if (_needsDisplay)
         _dirtyRect = NSIsEmptyRect(had) ? rect : NSUnionRect(had, rect);
 }
+/* from CALayer's setNeedsDisplay, for the layer whose delegate this view is */
+- (void)_ferryBackingLayerNeedsDisplay:(CALayer *)layer
+{
+    if (layer == _layer && !_hostsLayer && !_needsDisplay)
+        [self setNeedsDisplay:YES];
+}
 - (void)setKeyboardFocusRingNeedsDisplayInRect:(NSRect)rect { [self setNeedsDisplay:YES]; }
 - (BOOL)_needsDisplayAnywhere
 {

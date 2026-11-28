@@ -539,6 +539,11 @@ static NSString *app_with(BOOL (^match)(NSBundle *))
     });
 }
 - (NSURL *)URLForApplicationToOpenURL:(NSURL *)url { return nil; }
+/* macOS 12: the app for a kind of content (a UTType). No Mac app is set as
+ * this system's handler for one, so there is none, as on a Mac with no app
+ * for it. */
+- (NSURL *)URLForApplicationToOpenContentType:(id)contentType { return nil; }
+- (NSArray *)URLsForApplicationsToOpenContentType:(id)contentType { return @[]; }
 
 - (BOOL)isFilePackageAtPath:(NSString *)path
 {

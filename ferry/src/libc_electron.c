@@ -138,11 +138,13 @@ static int mac___sandbox_ms(const char *policy, int call, void *arg)
 
 static unsigned mac_task_self_trap(void) { return MAC_TASK_PORT; }
 
+/* this task, or another process's task port that came in a message (src/mach.c) */
 static int mac_pid_for_task(unsigned task, int *pid)
 {
-    if (task != MAC_TASK_PORT || !pid)
+    int p = pid ? ferry_mach_task_pid(task) : 0;
+    if (!p)
         return KERN_FAILURE;
-    *pid = getpid();
+    *pid = p;
     return KERN_SUCCESS;
 }
 

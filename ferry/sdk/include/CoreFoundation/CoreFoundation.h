@@ -399,6 +399,8 @@ __FERRY_END
 /* run loop sources, sockets and streams (foundation/CFSocket.m, NSStream.m) */
 #include <CoreFoundation/CFSocket.h>
 #include <CoreFoundation/CFStream.h>
+/* message ports, over Unix sockets (foundation/CFMessagePort.m, freemac 1.273) */
+#include <CoreFoundation/CFMessagePort.h>
 /* notification centers and Mach ports (foundation/CFNotificationCenter.m,
  * freemac 1.224, Ferry 0.48.0) */
 #include <CoreFoundation/CFNotificationCenter.h>

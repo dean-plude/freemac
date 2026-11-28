@@ -205,6 +205,18 @@ int CGFontGetUnitsPerEm(CGFontRef font);
 size_t CGFontGetNumberOfGlyphs(CGFontRef font);
 CFDataRef CGFontCopyTableForTag(CGFontRef font, uint32_t tag);
 CFTypeID CGFontGetTypeID(void);
+bool CGFontGetGlyphAdvances(CGFontRef font, const uint16_t *glyphs /* CGGlyph */, size_t count, int *advances);
+bool CGFontGetGlyphBBoxes(CGFontRef font, const uint16_t *glyphs /* CGGlyph */, size_t count, CGRect *bboxes);
+int CGFontGetXHeight(CGFontRef font);
+int CGFontGetCapHeight(CGFontRef font);
+CFArrayRef CGFontCopyTableTags(CGFontRef font);
+CFArrayRef CGFontCopyVariationAxes(CGFontRef font);
+CFDictionaryRef CGFontCopyVariations(CGFontRef font);
+CGFontRef CGFontCreateCopyWithVariations(CGFontRef font, CFDictionaryRef variations);
+extern const CFStringRef kCGFontVariationAxisName;
+extern const CFStringRef kCGFontVariationAxisMinValue;
+extern const CFStringRef kCGFontVariationAxisMaxValue;
+extern const CFStringRef kCGFontVariationAxisDefaultValue;
 
 CGImageRef CGImageCreate(size_t width, size_t height, size_t bitsPerComponent, size_t bitsPerPixel,
                          size_t bytesPerRow, CGColorSpaceRef space, CGBitmapInfo bitmapInfo,
@@ -316,6 +328,11 @@ void CGContextScaleCTM(CGContextRef c, CGFloat sx, CGFloat sy);
 void CGContextTranslateCTM(CGContextRef c, CGFloat tx, CGFloat ty);
 void CGContextRotateCTM(CGContextRef c, CGFloat angle);
 void CGContextConcatCTM(CGContextRef c, CGAffineTransform transform);
+void CGContextSetCTM(CGContextRef c, CGAffineTransform transform);
+void CGContextSetBaseCTM(CGContextRef c, CGAffineTransform transform);
+CGContextRef CGBitmapContextCreateWithData(void *data, size_t width, size_t height, size_t bitsPerComponent,
+                                           size_t bytesPerRow, CGColorSpaceRef space, uint32_t bitmapInfo,
+                                           void (*releaseCallback)(void *releaseInfo, void *data), void *releaseInfo);
 CGAffineTransform CGContextGetCTM(CGContextRef c);
 CGAffineTransform CGContextGetUserSpaceToDeviceSpaceTransform(CGContextRef c);
 CGPoint CGContextConvertPointToDeviceSpace(CGContextRef c, CGPoint point);

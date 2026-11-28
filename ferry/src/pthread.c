@@ -1097,6 +1097,14 @@ static void mac_os_unfair_lock_unlock(volatile uint32_t *l)
 
 static void mac_os_unfair_lock_assert(const volatile uint32_t *l) { (void)l; }
 
+/* The options (OS_UNFAIR_LOCK_DATA_SYNCHRONIZATION, ADAPTIVE_SPIN) are hints
+ * about waiting; the lock is the same one (Firefox's memory allocator). */
+static void mac_os_unfair_lock_lock_with_options(volatile uint32_t *l, uint32_t options)
+{
+    (void)options;
+    mac_os_unfair_lock_lock(l);
+}
+
 /* OSSpinLock: an int32, 0 when free. It spins, then yields the processor. */
 static void mac_OSSpinLockLock(volatile int32_t *l)
 {
@@ -1152,7 +1160,7 @@ const struct ferry_symbol ferry_pthread_symbols[] = {
     F(pthread_rwlockattr_getpshared), F(pthread_rwlock_init), F(pthread_rwlock_destroy), F(pthread_rwlock_rdlock),
     F(pthread_rwlock_tryrdlock), F(pthread_rwlock_wrlock), F(pthread_rwlock_trywrlock), F(pthread_rwlock_unlock),
     F(pthread_key_create), F(pthread_key_delete), F(pthread_getspecific), F(pthread_setspecific),
-    F(os_unfair_lock_lock), F(os_unfair_lock_trylock), F(os_unfair_lock_unlock),
+    F(os_unfair_lock_lock), F(os_unfair_lock_lock_with_options), F(os_unfair_lock_trylock), F(os_unfair_lock_unlock),
     {"os_unfair_lock_assert_owner", (void *)mac_os_unfair_lock_assert},
     {"os_unfair_lock_assert_not_owner", (void *)mac_os_unfair_lock_assert},
     F(OSSpinLockLock), F(OSSpinLockTry), F(OSSpinLockUnlock),

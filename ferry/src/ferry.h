@@ -164,6 +164,19 @@ int ferry_open_flags_to_linux(int mac_flags); /* open(2)'s O_ flags (freemac 1.2
 extern const struct ferry_symbol ferry_libc_apps_symbols[];
 extern const struct ferry_symbol ferry_libc_audacity_symbols[]; /* libc_audacity.c (freemac 1.263) */
 extern const struct ferry_symbol ferry_libc_blender_symbols[];
+extern const struct ferry_symbol ferry_libc_firefox_symbols[];
+/* src/heap.c: the process's one heap, served from the program's zone while it is first */
+void ferry_heap_set_program_zone(void *zone);
+void ferry_heap_bind_cxx(void);
+/* src/mach.c: the process whose task port a name is, or 0 */
+int ferry_mach_task_pid(uint32_t name);
+void *ferry_heap_system_malloc(size_t n);
+void *ferry_heap_system_calloc(size_t n, size_t size);
+void *ferry_heap_system_realloc(void *p, size_t n);
+void *ferry_heap_system_valloc(size_t n);
+void *ferry_heap_system_memalign(size_t align, size_t n);
+void ferry_heap_system_free(void *p);
+size_t ferry_heap_system_usable(void *p);
 extern const struct ferry_symbol ferry_mach_symbols[];
 int ferry_mach_port_fd(uint32_t name, int dead);
 unsigned ferry_mach_port_pending(uint32_t name, uint32_t *member);

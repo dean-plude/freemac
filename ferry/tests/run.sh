@@ -254,12 +254,16 @@ run_one libsystem_more "$here/libsystem_more.c" "$here/libsystem_more.out" -lz
 # malloc zones as PartitionAlloc reorders them and vm_region_64, for
 # Electron apps (freemac 1.265)
 run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electron.out"
+# A program's own malloc zone, first, serves malloc itself (Firefox), but not PartitionAlloc (1.273).
+run_one malloc_program_zone "$here/malloc_program_zone.c" "$here/malloc_program_zone.out"
 # Mach ports and messages in one process, with kevent's EVFILT_MACHPORT and
 # dispatch's mach sources, which Chromium carries its messages on (1.265)
 run_one mach_ports "$here/mach_ports.c" "$here/mach_ports.out"
 # Mach messages between two processes: rendezvous, a moved receive right,
 # a memory entry, a file port and a dead-name notification (1.266)
 run_one mach_ipc "$here/mach_ipc.c" "$here/mach_ipc.out"
+# Another process's task port and thread port, as Firefox uses its children's (1.273).
+run_one mach_task "$here/mach_task.c" "$here/mach_task.out"
 # Core Foundation heaps and tokenizers, the dynamic store, Security's
 # identities and trust settings, vDSP and symlink paths, which Electron's
 # Chromium calls at start (1.265)
@@ -1808,6 +1812,12 @@ run_one appkit_macvim "$here/appkit/macvim.m" "$here/appkit/macvim.out" -framewo
 # empty dictionary, file system sizes, measurements, language names, network
 # interfaces, IOReport with no channels and libcompression; then a status
 # item button's window and the occlusion state its panel checks.
+# (1.272) Alacritty: winit's waker timer stopped by a BeforeWaiting observer, its zsh shell,
+# and Menlo's faces as crossfont finds them
+run_one foundation_alacritty_calls "$here/foundation/alacritty_calls.m" "$here/foundation/alacritty_calls.out" \
+    -framework Foundation
+run_one graphics_alacritty_fonts "$here/graphics/alacritty_fonts.m" "$here/graphics/alacritty_fonts.out" -fobjc-arc \
+    -framework CoreText -framework Foundation
 run_one foundation_stats_calls "$here/foundation/stats_calls.m" "$here/foundation/stats_calls.out" \
     -framework Foundation -framework SystemConfiguration -lcompression
 run_one appkit_stats_calls "$here/appkit/stats_calls.m" "$here/appkit/stats_calls.out" -framework Cocoa

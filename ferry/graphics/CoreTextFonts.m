@@ -172,7 +172,9 @@ static NSString *display_name(GFace *f)
 {
     if (!f->standsFor)
         return f->full;
-    BOOL regular = [f->style caseInsensitiveCompare:@"Regular"] == NSOrderedSame || ![f->style length];
+    BOOL regular = [f->style caseInsensitiveCompare:@"Regular"] == NSOrderedSame || ![f->style length] ||
+                   [f->style caseInsensitiveCompare:@"Book"] == NSOrderedSame ||
+                   [f->style caseInsensitiveCompare:@"Roman"] == NSOrderedSame;
     return regular ? f->standsFor : [NSString stringWithFormat:@"%@ %@", f->standsFor, f->style];
 }
 
@@ -310,8 +312,12 @@ static NSArray *stand_in_faces(void)
             g->path = [f->path copy];
             g->index = f->index;
             g->family = [mac copy];
-            g->style = [f->style copy];
-            BOOL regular = [f->style caseInsensitiveCompare:@"Regular"] == NSOrderedSame || ![f->style length];
+            /* a Mac family's plain face is its Regular, whatever the
+             * installed family calls it (DejaVu's Book) (freemac 1.272) */
+            BOOL regular = [f->style caseInsensitiveCompare:@"Regular"] == NSOrderedSame || ![f->style length] ||
+                           [f->style caseInsensitiveCompare:@"Book"] == NSOrderedSame ||
+                           [f->style caseInsensitiveCompare:@"Roman"] == NSOrderedSame;
+            g->style = regular ? @"Regular" : [f->style copy];
             g->full = regular ? [mac copy] : [[NSString alloc] initWithFormat:@"%@ %@", mac, f->style];
             g->postscript = [[NSString alloc] initWithFormat:@"%@-%@",
                 [mac stringByReplacingOccurrencesOfString:@" " withString:@""],
@@ -359,13 +365,23 @@ CFArrayRef CTFontCollectionCreateMatchingFontDescriptors(CTFontCollectionRef col
     if (((GFontCollection *)collection)->available)
         return [queries count] ? (CFArrayRef)[queries copy] : NULL;
     NSMutableArray *out = [[NSMutableArray alloc] init];
-    for (GFace *f in installed_faces())
+    /* the Mac families standing in with an installed family's faces (Menlo)
+     * too, as descriptors that the matching calls handed out name them
+     * (freemac 1.272, Alacritty) */
+    for (NSArray *list in @[installed_faces(), stand_in_faces()])
+    for (GFace *f in list)
         for (id q in queries)
             if (GFontDescriptorAttributes((CTFontDescriptorRef)q) &&
                 face_matches(f, GFontDescriptorAttributes((CTFontDescriptorRef)q))) {
                 CTFontDescriptorRef d = descriptor(face_attributes(f));
                 [out addObject:(id)d];
                 CFRelease(d);
+                /* the installed face in its file shows the Mac family too,
+                 * as when the family is found by standing in below */
+                if (list != installed_faces())
+                    for (GFace *g in installed_faces())
+                        if (!g->standsFor && g->index == f->index && [g->path isEqualToString:f->path])
+                            g->standsFor = [f->family copy];
                 break;
             }
     if (![out count]) {
@@ -466,15 +482,19 @@ CTFontRef CTFontCreateForString(CTFontRef current, CFStringRef string, CFRange r
     if (c < 0x20 || (c >= 0x7F && c < 0xA0))
         return (CTFontRef)[font retain];
     static PangoContext *context;
+    GPangoLock();
     if (!context)
         context = pango_font_map_create_context(pango_font_get_font_map(font->font));
     PangoFontset *set = pango_context_load_fontset(context, font->desc, NULL);
     PangoFont *other = set ? pango_fontset_get_font(set, c) : NULL;
     if (set)
         g_object_unref(set);
-    if (!other)
+    if (!other) {
+        GPangoUnlock();
         return (CTFontRef)[font retain];
+    }
     PangoFontDescription *d = pango_font_describe(other);
+    GPangoUnlock();
     const char *family = pango_font_description_get_family(d);
     GFont *result = family ? GFontCreate(@(family), pango_font_description_get_weight(d),
                                          pango_font_description_get_style(d), font->size)

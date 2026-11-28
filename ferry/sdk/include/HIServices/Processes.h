@@ -50,6 +50,10 @@ enum {
     kProcessDictionaryIncludeAllInformationMask = (int)0xFFFFFFFF,
 };
 
+/* A Mac lays these records out two-byte aligned, as Processes.h has kept
+ * them since the 68k days: ProcessInfoRec's processAppRef is at byte 64,
+ * not 72 (freemac 1.273: Firefox gave its FSRef there). */
+#pragma pack(push, 2)
 typedef struct LaunchParamBlockRec {
     UInt32 reserved1;
     UInt16 reserved2;
@@ -80,6 +84,7 @@ typedef struct ProcessInfoRec {
     UInt32 processActiveTime;
     FSRef *processAppRef;
 } ProcessInfoRec;
+#pragma pack(pop)
 typedef ProcessInfoRec *ProcessInfoRecPtr;
 
 OSErr GetCurrentProcess(ProcessSerialNumber *PSN);

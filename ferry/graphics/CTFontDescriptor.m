@@ -297,7 +297,11 @@ static BOOL generic_family(NSString *name)
 }
 
 /* Pango's families by their lower-case names, read again once a program's
- * own font is added (all_families is then nil). */
+ * own font is added (all_families is then nil). Each family and its font
+ * map are kept (a reference each, never let go): Pango's default font map
+ * is the calling thread's, and goes when that thread ends, but the list is
+ * shared by every thread (freemac 1.273: Firefox lists fonts on a thread
+ * that then ends, and its main thread kept matching against the list). */
 static NSDictionary *all_families;
 static pthread_mutex_t families_lock = PTHREAD_MUTEX_INITIALIZER;
 static NSDictionary *families(void)
@@ -310,11 +314,13 @@ static NSDictionary *families(void)
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     PangoFontFamily **list = NULL;
     int count = 0;
-    pango_font_map_list_families(pango_cairo_font_map_get_default(), &list, &count);
+    PangoFontMap *map = pango_cairo_font_map_get_default();
+    g_object_ref(map);
+    pango_font_map_list_families(map, &list, &count);
     for (int i = 0; i < count; i++) {
         const char *name = pango_font_family_get_name(list[i]);
         if (name && !generic_family(@(name)))
-            d[[@(name) lowercaseString]] = [NSValue valueWithPointer:list[i]];
+            d[[@(name) lowercaseString]] = [NSValue valueWithPointer:g_object_ref(list[i])];
     }
     g_free(list);
     all = [[d copy] autorelease];
@@ -442,14 +448,42 @@ static NSArray *matching_faces(NSDictionary *a)
     }];
 }
 
+/* A face of the installed family standing in for a Mac one (DejaVu Sans
+ * Mono for Menlo), named as the Mac family's: an app that asks for Menlo's
+ * faces looks for that family in what it gets back, and asks for them again
+ * by those names (freemac 1.272, Alacritty) */
+static NSDictionary *named_for(NSDictionary *face, NSString *mac)
+{
+    NSMutableDictionary *f = [[face mutableCopy] autorelease];
+    NSString *style = face[(id)kCTFontStyleNameAttribute];
+    if (!style.length || [style caseInsensitiveCompare:@"Book"] == NSOrderedSame ||
+        [style caseInsensitiveCompare:@"Roman"] == NSOrderedSame)
+        style = @"Regular";
+    BOOL regular = [style isEqualToString:@"Regular"];
+    f[(id)kCTFontFamilyNameAttribute] = mac;
+    f[(id)kCTFontStyleNameAttribute] = style;
+    f[(id)kCTFontDisplayNameAttribute] = regular ? mac : [NSString stringWithFormat:@"%@ %@", mac, style];
+    f[(id)kCTFontNameAttribute] = [NSString stringWithFormat:@"%@-%@",
+        [mac stringByReplacingOccurrencesOfString:@" " withString:@""],
+        [style stringByReplacingOccurrencesOfString:@" " withString:@""]];
+    return f;
+}
+
 CFArrayRef CTFontDescriptorCreateMatchingFontDescriptors(CTFontDescriptorRef descriptor, CFSetRef mandatoryAttributes)
 {
     (void)mandatoryAttributes;
-    NSArray *faces = matching_faces(attrs_of(descriptor));
+    NSDictionary *a = attrs_of(descriptor);
+    NSArray *faces = matching_faces(a);
     if (!faces.count)
         return NULL;
+    NSString *asked = a[(id)kCTFontFamilyNameAttribute];
+    NSString *got = faces[0][(id)kCTFontFamilyNameAttribute];
+    BOOL standin = [asked isKindOfClass:[NSString class]] && [got isKindOfClass:[NSString class]] &&
+                   [squeeze(asked) caseInsensitiveCompare:squeeze(got)] != NSOrderedSame;
     NSMutableArray *out = [[NSMutableArray alloc] initWithCapacity:faces.count];
     for (NSDictionary *f in faces) {
+        if (standin)
+            f = named_for(f, asked);
         CTFontDescriptorRef d = make_descriptor(f);
         [out addObject:(id)d];
         CFRelease(d);
@@ -654,6 +688,14 @@ CFArrayRef CTFontCopyAvailableTables(CTFontRef font, CTFontTableOptions options)
     return CFArrayCreate(NULL, values, (CFIndex)count, NULL);
 }
 
+/* A font's AAT feature types and selectors: Ferry shapes with HarfBuzz's
+ * OpenType features, and reports none in Apple's form (freemac 1.273). */
+CFArrayRef CTFontCopyFeatures(CTFontRef font)
+{
+    (void)font;
+    return NULL;
+}
+
 CFArrayRef CTFontCopyVariationAxes(CTFontRef font)
 {
     (void)font;
@@ -855,6 +897,20 @@ bool CTFontManagerRegisterFontsForURLs(CFArrayRef fontURLs, CTFontManagerScope s
     return all;
 }
 
+/* The block form (macOS 10.15): the fonts are registered at once, then the
+ * handler hears that it is done, with no errors (freemac 1.273: Firefox
+ * registers the fonts it brings this way). A Mac may call the handler on
+ * another thread, so callers don't count on which. */
+void CTFontManagerRegisterFontURLs(CFArrayRef fontURLs, CTFontManagerScope scope, bool enabled,
+                                   bool (^handler)(CFArrayRef errors, bool done))
+{
+    (void)enabled;
+    for (NSURL *url in (NSArray *)fontURLs)
+        CTFontManagerRegisterFontsForURL((CFURLRef)url, scope, NULL);
+    if (handler)
+        handler((CFArrayRef)@[], true);
+}
+
 /* Fontconfig can't take a process's font back while it runs; it is simply kept. */
 bool CTFontManagerUnregisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope, CFErrorRef *error)
 {
@@ -922,12 +978,15 @@ void CTFontManagerEnableFontDescriptors(CFArrayRef descriptors, bool enable)
     GFont *font;       /* the Core Text font it came from, if it did */
     NSDictionary *attrs;
     NSData *data;      /* the file's data, when it came from data */
+    hb_font_t *units;  /* the face at one unit per font unit, for metrics */
 }
 @end
 
 @implementation GCGFont
 - (void)dealloc
 {
+    if (units)
+        hb_font_destroy(units);
     if (face)
         hb_face_destroy(face);
     if (blob)
@@ -1030,3 +1089,85 @@ int CGFontGetUnitsPerEm(CGFontRef cgfont) { return cgfont ? (int)hb_face_get_upe
 size_t CGFontGetNumberOfGlyphs(CGFontRef cgfont) { return cgfont ? hb_face_get_glyph_count(CGF->face) : 0; }
 CFDataRef CGFontCopyTableForTag(CGFontRef cgfont, uint32_t tag) { return cgfont ? copy_table(CGF->face, tag) : NULL; }
 CFTypeID CGFontGetTypeID(void) { return (CFTypeID)[GCGFont class]; }
+
+/* ---- a CGFont's metrics, in font units (freemac 1.273: Firefox's font list
+ * and text measure with these) ---- */
+
+static hb_font_t *units_of(CGFontRef cgfont)
+{
+    if (!CGF->units)
+        CGF->units = hb_font_create(CGF->face); /* scaled one unit per font unit */
+    return CGF->units;
+}
+
+bool CGFontGetGlyphAdvances(CGFontRef cgfont, const CGGlyph *glyphs, size_t count, int *advances)
+{
+    if (!cgfont || (count && (!glyphs || !advances)))
+        return false;
+    hb_font_t *f = units_of(cgfont);
+    for (size_t i = 0; i < count; i++)
+        advances[i] = (int)hb_font_get_glyph_h_advance(f, glyphs[i]);
+    return true;
+}
+
+bool CGFontGetGlyphBBoxes(CGFontRef cgfont, const CGGlyph *glyphs, size_t count, CGRect *bboxes)
+{
+    if (!cgfont || (count && (!glyphs || !bboxes)))
+        return false;
+    hb_font_t *f = units_of(cgfont);
+    for (size_t i = 0; i < count; i++) {
+        hb_glyph_extents_t e;
+        if (!hb_font_get_glyph_extents(f, glyphs[i], &e)) {
+            bboxes[i] = CGRectZero;
+            continue;
+        }
+        /* HarfBuzz gives the top left corner and a downward height; the box's origin is its bottom left */
+        bboxes[i] = CGRectMake(e.x_bearing, e.y_bearing + e.height, e.width, -e.height);
+    }
+    return true;
+}
+
+static int ot_metric(CGFontRef cgfont, uint32_t tag, int fallback)
+{
+    if (!cgfont)
+        return 0;
+    hb_position_t v;
+    return hb_ot_metrics_get_position(units_of(cgfont), tag, &v) ? (int)v : fallback;
+}
+int CGFontGetXHeight(CGFontRef cgfont) { return ot_metric(cgfont, HB_TAG('x', 'h', 'g', 't'), cgfont ? (int)(CGFontGetUnitsPerEm(cgfont) / 2) : 0); }
+int CGFontGetCapHeight(CGFontRef cgfont) { return ot_metric(cgfont, HB_TAG('c', 'p', 'h', 't'), cgfont ? (int)(CGFontGetUnitsPerEm(cgfont) * 7 / 10) : 0); }
+
+CFArrayRef CGFontCopyTableTags(CGFontRef cgfont)
+{
+    if (!cgfont)
+        return NULL;
+    uint32_t tags[256];
+    unsigned count = 256;
+    hb_face_get_table_tags(CGF->face, 0, &count, tags);
+    const void *values[256]; /* the tags themselves are the values, as on a Mac */
+    for (unsigned i = 0; i < count; i++)
+        values[i] = (const void *)(uintptr_t)tags[i];
+    return CFArrayCreate(NULL, values, (CFIndex)count, NULL);
+}
+
+/* Fonts are drawn at their default variation (see the top of this file):
+ * no axes, and a copy "with variations" is the same font. */
+CFArrayRef CGFontCopyVariationAxes(CGFontRef cgfont)
+{
+    (void)cgfont;
+    return NULL;
+}
+CFDictionaryRef CGFontCopyVariations(CGFontRef cgfont)
+{
+    (void)cgfont;
+    return NULL;
+}
+CGFontRef CGFontCreateCopyWithVariations(CGFontRef cgfont, CFDictionaryRef variations)
+{
+    (void)variations;
+    return CGFontRetain(cgfont);
+}
+const CFStringRef kCGFontVariationAxisName = (CFStringRef)@"kCGFontVariationAxisName";
+const CFStringRef kCGFontVariationAxisMinValue = (CFStringRef)@"kCGFontVariationAxisMinValue";
+const CFStringRef kCGFontVariationAxisMaxValue = (CFStringRef)@"kCGFontVariationAxisMaxValue";
+const CFStringRef kCGFontVariationAxisDefaultValue = (CFStringRef)@"kCGFontVariationAxisDefaultValue";
