@@ -1,0 +1,19 @@
+image from memory: 0, image none
+link: none, unlink 0, destroy 1
+error kind 6, number 0, file '', message given
+symbol in module: found
+best for x86_64: offset 0x8000
+best for arm64e: offset 0xc000
+best for ppc: none
+swapped: cputype 0x0c000000 offset 0x00400000
+mkfifo: 0
+is a pipe: 1
+libsystem_tk: looking for x: No such file or directory
+libsystem_tk: plain 4
+libsystem_tk: given: Permission denied
+libsystem_tk: leaving
+errx status 3
+replaced
+setexec status 5
+setexec missing: ENOENT
+exit=0

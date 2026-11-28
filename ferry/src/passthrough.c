@@ -50,7 +50,7 @@ const char *const ferry_passthrough[] = {
     "getgrent", "setgrent", "endgrent", "getgrouplist", "initgroups",
     /* files */
     "read", "write", "pread", "pwrite", "readv", "writev", "close", "lseek", "dup", "dup2",
-    "pipe", "fsync", "fdatasync", "ftruncate", "truncate", "unlink", "rmdir", "mkdir",
+    "pipe", "fsync", "fdatasync", "ftruncate", "truncate", "unlink", "rmdir", "mkdir", "mkfifo",
     "chdir", "fchdir", "getcwd", "chmod", "fchmod", "chown", "lchown",
     "link", "symlink", "readlink", "isatty", "ttyname", "mkstemp", "mkstemps", "mkdtemp",
     "mktemp", "select", "poll", "gethostname", "getpagesize",

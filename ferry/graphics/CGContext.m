@@ -941,6 +941,84 @@ CGRect CGContextGetPathBoundingBox(CGContextRef c)
 
 CGPathRef CGContextCopyPath(CGContextRef c) { return (CGPathRef)GPathFromCairo(CR); }
 
+/* The outline a stroke of the current path would paint, as a path to fill
+ * (freemac 1.NEXT). Cairo can't give a stroke's outline, so the path is
+ * flattened and each segment becomes a rectangle as wide as the line, with a
+ * disc at every joint for a round join and square-cut ends; filled with the
+ * nonzero rule they cover what the stroke covers. Dashes aren't followed. */
+static void add_quad(cairo_t *cr, double x0, double y0, double x1, double y1, double half)
+{
+    double dx = x1 - x0, dy = y1 - y0, len = hypot(dx, dy);
+    if (len <= 0)
+        return;
+    double nx = -dy / len * half, ny = dx / len * half;
+    cairo_move_to(cr, x0 + nx, y0 + ny);
+    cairo_line_to(cr, x0 - nx, y0 - ny);
+    cairo_line_to(cr, x1 - nx, y1 - ny);
+    cairo_line_to(cr, x1 + nx, y1 + ny);
+    cairo_close_path(cr);
+}
+
+static void add_disc(cairo_t *cr, double x, double y, double half)
+{
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x, y, half, 0, 2 * M_PI);
+    cairo_close_path(cr);
+}
+
+void CGContextReplacePathWithStrokedPath(CGContextRef c)
+{
+    double half = cairo_get_line_width(CR) / 2;
+    cairo_path_t *flat = cairo_copy_path_flat(CR);
+    cairo_new_path(CR);
+    if (!flat || half <= 0) {
+        if (flat)
+            cairo_path_destroy(flat);
+        return;
+    }
+    double sx = 0, sy = 0, px = 0, py = 0;
+    BOOL have = NO;
+    int segs = 0;
+    for (int i = 0; i < flat->num_data; i += flat->data[i].header.length) {
+        cairo_path_data_t *d = &flat->data[i];
+        switch (d->header.type) {
+        case CAIRO_PATH_MOVE_TO:
+            sx = px = d[1].point.x;
+            sy = py = d[1].point.y;
+            have = YES;
+            segs = 0;
+            break;
+        case CAIRO_PATH_LINE_TO:
+            if (have) {
+                if (segs++)   /* a joint between two segments; the ends are butt */
+                    add_disc(CR, px, py, half);
+                add_quad(CR, px, py, d[1].point.x, d[1].point.y, half);
+            }
+            px = d[1].point.x;
+            py = d[1].point.y;
+            have = YES;
+            break;
+        case CAIRO_PATH_CLOSE_PATH:
+            if (have && segs) {
+                add_disc(CR, px, py, half);
+                add_quad(CR, px, py, sx, sy, half);
+                add_disc(CR, sx, sy, half);
+            }
+            segs = 0;
+            px = sx;
+            py = sy;
+            break;
+        default:
+            break;
+        }
+    }
+    cairo_path_destroy(flat);
+}
+
+/* Patterns aren't drawn by Ferry's contexts, so where one starts doesn't matter
+ * (freemac 1.NEXT). */
+void CGContextSetPatternPhase(CGContextRef c, CGSize phase) {}
+
 bool CGContextPathContainsPoint(CGContextRef c, CGPoint p, CGPathDrawingMode mode)
 {
     if (mode == kCGPathStroke)

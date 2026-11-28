@@ -14,6 +14,7 @@ typedef const struct __CTFontDescriptor *CTFontDescriptorRef;
 typedef const struct __CTLine *CTLineRef;
 typedef const struct __CTRun *CTRunRef;
 typedef const struct __CTFramesetter *CTFramesetterRef;
+typedef const struct __CTTypesetter *CTTypesetterRef;
 typedef const struct __CTFrame *CTFrameRef;
 typedef const struct __CTParagraphStyle *CTParagraphStyleRef;
 /* ---- fonts ------------------------------------------------------------------- */
@@ -320,6 +321,17 @@ CTFrameRef CTFramesetterCreateFrame(CTFramesetterRef framesetter, CFRange string
 CGSize CTFramesetterSuggestFrameSizeWithConstraints(CTFramesetterRef framesetter, CFRange stringRange,
                                                     CFDictionaryRef frameAttributes, CGSize constraints,
                                                     CFRange *fitRange);
+/* the typesetter: one line at a time (freemac 1.NEXT) */
+CTTypesetterRef CTTypesetterCreateWithAttributedString(CFAttributedStringRef string);
+CTTypesetterRef CTTypesetterCreateWithAttributedStringAndOptions(CFAttributedStringRef string, CFDictionaryRef options);
+CTTypesetterRef CTFramesetterGetTypesetter(CTFramesetterRef framesetter);
+CFTypeID CTTypesetterGetTypeID(void);
+CTLineRef CTTypesetterCreateLine(CTTypesetterRef typesetter, CFRange stringRange);
+CTLineRef CTTypesetterCreateLineWithOffset(CTTypesetterRef typesetter, CFRange stringRange, double offset);
+CFIndex CTTypesetterSuggestLineBreak(CTTypesetterRef typesetter, CFIndex startIndex, double width);
+CFIndex CTTypesetterSuggestLineBreakWithOffset(CTTypesetterRef typesetter, CFIndex startIndex, double width, double offset);
+CFIndex CTTypesetterSuggestClusterBreak(CTTypesetterRef typesetter, CFIndex startIndex, double width);
+CFIndex CTTypesetterSuggestClusterBreakWithOffset(CTTypesetterRef typesetter, CFIndex startIndex, double width, double offset);
 CFArrayRef CTFrameGetLines(CTFrameRef frame);
 void CTFrameGetLineOrigins(CTFrameRef frame, CFRange range, CGPoint origins[]);
 CFRange CTFrameGetStringRange(CTFrameRef frame);

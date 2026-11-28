@@ -12,7 +12,7 @@ CLOEXEC_DEFAULT, 1 from dup2 and 2 and 20 inherited, open in the child:  1 2 20
 posix_spawn of this Mac program: the child: argc 3, argv[2] "two words", FERRY_SPAWN_TEST=passed
   returned 0, status 7
 posix_spawn of a missing file: 2 (ENOENT 2)
-POSIX_SPAWN_SETEXEC: 45 (ENOTSUP 45)
+POSIX_SPAWN_SETEXEC of a missing file: 2 (ENOENT 2)
 glob *.txt: 0, 3: a.txt b.txt spawned.txt, MAGCHAR set
 GLOB_APPEND *.log: 0, 4, matchc 1, last c.log
 glob * with GLOB_MARK: 0: a.txt b.txt c.log spawned.txt sub/

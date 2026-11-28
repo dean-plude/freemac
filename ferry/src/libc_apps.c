@@ -475,17 +475,93 @@ static void terminfo_env_free(char **env)
     free(env);
 }
 
+static int mac_execve(const char *path, char *const argv[], char *const envp[]);
+
+/* POSIX_SPAWN_SETEXEC, an Apple extension: posix_spawn replaces this
+ * process as execve does, after the file actions and attributes take effect
+ * here; it returns only when that fails, with the error. Python.org's
+ * framework launchers start the app's Python so (Thonny, freemac 1.NEXT). */
+static int spawn_exec(const char *path, struct mac_actions *const *mfa, const struct mac_spawnattr *ma,
+                      char *const argv[], char *const envp[])
+{
+    int kept[1024], nkept = 0;
+    for (int i = 0; mfa && *mfa && i < (*mfa)->n; i++) {
+        const struct action *a = &(*mfa)->a[i];
+        int r = 0;
+        switch (a->kind) {
+        case A_OPEN: {
+            int fd = open(a->path, ferry_open_flags_to_linux(a->oflag), a->mode);
+            if (fd < 0)
+                return spawn_err(errno);
+            if (fd != a->fd) {
+                r = dup2(fd, a->fd);
+                close(fd);
+            }
+            break;
+        }
+        case A_CLOSE: r = close(a->fd); break;
+        case A_DUP2: r = dup2(a->fd, a->newfd); break;
+        case A_CHDIR: r = chdir(a->path); break;
+        case A_FCHDIR: r = fchdir(a->fd); break;
+        case A_INHERIT: break;
+        }
+        if (r < 0)
+            return spawn_err(errno);
+        int target = a->kind == A_DUP2 ? a->newfd : a->kind == A_OPEN || a->kind == A_INHERIT ? a->fd : -1;
+        if (target >= 0 && nkept < 1024)
+            kept[nkept++] = target;
+    }
+    if (ma->flags & MAC_POSIX_SPAWN_CLOEXEC_DEFAULT) {
+        DIR *d = opendir("/proc/self/fd");
+        int own = d ? dirfd(d) : -1;
+        struct dirent *e;
+        while (d && (e = readdir(d))) {
+            if (e->d_name[0] == '.')
+                continue;
+            int fd = atoi(e->d_name), keep = fd == own;
+            for (int k = 0; k < nkept && !keep; k++)
+                keep = kept[k] == fd;
+            if (!keep)
+                fcntl(fd, F_SETFD, fcntl(fd, F_GETFD) | FD_CLOEXEC);
+        }
+        if (d)
+            closedir(d);
+    }
+    if ((ma->flags & MAC_POSIX_SPAWN_RESETIDS) && (setegid(getgid()) < 0 || seteuid(getuid()) < 0))
+        return spawn_err(errno);
+    if ((ma->flags & MAC_POSIX_SPAWN_SETPGROUP) && setpgid(0, ma->pgroup) < 0)
+        return spawn_err(errno);
+    if ((ma->flags & MAC_POSIX_SPAWN_SETSID) && setsid() < 0)
+        return spawn_err(errno);
+    if (ma->flags & MAC_POSIX_SPAWN_SETSIGDEF) {
+        sigset_t def;
+        sigset_from_mac(ma->sigdefault, &def);
+        for (int sig = 1; sig < NSIG; sig++)
+            if (sigismember(&def, sig) == 1)
+                signal(sig, SIG_DFL);
+    }
+    if (ma->flags & MAC_POSIX_SPAWN_SETSIGMASK) {
+        sigset_t mask;
+        sigset_from_mac(ma->sigmask, &mask);
+        sigprocmask(SIG_SETMASK, &mask, NULL);
+    }
+    mac_execve(path, argv, envp);
+    return spawn_err(errno);
+}
+
 static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *const *mfa,
                  struct mac_spawnattr *const *mattr, char *const argv[], char *const envp[])
 {
     struct mac_spawnattr none = {0};
     const struct mac_spawnattr *ma = mattr && *mattr ? *mattr : &none;
-    if (ma->flags & (MAC_POSIX_SPAWN_SETEXEC | MAC_POSIX_SPAWN_START_SUSPENDED))
+    if (ma->flags & MAC_POSIX_SPAWN_START_SUSPENDED)
         return spawn_err(ENOTSUP);
     char found[PATH_MAX];
     const char *path = file;
     if (search && !strchr(file, '/') && search_path(file, found, sizeof found))
         path = found;
+    if (ma->flags & MAC_POSIX_SPAWN_SETEXEC)
+        return spawn_exec(path, mfa, ma, argv, envp);
     path = mac_shell_path(path);
 
     /* a Mac program runs through Ferry: ferry -- PROGRAM ARGS... */

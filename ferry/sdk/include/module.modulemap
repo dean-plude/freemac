@@ -30,6 +30,7 @@ module AppKit [system] {
     header "AppKit/AppKitQt.h"
     header "AppKit/AppKitSWT.h"
     header "AppKit/AppKitStats.h"
+    header "AppKit/AppKitTk.h"
     header "AppKit/AppKitVLC.h"
     header "AppKit/AppKitZed.h"
     header "AppKit/NSAccessibility.h"

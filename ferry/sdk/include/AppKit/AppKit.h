@@ -1322,6 +1322,10 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidBecomeMainNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidResignMainNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidMiniaturizeNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidDeminiaturizeNotification;
+APPKIT_EXTERN NSNotificationName const NSWindowWillOrderOnScreenNotification;
+APPKIT_EXTERN NSNotificationName const NSWindowDidOrderOnScreenNotification;
+APPKIT_EXTERN NSNotificationName const NSWindowWillOrderOffScreenNotification;
+APPKIT_EXTERN NSNotificationName const NSWindowDidOrderOffScreenNotification;
 
 /* Child windows and the window behaviours (freemac 1.219, Ferry 0.43.0):
  * a child moves, hides and comes back with its parent; the collection and
@@ -1561,6 +1565,10 @@ APPKIT_EXTERN NSNotificationName const NSApplicationDidBecomeActiveNotification;
 APPKIT_EXTERN NSNotificationName const NSApplicationDidResignActiveNotification;
 APPKIT_EXTERN NSNotificationName const NSApplicationWillBecomeActiveNotification;
 APPKIT_EXTERN NSNotificationName const NSApplicationWillResignActiveNotification;
+APPKIT_EXTERN NSNotificationName const NSApplicationWillHideNotification;
+APPKIT_EXTERN NSNotificationName const NSApplicationDidHideNotification;
+APPKIT_EXTERN NSNotificationName const NSApplicationWillUnhideNotification;
+APPKIT_EXTERN NSNotificationName const NSApplicationDidUnhideNotification;
 
 /* ---- nibs ---------------------------------------------------------------------------- */
 
@@ -4852,6 +4860,7 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 /* ---- what JavaFX's Glass toolkit calls besides (AppKitJavaFX.m), for JabRef */
 
 #import <AppKit/AppKitJavaFX.h>
+#import <AppKit/AppKitTk.h>
 
 __FERRY_END
 #endif
