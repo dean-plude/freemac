@@ -27,6 +27,7 @@
 #include <linux/futex.h>
 #include <pthread.h>
 #include <asm/prctl.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <sched.h>
 #include <setjmp.h>
@@ -359,6 +360,59 @@ static int mac_pthread_getname_np(pthread_t t, char *buf, size_t len)
     return 0;
 }
 
+/* The main thread's stack here is mapped only as far as it has grown, though
+ * this system reports all it may grow to. A Mac program may protect pages at
+ * its far end straight away, as Java does for its guard pages, and that fails
+ * on pages not mapped yet. So the stack is grown to its far end once, by
+ * touching that end, which maps just that page; the end is kept clear of the
+ * gap this system leaves above the mapping below (freemac 1.NEXT, DBeaver). */
+static void grow_main_stack(void **addr, size_t *size)
+{
+    static char *bottom, *real_top;
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    char *top = (char *)*addr + *size;
+    pthread_mutex_lock(&lock);
+    if (!bottom) {
+        unsigned long prev = 0, lo = 0, hi = 0, start, end;
+        char line[512];
+        FILE *maps = fopen("/proc/self/maps", "r");
+        while (maps && fgets(line, sizeof line, maps)) {
+            if (sscanf(line, "%lx-%lx", &start, &end) != 2)
+                continue;
+            if (strstr(line, "[stack]")) {
+                lo = start;
+                hi = end;
+                break;
+            }
+            prev = end;
+        }
+        if (maps)
+            fclose(maps);
+        struct rlimit rl;
+        if (hi && (char *)lo <= top && top <= (char *)hi && !getrlimit(RLIMIT_STACK, &rl)) {
+            /* The top is the mapping's own end, above the program's arguments
+             * and environment, so that its top less the stack limit, where
+             * Java puts its guard pages, is a place the stack may grow to. */
+            unsigned long limit = rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur > (64ul << 20)
+                                      ? (64ul << 20) : rl.rlim_cur;
+            unsigned long b = hi - (limit & ~4095ul);
+            const unsigned long gap = (1ul << 20) + (64ul << 10);
+            if (prev && b < prev + gap)
+                b = (prev + gap + 4095) & ~4095ul;
+            if (b < lo)
+                *(volatile char *)b;    /* grows the stack down to here */
+            bottom = (char *)b;
+            real_top = (char *)hi;
+        } else {
+            bottom = (char *)*addr;
+            real_top = top;
+        }
+    }
+    pthread_mutex_unlock(&lock);
+    *addr = bottom;
+    *size = real_top - bottom;
+}
+
 static int stack_of(pthread_t t, void **addr, size_t *size)
 {
     pthread_attr_t a;
@@ -366,6 +420,8 @@ static int stack_of(pthread_t t, void **addr, size_t *size)
         return -1;
     int rc = pthread_attr_getstack(&a, addr, size);
     pthread_attr_destroy(&a);
+    if (!rc && pthread_equal(t, main_thread))
+        grow_main_stack(addr, size);
     return rc;
 }
 

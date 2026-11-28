@@ -1,0 +1,7 @@
+chflags none 0
+chflags hidden 0
+lchflags nodump 0
+fchflags tracked 0
+chflags immutable -1 ENOTSUP
+chflags missing -1 ENOENT
+exit=0

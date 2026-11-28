@@ -278,7 +278,19 @@ static Class page_context_class(void)
     return c;
 }
 
+void *ferry_jsc_symbol(const char *name);
+
 @implementation WebFrame (FerryJavaScriptContext)
+/* The old WebView's way to a frame's scripts (freemac 1.NEXT, DBeaver): the
+ * global context of the frame's JSContext, so that JSEvaluateScript runs
+ * what it is given in the page; NULL without this system's
+ * JavaScriptCore. */
+- (JSGlobalContextRef)globalContext
+{
+    if (!ferry_jsc_symbol("JSGlobalContextCreate"))
+        return NULL;
+    return [[self javaScriptContext] JSGlobalContextRef];
+}
 - (JSContext *)javaScriptContext
 {
     static const char context_key = 0;

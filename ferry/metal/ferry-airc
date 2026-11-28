@@ -475,6 +475,17 @@ class Lower:
             r = self.tmp()
             return ["  %s = call i32 @__ferry_tex_size(ptr %%a0, i32 %d, i32 %%a1)" % (r, 0 if "width" in base else 1),
                     "  ret i32 %s" % r]
+        if base == "read_texture_2d":
+            return self.read2d(ret, P)
+        if base.startswith("is_null_texture_") or base in ("is_null_sampler", "is_null_buffer"):
+            # a texture, sampler or buffer argument with nothing bound is null
+            # here (freemac 1.NEXT: Java's 2D shaders check for a mask texture)
+            c = self.tmp()
+            L = ["  %s = icmp eq ptr %%a0, null" % c]
+            if ret == "i1":
+                return L + ["  ret i1 %s" % c]
+            z = self.tmp()
+            return L + ["  %s = zext i1 %s to %s" % (z, c, ret), "  ret %s %s" % (ret, z)]
         if base == "discard_fragment":
             self.declare("declare void @__ferry_discard()")
             return ["  call void @__ferry_discard()", "  ret void"]
@@ -557,6 +568,40 @@ class Lower:
         r2, l2 = self.intr("fabs", t, [dy])
         s = self.tmp()
         return L + [l1, l2, "  %s = fadd %s %s, %s" % (s, t, r1, r2), "  ret %s %s" % (t, s)]
+
+    def read2d(self, ret, P):
+        """read_texture_2d(texture, <2 x i32> coordinate, lod, ...): one texel,
+        with no filtering (freemac 1.NEXT: Java's 2D shaders read the
+        destination this way)."""
+        rt = Ty(ret, {})
+        texel = rt.fields[0].text if rt.kind == "struct" else ret
+        et = Ty(texel, {}).elem.text
+        is_int = et not in ("float", "half")
+        fn = "__ferry_tex_read_i" if is_int else "__ferry_tex_read_f"
+        self.declare("declare void @%s(ptr, i32, i32, i32, i32, i32, ptr)" % fn)
+        x, y, out, v = self.tmp(), self.tmp(), self.tmp(), self.tmp()
+        L = ["  %s = alloca [4 x i32], align 16" % out,
+             "  %s = extractelement %s %%a1, i32 0" % (x, P[1]),
+             "  %s = extractelement %s %%a1, i32 1" % (y, P[1]),
+             "  call void @%s(ptr %%a0, i32 %s, i32 %s, i32 0, i32 %%a2, i32 0, ptr %s)" % (fn, x, y, out)]
+        if is_int:
+            L.append("  %s = load <4 x i32>, ptr %s" % (v, out))
+            if et != "i32":
+                t = self.tmp()
+                L.append("  %s = trunc <4 x i32> %s to %s" % (t, v, texel))
+                v = t
+        else:
+            L.append("  %s = load <4 x float>, ptr %s" % (v, out))
+            if et == "half":
+                t = self.tmp()
+                L.append("  %s = fptrunc <4 x float> %s to %s" % (t, v, texel))
+                v = t
+        if rt.kind != "struct":
+            return L + ["  ret %s %s" % (ret, v)]
+        r1, r2 = self.tmp(), self.tmp()
+        return L + ["  %s = insertvalue %s undef, %s %s, 0" % (r1, ret, texel, v),
+                    "  %s = insertvalue %s %s, i8 1, 1" % (r2, ret, r1),
+                    "  ret %s %s" % (ret, r2)]
 
     def sample(self, base, ret, P):
         """sample_texture_2d(texture, sampler, coordinate, has_offset?,

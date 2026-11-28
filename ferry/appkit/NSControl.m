@@ -92,6 +92,55 @@ static Class apps_cell_class(Class control)
     return apps ? cls : nil;
 }
 
+BOOL ACellSyncing;
+
+BOOL AIsAppsCell(NSCell *cell)
+{
+    static char *mine;
+    if (!cell)
+        return NO;
+    if (!mine) {
+        const char *image = class_getImageName([NSControl class]);
+        mine = strdup(image ? image : "");
+    }
+    const char *theirs = class_getImageName(object_getClass(cell));
+    return theirs && *mine && strcmp(mine, theirs) != 0;
+}
+
+void ACellChanged(NSCell *cell)
+{
+    /* Ferry's own cells, such as the one a button made in code gets, are
+     * left alone, and the control's cell is asked with syncing already on:
+     * asking a button for its cell sets that cell's title again */
+    if (ACellSyncing || !AIsAppsCell(cell) || [cell isKindOfClass:[NSPopUpButtonCell class]])
+        return;
+    NSControl *control = (NSControl *)[cell controlView];
+    if (![control isKindOfClass:[NSControl class]])
+        return;
+    ACellSyncing = YES;
+    if ([control cell] == cell)
+        [control _takeValueFromCell:cell];
+    ACellSyncing = NO;
+}
+
+/* what the control is set to, given to the program's own cell */
+static void to_apps_cell(NSControl *control, NSCell *cell, void (^set)(NSCell *))
+{
+    /* a pop-up's cell holds its items and choice already */
+    if (ACellSyncing || !AIsAppsCell(cell) || [cell controlView] != control || [cell isKindOfClass:[NSPopUpButtonCell class]])
+        return;
+    ACellSyncing = YES;
+    set(cell);
+    ACellSyncing = NO;
+}
+
+- (void)_takeValueFromCell:(NSCell *)cell
+{
+    [self setObjectValue:[cell objectValue]];
+    if ([cell font])
+        [self setFont:[cell font]];
+}
+
 - (instancetype)initWithFrame:(NSRect)frame
 {
     if ((self = [super initWithFrame:frame])) {
@@ -225,6 +274,7 @@ static Class apps_cell_class(Class control)
     [font retain];
     [_font release];
     _font = font;
+    to_apps_cell(self, _cell, ^(NSCell *c) { [c setFont:font]; });
     [self setNeedsDisplay:YES];
 }
 - (NSTextAlignment)alignment { return _alignment; }
@@ -252,6 +302,7 @@ static Class apps_cell_class(Class control)
     id v = [value copy];
     [_value release];
     _value = v;
+    to_apps_cell(self, _cell, ^(NSCell *c) { [c setObjectValue:v]; });
     [self setNeedsDisplay:YES];
 }
 - (NSString *)stringValue
@@ -430,7 +481,10 @@ static char made_cell_key;
         [b setState:_state];
         [b setEnabled:[self isEnabled]];
         [b setHighlighted:[self isHighlighted]];
-        [b setTitle:_title ?: @""];
+        if (_attributedTitle)   /* SWT gives its buttons attributed titles */
+            [b setAttributedTitle:_attributedTitle];
+        else
+            [b setTitle:_title ?: @""];
         [b setAlternateTitle:_alternateTitle ?: @""];
         [b setKeyEquivalent:_key ?: @""];
         [b setBordered:_bordered];
@@ -489,6 +543,7 @@ static char made_cell_key;
     [wasTitle release];
     [_attributedTitle release];
     _attributedTitle = nil;
+    to_apps_cell(self, _cell, ^(NSCell *c) { [c setTitle:_title]; });
     [self setNeedsDisplay:YES];
 }
 - (NSString *)alternateTitle { return _alternateTitle; }
@@ -505,6 +560,10 @@ static char made_cell_key;
     id wasAttributedTitle = _attributedTitle;
     _attributedTitle = [t copy];
     [wasAttributedTitle release];
+    to_apps_cell(self, _cell, ^(NSCell *c) {
+      if ([c isKindOfClass:[NSButtonCell class]])
+          [(NSButtonCell *)c setAttributedTitle:t];
+    });
     [self setNeedsDisplay:YES];
 }
 - (NSBezelStyle)bezelStyle { return _bezel; }
@@ -610,7 +669,21 @@ static char made_cell_key;
     if (s == NSControlStateValueMixed && !_mixed)
         s = NSControlStateValueOn;
     _state = s;
+    to_apps_cell(self, _cell, ^(NSCell *c) { [c setState:s]; });
     [self setNeedsDisplay:YES];
+}
+/* a button cell's value is its title; its state is the button's */
+- (void)_takeValueFromCell:(NSCell *)cell
+{
+    if ([cell isKindOfClass:[NSButtonCell class]]) {
+        NSAttributedString *t = [(NSButtonCell *)cell attributedTitle];
+        if ([t length] || [_attributedTitle length] || [_title length])
+            [self setAttributedTitle:t];
+    }
+    if ([cell state] != _state)
+        [self setState:[cell state]];
+    if ([cell font])
+        [self setFont:[cell font]];
 }
 - (id)objectValue { return @(_state); }
 - (void)setObjectValue:(id)v { [self setState:[v integerValue]]; }
@@ -1022,6 +1095,12 @@ static BOOL keeps_state(NSButtonType t)
 
 #define FIELD ((NSTextField *)(_quiet ? nil : [self controlView]))
 @implementation FerryFieldCell
+/* what is read comes from the field, which may have changed since the cell
+ * was made: SWT sizes its text fields by their cell's size (freemac 1.NEXT) */
+- (id)objectValue { return FIELD ? [FIELD objectValue] : [super objectValue]; }
+- (NSString *)stringValue { return FIELD ? [FIELD stringValue] : [super stringValue]; }
+- (NSAttributedString *)attributedStringValue { return FIELD ? [FIELD attributedStringValue] : [super attributedStringValue]; }
+- (NSFont *)font { return FIELD ? [FIELD font] : [super font]; }
 - (void)setObjectValue:(id)v { [super setObjectValue:v]; [FIELD setObjectValue:v]; }
 - (void)setStringValue:(NSString *)v { [super setStringValue:v]; [FIELD setStringValue:v]; }
 - (void)setAttributedStringValue:(NSAttributedString *)v
@@ -1378,7 +1457,7 @@ static BOOL keeps_state(NSButtonType t)
 
 - (BOOL)acceptsFirstResponder { return (_editable || _selectable) && ![self refusesFirstResponder]; }
 
-- (BOOL)becomeFirstResponder
+- (void)_startEditing
 {
     _editing = YES;
     _began = _dirty = NO;
@@ -1388,7 +1467,22 @@ static BOOL keeps_state(NSButtonType t)
     _caret = [_text length];     /* everything selected, as on a Mac */
     _scroll = 0;
     [self setNeedsDisplay:YES];
+}
+
+- (BOOL)becomeFirstResponder
+{
+    [self _startEditing];
     return YES;
+}
+
+/* A field that became first responder without NSTextField's own
+ * becomeFirstResponder (Eclipse's SWT answers it itself for a one-line
+ * field, and then selects the text, as a Mac starts the field editor then)
+ * starts its editing on that, or on a click (freemac 1.NEXT, DBeaver). */
+- (void)_startEditingIfFirstResponder
+{
+    if (!_editing && [[self window] firstResponder] == self)
+        [self _startEditing];
 }
 
 - (void)_post:(NSNotificationName)name selector:(SEL)sel
@@ -1459,7 +1553,7 @@ static BOOL keeps_state(NSButtonType t)
         if (table && _action && _movement != NSTextMovementCancel && (_began || _movement == NSTextMovementReturn))
             [self sendAction:_action to:_target];
         if (_began)
-            [self _post:NSControlTextDidEndEditingNotification selector:@selector(controlTextDidEndEditing:)];
+            [self textDidEndEditing:[NSNotification notificationWithName:NSTextDidEndEditingNotification object:self]];
         _began = NO;
         [_text release];
         _text = nil;
@@ -1500,6 +1594,7 @@ static BOOL keeps_state(NSButtonType t)
 {
     if ([[self window] firstResponder] != self)
         [[self window] makeFirstResponder:self];
+    [self _startEditingIfFirstResponder];
     _anchor = 0;
     _caret = [_text length];
     [self setNeedsDisplay:YES];
@@ -1528,14 +1623,32 @@ static BOOL keeps_state(NSButtonType t)
 - (NSString *)string { return [self stringValue]; }
 - (void)setString:(NSString *)s { [self setStringValue:s ?: @""]; }
 
+/* A Mac field editor tells its field through these NSText delegate methods,
+ * and the field's own versions post the control notifications. Ferry's
+ * field edits its own text, so it calls them itself, and a subclass that
+ * overrides them, as Eclipse's SWT does to send its modify events, still
+ * sees each change (freemac 1.NEXT). */
+- (void)textDidBeginEditing:(NSNotification *)n
+{
+    [self _post:NSControlTextDidBeginEditingNotification selector:@selector(controlTextDidBeginEditing:)];
+}
+- (void)textDidChange:(NSNotification *)n
+{
+    [self _post:NSControlTextDidChangeNotification selector:@selector(controlTextDidChange:)];
+}
+- (void)textDidEndEditing:(NSNotification *)n
+{
+    [self _post:NSControlTextDidEndEditingNotification selector:@selector(controlTextDidEndEditing:)];
+}
+
 - (void)_changed
 {
     if (!_began) {
         _began = YES;
-        [self _post:NSControlTextDidBeginEditingNotification selector:@selector(controlTextDidBeginEditing:)];
+        [self textDidBeginEditing:[NSNotification notificationWithName:NSTextDidBeginEditingNotification object:self]];
     }
     _dirty = YES;
-    [self _post:NSControlTextDidChangeNotification selector:@selector(controlTextDidChange:)];
+    [self textDidChange:[NSNotification notificationWithName:NSTextDidChangeNotification object:self]];
     if (_continuous || ABindingsWantContinuous(self)) {
         [self validateEditing];
         ABindingsPush(self, YES);
@@ -1867,8 +1980,10 @@ static BOOL keeps_state(NSButtonType t)
         [super mouseDown:event];
         return;
     }
-    if (!_editing)
+    if (!_editing) {
+        [self _startEditingIfFirstResponder];
         return;   /* the click made us first responder, which selected everything */
+    }
     NSPoint p = [self convertPoint:[event locationInWindow] fromView:nil];
     if ([event clickCount] >= 2) {
         [self selectAll:nil];

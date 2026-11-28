@@ -213,6 +213,7 @@ static void cell_changed(NSCell *cell, NSView *view)
     id old = _value;
     _value = [value isKindOfClass:[NSImage class]] ? [value retain] : [value copy]; /* images are shared */
     [old release];
+    ACellChanged(self);
 }
 /* With a formatter, the value is shown as the formatter writes it; a string
  * given to the cell is read by the formatter, and kept as it is if the
@@ -270,6 +271,7 @@ static void cell_changed(NSCell *cell, NSView *view)
     [font retain];
     [_font release];
     _font = font;
+    ACellChanged(self);
 }
 - (NSTextAlignment)alignment { return _alignment; }
 - (void)setAlignment:(NSTextAlignment)a { _alignment = a; }
@@ -307,6 +309,7 @@ static void cell_changed(NSCell *cell, NSView *view)
 {
     _state = s;
     cell_changed(self, _controlView);
+    ACellChanged(self);
 }
 - (NSInteger)tag { return _tag; }
 - (void)setTag:(NSInteger)t { _tag = t; }

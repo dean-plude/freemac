@@ -115,6 +115,14 @@ int main(void)
                TISCopyInputMethodKeyboardLayoutOverride() ? "set" : "NULL",
                [[e charactersByApplyingModifiers:NSEventModifierFlagShift] UTF8String],
                [[e charactersByApplyingModifiers:0] UTF8String], (int)(KeyboardLayoutKind)kKLuchrKind);
+
+        /* how Eclipse's SWT finds UCKeyTranslate (freemac 1.NEXT, DBeaver's
+         * shortcut keys): through the CoreServices bundle, by name */
+        CFBundleRef core = CFBundleGetBundleWithIdentifier(CFSTR("com.apple.CoreServices"));
+        void *fn = core ? CFBundleGetFunctionPointerForName(core, CFSTR("UCKeyTranslate")) : NULL;
+        printf("CoreServices bundle %s, UCKeyTranslate by name %s, unknown name %s\n", core ? "yes" : "no",
+               fn == (void *)UCKeyTranslate ? "same" : fn ? "other" : "NULL",
+               core && CFBundleGetFunctionPointerForName(core, CFSTR("NoSuchCallAnywhere")) ? "found" : "NULL");
     }
     return 0;
 }

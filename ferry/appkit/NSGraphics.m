@@ -437,6 +437,7 @@ NAMED2(controlDarkShadowColor, 0.25, 0.25, 0.25, 1, 0.05, 0.05, 0.06, 1)
 NAMED2(selectedMenuItemColor, 0.10, 0.45, 0.91, 1, 0.16, 0.52, 1.0, 1)
 NAMED(selectedMenuItemTextColor, 1, 1, 1, 1)
 NAMED2(quaternaryLabelColor, 0, 0, 0, 0.1, 1, 1, 1, 0.1)
+NAMED2(quinaryLabelColor, 0, 0, 0, 0.05, 1, 1, 1, 0.05)
 NAMED2(unemphasizedSelectedTextBackgroundColor, 0.86, 0.86, 0.86, 1, 0.27, 0.27, 0.28, 1)
 NAMED(findHighlightColor, 1, 0.9, 0, 1)
 /* An app's named colours are in the asset catalogue ferry-actool compiled

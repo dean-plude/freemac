@@ -58,5 +58,19 @@ int mkdir(const char *, mode_t);
 int chmod(const char *, mode_t);
 int fchmod(int, mode_t);
 mode_t umask(mode_t);
+/* a file's flags, as BSD names them (freemac 1.NEXT, Eclipse); Ferry keeps
+ * the hints and refuses the rest with ENOTSUP */
+#define UF_NODUMP 0x00000001
+#define UF_IMMUTABLE 0x00000002
+#define UF_APPEND 0x00000004
+#define UF_OPAQUE 0x00000008
+#define UF_TRACKED 0x00000040
+#define UF_HIDDEN 0x00008000
+#define SF_ARCHIVED 0x00010000
+#define SF_IMMUTABLE 0x00020000
+#define SF_APPEND 0x00040000
+int chflags(const char *, unsigned int);
+int lchflags(const char *, unsigned int);
+int fchflags(int, unsigned int);
 __FERRY_END
 #endif

@@ -23,14 +23,14 @@ static NSPoint bezier_at(NSPoint p0, NSPoint p1, NSPoint p2, NSPoint p3, CGFloat
     NSBezierPath *out = [[self copy] autorelease];
     [out removeAllPoints];
     CGFloat flatness = [self flatness] > 0.01 ? [self flatness] : 0.6;
-    NSPoint current = NSZeroPoint;
+    NSPoint current = NSZeroPoint, start = NSZeroPoint;
     NSInteger n = [self elementCount];
     for (NSInteger i = 0; i < n; i++) {
         NSPoint p[3];
         switch ([self elementAtIndex:i associatedPoints:p]) {
         case NSBezierPathElementMoveTo:
             [out moveToPoint:p[0]];
-            current = p[0];
+            current = start = p[0];
             break;
         case NSBezierPathElementLineTo:
             [out lineToPoint:p[0]];
@@ -51,6 +51,7 @@ static NSPoint bezier_at(NSPoint p0, NSPoint p1, NSPoint p2, NSPoint p3, CGFloat
         }
         case NSBezierPathElementClosePath:
             [out closePath];
+            current = start;
             break;
         default: /* quadratic curves come as cubic ones from elementAtIndex: */
             break;

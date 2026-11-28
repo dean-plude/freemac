@@ -607,6 +607,21 @@ static void drain_wake(int fd)
     _mode = saved;
     return alive;
 }
+/* One pass of the loop that waits for nothing, as a Mac's makes when AppKit
+ * looks for an event with a date already past: the window system's input
+ * is read and its output sent (freemac 1.NEXT: Eclipse's SWT, in DBeaver,
+ * only ever asked with a past date while work was queued, so GTK never
+ * showed its windows). */
+- (void)_pollMode:(NSRunLoopMode)mode
+{
+    if (![self hasWork])
+        return;
+    NSString *saved = _mode;
+    _mode = mode;
+    BOOL handled = NO;
+    [self runOnceBefore:[NSDate timeIntervalSinceReferenceDate] handled:&handled];
+    _mode = saved;
+}
 - (void)runUntilDate:(NSDate *)limit
 {
     _stopped = NO;

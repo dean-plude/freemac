@@ -208,6 +208,73 @@ static int mac_mknod(const char *path, unsigned mode, int32_t dev)
     return mknod(path, mode, makedev(d >> 24, d & 0xffffff));
 }
 
+/* ---- floating-point environment ----------------------------------------
+ * A Mac fenv_t on x86_64 is 16 bytes: the x87 control and status words,
+ * then MXCSR, then 8 reserved bytes. glibc's is the whole 28-byte x87
+ * environment plus MXCSR, so these read and write the registers themselves
+ * (freemac 1.NEXT, DBeaver's Java runtime). Rounding-mode and exception bit
+ * values are the same on both systems. */
+
+struct mac_fenv {
+    uint16_t control, status;
+    uint32_t mxcsr;
+    char reserved[8];
+};
+
+static const struct mac_fenv mac_fe_dfl_env = {0x037f, 0, 0x1f80, {0}};
+
+static int mac_fegetenv(struct mac_fenv *env)
+{
+    uint16_t cw, sw;
+    uint32_t mx;
+    __asm__ volatile("fnstcw %0" : "=m"(cw));
+    __asm__ volatile("fnstsw %0" : "=m"(sw));
+    __asm__ volatile("stmxcsr %0" : "=m"(mx));
+    env->control = cw;
+    env->status = sw;
+    env->mxcsr = mx;
+    memset(env->reserved, 0, sizeof env->reserved);
+    return 0;
+}
+
+static int mac_fesetenv(const struct mac_fenv *env)
+{
+    /* the x87 environment: control, status, tag word (all empty), then the
+     * last instruction and operand pointers, left as zero */
+    uint32_t x87[7] = {env->control, env->status, 0xffff, 0, 0, 0, 0};
+    uint32_t mx = env->mxcsr;
+    __asm__ volatile("fldenv %0" : : "m"(x87));
+    __asm__ volatile("ldmxcsr %0" : : "m"(mx));
+    return 0;
+}
+
+static int mac_feholdexcept(struct mac_fenv *env)
+{
+    mac_fegetenv(env);
+    struct mac_fenv quiet = *env;
+    quiet.control |= FE_ALL_EXCEPT;          /* mask every x87 exception */
+    quiet.status &= ~FE_ALL_EXCEPT;
+    quiet.mxcsr |= FE_ALL_EXCEPT << 7;       /* and every SSE one */
+    quiet.mxcsr &= ~FE_ALL_EXCEPT;
+    mac_fesetenv(&quiet);
+    return 0;
+}
+
+static int mac_feupdateenv(const struct mac_fenv *env)
+{
+    int raised = fetestexcept(FE_ALL_EXCEPT);
+    mac_fesetenv(env);
+    feraiseexcept(raised);
+    return 0;
+}
+
+/* ---- the login records (utmpx) ------------------------------------------
+ * A Mac utmpx is laid out unlike this system's, and a program here has no
+ * logins of its own to read: the list is empty (freemac 1.NEXT, Java's VM). */
+static void *mac_getutxent(void) { return NULL; }
+static void mac_setutxent(void) {}
+static void mac_endutxent(void) {}
+
 /* ---- proc_pid_rusage --------------------------------------------------- */
 
 static int mac_proc_pid_rusage(int pid, int flavor, void *buffer)
@@ -415,6 +482,19 @@ const struct ferry_symbol ferry_libc_blender_symbols[] = {
     {"feclearexcept", feclearexcept},
     {"fetestexcept", fetestexcept},
     {"feraiseexcept", feraiseexcept},
+    {"fegetround", fegetround},
+    {"fesetround", fesetround},
+    {"fegetexceptflag", fegetexceptflag},
+    {"fesetexceptflag", fesetexceptflag},
+    {"fegetenv", mac_fegetenv},
+    {"fesetenv", mac_fesetenv},
+    {"feholdexcept", mac_feholdexcept},
+    {"feupdateenv", mac_feupdateenv},
+    {"_FE_DFL_ENV", (void *)&mac_fe_dfl_env},
     {"mincore", mincore},
+    {"getloadavg", getloadavg},
+    {"getutxent", mac_getutxent},
+    {"setutxent", mac_setutxent},
+    {"endutxent", mac_endutxent},
     {NULL, NULL},
 };

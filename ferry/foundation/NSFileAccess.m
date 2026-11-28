@@ -749,6 +749,25 @@ static NSString *const bookmark_path_key = @"FerryBookmarkPath";
     return [[[NSURL alloc] initByResolvingBookmarkData:data options:options relativeToURL:relativeURL
                                    bookmarkDataIsStale:isStale error:error] autorelease];
 }
+/* freemac 1.NEXT (DBeaver's launcher): Finder alias files don't exist here, so
+ * only a symbolic link is an alias to resolve; any other URL comes back as it
+ * was, as on a Mac. */
++ (instancetype)URLByResolvingAliasFileAtURL:(NSURL *)url options:(NSURLBookmarkResolutionOptions)options
+                                       error:(NSError **)error
+{
+    if (![url isFileURL])
+        return url;
+    struct stat st;
+    const char *p = [[url path] fileSystemRepresentation];
+    if (lstat(p, &st) != 0) {
+        if (error)
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileNoSuchFileError userInfo:nil];
+        return nil;
+    }
+    if (!S_ISLNK(st.st_mode))
+        return url;
+    return [url URLByResolvingSymlinksInPath];
+}
 /* there is no sandbox to step out of */
 - (BOOL)startAccessingSecurityScopedResource { return YES; }
 - (void)stopAccessingSecurityScopedResource {}

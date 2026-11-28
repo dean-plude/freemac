@@ -1185,7 +1185,7 @@ The menu bar's Bluetooth menu, as on a Mac.
 
 ## 1.274 "Hammerspoon" (done)
 
-Ferry 0.97.0: Hammerspoon 1.0.0, the Mac automation app, from its official download, loads its Lua config and runs it: hotkeys move and tile other apps' windows, window filters hear windows open, move and minimise, and it can list, switch to and hide other apps. Hammerspoon drives the whole desktop through accessibility and the window server's private calls, so it tested how much of another app Ferry can see and change.
+Ferry 0.97.0: Hammerspoon 1.0.0, the Mac automation app, from its official download, loads its Lua config and runs it: hotkeys move and tile other apps' windows, window filters hear windows open, move and minimise, and it can list, switch to and hide other apps. Hammerspoon drives the whole desktop through accessibility and the window server's private calls, so it tested how much of another app Ferry can see and change. DBeaver, the database tool, also runs from its official download.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
@@ -1197,6 +1197,7 @@ Ferry 0.97.0: Hammerspoon 1.0.0, the Mac automation app, from its official downl
 | 6 | NSHost, keyboard lock state, events posted to a process, attributed string types, map table keys and values, replacing a file with its backup kept, and other calls Hammerspoon makes | Ferry Foundation / AppKit | done |
 | 7 | Constants whose names end in Value read as strings when an app uses one Ferry doesn't have, rather than crash | Ferry loader | done |
 | 8 | Hammerspoon runs its config: alerts, timers, clipboard, menu bar item, drawing, hotkeys that tile windows, window filters | Ferry / Hammerspoon | done |
+| 9 | DBeaver CE 26.2.5, the database tool written in Java with Eclipse SWT, from its official download: opens, browses a database in its navigator and runs queries in its SQL editor with autocomplete and shortcut keys | Ferry / DBeaver | done |
 
 ## 1.273 "Firefox" (done)
 

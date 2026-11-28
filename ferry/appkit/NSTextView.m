@@ -631,6 +631,14 @@ typedef struct {
     _wantX = -1;
     _typing = [@{NSFontAttributeName : [NSFont userFontOfSize:0] ?: ADefaultFont(),
                  NSForegroundColorAttributeName : [NSColor textColor]} retain];
+    /* a Mac text view's own defaults for these, which an app may read before
+     * it sets any: SWT takes its link colour from the link attributes
+     * (freemac 1.NEXT, DBeaver) */
+    _selectedAttrs = [@{NSBackgroundColorAttributeName : [NSColor selectedTextBackgroundColor]} retain];
+    _linkAttrs = [@{NSForegroundColorAttributeName : [NSColor linkColor],
+                    NSUnderlineStyleAttributeName : @(NSUnderlineStyleSingle),
+                    NSCursorAttributeName : [NSCursor pointingHandCursor]} retain];
+    _markedAttrs = [@{NSBackgroundColorAttributeName : [NSColor findHighlightColor]} retain];
 }
 - (instancetype)initWithFrame:(NSRect)frame textContainer:(NSTextContainer *)c
 {

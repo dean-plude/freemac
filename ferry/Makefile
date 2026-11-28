@@ -210,7 +210,7 @@ src/webkit_names.h: webkit/WKHost.h
 # The JavaScriptCore calls Ferry's JavaScriptCore may look up by name:
 # exactly the ones javascriptcore/JSCNames.h lists.
 src/jsc_names.h: javascriptcore/JSCNames.h
-	grep -oE 'X\(JS[A-Za-z0-9]+\)' $^ | sed 's/X(\(.*\))/    "\1",/' > $@
+	grep -oE '[XW]\(JS[A-Za-z0-9]+\)' $^ | sed 's/[XW](\(.*\))/    "\1",/' > $@
 
 src/objc/%.o: src/objc/%.S
 	$(CC) -c -o $@ $<

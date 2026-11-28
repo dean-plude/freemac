@@ -553,7 +553,15 @@ static int layers_drawing;   /* changes made while a view draws its layer don't 
 
 /* ---- the view tree ----------------------------------------------------------------- */
 
-- (NSView *)superview { return _superview; }
+- (NSView *)superview
+{
+    if (!_superview && _window && [_window contentView] == self)
+        return [_window _frameView];
+    return _superview;
+}
+- (BOOL)_isWindowFrameView { return NO; }
+/* a frame view's window, set without telling anyone (AMakeWindowFrameView) */
+- (void)_setFrameViewWindow:(NSWindow *)window { _window = window; }
 - (NSArray *)subviews { return [[_subviews copy] autorelease]; }
 - (NSWindow *)window { return _window; }
 
@@ -666,10 +674,12 @@ static int layers_drawing;   /* changes made while a view draws its layer don't 
 
 - (BOOL)isDescendantOf:(NSView *)view
 {
-    for (NSView *v = self; v; v = v->_superview)
+    NSView *v = self;
+    for (; v; v = v->_superview)
         if (v == view)
             return YES;
-    return NO;
+    /* the window's frame view holds its content view */
+    return [view _isWindowFrameView] && _window && [view window] == _window;
 }
 
 - (NSView *)viewWithTag:(NSInteger)tag
@@ -704,7 +714,10 @@ static int layers_drawing;   /* changes made while a view draws its layer don't 
  * their sizes, or equally when they are all empty. */
 static void spread(CGFloat delta, BOOL flexMin, BOOL flexSize, BOOL flexMax, CGFloat *min, CGFloat *size, CGFloat max)
 {
-    int n = flexMin + flexSize + flexMax;
+    /* the flags count one each, whatever bit of the mask they came from
+     * (freemac 1.NEXT: an empty document view in SWT's scrolled panes grew
+     * by half its clip view's width and a sixteenth of its height) */
+    int n = !!flexMin + !!flexSize + !!flexMax;
     if (!n || delta == 0)
         return;
     CGFloat total = (flexMin ? *min : 0) + (flexSize ? *size : 0) + (flexMax ? max : 0);
@@ -1186,3 +1199,33 @@ static int focus_depth;
         }
 }
 @end
+
+/* ---- the window's frame view (freemac 1.NEXT) ------------------------------------------ */
+
+@interface AWindowFrameView : NSView
+@end
+
+@implementation AWindowFrameView
+- (BOOL)_isWindowFrameView { return YES; }
+- (BOOL)isFlipped { return NO; }
+- (NSArray *)subviews
+{
+    NSView *content = [[self window] contentView];
+    NSArray *own = [super subviews];
+    return content ? [@[ content ] arrayByAddingObjectsFromArray:own] : own;
+}
+- (void)drawRect:(NSRect)rect {}
+@end
+
+NSView *AMakeWindowFrameView(NSWindow *window)
+{
+    AWindowFrameView *v = [[AWindowFrameView alloc] initWithFrame:NSZeroRect];
+    [v _setFrameViewWindow:window]; /* not retained: the window keeps the view */
+    return v;
+}
+
+void AWindowFrameViewDetach(NSView *frame)
+{
+    if (frame)
+        [frame _setFrameViewWindow:nil];
+}

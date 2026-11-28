@@ -27,6 +27,7 @@ module AppKit [system] {
     header "AppKit/AppKitNewer.h"
     header "AppKit/AppKitOlder.h"
     header "AppKit/AppKitQt.h"
+    header "AppKit/AppKitSWT.h"
     header "AppKit/AppKitStats.h"
     header "AppKit/AppKitVLC.h"
     header "AppKit/AppKitZed.h"
