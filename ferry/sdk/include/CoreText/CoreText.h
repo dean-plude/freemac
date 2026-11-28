@@ -178,6 +178,7 @@ CFStringRef CTFontCopyLocalizedName(CTFontRef font, CFStringRef nameKey, CFStrin
 CFDataRef CTFontCopyTable(CTFontRef font, CTFontTableTag table, CTFontTableOptions options);
 CFArrayRef CTFontCopyAvailableTables(CTFontRef font, CTFontTableOptions options);
 CFArrayRef CTFontCopyVariationAxes(CTFontRef font);
+CFArrayRef CTFontCopyFeatures(CTFontRef font);
 CFDictionaryRef CTFontCopyVariation(CTFontRef font);
 CGGlyph CTFontGetGlyphWithName(CTFontRef font, CFStringRef glyphName);
 CFStringRef CTFontCopyNameForGlyph(CTFontRef font, CGGlyph glyph);
@@ -201,6 +202,8 @@ void CTFontManagerEnableFontDescriptors(CFArrayRef descriptors, bool enable);
 bool CTFontManagerRegisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope, CFErrorRef *error);
 bool CTFontManagerRegisterFontsForURLs(CFArrayRef fontURLs, CTFontManagerScope scope, CFArrayRef *errors);
 bool CTFontManagerUnregisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope, CFErrorRef *error);
+void CTFontManagerRegisterFontURLs(CFArrayRef fontURLs, CTFontManagerScope scope, bool enabled,
+                                   bool (^registrationHandler)(CFArrayRef errors, bool done));
 bool CTFontManagerRegisterGraphicsFont(CGFontRef font, CFErrorRef *error);
 bool CTFontManagerUnregisterGraphicsFont(CGFontRef font, CFErrorRef *error);
 

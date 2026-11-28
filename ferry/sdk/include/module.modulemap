@@ -218,6 +218,7 @@ module CoreFoundation [system] {
     header "CoreFoundation/CFDictionary.h"
     header "CoreFoundation/CFError.h"
     header "CoreFoundation/CFLocale.h"
+    header "CoreFoundation/CFMessagePort.h"
     header "CoreFoundation/CFMore.h"
     header "CoreFoundation/CFNotificationCenter.h"
     header "CoreFoundation/CFNumber.h"

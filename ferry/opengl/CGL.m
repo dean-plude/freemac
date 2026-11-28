@@ -1343,6 +1343,278 @@ static int bytes_per_pixel(GLenum format, GLenum type)
     }
 }
 
+/* ---- drawing into a surface's texture -------------------------------------------------
+ *
+ * On a Mac a texture given a surface with CGLTexImageIOSurface2D is the
+ * surface's memory, so what a program draws into it through a framebuffer
+ * is in the surface at once. Here the texture is a copy, so what is drawn
+ * into a framebuffer whose color is such a texture is read back into the
+ * surface when the program is done drawing there: when it binds another
+ * framebuffer for drawing, and when it flushes or finishes. Firefox draws
+ * its pages that way and hands the surfaces to Core Animation (freemac
+ * 1.273). Textures belong to a share group, framebuffers to one context. */
+
+struct surface_texture {
+    struct _CGLShareGroupObject *group;
+    GLuint texture;
+    IOSurfaceRef surface;
+    GLsizei width, height;
+    GLenum format, type;
+    size_t rowBytes;
+    struct surface_texture *next;
+};
+struct surface_framebuffer {
+    CGLContextObj context;
+    GLuint framebuffer, texture;
+    struct surface_framebuffer *next;
+};
+static pthread_mutex_t surface_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct surface_texture *surface_textures;
+static struct surface_framebuffer *surface_framebuffers;
+static int surface_texture_count; /* atomically: no lookups while 0 */
+
+#define FGL_TEXTURE_BINDING_2D 0x8069
+#define FGL_TEXTURE_BINDING_RECTANGLE 0x84F6
+#define FGL_TEXTURE_RECTANGLE 0x84F5
+#define FGL_FRAMEBUFFER 0x8D40
+#define FGL_READ_FRAMEBUFFER 0x8CA8
+#define FGL_DRAW_FRAMEBUFFER 0x8CA9
+#define FGL_DRAW_FRAMEBUFFER_BINDING 0x8CA6
+#define FGL_READ_FRAMEBUFFER_BINDING 0x8CAA
+#define FGL_COLOR_ATTACHMENT0 0x8CE0
+#define FGL_PIXEL_PACK_BUFFER 0x88EB
+#define FGL_PIXEL_PACK_BUFFER_BINDING 0x88ED
+#define FGL_PACK_ROW_LENGTH 0x0D02
+#define FGL_PACK_SKIP_ROWS 0x0D03
+#define FGL_PACK_SKIP_PIXELS 0x0D04
+#define FGL_PACK_ALIGNMENT 0x0D05
+#define FGL_READ_BUFFER 0x0C02
+
+static void surface_texture_note(CGLContextObj c, GLenum target, IOSurfaceRef surface, GLsizei w, GLsizei h,
+                                 GLenum format, GLenum type, size_t rowBytes)
+{
+    GLint name = 0;
+    ferry_gl.GetIntegerv(target == FGL_TEXTURE_RECTANGLE ? FGL_TEXTURE_BINDING_RECTANGLE : FGL_TEXTURE_BINDING_2D,
+                         &name);
+    if (!name || (target != FGL_TEXTURE_RECTANGLE && target != 0x0DE1 /* TEXTURE_2D */))
+        return;
+    pthread_mutex_lock(&surface_lock);
+    struct surface_texture *t = surface_textures;
+    while (t && !(t->group == c->shareGroup && t->texture == (GLuint)name))
+        t = t->next;
+    if (!t) {
+        t = calloc(1, sizeof *t);
+        if (!t) {
+            pthread_mutex_unlock(&surface_lock);
+            return;
+        }
+        t->group = c->shareGroup, t->texture = (GLuint)name;
+        t->next = surface_textures, surface_textures = t;
+        __atomic_add_fetch(&surface_texture_count, 1, __ATOMIC_ACQ_REL);
+    }
+    if (t->surface != surface) {
+        CFRetain(surface);
+        if (t->surface)
+            CFRelease(t->surface);
+        t->surface = surface;
+    }
+    t->width = w, t->height = h, t->format = format, t->type = type, t->rowBytes = rowBytes;
+    pthread_mutex_unlock(&surface_lock);
+}
+
+/* Reads framebuffer's color back into its surface, if it has one. */
+static void surface_write_back(CGLContextObj c, GLuint framebuffer)
+{
+    if (!c || !framebuffer || !__atomic_load_n(&surface_texture_count, __ATOMIC_ACQUIRE))
+        return;
+    pthread_mutex_lock(&surface_lock);
+    struct surface_framebuffer *f = surface_framebuffers;
+    while (f && !(f->context == c && f->framebuffer == framebuffer))
+        f = f->next;
+    struct surface_texture *t = surface_textures;
+    while (f && t && !(t->group == c->shareGroup && t->texture == f->texture))
+        t = t->next;
+    if (!f || !t || !t->surface) {
+        pthread_mutex_unlock(&surface_lock);
+        return;
+    }
+    IOSurfaceRef surface = (IOSurfaceRef)CFRetain(t->surface);
+    GLsizei w = t->width, h = t->height;
+    GLenum format = t->format, type = t->type;
+    size_t rowBytes = t->rowBytes;
+    pthread_mutex_unlock(&surface_lock);
+
+    void *base = IOSurfaceGetBaseAddress(surface);
+    size_t bpp = (size_t)bytes_per_pixel(format, type);
+    if (base && bpp && h <= (GLsizei)IOSurfaceGetHeight(surface)) {
+        GLint read = 0, pack = 0, rowlen = 0, skiprows = 0, skippix = 0, align = 4, buffer = 0;
+        ferry_gl.GetIntegerv(FGL_READ_FRAMEBUFFER_BINDING, &read);
+        ferry_gl.GetIntegerv(FGL_PIXEL_PACK_BUFFER_BINDING, &pack);
+        ferry_gl.GetIntegerv(FGL_PACK_ROW_LENGTH, &rowlen);
+        ferry_gl.GetIntegerv(FGL_PACK_SKIP_ROWS, &skiprows);
+        ferry_gl.GetIntegerv(FGL_PACK_SKIP_PIXELS, &skippix);
+        ferry_gl.GetIntegerv(FGL_PACK_ALIGNMENT, &align);
+        ferry_gl.BindFramebuffer(FGL_READ_FRAMEBUFFER, framebuffer);
+        ferry_gl.GetIntegerv(FGL_READ_BUFFER, &buffer);
+        ferry_gl.ReadBuffer(FGL_COLOR_ATTACHMENT0);
+        if (pack)
+            ferry_gl.BindBuffer(FGL_PIXEL_PACK_BUFFER, 0);
+        ferry_gl.PixelStorei(FGL_PACK_ROW_LENGTH, (GLint)(rowBytes / bpp));
+        ferry_gl.PixelStorei(FGL_PACK_SKIP_ROWS, 0);
+        ferry_gl.PixelStorei(FGL_PACK_SKIP_PIXELS, 0);
+        ferry_gl.PixelStorei(FGL_PACK_ALIGNMENT, 1);
+        IOSurfaceLock(surface, 0, NULL);
+        ferry_gl.ReadPixels(0, 0, w, h, format, type, base);
+        IOSurfaceUnlock(surface, 0, NULL);
+        ferry_gl.PixelStorei(FGL_PACK_ROW_LENGTH, rowlen);
+        ferry_gl.PixelStorei(FGL_PACK_SKIP_ROWS, skiprows);
+        ferry_gl.PixelStorei(FGL_PACK_SKIP_PIXELS, skippix);
+        ferry_gl.PixelStorei(FGL_PACK_ALIGNMENT, align);
+        if (pack)
+            ferry_gl.BindBuffer(FGL_PIXEL_PACK_BUFFER, (GLuint)pack);
+        ferry_gl.ReadBuffer((GLenum)buffer);
+        ferry_gl.BindFramebuffer(FGL_READ_FRAMEBUFFER, (GLuint)read);
+    }
+    CFRelease(surface);
+}
+
+static GLuint draw_framebuffer(void)
+{
+    GLint fb = 0;
+    ferry_gl.GetIntegerv(FGL_DRAW_FRAMEBUFFER_BINDING, &fb);
+    return (GLuint)fb;
+}
+
+static void *host_gl(void **slot, const char *name)
+{
+    void *p = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
+    if (!p) {
+        p = ferry_gl_symbol(name);
+        __atomic_store_n(slot, p, __ATOMIC_RELEASE);
+    }
+    return p;
+}
+
+void FerryGLSurfaceFlush(void)
+{
+    if (__atomic_load_n(&surface_texture_count, __ATOMIC_ACQUIRE))
+        surface_write_back(CGLGetCurrentContext(), draw_framebuffer());
+    ferry_gl.Flush();
+}
+void FerryGLSurfaceFinish(void)
+{
+    if (__atomic_load_n(&surface_texture_count, __ATOMIC_ACQUIRE))
+        surface_write_back(CGLGetCurrentContext(), draw_framebuffer());
+    ferry_gl.Finish();
+}
+static void bind_framebuffer(const char *name, void **slot, GLenum target, GLuint framebuffer)
+{
+    if ((target == FGL_FRAMEBUFFER || target == FGL_DRAW_FRAMEBUFFER) &&
+        __atomic_load_n(&surface_texture_count, __ATOMIC_ACQUIRE)) {
+        GLuint was = draw_framebuffer();
+        if (was != framebuffer)
+            surface_write_back(CGLGetCurrentContext(), was);
+    }
+    void (*f)(GLenum, GLuint) = host_gl(slot, name);
+    if (f)
+        f(target, framebuffer);
+}
+void FerryGLSurfaceBindFramebuffer(GLenum target, GLuint framebuffer)
+{
+    static void *slot;
+    bind_framebuffer("glBindFramebuffer", &slot, target, framebuffer);
+}
+void FerryGLSurfaceBindFramebufferEXT(GLenum target, GLuint framebuffer)
+{
+    static void *slot;
+    bind_framebuffer("glBindFramebufferEXT", &slot, target, framebuffer);
+}
+static void framebuffer_texture(const char *name, void **slot, GLenum target, GLenum attachment, GLenum textarget,
+                                GLuint texture, GLint level)
+{
+    void (*f)(GLenum, GLenum, GLenum, GLuint, GLint) = host_gl(slot, name);
+    if (f)
+        f(target, attachment, textarget, texture, level);
+    CGLContextObj c = CGLGetCurrentContext();
+    if (attachment != FGL_COLOR_ATTACHMENT0 || !c)
+        return;
+    GLint fb = 0;
+    ferry_gl.GetIntegerv(target == FGL_READ_FRAMEBUFFER ? FGL_READ_FRAMEBUFFER_BINDING : FGL_DRAW_FRAMEBUFFER_BINDING,
+                         &fb);
+    if (!fb)
+        return;
+    pthread_mutex_lock(&surface_lock);
+    struct surface_framebuffer **pf = &surface_framebuffers;
+    while (*pf && !((*pf)->context == c && (*pf)->framebuffer == (GLuint)fb))
+        pf = &(*pf)->next;
+    if (texture && level == 0) {
+        if (!*pf && (*pf = calloc(1, sizeof **pf)))
+            (*pf)->context = c, (*pf)->framebuffer = (GLuint)fb;
+        if (*pf)
+            (*pf)->texture = texture;
+    } else if (*pf) {
+        struct surface_framebuffer *gone = *pf;
+        *pf = gone->next;
+        free(gone);
+    }
+    pthread_mutex_unlock(&surface_lock);
+}
+void FerryGLSurfaceFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture,
+                                        GLint level)
+{
+    static void *slot;
+    framebuffer_texture("glFramebufferTexture2D", &slot, target, attachment, textarget, texture, level);
+}
+void FerryGLSurfaceFramebufferTexture2DEXT(GLenum target, GLenum attachment, GLenum textarget, GLuint texture,
+                                           GLint level)
+{
+    static void *slot;
+    framebuffer_texture("glFramebufferTexture2DEXT", &slot, target, attachment, textarget, texture, level);
+}
+void FerryGLSurfaceDeleteTextures(GLsizei n, const GLuint *textures)
+{
+    static void *slot;
+    CGLContextObj c = CGLGetCurrentContext();
+    if (c && textures && n > 0 && __atomic_load_n(&surface_texture_count, __ATOMIC_ACQUIRE)) {
+        pthread_mutex_lock(&surface_lock);
+        for (GLsizei i = 0; i < n; i++)
+            for (struct surface_texture **pt = &surface_textures; *pt; pt = &(*pt)->next)
+                if ((*pt)->group == c->shareGroup && (*pt)->texture == textures[i]) {
+                    struct surface_texture *gone = *pt;
+                    *pt = gone->next;
+                    if (gone->surface)
+                        CFRelease(gone->surface);
+                    free(gone);
+                    __atomic_sub_fetch(&surface_texture_count, 1, __ATOMIC_ACQ_REL);
+                    break;
+                }
+        pthread_mutex_unlock(&surface_lock);
+    }
+    void (*f)(GLsizei, const GLuint *) = host_gl(&slot, "glDeleteTextures");
+    if (f)
+        f(n, textures);
+}
+void FerryGLSurfaceDeleteFramebuffers(GLsizei n, const GLuint *framebuffers)
+{
+    static void *slot;
+    CGLContextObj c = CGLGetCurrentContext();
+    if (c && framebuffers && n > 0) {
+        pthread_mutex_lock(&surface_lock);
+        for (GLsizei i = 0; i < n; i++)
+            for (struct surface_framebuffer **pf = &surface_framebuffers; *pf; pf = &(*pf)->next)
+                if ((*pf)->context == c && (*pf)->framebuffer == framebuffers[i]) {
+                    struct surface_framebuffer *gone = *pf;
+                    *pf = gone->next;
+                    free(gone);
+                    break;
+                }
+        pthread_mutex_unlock(&surface_lock);
+    }
+    void (*f)(GLsizei, const GLuint *) = host_gl(&slot, "glDeleteFramebuffers");
+    if (f)
+        f(n, framebuffers);
+}
+
 /* The image a surface's plane holds, given to the texture bound at target.
  * On a Mac the texture then is the surface's memory; here it is a copy as
  * the surface is now, so a program that changes the surface afterwards
@@ -1423,6 +1695,8 @@ CGLError CGLTexImageIOSurface2D(CGLContextObj c, GLenum target, GLenum internalF
         }
         ferry_gl.PixelStorei(FGL_UNPACK_ALIGNMENT, 1);
         ferry_gl.TexImage2D(target, 0, (GLint)internalFormat, w, h, 0, format, type, pixels);
+        if (!planes && rowBytes % bpp == 0)
+            surface_texture_note(c, target, surface, w, h, format, type, rowBytes);
     }
 restore:
     free(copy);

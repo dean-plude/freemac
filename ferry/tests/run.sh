@@ -254,12 +254,16 @@ run_one libsystem_more "$here/libsystem_more.c" "$here/libsystem_more.out" -lz
 # malloc zones as PartitionAlloc reorders them and vm_region_64, for
 # Electron apps (freemac 1.265)
 run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electron.out"
+# A program's own malloc zone, first, serves malloc itself (Firefox), but not PartitionAlloc (1.273).
+run_one malloc_program_zone "$here/malloc_program_zone.c" "$here/malloc_program_zone.out"
 # Mach ports and messages in one process, with kevent's EVFILT_MACHPORT and
 # dispatch's mach sources, which Chromium carries its messages on (1.265)
 run_one mach_ports "$here/mach_ports.c" "$here/mach_ports.out"
 # Mach messages between two processes: rendezvous, a moved receive right,
 # a memory entry, a file port and a dead-name notification (1.266)
 run_one mach_ipc "$here/mach_ipc.c" "$here/mach_ipc.out"
+# Another process's task port and thread port, as Firefox uses its children's (1.273).
+run_one mach_task "$here/mach_task.c" "$here/mach_task.out"
 # Core Foundation heaps and tokenizers, the dynamic store, Security's
 # identities and trust settings, vDSP and symlink paths, which Electron's
 # Chromium calls at start (1.265)

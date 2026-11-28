@@ -896,6 +896,14 @@ TISInputSourceRef TISCopyInputMethodKeyboardLayoutOverride(void) { return NULL; 
 
 /* An ANSI keyboard (40 among the keyboard type numbers). */
 uint8_t LMGetKbdType(void) { return 40; }
+/* The physical layout of a kind of keyboard: ANSI, as LMGetKbdType's 40 is
+ * (kKeyboardANSI 40, ISO 41, JIS 42). Firefox asks it on the first key
+ * press (freemac 1.273). */
+uint32_t KBGetLayoutType(int16_t keyboardType)
+{
+    (void)keyboardType;
+    return 40;
+}
 
 /* ---- the system's own hotkeys and the keyboard's state ------------------------------- */
 

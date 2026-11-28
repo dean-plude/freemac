@@ -28,6 +28,8 @@ static void forget_pending(GContext *c);
         cairo_surface_destroy(surface);
     if (ownsData)
         free(data);
+    else if (releaseData)
+        releaseData(releaseInfo, data);
     free(states);
     [space release];
     [cgFont release];
@@ -316,6 +318,26 @@ void CGContextRestoreGState(CGContextRef c)
         return;
     CTX->depth--;
     cairo_restore(CR);
+}
+
+/* Sets the whole transform from user space, as CGContextGetCTM reports it
+ * (freemac 1.273, Firefox). */
+void CGContextSetCTM(CGContextRef c, CGAffineTransform t)
+{
+    cairo_matrix_t m = GMatrix(t), out;
+    cairo_matrix_multiply(&out, &m, &CTX->base);
+    cairo_set_matrix(CR, &out);
+}
+
+/* The transform that CGContextGetCTM counts from: kept, with what is drawn
+ * still going to the same place. */
+void CGContextSetBaseCTM(CGContextRef c, CGAffineTransform t)
+{
+    CGAffineTransform now = CGContextGetCTM(c);
+    cairo_matrix_t old = CTX->base, m = GMatrix(t), b;
+    cairo_matrix_multiply(&b, &m, &old);
+    CTX->base = b;
+    CGContextSetCTM(c, CGAffineTransformConcat(now, CGAffineTransformInvert(t)));
 }
 
 void CGContextConcatCTM(CGContextRef c, CGAffineTransform t)
@@ -1358,4 +1380,18 @@ void GContextDrawText(GContext *c, CGFloat x, CGFloat y, void (^body)(BOOL path)
     }
     GContextEndShadow(c, shadowed);
     GContextDidDraw(c);
+}
+
+/* A bitmap context over the caller's pixels that, when it goes, hands the
+ * pixels back to releaseCallback (freemac 1.273, Firefox). */
+CGContextRef CGBitmapContextCreateWithData(void *data, size_t width, size_t height, size_t bpc, size_t bpr,
+                                           CGColorSpaceRef space, uint32_t info,
+                                           void (*releaseCallback)(void *releaseInfo, void *data), void *releaseInfo)
+{
+    CGContextRef c = CGBitmapContextCreate(data, width, height, bpc, bpr, space, info);
+    if (c && data) {
+        CTX->releaseData = releaseCallback;
+        CTX->releaseInfo = releaseInfo;
+    }
+    return c;
 }

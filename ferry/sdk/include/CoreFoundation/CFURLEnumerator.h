@@ -28,7 +28,11 @@ typedef CF_ENUM(CFIndex, CFURLEnumeratorResult) {
 CFTypeID CFURLEnumeratorGetTypeID(void);
 CFURLEnumeratorRef CFURLEnumeratorCreateForMountedVolumes(CFAllocatorRef alloc, CFURLEnumeratorOptions option,
                                                           CFArrayRef propertyKeys);
+CFURLEnumeratorRef CFURLEnumeratorCreateForDirectoryURL(CFAllocatorRef alloc, CFURLRef directoryURL,
+                                                        CFURLEnumeratorOptions option, CFArrayRef propertyKeys);
 CFURLEnumeratorResult CFURLEnumeratorGetNextURL(CFURLEnumeratorRef enumerator, CFURLRef *url, CFErrorRef *error);
+CFIndex CFURLEnumeratorGetDescendentLevel(CFURLEnumeratorRef enumerator);
+void CFURLEnumeratorSkipDescendents(CFURLEnumeratorRef enumerator);
 CF_IMPLICIT_BRIDGING_DISABLED
 __FERRY_END
 #endif

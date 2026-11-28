@@ -23,6 +23,7 @@ SRC += src/libc_apps.c
 SRC += src/libc_audacity.c
 # NXArchInfo, Mach clocks, regex, syslog and more, for Blender
 SRC += src/libc_blender.c
+SRC += src/libc_firefox.c src/heap.c
 SRC += src/mach.c
 SRC += src/notify.c
 SRC += src/libc_electron.c

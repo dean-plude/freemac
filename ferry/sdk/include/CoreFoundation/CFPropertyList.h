@@ -25,6 +25,10 @@ typedef CF_OPTIONS(CFOptionFlags, CFPropertyListMutabilityOptions) {
 };
 CFDataRef CFPropertyListCreateData(CFAllocatorRef allocator, CFPropertyListRef propertyList,
                                    CFPropertyListFormat format, CFOptionFlags options, CFErrorRef *error);
+struct __CFReadStream; /* CFReadStreamRef, from CFStream.h */
+CFPropertyListRef CFPropertyListCreateWithStream(CFAllocatorRef allocator, struct __CFReadStream *stream,
+                                                 CFIndex streamLength, CFOptionFlags options,
+                                                 CFPropertyListFormat *format, CFErrorRef *error);
 CFPropertyListRef CFPropertyListCreateWithData(CFAllocatorRef allocator, CFDataRef data, CFOptionFlags options,
                                                CFPropertyListFormat *format, CFErrorRef *error);
 Boolean CFPropertyListIsValid(CFPropertyListRef plist, CFPropertyListFormat format);
@@ -35,6 +39,7 @@ typedef const struct CF_BRIDGED_TYPE(NSTimeZone) __CFTimeZone *CFTimeZoneRef;
 CFCalendarRef CFCalendarCopyCurrent(void);
 CFIndex CFCalendarGetFirstWeekday(CFCalendarRef calendar);
 CFIndex CFCalendarGetMinimumDaysInFirstWeek(CFCalendarRef calendar);
+void CFTimeZoneResetSystem(void);
 CFTimeZoneRef CFTimeZoneCopySystem(void);
 CFTimeZoneRef CFTimeZoneCopyDefault(void);
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef tz);

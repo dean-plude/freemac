@@ -120,6 +120,8 @@ cairo_bool_t cairo_in_stroke(cairo_t *cr, double x, double y);
 void cairo_matrix_multiply(cairo_matrix_t *result, const cairo_matrix_t *a, const cairo_matrix_t *b);
 cairo_status_t cairo_matrix_invert(cairo_matrix_t *matrix);
 void cairo_set_scaled_font(cairo_t *cr, const cairo_scaled_font_t *scaled_font);
+cairo_scaled_font_t *cairo_scaled_font_reference(cairo_scaled_font_t *scaled_font);
+void cairo_scaled_font_destroy(cairo_scaled_font_t *scaled_font);
 void cairo_show_glyphs(cairo_t *cr, const cairo_glyph_t *glyphs, int num_glyphs);
 void cairo_glyph_path(cairo_t *cr, const cairo_glyph_t *glyphs, int num_glyphs);
 

@@ -4,7 +4,10 @@
  * and read back by a flush; the two planes of a 4:2:0 pixel buffer as R8
  * and RG8 textures, as OBS's mac-capture sources use them; a '2vuy'
  * surface as Apple's RGB_422 textures, as VLC's OpenGL output uses them;
- * and Core Video's texture cache. */
+ * Core Video's texture cache; and drawing into a surface's texture
+ * through a framebuffer, read back into the surface when the framebuffer
+ * is left or the context flushes, as Firefox's compositor draws its pages
+ * (freemac 1.273). */
 #import <Foundation/Foundation.h>
 #import <CoreVideo/CoreVideo.h>
 #include <IOSurface/IOSurface.h>
@@ -203,6 +206,42 @@ int main(void)
         check("Cb and Cr read back from the RG8 texture", chroma[0] == 90 && chroma[1] == 170);
         glDeleteTextures(2, planes);
         CVPixelBufferRelease(nv12);
+
+        /* drawn into through a framebuffer: what is drawn lands in the
+         * surface once the program flushes or binds another framebuffer */
+        IOSurfaceRef ds = bgra_surface(16, 8, 128);
+        GLuint dtex = 0, dfb = 0;
+        glGenTextures(1, &dtex);
+        glBindTexture(GL_TEXTURE_RECTANGLE, dtex);
+        CGLTexImageIOSurface2D(core, GL_TEXTURE_RECTANGLE, GL_RGBA, 16, 8, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, ds, 0);
+        glGenFramebuffers(1, &dfb);
+        glBindFramebuffer(GL_FRAMEBUFFER, dfb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_RECTANGLE, dtex, 0);
+        check("a framebuffer on a surface's texture",
+              glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+        glViewport(0, 0, 16, 8);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glClearColor(0, 0, 1, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glFlush();
+        unsigned char *dp = IOSurfaceGetBaseAddress(ds);
+        check("cleared to blue: in the surface after a flush", dp[0] == 255 && dp[1] == 0 && dp[2] == 0 &&
+                                                                    dp[7 * 128 + 15 * 4] == 255);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, 0, 8, 8);
+        glClearColor(1, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glDisable(GL_SCISSOR_TEST);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        check("its left half red: in the surface once the framebuffer is left",
+              dp[2] == 255 && dp[0] == 0 && dp[3 * 128 + 12 * 4] == 255 && dp[3 * 128 + 12 * 4 + 2] == 0);
+        GLint dbound = -1, dpack = -1;
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &dbound);
+        glGetIntegerv(GL_PACK_ALIGNMENT, &dpack);
+        check("the read framebuffer and pack state left as they were", dbound == 0 && dpack == 4);
+        glDeleteFramebuffers(1, &dfb);
+        glDeleteTextures(1, &dtex);
+        CFRelease(ds);
 
         /* Core Video's texture cache */
         CVOpenGLTextureCacheRef cache = NULL;

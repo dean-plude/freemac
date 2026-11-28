@@ -269,6 +269,9 @@ typedef SInt32 KeyboardLayoutKind;
 enum { kKLKCHRuchrKind = 0, kKLKCHRKind = 1, kKLuchrKind = 2 };
 
 /* UCKeyTranslate and LMGetKbdType: CoreServices/UnicodeUtilities.h */
+enum { kKeyboardANSI = 40, kKeyboardISO = 41, kKeyboardJIS = 42 };
+typedef UInt32 PhysicalKeyboardLayoutType;
+PhysicalKeyboardLayoutType KBGetLayoutType(SInt16 iKeyboardType);
 
 /* ---- the system's own hotkeys (CarbonEvents.h) ---------------------------------------
  * There are none Ferry knows of, and turning them off changes nothing. */

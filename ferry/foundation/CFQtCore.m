@@ -15,6 +15,9 @@
 #include <CoreFoundation/CFURLEnumerator.h>
 #include <CFNetwork/CFNetwork.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <strings.h>
 #include <string.h>
 
 #define OBJ(x) ((id)(x))
@@ -58,6 +61,34 @@ CFPropertyListRef CFPropertyListCreateWithData(CFAllocatorRef allocator, CFDataR
     return (CFPropertyListRef)[plist retain];
 }
 
+/* The whole stream, read to its end, as the data form reads it
+ * (freemac 1.273, Firefox). streamLength 0 means read it all. */
+CFPropertyListRef CFPropertyListCreateWithStream(CFAllocatorRef allocator, CFReadStreamRef stream, CFIndex streamLength,
+                                                 CFOptionFlags options, CFPropertyListFormat *format, CFErrorRef *error)
+{
+    if (error)
+        *error = NULL;
+    if (!stream)
+        return NULL;
+    NSMutableData *d = [NSMutableData data];
+    UInt8 buf[16384];
+    for (;;) {
+        CFIndex want = (CFIndex)sizeof buf;
+        if (streamLength > 0) {
+            CFIndex left = streamLength - (CFIndex)d.length;
+            if (left <= 0)
+                break;
+            if (left < want)
+                want = left;
+        }
+        CFIndex n = CFReadStreamRead(stream, buf, want);
+        if (n <= 0)
+            break;
+        [d appendBytes:buf length:(NSUInteger)n];
+    }
+    return CFPropertyListCreateWithData(allocator, (CFDataRef)d, options, format, error);
+}
+
 Boolean CFPropertyListIsValid(CFPropertyListRef plist, CFPropertyListFormat format)
 {
     return plist && [NSPropertyListSerialization propertyList:OBJ(plist)
@@ -73,6 +104,8 @@ CFIndex CFCalendarGetMinimumDaysInFirstWeek(CFCalendarRef c)
     return c ? (CFIndex)[OBJ(c) minimumDaysInFirstWeek] : 1;
 }
 CFTimeZoneRef CFTimeZoneCopySystem(void) { return (CFTimeZoneRef)[[NSTimeZone systemTimeZone] retain]; }
+/* Forgets the system time zone, so the next ask reads it again. */
+void CFTimeZoneResetSystem(void) { [NSTimeZone resetSystemTimeZone]; }
 CFTimeZoneRef CFTimeZoneCopyDefault(void) { return (CFTimeZoneRef)[[NSTimeZone defaultTimeZone] retain]; }
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef tz) { return tz ? (CFStringRef)[OBJ(tz) name] : NULL; }
 
@@ -545,6 +578,12 @@ CFURLRef CFURLCreateByResolvingBookmarkData(CFAllocatorRef allocator, CFDataRef 
 @public
     NSArray *_urls;
     NSUInteger _next;
+    /* for a directory's contents: each entry's level below the directory
+     * (1 for its own items) and whether it is a directory's second, post
+     * order, visit */
+    NSMutableData *_levels;
+    NSMutableData *_post;
+    CFIndex _level;
 }
 @end
 @implementation FCFURLEnumerator
@@ -552,6 +591,8 @@ CFURLRef CFURLCreateByResolvingBookmarkData(CFAllocatorRef allocator, CFDataRef 
 - (void)dealloc
 {
     [_urls release];
+    [_levels release];
+    [_post release];
     [super dealloc];
 }
 @end
@@ -616,6 +657,84 @@ CFURLEnumeratorRef CFURLEnumeratorCreateForMountedVolumes(CFAllocatorRef alloc, 
     return (CFURLEnumeratorRef)e;
 }
 
+/* A package is a folder that the Finder shows as one item: an app, a
+ * bundle, a framework, a plug-in. */
+static BOOL is_package(const char *name)
+{
+    static const char *const exts[] = {".app", ".bundle", ".framework", ".plugin", ".kext", ".pkg", ".rtfd", NULL};
+    size_t n = strlen(name);
+    for (int i = 0; exts[i]; i++) {
+        size_t k = strlen(exts[i]);
+        if (n > k && !strcasecmp(name + n - k, exts[i]))
+            return YES;
+    }
+    return NO;
+}
+
+static void walk_directory(NSString *dir, CFIndex level, CFURLEnumeratorOptions opt, NSMutableArray *urls,
+                           NSMutableData *levels, NSMutableData *post)
+{
+    DIR *d = opendir([dir fileSystemRepresentation]);
+    if (!d)
+        return;
+    NSMutableArray *names = [NSMutableArray array];
+    struct dirent *de;
+    while ((de = readdir(d))) {
+        if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
+            continue;
+        if ((opt & kCFURLEnumeratorSkipInvisibles) && de->d_name[0] == '.')
+            continue;
+        NSString *n = [NSString stringWithUTF8String:de->d_name];
+        if (n)
+            [names addObject:n];
+    }
+    closedir(d);
+    [names sortUsingSelector:@selector(compare:)];
+    for (NSString *n in names) {
+        NSString *path = [dir stringByAppendingPathComponent:n];
+        struct stat st;
+        BOOL isDir = stat([path fileSystemRepresentation], &st) == 0 && S_ISDIR(st.st_mode);
+        BOOL descend = isDir && (opt & kCFURLEnumeratorDescendRecursively) &&
+                       !((opt & kCFURLEnumeratorSkipPackageContents) && is_package([n UTF8String]));
+        BOOL no = NO, yes = YES;
+        /* a directory comes before its contents unless only its post order visit was asked for */
+        if (!descend || !(opt & kCFURLEnumeratorIncludeDirectoriesPostOrder) ||
+            (opt & kCFURLEnumeratorIncludeDirectoriesPreOrder)) {
+            [urls addObject:[NSURL fileURLWithPath:path isDirectory:isDir]];
+            [levels appendBytes:&level length:sizeof level];
+            [post appendBytes:&no length:1];
+        }
+        if (descend) {
+            walk_directory(path, level + 1, opt, urls, levels, post);
+            if (opt & kCFURLEnumeratorIncludeDirectoriesPostOrder) {
+                [urls addObject:[NSURL fileURLWithPath:path isDirectory:YES]];
+                [levels appendBytes:&level length:sizeof level];
+                [post appendBytes:&yes length:1];
+            }
+        }
+    }
+}
+
+/* A directory's items, and with kCFURLEnumeratorDescendRecursively the
+ * items in its folders too, each folder before what it holds. Firefox
+ * lists its profile and font folders this way (freemac 1.273). */
+CFURLEnumeratorRef CFURLEnumeratorCreateForDirectoryURL(CFAllocatorRef alloc, CFURLRef directoryURL,
+                                                        CFURLEnumeratorOptions option, CFArrayRef propertyKeys)
+{
+    (void)alloc;
+    (void)propertyKeys;
+    NSURL *dir = OBJ(directoryURL);
+    if (!dir || ![dir isFileURL])
+        return NULL;
+    FCFURLEnumerator *e = [[FCFURLEnumerator alloc] init];
+    NSMutableArray *urls = [NSMutableArray array];
+    e->_levels = [[NSMutableData alloc] init];
+    e->_post = [[NSMutableData alloc] init];
+    walk_directory([dir path], 1, option, urls, e->_levels, e->_post);
+    e->_urls = [urls retain];
+    return (CFURLEnumeratorRef)e;
+}
+
 CFURLEnumeratorResult CFURLEnumeratorGetNextURL(CFURLEnumeratorRef enumerator, CFURLRef *url, CFErrorRef *error)
 {
     if (error)
@@ -629,8 +748,36 @@ CFURLEnumeratorResult CFURLEnumeratorGetNextURL(CFURLEnumeratorRef enumerator, C
     /* the URL belongs to the enumerator, as on a Mac */
     if (url)
         *url = (CFURLRef)[e->_urls objectAtIndex:e->_next];
+    BOOL post = NO;
+    if (e->_levels) {
+        e->_level = ((const CFIndex *)[e->_levels bytes])[e->_next];
+        post = ((const BOOL *)[e->_post bytes])[e->_next];
+    }
     e->_next++;
-    return kCFURLEnumeratorSuccess;
+    return post ? kCFURLEnumeratorDirectoryPostOrderSuccess : kCFURLEnumeratorSuccess;
+}
+
+CFIndex CFURLEnumeratorGetDescendentLevel(CFURLEnumeratorRef enumerator)
+{
+    FCFURLEnumerator *e = OBJ(enumerator);
+    return e ? e->_level : 0;
+}
+
+/* Leaves out what the folder last handed out holds. */
+void CFURLEnumeratorSkipDescendents(CFURLEnumeratorRef enumerator)
+{
+    FCFURLEnumerator *e = OBJ(enumerator);
+    if (!e || !e->_levels || !e->_next)
+        return;
+    const CFIndex *lv = [e->_levels bytes];
+    const BOOL *post = [e->_post bytes];
+    CFIndex level = lv[e->_next - 1];
+    NSUInteger n = [e->_urls count];
+    while (e->_next < n && lv[e->_next] > level)
+        e->_next++;
+    /* and the folder's own post order visit */
+    if (e->_next < n && lv[e->_next] == level && post[e->_next])
+        e->_next++;
 }
 
 /* ---- CFNetwork's proxies --------------------------------------------------------- */

@@ -96,11 +96,14 @@ struct mac_zone {
     char name[64]; /* Ferry's own, after the Mac's fields */
 };
 
-static size_t zone_size(struct mac_zone *z, const void *p) { (void)z; return p ? malloc_usable_size((void *)p) : 0; }
-static void *mac_malloc_zone_malloc(struct mac_zone *z, size_t size) { (void)z; return malloc(size); }
-static void *mac_malloc_zone_calloc(struct mac_zone *z, size_t n, size_t size) { (void)z; return calloc(n, size); }
-static void *mac_malloc_zone_valloc(struct mac_zone *z, size_t size) { (void)z; return valloc(size); }
-static void *mac_malloc_zone_realloc(struct mac_zone *z, void *p, size_t size) { (void)z; return realloc(p, size); }
+/* Ferry's own zones serve blocks from this system's heap directly (src/heap.c: while a program's
+ * zone is first, malloc itself serves from that zone, and a program zone may hand blocks back to
+ * the zone it displaced); free and realloc find the block's own heap */
+static size_t zone_size(struct mac_zone *z, const void *p) { (void)z; return p ? ferry_heap_system_usable((void *)p) : 0; }
+static void *mac_malloc_zone_malloc(struct mac_zone *z, size_t size) { (void)z; return ferry_heap_system_malloc(size); }
+static void *mac_malloc_zone_calloc(struct mac_zone *z, size_t n, size_t size) { (void)z; return ferry_heap_system_calloc(n, size); }
+static void *mac_malloc_zone_valloc(struct mac_zone *z, size_t size) { (void)z; return ferry_heap_system_valloc(size); }
+static void *mac_malloc_zone_realloc(struct mac_zone *z, void *p, size_t size) { (void)z; return p ? realloc(p, size) : ferry_heap_system_malloc(size); }
 static void mac_malloc_zone_free(struct mac_zone *z, void *p) { (void)z; free(p); }
 static size_t mac_malloc_zone_pressure_relief(struct mac_zone *z, size_t goal) { (void)z; (void)goal; return 0; }
 static void zone_free_definite(struct mac_zone *z, void *p, size_t size) { (void)z; (void)size; free(p); }
@@ -109,15 +112,14 @@ static int zone_claimed(struct mac_zone *z, void *p) { (void)z; (void)p; return 
 static void *mac_malloc_zone_memalign(struct mac_zone *z, size_t align, size_t size)
 {
     (void)z;
-    void *p = NULL;
-    return posix_memalign(&p, align < sizeof(void *) ? sizeof(void *) : align, size) ? NULL : p;
+    return ferry_heap_system_memalign(align < sizeof(void *) ? sizeof(void *) : align, size);
 }
 
 static unsigned zone_batch_malloc(struct mac_zone *z, size_t size, void **out, unsigned n)
 {
     (void)z;
     unsigned i = 0;
-    for (; i < n && (out[i] = malloc(size)); i++)
+    for (; i < n && (out[i] = ferry_heap_system_malloc(size)); i++)
         ;
     return i;
 }
@@ -185,14 +187,28 @@ static struct mac_zone *mac_malloc_create_zone(size_t start, unsigned flags)
  * program that wants its own zone to come first (Chromium's PartitionAlloc
  * does, in every Electron app) registers it, then unregisters and
  * registers the default zone again, and checks that its zone is now the
- * first one listed. The zones are only listed: this system's malloc still
- * serves every block, whichever zone a program puts first.
+ * first one listed. While the first zone is the program's own, every
+ * malloc in the process comes from it, as on a Mac (src/heap.c, freemac
+ * 1.273: Firefox frees system calls' blocks with its own allocator).
  * malloc_zone_statistics reports this system's figures (freemac Blender
  * work). */
 #define MAX_ZONES 64
 static uintptr_t registered_zones[MAX_ZONES];
 static unsigned registered_count;
 static pthread_mutex_t zones_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* src/heap.c serves every malloc from the first zone when it is the program's own.
+ * Not Chromium's PartitionAlloc (every Electron app): on a Mac it hands
+ * blocks it didn't make back to the zone it displaced, and served from it,
+ * the blocks of this system's own libraries (Mesa's, GTK's) left Electron's
+ * windows blank; Electron's apps run as before 1.273 with this system's malloc. */
+static void zones_changed(void)
+{
+    struct mac_zone *first = registered_count ? (struct mac_zone *)registered_zones[0] : NULL;
+    if (first && first->zone_name && !strcmp(first->zone_name, "PartitionAlloc"))
+        first = NULL;
+    ferry_heap_set_program_zone(first && first->size && first->size != zone_size ? first : NULL);
+}
 
 static void zones_start(void)
 {
@@ -222,6 +238,7 @@ static void mac_malloc_zone_register(void *zone)
     zones_start();
     if (registered_count < MAX_ZONES)
         registered_zones[registered_count++] = (uintptr_t)zone;
+    zones_changed();
     pthread_mutex_unlock(&zones_lock);
 }
 static void mac_malloc_zone_unregister(void *zone)
@@ -234,6 +251,7 @@ static void mac_malloc_zone_unregister(void *zone)
             registered_zones[registered_count] = 0;
             break;
         }
+    zones_changed();
     pthread_mutex_unlock(&zones_lock);
 }
 

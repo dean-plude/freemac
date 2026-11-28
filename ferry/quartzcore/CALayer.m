@@ -232,6 +232,10 @@ static BOOL add_dynamic_accessor(Class cls, SEL sel)
 
 /* ---- CALayer ---------------------------------------------------------------------- */
 
+@interface NSObject (FerryBackingLayer)
+- (void)_ferryBackingLayerNeedsDisplay:(CALayer *)layer;
+@end
+
 @implementation CALayer {
     NSMutableDictionary *_values;
     CALayer *_superlayer;           /* not retained */
@@ -892,6 +896,12 @@ static CGAffineTransform to_root(CALayer *l)
         return;
     _needsDisplay = YES;
     [self _ferryChanged];
+    /* A view's backing layer that is marked marks its view, as on a Mac:
+     * the view draws (or runs updateLayer) the next time the window does.
+     * Firefox marks its view's layer when it has a frame to show and shows
+     * it from updateLayer (freemac 1.273). */
+    if ([_delegate respondsToSelector:@selector(_ferryBackingLayerNeedsDisplay:)])
+        [_delegate _ferryBackingLayerNeedsDisplay:self];
 }
 
 /* for a layer kind whose display draws without CALayer's (CAOpenGLLayer, 1.235) */
