@@ -8,4 +8,7 @@ an NSOpenGLView with no context draws as a view: yes
 a CAOpenGLLayer draws nothing: yes
 a 420v pixel buffer still: yes
 no texture cache without a context: yes
+glFlush and glFinish do nothing: yes
+gluCheckExtension finds whole names only: yes
+gluErrorString: yes
 exit=0

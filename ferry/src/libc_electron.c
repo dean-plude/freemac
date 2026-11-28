@@ -11,9 +11,8 @@
  *   without one, as it does when started with --no-sandbox).
  * - Threads by their Mach port, which here is the thread's id: thread_info
  *   (basic and identifier information, from /proc), thread_switch (a
- *   yield). Suspending another thread, or reading its registers, isn't
- *   possible from inside a Linux process, so those calls fail cleanly
- *   (Chromium's stack sampler then does nothing).
+ *   yield), and thread_suspend, thread_resume and thread_get_state, by a
+ *   signal of Ferry's own (below; freemac 1.NEXT).
  * - The task: task_self_trap, pid_for_task, task_policy (accepted, with no
  *   effect), task_threads (the threads Ferry knows of).
  * - The processors' load (host_processor_info), from /proc/stat.
@@ -262,17 +261,214 @@ static int mac_thread_switch(unsigned thread, int option, unsigned ms)
     return KERN_SUCCESS;
 }
 
-/* A Linux process can't stop one of its own threads from outside it, nor
- * read a running thread's registers. */
-static int mac_thread_suspend(unsigned thread) { (void)thread; return KERN_NOT_SUPPORTED; }
-static int mac_thread_resume(unsigned thread) { (void)thread; return KERN_NOT_SUPPORTED; }
+/* Suspending a thread and reading its registers (freemac 1.NEXT, JabRef:
+ * JavaScriptCore in JavaFX's web view stops each thread to find what its
+ * stack and registers point at before it frees memory, as garbage
+ * collectors on a Mac do; Mono and Chromium's sampler do the same). Linux
+ * has no call that stops a thread of one's own process from outside it,
+ * so thread_suspend sends the thread a signal of Ferry's own, and the
+ * thread, in that signal's handler, keeps the registers it was stopped
+ * with and waits until thread_resume. As in Mach, suspensions are
+ * counted: the thread runs again when each has been resumed. A thread
+ * that suspends itself waits the same way, until another resumes it. */
+#include <linux/futex.h>
+#include <signal.h>
+#include <ucontext.h>
+
+#define MAC_x86_THREAD_STATE64 4
+#define MAC_x86_FLOAT_STATE64 5
+#define MAC_x86_THREAD_STATE 7
+#define STATE64_COUNT 42  /* 21 registers of 8 bytes, in 4-byte units */
+#define FLOAT64_COUNT 131 /* two reserved words, the 512-byte FXSAVE image, one more */
+#define SUSPEND_SLOTS 4096
+
+struct suspended {
+    int tid;               /* 0 while the slot is free */
+    int count;             /* suspensions not yet resumed (under suspend_lock) */
+    int want;              /* 1 while the thread should stay stopped */
+    int stopped;           /* 1 while it waits in the handler, registers kept */
+    uint64_t regs[21];     /* as x86_thread_state64_t orders them */
+    unsigned char fx[512]; /* the FXSAVE image of its floating-point state */
+    int have_fx;
+};
+static struct suspended suspend_slots[SUSPEND_SLOTS];
+static pthread_mutex_t suspend_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_once_t suspend_once = PTHREAD_ONCE_INIT;
+static int suspend_signal;
+
+static long futex(int *word, int op, int value, const struct timespec *timeout)
+{
+    return syscall(SYS_futex, word, op, value, timeout, NULL, 0);
+}
+
+/* Lock-free, as the handler looks its own slot up. */
+static struct suspended *suspend_find(int tid)
+{
+    for (int i = 0; i < SUSPEND_SLOTS; i++)
+        if (__atomic_load_n(&suspend_slots[i].tid, __ATOMIC_ACQUIRE) == tid)
+            return &suspend_slots[i];
+    return NULL;
+}
+
+static void suspend_handler(int sig, siginfo_t *info, void *context)
+{
+    (void)sig;
+    (void)info;
+    int saved_errno = errno;
+    struct suspended *e = suspend_find((int)syscall(SYS_gettid));
+    if (e && __atomic_load_n(&e->want, __ATOMIC_ACQUIRE)) {
+        ucontext_t *uc = context;
+        const greg_t *g = uc->uc_mcontext.gregs;
+        uint64_t r[21] = {g[REG_RAX], g[REG_RBX], g[REG_RCX], g[REG_RDX], g[REG_RDI], g[REG_RSI], g[REG_RBP],
+                          g[REG_RSP], g[REG_R8],  g[REG_R9],  g[REG_R10], g[REG_R11], g[REG_R12], g[REG_R13],
+                          g[REG_R14], g[REG_R15], g[REG_RIP], g[REG_EFL], (uint64_t)(g[REG_CSGSFS] & 0xffff),
+                          (uint64_t)((g[REG_CSGSFS] >> 32) & 0xffff), (uint64_t)((g[REG_CSGSFS] >> 16) & 0xffff)};
+        memcpy(e->regs, r, sizeof r);
+        e->have_fx = uc->uc_mcontext.fpregs != NULL;
+        if (e->have_fx)
+            memcpy(e->fx, uc->uc_mcontext.fpregs, sizeof e->fx);
+        __atomic_store_n(&e->stopped, 1, __ATOMIC_RELEASE);
+        futex(&e->stopped, FUTEX_WAKE_PRIVATE, 1 << 30, NULL);
+        while (__atomic_load_n(&e->want, __ATOMIC_ACQUIRE))
+            futex(&e->want, FUTEX_WAIT_PRIVATE, 1, NULL);
+        __atomic_store_n(&e->stopped, 0, __ATOMIC_RELEASE);
+        futex(&e->stopped, FUTEX_WAKE_PRIVATE, 1 << 30, NULL);
+    }
+    errno = saved_errno;
+}
+
+static void suspend_setup(void)
+{
+    /* clear of the C library's own real-time signals, at the low end */
+    suspend_signal = SIGRTMAX - 3;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = suspend_handler;
+    sa.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigfillset(&sa.sa_mask);
+    sigaction(suspend_signal, &sa, NULL);
+}
+
+/* Waits up to five seconds for *word to leave value; whether it did. */
+static int suspend_wait(int *word, int value, const int *still_wanted)
+{
+    struct timespec end, now;
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    end.tv_sec += 5;
+    while (__atomic_load_n(word, __ATOMIC_ACQUIRE) == value) {
+        if (still_wanted && !__atomic_load_n(still_wanted, __ATOMIC_ACQUIRE))
+            return 0;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (now.tv_sec > end.tv_sec || (now.tv_sec == end.tv_sec && now.tv_nsec >= end.tv_nsec))
+            return 0;
+        struct timespec slice = {0, 20 * 1000 * 1000};
+        futex(word, FUTEX_WAIT_PRIVATE, value, &slice);
+    }
+    return 1;
+}
+
+static int mac_thread_suspend(unsigned thread)
+{
+    pthread_once(&suspend_once, suspend_setup);
+    int tid = (int)thread, self = (int)syscall(SYS_gettid);
+    pthread_mutex_lock(&suspend_lock);
+    struct suspended *e = suspend_find(tid);
+    if (!e) {
+        if (syscall(SYS_tgkill, getpid(), tid, 0) < 0) { /* no such thread */
+            pthread_mutex_unlock(&suspend_lock);
+            return KERN_INVALID_ARGUMENT;
+        }
+        for (int i = 0; i < SUSPEND_SLOTS && !e; i++)
+            if (!suspend_slots[i].tid || syscall(SYS_tgkill, getpid(), suspend_slots[i].tid, 0) < 0)
+                e = &suspend_slots[i]; /* free, or its thread has ended */
+        if (!e) {
+            pthread_mutex_unlock(&suspend_lock);
+            return KERN_RESOURCE_SHORTAGE;
+        }
+        e->count = 0;
+        e->want = 0;
+        e->stopped = 0;
+        __atomic_store_n(&e->tid, tid, __ATOMIC_RELEASE);
+    }
+    if (e->count++) { /* already stopped */
+        pthread_mutex_unlock(&suspend_lock);
+        return KERN_SUCCESS;
+    }
+    __atomic_store_n(&e->want, 1, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&suspend_lock);
+    if (tid == self) { /* stops here until another thread resumes it */
+        while (__atomic_load_n(&e->want, __ATOMIC_ACQUIRE))
+            futex(&e->want, FUTEX_WAIT_PRIVATE, 1, NULL);
+        return KERN_SUCCESS;
+    }
+    if (syscall(SYS_tgkill, getpid(), tid, suspend_signal) == 0 && suspend_wait(&e->stopped, 0, &e->want))
+        return KERN_SUCCESS;
+    /* it ended, or never stopped (its signals blocked): nothing is suspended */
+    pthread_mutex_lock(&suspend_lock);
+    e->count = 0;
+    __atomic_store_n(&e->want, 0, __ATOMIC_RELEASE);
+    futex(&e->want, FUTEX_WAKE_PRIVATE, 1 << 30, NULL);
+    pthread_mutex_unlock(&suspend_lock);
+    return KERN_FAILURE;
+}
+
+static int mac_thread_resume(unsigned thread)
+{
+    pthread_mutex_lock(&suspend_lock);
+    struct suspended *e = suspend_find((int)thread);
+    if (!e || e->count <= 0) {
+        pthread_mutex_unlock(&suspend_lock);
+        return KERN_FAILURE; /* as Mach answers a thread that isn't suspended */
+    }
+    if (--e->count == 0) {
+        __atomic_store_n(&e->want, 0, __ATOMIC_RELEASE);
+        futex(&e->want, FUTEX_WAKE_PRIVATE, 1 << 30, NULL);
+        /* until it has left the handler, so a new suspension finds it running */
+        suspend_wait(&e->stopped, 1, NULL);
+    }
+    pthread_mutex_unlock(&suspend_lock);
+    return KERN_SUCCESS;
+}
+
 static int mac_thread_get_state(unsigned thread, int flavor, void *state, unsigned *count)
 {
-    (void)thread;
-    (void)flavor;
-    (void)state;
-    (void)count;
-    return KERN_NOT_SUPPORTED;
+    if (!state || !count)
+        return KERN_INVALID_ARGUMENT;
+    pthread_mutex_lock(&suspend_lock);
+    struct suspended *e = suspend_find((int)thread);
+    int ok = e && __atomic_load_n(&e->stopped, __ATOMIC_ACQUIRE);
+    int rc = KERN_SUCCESS;
+    if (!ok) {
+        rc = KERN_FAILURE; /* only a stopped thread's registers can be read here */
+    } else if (flavor == MAC_x86_THREAD_STATE64) {
+        if (*count < STATE64_COUNT)
+            rc = KERN_INVALID_ARGUMENT;
+        else {
+            memcpy(state, e->regs, sizeof e->regs);
+            *count = STATE64_COUNT;
+        }
+    } else if (flavor == MAC_x86_THREAD_STATE) {
+        if (*count < 2 + STATE64_COUNT)
+            rc = KERN_INVALID_ARGUMENT;
+        else { /* a header naming the 64-bit state, then the state */
+            int32_t hdr[2] = {MAC_x86_THREAD_STATE64, STATE64_COUNT};
+            memcpy(state, hdr, sizeof hdr);
+            memcpy((char *)state + sizeof hdr, e->regs, sizeof e->regs);
+            *count = 2 + STATE64_COUNT;
+        }
+    } else if (flavor == MAC_x86_FLOAT_STATE64) {
+        if (*count < FLOAT64_COUNT || !e->have_fx)
+            rc = KERN_INVALID_ARGUMENT;
+        else { /* the Mac's layout is the FXSAVE image after two reserved words */
+            memset(state, 0, FLOAT64_COUNT * 4);
+            memcpy((char *)state + 8, e->fx, sizeof e->fx);
+            *count = FLOAT64_COUNT;
+        }
+    } else {
+        rc = KERN_INVALID_ARGUMENT;
+    }
+    pthread_mutex_unlock(&suspend_lock);
+    return rc;
 }
 
 /* The frame pointer chain: the caller's frame and its return address. */

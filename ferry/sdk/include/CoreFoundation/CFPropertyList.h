@@ -32,6 +32,8 @@ CFPropertyListRef CFPropertyListCreateWithStream(CFAllocatorRef allocator, struc
 CFPropertyListRef CFPropertyListCreateWithData(CFAllocatorRef allocator, CFDataRef data, CFOptionFlags options,
                                                CFPropertyListFormat *format, CFErrorRef *error);
 Boolean CFPropertyListIsValid(CFPropertyListRef plist, CFPropertyListFormat format);
+CFPropertyListRef CFPropertyListCreateDeepCopy(CFAllocatorRef allocator, CFPropertyListRef propertyList,
+                                               CFOptionFlags mutabilityOption);
 
 /* ---- calendars and time zones ------------------------------------------------------- */
 typedef struct CF_BRIDGED_MUTABLE_TYPE(NSCalendar) __CFCalendar *CFCalendarRef;

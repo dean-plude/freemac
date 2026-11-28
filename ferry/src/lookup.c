@@ -283,6 +283,9 @@ const struct ferry_symbol ferry_core_symbols[] = {
     {"__assert_rtn", mac_assert_rtn},
     {"mach_absolute_time", mac_absolute_time},
     {"mach_continuous_time", mac_absolute_time},
+    /* the same clock, read cheaply on a Mac; as cheap here (freemac 1.NEXT, JabRef's web view) */
+    {"mach_approximate_time", mac_absolute_time},
+    {"mach_continuous_approximate_time", mac_absolute_time},
     {"mach_timebase_info", mac_timebase_info},
     {"_DefaultRuneLocale", &default_rune},
     {"_CurrentRuneLocale", &current_rune},

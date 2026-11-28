@@ -684,6 +684,12 @@ static void *mac_mmap(void *addr, size_t len, int prot, int flags, int fd, off_t
     if (flags & 0x0010) lf |= MAP_FIXED;
     if (flags & 0x0040) lf |= MAP_NORESERVE;
     if (flags & 0x1000) lf |= MAP_ANONYMOUS;
+    /* A Mac never refuses a private anonymous map for want of memory: pages
+     * are only counted once touched. Linux's default heuristic refuses one
+     * larger than its memory and swap, as WebKit's 100 GB reservation for
+     * JavaScript in JavaFX's web view is (freemac 1.NEXT, JabRef), so a
+     * large one is not counted up front, as on the Mac. */
+    if ((flags & 0x1003) == 0x1002 && len >= ((size_t)1 << 30)) lf |= MAP_NORESERVE;
     return mmap(addr, len, prot, lf, (flags & 0x1000) ? -1 : fd, off);
 }
 

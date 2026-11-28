@@ -4830,5 +4830,9 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 
 #import <AppKit/AppKitSWT.h>
 
+/* ---- what JavaFX's Glass toolkit calls besides (AppKitJavaFX.m), for JabRef */
+
+#import <AppKit/AppKitJavaFX.h>
+
 __FERRY_END
 #endif
