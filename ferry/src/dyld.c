@@ -755,7 +755,110 @@ static const char *mac_NSNameOfSymbol(void *symbol)
     return name;
 }
 
+/* Linking a Mach-O module from a file image in memory (NSLinkModule and its
+ * kin): Tcl tries it before writing a library out to load. Ferry loads only
+ * from files, so each step fails cleanly, as a Mac does with an image it
+ * can't take, and the caller goes on to its fallback (freemac 1.NEXT). */
+enum { NS_OBJECT_FILE_IMAGE_FAILURE = 0, NS_LINK_EDIT_OTHER_ERROR = 6 };
+static int mac_NSCreateObjectFileImageFromMemory(const void *address, size_t size, void **image)
+{
+    (void)address;
+    (void)size;
+    if (image)
+        *image = NULL;
+    return NS_OBJECT_FILE_IMAGE_FAILURE;
+}
+static int mac_NSCreateObjectFileImageFromFile(const char *path, void **image)
+{
+    (void)path;
+    if (image)
+        *image = NULL;
+    return NS_OBJECT_FILE_IMAGE_FAILURE;
+}
+static int mac_NSDestroyObjectFileImage(void *image)
+{
+    (void)image;
+    return 1;
+}
+static void *mac_NSLinkModule(void *image, const char *name, unsigned options)
+{
+    (void)image;
+    (void)name;
+    (void)options;
+    return NULL;
+}
+static int mac_NSUnLinkModule(void *module, unsigned options)
+{
+    (void)module;
+    (void)options;
+    return 0;
+}
+static void *mac_NSLookupSymbolInModule(void *module, const char *name)
+{
+    (void)module;
+    return mac_NSLookupAndBindSymbol(name);
+}
+static void mac_NSLinkEditError(int *kind, int *number, const char **file, const char **message)
+{
+    if (kind)
+        *kind = NS_LINK_EDIT_OTHER_ERROR;
+    if (number)
+        *number = 0;
+    if (file)
+        *file = "";
+    if (message)
+        *message = "Ferry links libraries from files, not from images in memory";
+}
+
+/* A universal binary's table of contents (mach-o/fat.h): each architecture's
+ * CPU type, subtype, offset, size and alignment, five 32-bit numbers. */
+struct mac_fat_arch {
+    int32_t cputype, cpusubtype;
+    uint32_t offset, size, align;
+};
+static const struct mac_fat_arch *mac_NXFindBestFatArch(int32_t cputype, int32_t cpusubtype,
+                                                        const struct mac_fat_arch *archs, uint32_t count)
+{
+    const struct mac_fat_arch *any = NULL;
+    for (uint32_t i = 0; archs && i < count; i++) {
+        if (archs[i].cputype != cputype)
+            continue;
+        if ((archs[i].cpusubtype & 0x00ffffff) == (cpusubtype & 0x00ffffff))
+            return &archs[i];
+        if (!any)
+            any = &archs[i];
+    }
+    return any;
+}
+static void mac_swap_fat_arch(struct mac_fat_arch *archs, uint32_t count, int order)
+{
+    (void)order;
+    for (uint32_t i = 0; archs && i < count; i++) {
+        uint32_t *w = (uint32_t *)&archs[i];
+        for (int k = 0; k < 5; k++)
+            w[k] = __builtin_bswap32(w[k]);
+    }
+}
+static void mac_swap_fat_header(uint32_t *header, int order)
+{
+    (void)order;
+    if (header) {
+        header[0] = __builtin_bswap32(header[0]);
+        header[1] = __builtin_bswap32(header[1]);
+    }
+}
+
 const struct ferry_symbol ferry_dyld_symbols[] = {
+    {"NSCreateObjectFileImageFromMemory", mac_NSCreateObjectFileImageFromMemory},
+    {"NSCreateObjectFileImageFromFile", mac_NSCreateObjectFileImageFromFile},
+    {"NSDestroyObjectFileImage", mac_NSDestroyObjectFileImage},
+    {"NSLinkModule", mac_NSLinkModule},
+    {"NSUnLinkModule", mac_NSUnLinkModule},
+    {"NSLookupSymbolInModule", mac_NSLookupSymbolInModule},
+    {"NSLinkEditError", mac_NSLinkEditError},
+    {"NXFindBestFatArch", mac_NXFindBestFatArch},
+    {"swap_fat_arch", mac_swap_fat_arch},
+    {"swap_fat_header", mac_swap_fat_header},
     {"NSIsSymbolNameDefined", mac_NSIsSymbolNameDefined},
     {"NSIsSymbolNameDefinedWithHint", mac_NSIsSymbolNameDefinedWithHint},
     {"NSLookupAndBindSymbol", mac_NSLookupAndBindSymbol},

@@ -55,6 +55,7 @@ int lstat(const char *, struct stat *) __FERRY_INODE64(lstat);
 int fstat(int, struct stat *) __FERRY_INODE64(fstat);
 int fstatat(int, const char *, struct stat *, int) __FERRY_INODE64(fstatat);
 int mkdir(const char *, mode_t);
+int mkfifo(const char *, mode_t);
 int chmod(const char *, mode_t);
 int fchmod(int, mode_t);
 mode_t umask(mode_t);

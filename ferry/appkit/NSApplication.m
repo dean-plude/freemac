@@ -26,6 +26,11 @@ NSNotificationName const NSApplicationDidBecomeActiveNotification = @"NSApplicat
 NSNotificationName const NSApplicationDidResignActiveNotification = @"NSApplicationDidResignActiveNotification";
 NSNotificationName const NSApplicationWillBecomeActiveNotification = @"NSApplicationWillBecomeActiveNotification";
 NSNotificationName const NSApplicationWillResignActiveNotification = @"NSApplicationWillResignActiveNotification";
+/* hiding and showing the app's windows (freemac 1.NEXT) */
+NSNotificationName const NSApplicationWillHideNotification = @"NSApplicationWillHideNotification";
+NSNotificationName const NSApplicationDidHideNotification = @"NSApplicationDidHideNotification";
+NSNotificationName const NSApplicationWillUnhideNotification = @"NSApplicationWillUnhideNotification";
+NSNotificationName const NSApplicationDidUnhideNotification = @"NSApplicationDidUnhideNotification";
 
 /* ---- the display ---------------------------------------------------------------------- */
 
@@ -393,7 +398,9 @@ BOOL AValidateItem(id target, id item)
 }
 - (id)copyWithZone:(NSZone *)zone
 {
-    NSMenuItem *c = [[NSMenuItem alloc] initWithTitle:_title action:_action keyEquivalent:_key];
+    /* a copy is of the item's own class, as Cocoa makes it: Tk's menus copy
+     * their subclasses' items and use what the subclass adds (freemac 1.NEXT) */
+    NSMenuItem *c = [[[self class] allocWithZone:zone] initWithTitle:_title action:_action keyEquivalent:_key];
     c->_target = _target;
     c->_mask = _mask;
     c->_tag = _tag;
@@ -451,7 +458,9 @@ BOOL AValidateItem(id target, id item)
 {
     [m retain];
     [_submenu setSupermenu:nil];
-    [_submenu release];
+    /* the old submenu lives until the autorelease pool drains, as on a Mac:
+     * Tk takes a menu out of its item and then goes on using it (freemac 1.NEXT) */
+    [_submenu autorelease];
     _submenu = m;
     [m setSupermenu:_menu];
 }
@@ -577,7 +586,7 @@ NSMenuItem *AEnclosingMenuItem(NSView *v)
 }
 - (id)copyWithZone:(NSZone *)zone
 {
-    NSMenu *m = [[NSMenu alloc] initWithTitle:_title];
+    NSMenu *m = [[[self class] allocWithZone:zone] initWithTitle:_title];   /* Tk's TKMenu copies itself */
     m->_autoenables = _autoenables;
     m->_noChangeMessages = _noChangeMessages;
     m->_delegate = _delegate;
@@ -900,15 +909,19 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
 }
 - (void)hide:(id)sender
 {
-    for (NSWindow *w in AAllWindows())
+    [self _post:NSApplicationWillHideNotification selector:@selector(applicationWillHide:)];
+    for (NSWindow *w in [[AAllWindows() copy] autorelease])
         if ([w isVisible] && [w canHide])
             [w miniaturize:sender];
+    [self _post:NSApplicationDidHideNotification selector:@selector(applicationDidHide:)];
 }
 - (void)unhide:(id)sender
 {
-    for (NSWindow *w in AAllWindows())
+    [self _post:NSApplicationWillUnhideNotification selector:@selector(applicationWillUnhide:)];
+    for (NSWindow *w in [[AAllWindows() copy] autorelease])
         if ([w isMiniaturized])
             [w deminiaturize:sender];
+    [self _post:NSApplicationDidUnhideNotification selector:@selector(applicationDidUnhide:)];
 }
 - (void)hideOtherApplications:(id)sender {}
 - (void)unhideAllApplications:(id)sender {}

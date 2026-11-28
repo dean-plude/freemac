@@ -31,6 +31,12 @@ NSNotificationName const NSWindowDidChangeOcclusionStateNotification = @"NSWindo
 NSNotificationName const NSWindowWillBeginSheetNotification = @"NSWindowWillBeginSheetNotification";
 NSNotificationName const NSWindowDidEndSheetNotification = @"NSWindowDidEndSheetNotification";
 NSNotificationName const NSWindowDidUpdateNotification = @"NSWindowDidUpdateNotification";
+/* a window coming onto the screen or leaving it, which Tk watches to know
+ * when its windows are mapped (freemac 1.NEXT) */
+NSNotificationName const NSWindowWillOrderOnScreenNotification = @"NSWindowWillOrderOnScreenNotification";
+NSNotificationName const NSWindowDidOrderOnScreenNotification = @"NSWindowDidOrderOnScreenNotification";
+NSNotificationName const NSWindowWillOrderOffScreenNotification = @"NSWindowWillOrderOffScreenNotification";
+NSNotificationName const NSWindowDidOrderOffScreenNotification = @"NSWindowDidOrderOffScreenNotification";
 
 static NSMutableArray *all_windows;
 static NSInteger next_number = 1;
@@ -1271,6 +1277,8 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     if (_closing)
         return;
     BOOL was = _visible;
+    if (!was)
+        [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillOrderOnScreenNotification object:self];
     if (!was && !_gtk)
         [self _constrainToScreen];   /* as a Mac puts it on screen, display or not */
     _visible = YES;
@@ -1298,6 +1306,8 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     if (modal && modal != self && modal->_visible && modal->_gtk && modal->_alpha > 0 &&
         ![self _isChildOf:modal])
         gtk_window_present(modal->_gtk);
+    if (!was)
+        [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOnScreenNotification object:self];
 }
 - (BOOL)_isChildOf:(NSWindow *)w
 {
@@ -1325,6 +1335,7 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     }
     if (!_visible)
         return;
+    [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillOrderOffScreenNotification object:self];
     _visible = NO;
     if (_gtk)
         gtk_widget_hide(_gtk);
@@ -1339,6 +1350,7 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
         [self resignKeyWindow];
     if (main_window == self)
         [self resignMainWindow];
+    [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOffScreenNotification object:self];
 }
 
 /* ---- child windows and window behaviour (freemac 1.219, Ferry 0.43.0) ------------------- */

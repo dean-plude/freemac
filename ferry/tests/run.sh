@@ -257,6 +257,9 @@ run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electro
 # a thread stopped and its registers read, dyld's record, the cheap clock and a
 # 128 GB reservation, as JavaScriptCore in JavaFX's web view asks (freemac 1.NEXT, JabRef)
 run_one libsystem_webkit "$here/libsystem_webkit.c" "$here/libsystem_webkit.out"
+# linking from memory refused cleanly, universal tables, named pipes, err(3) and
+# posix_spawn replacing the process, as Tcl and Python's launchers use them (freemac 1.NEXT, Thonny)
+run_one libsystem_tk "$here/libsystem_tk.c" "$here/libsystem_tk.out"
 # A program's own malloc zone, first, serves malloc itself (Firefox), but not PartitionAlloc (1.273).
 run_one malloc_program_zone "$here/malloc_program_zone.c" "$here/malloc_program_zone.out"
 # Mach ports and messages in one process, with kevent's EVFILT_MACHPORT and
@@ -2011,6 +2014,8 @@ run_one appkit_qt_layers "$here/appkit/qt_layers.m" "$here/appkit/qt_layers.out"
 # Buttons drawn through their cells, as Qt 6's Mac style draws them (OBS).
 # what JavaFX's Glass toolkit calls on windows and views (freemac 1.NEXT, JabRef)
 run_one appkit_javafx "$here/appkit/javafx.m" "$here/appkit/javafx.out" -fobjc-arc -framework Cocoa
+# what Tk's Aqua port asks of AppKit, HITheme, Core Text and Core Graphics (freemac 1.NEXT, Thonny)
+run_one appkit_tk "$here/appkit/tk.m" "$here/appkit/tk.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
     -framework Foundation -framework CoreVideo -framework IOSurface

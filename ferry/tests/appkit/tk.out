@@ -1,0 +1,21 @@
+plain layer view drawn: yes, focus view inside drawRect: 1
+focus view outside drawing: none
+live resize: 0
+notices: NSWindowWillOrderOnScreen NSWindowDidOrderOnScreen NSWindowWillOrderOffScreen NSWindowDidOrderOffScreen NSWindowWillOrderOnScreen NSWindowDidOrderOnScreen NSApplicationWillHide NSApplicationDidHide NSApplicationWillUnhide NSApplicationDidUnhide
+key after _setKeyWindow: 1
+key after _setKeyWindow nil: none
+full screen sizes: max unbounded, min 300x200
+converted attributes kept: 1
+menu copy class: SpecialMenu
+old submenu until the pool drains: alive
+old submenu after: gone
+theme fonts: 2 4 8 6 -1
+text fill: 0
+tab label: 8,2 64x16
+grow box: 10,10 15x15
+check box text: 19,0 81x18
+menu item extra 4,0 separator 11
+stroked line: 5,18 30x4
+breaks: paragraph 14, narrow inside, cluster 1
+line glyphs: 3
+exit=0
