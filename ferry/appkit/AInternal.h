@@ -60,6 +60,7 @@ void ALayoutWindowIfNeeded(NSView *contentView);   /* constraints, then views ma
 BOOL AConstraintFittingSize(NSView *view, NSSize *size);
 BOOL AConstraintStretches(NSView *view, BOOL vertical, NSLayoutPriority priority);
 void AConstraintsViewChanged(NSView *view);
+void AConstraintsViewJoinedWindow(NSView *view);
 void AConstraintsViewRemoved(NSView *view, NSView *oldSuperview);
 void AConstraintsViewDying(NSView *view);
 void AViewDecodeConstraints(NSView *view, NSCoder *coder);

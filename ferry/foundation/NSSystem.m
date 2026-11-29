@@ -6,6 +6,8 @@
  * Mac's standard folders become their usual Linux places. */
 #import "FInternal.h"
 #include <dirent.h>
+#include <errno.h>
+#include <limits.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -280,6 +282,10 @@ static NSBundle *bundle_of_image(const char *image)
 + (NSBundle *)bundleForClass:(Class)cls
 {
     NSBundle *main = [self mainBundle];
+    /* an object passed in place of its class means its class's bundle
+     * (freemac 1.NEXT, for TextMate) */
+    if (cls && !object_isClass((id)cls))
+        cls = object_getClass((id)cls);
     const char *image = cls ? class_getImageName(cls) : NULL;
     if (!image)
         return main;
@@ -1013,6 +1019,46 @@ static BOOL delegate_allows(NSFileManager *fm, SEL pathSel, SEL urlSel, NSString
     return YES;
 }
 
+
+/* NSItemReplacementDirectory: a new, empty folder on the same disk as the
+ * file at url, for writing a new version of it there and then swapping
+ * it in by renaming, as Apple's NSFileManager reference describes it (a
+ * rename can't cross disks). It is in the temporary folder when that is
+ * on the same disk, else a hidden folder beside the file; the app removes
+ * it when done (freemac 1.NEXT, TextMate saves this way). */
+static NSURL *replacement_directory(NSURL *url, NSError **error)
+{
+    NSString *path = [url isFileURL] ? [[url path] stringByStandardizingPath] : nil;
+    struct stat target, tmp;
+    NSString *dir = nil;
+    if (path) {
+        dir = stat([path fileSystemRepresentation], &target) == 0 && S_ISDIR(target.st_mode)
+                  ? path
+                  : [path stringByDeletingLastPathComponent];
+        if (stat([dir fileSystemRepresentation], &target) != 0)
+            dir = nil;
+    }
+    if (!dir) {
+        if (error)
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileNoSuchFileError
+                                     userInfo:url ? @{NSURLErrorKey : url} : nil];
+        return nil;
+    }
+    NSString *app = [[NSProcessInfo processInfo] processName] ?: @"Ferry";
+    NSString *name = [NSString stringWithFormat:@"(A Document Being Saved By %@)", app];
+    NSString *base = NSTemporaryDirectory();
+    if (stat([base fileSystemRepresentation], &tmp) != 0 || tmp.st_dev != target.st_dev || access([base fileSystemRepresentation], W_OK) != 0)
+        base = dir, name = [@"." stringByAppendingString:name];
+    char templ[PATH_MAX];
+    snprintf(templ, sizeof templ, "%s/%s.XXXXXX", [base fileSystemRepresentation], [name fileSystemRepresentation]);
+    if (!mkdtemp(templ)) {
+        if (error)
+            *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSURLErrorKey : url}];
+        return nil;
+    }
+    return [NSURL fileURLWithPath:[NSString stringWithUTF8String:templ] isDirectory:YES];
+}
+
 @implementation NSFileManager {
     id _delegate;
 }
@@ -1295,6 +1341,8 @@ static BOOL delegate_allows(NSFileManager *fm, SEL pathSel, SEL urlSel, NSString
 - (NSURL *)URLForDirectory:(NSSearchPathDirectory)directory inDomain:(NSSearchPathDomainMask)domain
          appropriateForURL:(NSURL *)url create:(BOOL)create error:(NSError **)error
 {
+    if (directory == NSItemReplacementDirectory)
+        return replacement_directory(url, error);
     NSURL *u = [[self URLsForDirectory:directory inDomains:domain] firstObject];
     if (u && create && ![self createDirectoryAtURL:u withIntermediateDirectories:YES attributes:nil error:error])
         return nil;

@@ -336,6 +336,7 @@ CFDictionaryRef CFAttributedStringGetAttributes(CFAttributedStringRef str, CFInd
 CFTypeRef CFAttributedStringGetAttribute(CFAttributedStringRef str, CFIndex loc, CFStringRef name,
                                          CFRange *effectiveRange);
 void CFAttributedStringReplaceString(CFMutableAttributedStringRef str, CFRange range, CFStringRef replacement);
+void CFAttributedStringReplaceAttributedString(CFMutableAttributedStringRef str, CFRange range, CFAttributedStringRef replacement);
 void CFAttributedStringSetAttributes(CFMutableAttributedStringRef str, CFRange range, CFDictionaryRef attributes,
                                      Boolean clearOtherAttributes);
 void CFAttributedStringSetAttribute(CFMutableAttributedStringRef str, CFRange range, CFStringRef name,

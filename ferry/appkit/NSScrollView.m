@@ -290,7 +290,10 @@ static const CGFloat scroller_width = 15;
 {
     if (!_document)
         return NSZeroRect;
-    return [self convertRect:NSIntersectionRect([self bounds], [_document frame]) toView:_document];
+    /* the whole visible area, in the document's coordinates, even where
+     * the document is smaller than it: TextMate sizes its text view from
+     * this (freemac 1.NEXT) */
+    return [self convertRect:[self bounds] toView:_document];
 }
 - (NSRect)constrainBoundsRect:(NSRect)r
 {

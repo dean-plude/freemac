@@ -4892,6 +4892,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 
 /* ---- what Avalonia's Mac backend calls besides (AppKitAvalonia.m), for UVtools */
 #import <AppKit/AppKitAvalonia.h>
+/* freemac 1.NEXT: what TextMate calls */
+#import <AppKit/AppKitTextMate.h>
 
 __FERRY_END
 #endif

@@ -1774,6 +1774,13 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
             }
             if (![pv autoresizesSubviews])
                 flexMin = flexSize = flexMax = NO;
+            /* a scroll view's clip view fills it, less its scrollers, as the
+             * scroll view tiles it: its size follows the scroll view's, so a
+             * document view tied to the clip view's edges can size the
+             * scroll view, as TextMate's gutter does (freemac 1.NEXT) */
+            if ([item isKindOfClass:[NSClipView class]] && [pv isKindOfClass:[NSScrollView class]] &&
+                [(NSScrollView *)pv contentView] == item)
+                flexMin = flexMax = NO, flexSize = YES;
             mask_rows(p, item, pi, start - pstart, size, psize - (start - pstart) - size, flexMin, flexSize, flexMax,
                       psize);
             continue;
@@ -2166,6 +2173,28 @@ BOOL AConstraintStretches(NSView *v, BOOL vertical, NSLayoutPriority pr)
         fit_pull = oldPull, fit_pull_vertical = oldVertical;
     }
     return vertical ? pulled.height > fit.height + 0.5 : pulled.width > fit.width + 0.5;
+}
+
+/* A view joined a window (NSView.m). As on a Mac, a view starts out
+ * needing its constraints updated, so a view whose class writes its own
+ * -updateConstraints gets it called in the window's next update pass, the
+ * first time it is in a window (freemac 1.NEXT: TextMate builds its
+ * document view's constraints there). Nothing runs unless the window uses
+ * constraints. */
+static char initial_update_key;
+void AConstraintsViewJoinedWindow(NSView *v)
+{
+    static IMP base;
+    if (!base)
+        base = class_getMethodImplementation([NSView class], @selector(updateConstraints));
+    if (class_getMethodImplementation(object_getClass(v), @selector(updateConstraints)) == base ||
+        objc_getAssociatedObject(v, &initial_update_key))
+        return;
+    objc_setAssociatedObject(v, &initial_update_key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(v, &update_key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    updates_pending = YES;
+    if (AConstraintsInUse && !solving)
+        changed(v);
 }
 
 /* A view's frame or intrinsic size changed (NSView.m, NSStackView.m). */

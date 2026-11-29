@@ -26,6 +26,7 @@ SRC += src/libc_blender.c
 SRC += src/libc_firefox.c src/heap.c
 SRC += src/mach.c
 SRC += src/notify.c
+SRC += src/library.c
 SRC += src/libc_electron.c
 SRC += src/pcsc.c
 # cameras, for AVFoundation's capture (freemac 1.257)

@@ -521,6 +521,13 @@ void CFAttributedStringReplaceString(CFMutableAttributedStringRef str, CFRange r
     [MAS(str) replaceCharactersInRange:ns_range(range) withString:(NSString *)replacement];
 }
 
+/* the characters in range and their attributes become replacement's (freemac 1.NEXT, for TextMate) */
+void CFAttributedStringReplaceAttributedString(CFMutableAttributedStringRef str, CFRange range,
+                                               CFAttributedStringRef replacement)
+{
+    [MAS(str) replaceCharactersInRange:ns_range(range) withAttributedString:AS(replacement)];
+}
+
 void CFAttributedStringSetAttributes(CFMutableAttributedStringRef str, CFRange range, CFDictionaryRef attributes,
                                      Boolean clearOtherAttributes)
 {
