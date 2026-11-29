@@ -7,6 +7,7 @@
 #import "FInternal.h"
 #include <sys/time.h>
 #include <dlfcn.h>
+#include <pthread.h>
 
 const CFAllocatorRef kCFAllocatorDefault = NULL;
 const CFAllocatorRef kCFAllocatorSystemDefault = NULL;
@@ -186,11 +187,103 @@ void CFDataDeleteBytes(CFMutableDataRef d, CFRange range)
 
 CFAbsoluteTime CFAbsoluteTimeGetCurrent(void) { return [NSDate timeIntervalSinceReferenceDate]; }
 
+/* Gregorian dates as fields (CFGregorianDate, deprecated but still used by
+ * Free Pascal's Lazarus and older programs, freemac 1.NEXT, Double
+ * Commander), from Apple's public CFDate documentation: the proleptic
+ * Gregorian calendar, at a time zone's offset, GMT when none is given. */
+static int64_t gregorian_days(int64_t y, int m, int d) /* days since 2001-01-01 */
+{
+    y -= m <= 2;
+    int64_t era = (y >= 0 ? y : y - 399) / 400;
+    int64_t yoe = y - era * 400;
+    int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468 - 11323; /* 1970-01-01 is day 0, 2001 is 11323 */
+}
+static CFGregorianDate gregorian_fields(double at)
+{
+    int64_t days = (int64_t)floor(at / 86400);
+    double rest = at - (double)days * 86400;
+    int64_t z = days + 11323 + 719468;
+    int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    int64_t doe = z - era * 146097;
+    int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    int64_t mp = (5 * doy + 2) / 153;
+    int d = (int)(doy - (153 * mp + 2) / 5 + 1), m = (int)(mp < 10 ? mp + 3 : mp - 9);
+    CFGregorianDate g = {(SInt32)(yoe + era * 400 + (m <= 2)), (SInt8)m, (SInt8)d, 0, 0, 0};
+    int whole = (int)rest;
+    g.hour = (SInt8)(whole / 3600);
+    g.minute = (SInt8)(whole / 60 % 60);
+    g.second = rest - (double)(whole / 60 * 60);
+    return g;
+}
+static double zone_offset(CFTimeZoneRef tz, double at)
+{
+    return tz ? (double)[(NSTimeZone *)tz secondsFromGMTForDate:[NSDate dateWithTimeIntervalSinceReferenceDate:at]] : 0;
+}
+CFAbsoluteTime CFGregorianDateGetAbsoluteTime(CFGregorianDate g, CFTimeZoneRef tz)
+{
+    double local = (double)gregorian_days(g.year, g.month, g.day) * 86400 + g.hour * 3600.0 + g.minute * 60.0 + g.second;
+    double at = local - zone_offset(tz, local);
+    return local - zone_offset(tz, at);
+}
+CFGregorianDate CFAbsoluteTimeGetGregorianDate(CFAbsoluteTime at, CFTimeZoneRef tz)
+{
+    return gregorian_fields(at + zone_offset(tz, at));
+}
+Boolean CFGregorianDateIsValid(CFGregorianDate g, CFOptionFlags units)
+{
+    static const int month_days[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if ((units & kCFGregorianUnitsMonths) && (g.month < 1 || g.month > 12))
+        return false;
+    if (units & kCFGregorianUnitsDays) {
+        if (g.month < 1 || g.month > 12 || g.day < 1 || g.day > month_days[g.month - 1])
+            return false;
+        BOOL leap = (g.year % 4 == 0 && g.year % 100 != 0) || g.year % 400 == 0;
+        if (g.month == 2 && g.day == 29 && !leap)
+            return false;
+    }
+    if ((units & kCFGregorianUnitsHours) && (g.hour < 0 || g.hour > 23))
+        return false;
+    if ((units & kCFGregorianUnitsMinutes) && (g.minute < 0 || g.minute > 59))
+        return false;
+    if ((units & kCFGregorianUnitsSeconds) && (g.second < 0 || g.second >= 60))
+        return false;
+    return true;
+}
+
+/* CFRangeMake out of line, and the function CFSTR becomes when a compiler
+ * doesn't build the string itself: one lasting string for each C string. */
+CFRange __CFRangeMake(CFIndex location, CFIndex length) { return CFRangeMake(location, length); }
+CFStringRef __CFStringMakeConstantString(const char *cstr)
+{
+    static NSMutableDictionary *made;
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    if (!cstr)
+        return NULL;
+    NSString *key = [[NSString alloc] initWithUTF8String:cstr];
+    if (!key)
+        key = [[NSString alloc] initWithCString:cstr encoding:NSMacOSRomanStringEncoding];
+    pthread_mutex_lock(&lock);
+    if (!made)
+        made = [[NSMutableDictionary alloc] init];
+    NSString *s = made[key];
+    if (!s) {
+        s = key;
+        made[key] = key;
+    }
+    pthread_mutex_unlock(&lock);
+    [key release];
+    return (CFStringRef)s;
+}
+
 /* ---- run loops and bundles ------------------------------------------------------------------- */
 
 @interface NSRunLoop (Ferry)
 - (void)stop;
 - (void)_wakeUp;
+- (BOOL)_isWaiting;
 - (SInt32)runFor:(CFTimeInterval)seconds returnAfterSource:(BOOL)once;
 @end
 
@@ -223,6 +316,7 @@ CFRunLoopMode CFRunLoopCopyCurrentMode(CFRunLoopRef rl)
 }
 void CFRunLoopStop(CFRunLoopRef rl) { [OBJ(rl) stop]; }
 void CFRunLoopWakeUp(CFRunLoopRef rl) { [OBJ(rl) _wakeUp]; }
+Boolean CFRunLoopIsWaiting(CFRunLoopRef rl) { return [OBJ(rl) _isWaiting]; }
 void CFRunLoopPerformBlock(CFRunLoopRef rl, CFTypeRef mode, void (^block)(void)) { [OBJ(rl) performBlock:block]; }
 
 CFBundleRef CFBundleGetMainBundle(void) { return (CFBundleRef)[NSBundle mainBundle]; }

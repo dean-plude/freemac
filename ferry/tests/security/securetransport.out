@@ -1,0 +1,28 @@
+a context
+  server side: NULL
+  state 0, versions 8 to 10, ciphers: some, ECDHE-RSA-AES128-GCM among them: yes
+  enabling two: 0
+  enabled now: 2
+  peer name: example.org
+the system's authorities
+  handshake: -9807 (errSSLXCertChainInvalid -9807), state 4
+its own certificate as the anchor
+  handshake: -9841 (errSSLPeerAuthCompleted -9841)
+  peer trust: 1 certificate(s), the server's: yes
+  evaluated: trusted
+  handshake again: 0, state 2, TLS 1.2 or later: yes
+  wrote the request: 0, 40 of 40 bytes
+  read to the end: yes
+  status line: HTTP/1.1 200 OK
+  body: Hello, Ferry!
+  close: 0
+  state 3
+a non-blocking socket
+  handshake: -9841, waited: yes
+  handshake again: 0
+  wrote the request: 0, 52 of 52 bytes
+  read to the end: yes
+  status line: HTTP/1.1 200 OK
+  body: 50000 bytes
+  buffered after: 0
+exit=0

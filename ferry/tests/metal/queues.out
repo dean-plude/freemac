@@ -1,0 +1,4 @@
+copied after the drawing it was committed after: 3 of 3
+a buffer waiting for an event signalled after it: ran 1, wrote 1
+fifty buffers taking turns on the two queues: finished 1
+exit=0

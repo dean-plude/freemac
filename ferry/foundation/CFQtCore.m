@@ -11,6 +11,7 @@
  * bridged to on a Mac, so the calls ask that class. OBS Studio is built on
  * Qt, and these let QtCore start.
  */
+#include <unistd.h>
 #import "FInternal.h"
 #include <CoreFoundation/CFURLEnumerator.h>
 #include <CFNetwork/CFNetwork.h>
@@ -142,6 +143,44 @@ CFTimeZoneRef CFTimeZoneCopySystem(void) { return (CFTimeZoneRef)[[NSTimeZone sy
 void CFTimeZoneResetSystem(void) { [NSTimeZone resetSystemTimeZone]; }
 CFTimeZoneRef CFTimeZoneCopyDefault(void) { return (CFTimeZoneRef)[[NSTimeZone defaultTimeZone] retain]; }
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef tz) { return tz ? (CFStringRef)[OBJ(tz) name] : NULL; }
+/* how far a zone is ahead of GMT at a moment (freemac 1.NEXT: Skia's PDF dates) */
+CFTimeInterval CFTimeZoneGetSecondsFromGMT(CFTimeZoneRef tz, CFAbsoluteTime at)
+{
+    return tz ? (CFTimeInterval)[OBJ(tz) secondsFromGMTForDate:[NSDate dateWithTimeIntervalSinceReferenceDate:at]] : 0;
+}
+/* a zone by its name, or, when asked, its abbreviation (freemac 1.NEXT: Java) */
+CFTimeZoneRef CFTimeZoneCreateWithName(CFAllocatorRef allocator, CFStringRef name, Boolean tryAbbrev)
+{
+    (void)allocator;
+    if (!name)
+        return NULL;
+    NSTimeZone *z = [NSTimeZone timeZoneWithName:(NSString *)name];
+    if (!z && tryAbbrev)
+        z = [NSTimeZone timeZoneWithAbbreviation:(NSString *)name];
+    return (CFTimeZoneRef)[z retain];
+}
+CFStringRef CFTimeZoneCopyLocalizedName(CFTimeZoneRef tz, CFTimeZoneNameStyle style, CFLocaleRef locale)
+{
+    if (!tz)
+        return NULL;
+    return (CFStringRef)[[OBJ(tz) localizedName:(NSTimeZoneNameStyle)style
+                                        locale:(NSLocale *)locale ?: [NSLocale currentLocale]] copy];
+}
+/* the host's name, without its domain */
+CFStringRef CSCopyMachineName(void)
+{
+    char host[256] = "";
+    if (gethostname(host, sizeof host - 1) != 0 || !host[0])
+        return CFSTR("Computer");
+    char *dot = strchr(host, '.');
+    if (dot && dot != host)
+        *dot = 0;
+    return CFStringCreateWithCString(NULL, host, kCFStringEncodingUTF8);
+}
+CFStringRef CSCopyUserName(Boolean useShortName)
+{
+    return (CFStringRef)[(useShortName ? NSUserName() : NSFullUserName()) copy];
+}
 
 /* ---- a date formatter's symbols --------------------------------------------------- */
 

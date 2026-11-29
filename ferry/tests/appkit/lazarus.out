@@ -1,0 +1,21 @@
+2001-01-01 is 0
+round trip: 2024-02-29 13:45:30.5
+valid: 1, Feb 29 2023: 0
+in GMT+2 the epoch is 02:00
+constant string "Double Commander", the same one twice 1
+CIColor 0.25 0.5 0.75 1, 4 components, alpha 1
+from NSColor: 1 0 0 0.5, equal to a copy 1
+menu item: has a menu 1, indicator 1
+search item: field 1
+share item: share
+drew part of a bitmap: 1, corners red 1 1
+highlights by contents 1, shows state by background 1
+disabled 1, attribute reads 1
+inset button kept 1
+a number sets the state: state 1, title "Copy F5", intValue 1
+and back: state 0, title "Copy F5"
+an event's graphics context is nil 1
+ticks went on by about 6: 1
+opening no FSRef: -50
+services refreshed
+exit=0

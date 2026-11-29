@@ -59,6 +59,11 @@ case $framework in
     # and Core MIDI, with no devices (freemac 1.263)
     CoreMIDI) pattern='^_(MIDI|kMIDI)' ;;
     AudioUnit) pattern='^_(AudioComponent|AudioUnit|AudioOutputUnit|MusicDevice)' ;;
+    # Java's Mac runtime (freemac 1.NEXT): its look and feel's controls and
+    # text, inside JavaVM's framework, in AppKit's file; and ExceptionHandling
+    # in Foundation's
+    JavaRuntimeSupport) pattern='^_JRS'; kind=Frameworks/JavaVM.framework/Versions/A/Frameworks ;;
+    ExceptionHandling) pattern='^_(OBJC_(METACLASS|CLASS)_\$_NSExceptionHandler$|NSUncaught(System|Runtime)[A-Za-z]*Exception$)' ;;
     *) echo "gen-alias-tbd.sh: unknown framework $framework" >&2; exit 2 ;;
 esac
 {

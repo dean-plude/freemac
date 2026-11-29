@@ -202,10 +202,10 @@ src/host_names.h: graphics/host.h appkit/gtk.h webkit/WKHost.h
 
 src/host.o: src/host_names.h src/webkit_names.h src/jsc_names.h
 
-# The WebKitGTK and JavaScriptCore calls Ferry's WebKit may look up by name:
+# The WebKitGTK, libsoup and JavaScriptCore calls Ferry's WebKit may look up by name:
 # exactly the ones webkit/WKHost.h declares.
 src/webkit_names.h: webkit/WKHost.h
-	grep -oE '\b(webkit|jsc)_[a-z0-9_]+\(' $^ | tr -d '(' | sort -u | sed 's/.*/    "&",/' > $@
+	grep -oE '\b(webkit|jsc|soup)_[a-z0-9_]+\(' $^ | tr -d '(' | sort -u | sed 's/.*/    "&",/' > $@
 
 # The JavaScriptCore calls Ferry's JavaScriptCore may look up by name:
 # exactly the ones javascriptcore/JSCNames.h lists.
@@ -300,6 +300,8 @@ $(FOUNDATION): $(FOUNDATION_OBJ) $(TBD)
 	sdk/gen-alias-tbd.sh ForceFeedback $@ > frameworks/ForceFeedback.framework/ForceFeedback.tbd
 	@mkdir -p frameworks/UniformTypeIdentifiers.framework
 	sdk/gen-alias-tbd.sh UniformTypeIdentifiers $@ > frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers.tbd
+	@mkdir -p frameworks/ExceptionHandling.framework
+	sdk/gen-alias-tbd.sh ExceptionHandling $@ > frameworks/ExceptionHandling.framework/ExceptionHandling.tbd
 
 $(HOST_TBD): ferry sdk/gen-tbd.sh
 	@mkdir -p graphics/build
@@ -400,6 +402,8 @@ $(APPKIT): $(APPKIT_OBJ) $(GRAPHICS) $(QUARTZCORE) $(OPENGL) $(COREVIDEO) $(IOSU
 	sdk/gen-alias-tbd.sh AddressBook $@ > frameworks/AddressBook.framework/AddressBook.tbd
 	sdk/gen-alias-tbd.sh VideoToolbox $@ > frameworks/VideoToolbox.framework/VideoToolbox.tbd
 	sdk/gen-alias-tbd.sh PIP $@ > frameworks/PIP.framework/PIP.tbd
+	@mkdir -p frameworks/JavaRuntimeSupport.framework
+	sdk/gen-alias-tbd.sh JavaRuntimeSupport $@ > frameworks/JavaRuntimeSupport.framework/JavaRuntimeSupport.tbd
 	# Quartz window and event services live in AppKit's file (CGServices.m),
 	# so ApplicationServices offers them too
 	sdk/gen-alias-tbd.sh ApplicationServices $(GRAPHICS) $@ $(FOUNDATION) > frameworks/ApplicationServices.framework/ApplicationServices.tbd

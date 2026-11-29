@@ -43,5 +43,6 @@ Nanoseconds AbsoluteDeltaToNanoseconds(AbsoluteTime leftAbsoluteTime, AbsoluteTi
 Duration AbsoluteDeltaToDuration(AbsoluteTime leftAbsoluteTime, AbsoluteTime rightAbsoluteTime);
 Nanoseconds DurationToNanoseconds(Duration theDuration);
 Duration NanosecondsToDuration(Nanoseconds theNanoseconds);
+UInt32 TickCount(void);
 __FERRY_END
 #endif

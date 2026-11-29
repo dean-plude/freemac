@@ -12,7 +12,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@class NSBitmapImageRep, NSAffineTransform;
+@class NSBitmapImageRep, NSAffineTransform, NSColor;
 
 typedef NSString *CIImageOption NS_TYPED_ENUM;
 
@@ -34,6 +34,26 @@ typedef NSString *CIImageOption NS_TYPED_ENUM;
 
 @interface CIImage (AppKitAdditions)
 - (nullable instancetype)initWithBitmapImageRep:(NSBitmapImageRep *)bitmapImageRep;
+@end
+
+/* a colour as Core Image keeps one: red, green, blue and alpha in a colour space */
+@interface CIColor : NSObject <NSCopying, NSSecureCoding>
++ (CIColor *)colorWithCGColor:(CGColorRef)color;
++ (CIColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a;
++ (CIColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b;
++ (CIColor *)colorWithString:(NSString *)representation;
+- (instancetype)initWithCGColor:(CGColorRef)color;
+- (instancetype)initWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a;
+@property (readonly) size_t numberOfComponents;
+@property (readonly) const CGFloat *components;
+@property (readonly) CGFloat red, green, blue, alpha;
+@property (readonly) CGColorSpaceRef colorSpace;
+@property (readonly) NSString *stringRepresentation;
+@property (class, readonly) CIColor *blackColor, *whiteColor, *clearColor;
+@end
+
+@interface CIColor (AppKitAdditions)
+- (nullable instancetype)initWithColor:(NSColor *)color;
 @end
 
 extern NSString *const kCIInputImageKey;

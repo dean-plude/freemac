@@ -1,0 +1,6 @@
+stat: 0, size 6, regular 1, guard kept 1, mtime set 1
+lstat: 0, link 1, guard kept 1
+fstat: 0, size 6, guard kept 1
+readdir: file 1, link 1, lengths right 1
+getfsstat: some 1, same count 1, root found 1
+exit=0

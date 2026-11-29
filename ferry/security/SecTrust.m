@@ -230,6 +230,16 @@ S_EXPORT SecPolicyRef SecPolicyCreateSSL(Boolean server, CFStringRef hostname)
     return (SecPolicyRef)p;
 }
 
+/* A revocation-checking policy (freemac 1.NEXT: .NET adds one to each chain
+ * it builds). Ferry checks no revocation lists or OCSP responders, as a Mac
+ * that can't reach them doesn't fail a chain for it, so it asks nothing
+ * beyond a valid X.509 chain. */
+S_EXPORT SecPolicyRef SecPolicyCreateRevocation(CFOptionFlags revocationFlags)
+{
+    (void)revocationFlags;
+    return (SecPolicyRef)[[SPolicy alloc] init];
+}
+
 /* ---- trust -------------------------------------------------------------------------------- */
 
 @implementation STrust
@@ -584,6 +594,50 @@ S_EXPORT OSStatus SecTrustEvaluateAsyncWithError(SecTrustRef trust, dispatch_que
           CFRelease(error);
     });
     return errSecSuccess;
+}
+
+/* Whether evaluating may fetch missing intermediates and revocation answers
+ * from the network; kept and reported back (freemac 1.NEXT, .NET). */
+S_EXPORT OSStatus SecTrustSetNetworkFetchAllowed(SecTrustRef trust, Boolean allowFetch)
+{
+    STrust *t = trust_of(trust);
+    if (!t)
+        return errSecParam;
+    @synchronized(t) {
+        t->noNetworkFetch = !allowFetch;
+    }
+    return errSecSuccess;
+}
+
+S_EXPORT OSStatus SecTrustGetNetworkFetchAllowed(SecTrustRef trust, Boolean *allowFetch)
+{
+    STrust *t = trust_of(trust);
+    if (!t || !allowFetch)
+        return errSecParam;
+    @synchronized(t) {
+        *allowFetch = !t->noNetworkFetch;
+    }
+    return errSecSuccess;
+}
+
+S_EXPORT const CFStringRef kSecTrustResultValue = (CFStringRef)@"TrustResultValue";
+S_EXPORT const CFStringRef kSecTrustEvaluationDate = (CFStringRef)@"TrustEvaluationDate";
+
+/* The last evaluation's result, as a dictionary: its result value and when
+ * it was made; NULL before any evaluation (freemac 1.NEXT, .NET). */
+S_EXPORT CFDictionaryRef SecTrustCopyResult(SecTrustRef trust)
+{
+    STrust *t = trust_of(trust);
+    if (!t)
+        return NULL;
+    @synchronized(t) {
+        if (!t->evaluated)
+            return NULL;
+        NSDate *when = t->verifyDate ? t->verifyDate : [NSDate date];
+        return (CFDictionaryRef)[[NSDictionary alloc]
+            initWithObjectsAndKeys:@(t->result), (NSString *)kSecTrustResultValue, when,
+                                   (NSString *)kSecTrustEvaluationDate, nil];
+    }
 }
 
 S_EXPORT OSStatus SecTrustGetTrustResult(SecTrustRef trust, SecTrustResultType *result)

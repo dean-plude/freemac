@@ -166,6 +166,10 @@ CFTypeRef CGRegionCreateWithRect(CGRect rect) { return (CFTypeRef)[[NSValue valu
  * none runs (Apple's documentation: NO when the service couldn't be run). */
 BOOL NSPerformService(NSString *itemName, NSPasteboard *pboard) { return NO; }
 
+/* Asking for the Services menu to be read again, after an app adds a
+ * service: freemac has none to read (freemac 1.NEXT). */
+void NSUpdateDynamicServices(void) {}
+
 /* An event from data that CGEventCreateData made: Ferry's events aren't
  * flattened to data, so there is none to make one from. */
 CGEventRef CGEventCreateFromData(CFAllocatorRef allocator, CFDataRef data) { return NULL; }

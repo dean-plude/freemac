@@ -320,3 +320,36 @@ void vDSP_fft_zrip(FFTSetup Setup, const DSPSplitComplex *C, vDSP_Stride IC, vDS
     }
     free(xr);
 }
+
+/* Every pixel of the buffer set to one four-byte colour, in the buffer's own
+ * channel order (freemac 1.NEXT). */
+vImage_Error vImageBufferFill_ARGB8888(const vImage_Buffer *dest, const Pixel_8888 color, vImage_Flags flags)
+{
+    (void)flags;
+    if (!dest || !dest->data || !color)
+        return kvImageNullPointerArgument;
+    for (vImagePixelCount y = 0; y < dest->height; y++) {
+        uint8_t *row = (uint8_t *)dest->data + y * dest->rowBytes;
+        for (vImagePixelCount x = 0; x < dest->width; x++)
+            memcpy(row + x * 4, color, 4);
+    }
+    return kvImageNoError;
+}
+
+/* Each byte of an 8-bit plane looked up in a table of 256 floats. */
+vImage_Error vImageLookupTable_Planar8toPlanarF(const vImage_Buffer *src, const vImage_Buffer *dest,
+                                                const Pixel_F table[256], vImage_Flags flags)
+{
+    (void)flags;
+    if (!src || !dest || !src->data || !dest->data || !table)
+        return kvImageNullPointerArgument;
+    if (src->width != dest->width || src->height != dest->height)
+        return kvImageBufferSizeMismatch;
+    for (vImagePixelCount y = 0; y < src->height; y++) {
+        const uint8_t *in = (const uint8_t *)src->data + y * src->rowBytes;
+        float *out = (float *)((uint8_t *)dest->data + y * dest->rowBytes);
+        for (vImagePixelCount x = 0; x < src->width; x++)
+            out[x] = table[in[x]];
+    }
+    return kvImageNoError;
+}

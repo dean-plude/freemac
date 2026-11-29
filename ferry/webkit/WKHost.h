@@ -218,6 +218,8 @@ void webkit_settings_set_enable_developer_extras(WebKitSettings *settings, gbool
 void webkit_settings_set_enable_write_console_messages_to_stdout(WebKitSettings *settings, gboolean enabled);
 void webkit_settings_set_allow_file_access_from_file_urls(WebKitSettings *settings, gboolean allowed);
 void webkit_settings_set_allow_universal_access_from_file_urls(WebKitSettings *settings, gboolean allowed);
+void webkit_settings_set_javascript_can_access_clipboard(WebKitSettings *settings, gboolean enabled);
+void webkit_settings_set_media_playback_requires_user_gesture(WebKitSettings *settings, gboolean required);
 void webkit_settings_set_user_agent(WebKitSettings *settings, const char *user_agent);
 void webkit_settings_set_user_agent_with_application_details(WebKitSettings *settings, const char *name,
                                                              const char *version);
@@ -310,5 +312,46 @@ const char *webkit_navigation_action_get_frame_name(WebKitNavigationAction *acti
 uint32_t webkit_javascript_error_quark(void);
 uint32_t webkit_network_error_quark(void);
 uint32_t webkit_policy_error_quark(void);
+
+
+/* The program's own URL schemes (WKURLSchemeHandler, freemac 1.NEXT): WebKitGTK
+ * hands each load of a registered scheme to a callback as a request, which is
+ * answered with a response over a stream. Its headers are libsoup 3's, which
+ * WebKitGTK links, so they're looked up through it too. */
+typedef struct _WebKitURISchemeRequest WebKitURISchemeRequest;
+typedef struct _WebKitURISchemeResponse WebKitURISchemeResponse;
+typedef struct _WebKitSecurityManager WebKitSecurityManager;
+typedef struct _SoupMessageHeaders SoupMessageHeaders;
+typedef struct _GInputStream GInputStream;
+typedef void (*WebKitURISchemeRequestCallback)(WebKitURISchemeRequest *request, void *data);
+typedef void (*SoupMessageHeadersForeachFunc)(const char *name, const char *value, void *data);
+enum { SOUP_MESSAGE_HEADERS_REQUEST = 0, SOUP_MESSAGE_HEADERS_RESPONSE = 1 };
+void webkit_web_context_register_uri_scheme(WebKitWebContext *context, const char *scheme,
+                                            WebKitURISchemeRequestCallback callback, void *data, void *destroy);
+WebKitSecurityManager *webkit_web_context_get_security_manager(WebKitWebContext *context);
+WebKitWebContext *webkit_web_view_get_context(WebKitWebView *view);
+void webkit_security_manager_register_uri_scheme_as_secure(WebKitSecurityManager *manager, const char *scheme);
+void webkit_security_manager_register_uri_scheme_as_cors_enabled(WebKitSecurityManager *manager, const char *scheme);
+const char *webkit_uri_scheme_request_get_scheme(WebKitURISchemeRequest *request);
+const char *webkit_uri_scheme_request_get_uri(WebKitURISchemeRequest *request);
+const char *webkit_uri_scheme_request_get_http_method(WebKitURISchemeRequest *request);
+SoupMessageHeaders *webkit_uri_scheme_request_get_http_headers(WebKitURISchemeRequest *request);
+GInputStream *webkit_uri_scheme_request_get_http_body(WebKitURISchemeRequest *request);
+WebKitWebView *webkit_uri_scheme_request_get_web_view(WebKitURISchemeRequest *request);
+void webkit_uri_scheme_request_finish_with_response(WebKitURISchemeRequest *request,
+                                                    WebKitURISchemeResponse *response);
+void webkit_uri_scheme_request_finish_error(WebKitURISchemeRequest *request, GError *error);
+WebKitURISchemeResponse *webkit_uri_scheme_response_new(GInputStream *stream, int64_t length);
+void webkit_uri_scheme_response_set_status(WebKitURISchemeResponse *response, unsigned status, const char *reason);
+void webkit_uri_scheme_response_set_content_type(WebKitURISchemeResponse *response, const char *content_type);
+void webkit_uri_scheme_response_set_http_headers(WebKitURISchemeResponse *response, SoupMessageHeaders *headers);
+SoupMessageHeaders *soup_message_headers_new(int type);
+void soup_message_headers_append(SoupMessageHeaders *headers, const char *name, const char *value);
+void soup_message_headers_foreach(SoupMessageHeaders *headers, SoupMessageHeadersForeachFunc func, void *data);
+GInputStream *g_memory_input_stream_new_from_bytes(GBytes *bytes);
+long g_input_stream_read(GInputStream *stream, void *buffer, size_t count, GCancellable *cancellable,
+                         GError **error);
+GError *g_error_new_literal(uint32_t domain, int code, const char *message);
+void g_error_free(GError *error);
 
 #endif

@@ -10,6 +10,8 @@ __attribute__((used)) static void ferry_protocols(void)
     (void)@protocol(WKNavigationDelegate);
     (void)@protocol(WKScriptMessageHandler);
     (void)@protocol(WKUIDelegate);
+    (void)@protocol(WKURLSchemeHandler);
+    (void)@protocol(WKURLSchemeTask);
     (void)@protocol(WebDocumentText);
     (void)@protocol(WebDocumentView);
     (void)@protocol(WebEditingDelegate);

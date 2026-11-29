@@ -487,6 +487,80 @@ static void give_button_image(NSView *view, NSImage *image)
 }
 @end
 
+/* Toolbar items of macOS 10.15 and 11, from Apple's public documentation
+ * (freemac 1.NEXT, Double Commander's Lazarus toolbar): one that opens a
+ * menu, one that holds a search field, and one for sharing, which here
+ * offers no services. */
+@implementation NSMenuToolbarItem {
+    NSMenu *_menu;
+    BOOL _showsIndicator;
+}
+- (instancetype)initWithItemIdentifier:(NSToolbarItemIdentifier)identifier
+{
+    if ((self = [super initWithItemIdentifier:identifier])) {
+        _menu = [[NSMenu alloc] initWithTitle:@""];
+        _showsIndicator = YES;
+    }
+    return self;
+}
+- (void)dealloc
+{
+    [_menu release];
+    [super dealloc];
+}
+- (NSMenu *)menu { return _menu; }
+- (void)setMenu:(NSMenu *)menu
+{
+    if (menu == _menu)
+        return;
+    [_menu release];
+    _menu = [menu retain] ?: [[NSMenu alloc] initWithTitle:@""];
+}
+- (BOOL)showsIndicator { return _showsIndicator; }
+- (void)setShowsIndicator:(BOOL)shows { _showsIndicator = shows; }
+@end
+
+@implementation NSSearchToolbarItem {
+    CGFloat _preferredWidth;
+    BOOL _resigns;
+}
+- (instancetype)initWithItemIdentifier:(NSToolbarItemIdentifier)identifier
+{
+    if ((self = [super initWithItemIdentifier:identifier])) {
+        _preferredWidth = 140;
+        _resigns = YES;
+        NSSearchField *field = [[NSSearchField alloc] initWithFrame:NSMakeRect(0, 0, _preferredWidth, 22)];
+        [self setView:field];
+        [field release];
+        [self setMinSize:NSMakeSize(_preferredWidth, 22)];
+        [self setMaxSize:NSMakeSize(_preferredWidth, 22)];
+    }
+    return self;
+}
+- (NSSearchField *)searchField { return [[self view] isKindOfClass:[NSSearchField class]] ? (NSSearchField *)[self view] : nil; }
+- (void)setSearchField:(NSSearchField *)field { [self setView:field]; }
+- (CGFloat)preferredWidthForSearchField { return _preferredWidth; }
+- (void)setPreferredWidthForSearchField:(CGFloat)width
+{
+    _preferredWidth = width;
+    [self setMinSize:NSMakeSize(width, 22)];
+    [self setMaxSize:NSMakeSize(width, 22)];
+    NSView *v = [self view];
+    [v setFrameSize:NSMakeSize(width, NSHeight([v frame]) ?: 22)];
+}
+- (BOOL)resignsFirstResponderWithCancel { return _resigns; }
+- (void)setResignsFirstResponderWithCancel:(BOOL)resigns { _resigns = resigns; }
+- (void)beginSearchInteraction { [[[self view] window] makeFirstResponder:[self view]]; }
+- (void)endSearchInteraction { [[[self view] window] makeFirstResponder:nil]; }
+@end
+
+@implementation NSSharingServicePickerToolbarItem {
+    id _delegate;
+}
+- (id)delegate { return _delegate; }
+- (void)setDelegate:(id)delegate { _delegate = delegate; }
+@end
+
 /* ---- the standard items' icons, drawn here ---------------------------------------------- */
 
 static NSImage *icon(void (^draw)(NSRect))
@@ -1058,6 +1132,14 @@ static NSFont *label_font(NSToolbar *t) { return [NSFont systemFontOfSize:[t _sm
     NSToolbar *t = [it toolbar];
     if ([t _isSelectable:[it itemIdentifier]])
         [t setSelectedItemIdentifier:[it itemIdentifier]];
+    if ([it isKindOfClass:[NSMenuToolbarItem class]] && [(NSMenuToolbarItem *)it menu].numberOfItems) {
+        /* a menu toolbar item opens its menu under the button (freemac 1.NEXT) */
+        NSRect b = [self bounds];
+        [[(NSMenuToolbarItem *)it menu] popUpMenuPositioningItem:nil
+                                                      atLocation:NSMakePoint(NSMinX(b), [self isFlipped] ? NSMaxY(b) : NSMinY(b))
+                                                          inView:self];
+        return;
+    }
     if ([it action])
         [NSApp sendAction:[it action] to:[it target] from:it];
 }

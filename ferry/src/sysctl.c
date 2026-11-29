@@ -506,6 +506,25 @@ static int get_activecpu(struct value *v) { return set_int(v, logical_online());
 static int get_physicalcpu(struct value *v) { return set_int(v, physical_cores()); }
 static int get_byteorder(struct value *v) { return set_int(v, 1234); }
 static int get_memsize(struct value *v) { return set_quad(v, memory_size()); }
+/* how much of memory is free to use, as a percentage (freemac 1.NEXT: .NET's
+ * GC reads it to judge memory load) */
+static int get_memorystatus_level(struct value *v)
+{
+    long total = sysconf(_SC_PHYS_PAGES), avail = sysconf(_SC_AVPHYS_PAGES);
+    FILE *f = fopen("/proc/meminfo", "r");
+    if (f) {
+        char line[128];
+        long kb;
+        while (fgets(line, sizeof line, f))
+            if (sscanf(line, "MemAvailable: %ld kB", &kb) == 1) {
+                avail = (long)((int64_t)kb * 1024 / sysconf(_SC_PAGESIZE));
+                break;
+            }
+        fclose(f);
+    }
+    long level = total > 0 ? (long)((int64_t)avail * 100 / total) : 50;
+    return set_int(v, level < 0 ? 0 : level > 100 ? 100 : level);
+}
 static int get_pagesize(struct value *v) { return set_quad(v, sysconf(_SC_PAGESIZE)); }
 static int get_cacheline(struct value *v) { return set_quad(v, cache_size(_SC_LEVEL1_DCACHE_LINESIZE, 64)); }
 static int get_l1i(struct value *v) { return set_quad(v, cache_size(_SC_LEVEL1_ICACHE_SIZE, 32768)); }
@@ -587,6 +606,7 @@ static const struct entry entries[] = {
     {"kern.procargs2", {CTL_KERN, KERN_PROCARGS2}, 2, NULL},
     {"kern.osversion", {CTL_KERN, 65}, 2, get_osversion},
     {"kern.osproductversion", {CTL_KERN, AUTO}, 2, get_osproductversion},
+    {"kern.memorystatus_level", {CTL_KERN, AUTO + 1}, 2, get_memorystatus_level},
     {"hw", {CTL_HW}, 1, NULL},
     {"hw.machine", {CTL_HW, 1}, 2, get_machine},
     {"hw.model", {CTL_HW, 2}, 2, get_model},
@@ -781,7 +801,10 @@ static int mac_sysctlnametomib(const char *name, int *mib, size_t *count)
         errno = EINVAL;
         return -1;
     }
-    if (*count < (size_t)e->depth) {
+    /* with no array, the count asked for is only how long the name's numbers
+     * are, as the {0, 3} lookup answers a NULL buffer (freemac 1.NEXT: .NET's
+     * GC asks for kern.memorystatus_level's length this way) */
+    if (mib && *count < (size_t)e->depth) {
         errno = ENOMEM;
         return -1;
     }

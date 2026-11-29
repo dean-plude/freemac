@@ -286,7 +286,10 @@ CTFontCollectionRef CTFontCollectionCreateWithFontDescriptors(CFArrayRef descrip
  * available fonts (kitty takes Menlo when nothing else fits). Where one isn't
  * installed, its stand-in's faces are listed under the Mac name too, with
  * Mac-style PostScript names ("Menlo-Bold") that Ferry maps back to them. */
-static const char *const listed_mac_families[] = {"Menlo", "Monaco", "Courier", "Helvetica", "Helvetica Neue", "Times"};
+/* Lucida Grande: Java's logical fonts (Dialog, SansSerif) are it, and Java
+ * finds no font at all without it (freemac 1.NEXT) */
+static const char *const listed_mac_families[] = {"Menlo",          "Monaco", "Courier", "Helvetica",
+                                                  "Helvetica Neue", "Times",  "Lucida Grande"};
 
 static NSArray *stand_in_faces(void)
 {

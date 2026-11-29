@@ -1,0 +1,8 @@
+a name's depth with no buffer: 0, 2; with one: 0, 2
+too small a buffer: -1
+memory free: 0, a percentage 1
+pwritev 11, preadv 9: "llo " "world"
+preadv$NOCANCEL 10: "hell" "o worl"
+domain name: 0
+libproc opened 1, proc_pidpath there 1
+exit=0

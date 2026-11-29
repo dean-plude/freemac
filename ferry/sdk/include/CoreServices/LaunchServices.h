@@ -60,7 +60,11 @@ OSStatus LSFindApplicationForInfo(OSType inCreator, CFStringRef inBundleID, CFSt
                                   CFURLRef *outAppURL);
 OSStatus LSOpenApplication(const LSApplicationParameters *appParams, ProcessSerialNumber *outPSN);
 OSStatus LSOpenCFURLRef(CFURLRef inURL, CFURLRef *outLaunchedURL);
+OSStatus LSOpenFSRef(const FSRef *inRef, FSRef *outLaunchedRef);
 OSStatus LSOpenFromURLSpec(const LSLaunchURLSpec *inLaunchSpec, CFURLRef *outLaunchedURL);
+/* each URL with the desktop's opener; an application named is refused (freemac 1.NEXT: Java's Desktop) */
+OSStatus LSOpenURLsWithRole(CFArrayRef inURLs, LSRolesMask inRole, const void *inAEParam,
+                            const LSApplicationParameters *inAppParams, void *outPSNs, CFIndex inMaxPSNCount);
 CFArrayRef LSCopyApplicationURLsForBundleIdentifier(CFStringRef inBundleIdentifier, CFErrorRef *outError)
     CF_RETURNS_RETAINED;
 CFArrayRef LSCopyApplicationURLsForURL(CFURLRef inURL, LSRolesMask inRoleMask) CF_RETURNS_RETAINED;

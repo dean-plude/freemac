@@ -65,6 +65,9 @@ static NSString *own_name(void)
 
 /* ---- window levels ------------------------------------------------------------------- */
 
+/* above every other window, as a captured display's shield is (freemac 1.NEXT) */
+CGWindowLevel CGShieldingWindowLevel(void) { return INT32_MAX - 20; }
+
 CGWindowLevel CGWindowLevelForKey(CGWindowLevelKey key)
 {
     static const int32_t levels[kCGNumberOfWindowLevelKeys] = {
@@ -1013,6 +1016,21 @@ void CGEventSourceSetLocalEventsSuppressionInterval(CGEventSourceRef s, CFTimeIn
 {
     if (SRC(s) && seconds >= 0)
         SRC(s)->suppression = seconds;
+}
+CGError CGEnableEventStateCombining(boolean_t combine)
+{
+    (void)combine;
+    return kCGErrorSuccess;
+}
+CGError CGSetLocalEventsFilterDuringSuppressionState(CGEventFilterMask filter, CGEventSuppressionState state)
+{
+    (void)filter, (void)state;
+    return kCGErrorSuccess;
+}
+CGError CGSetLocalEventsSuppressionInterval(CFTimeInterval seconds)
+{
+    (void)seconds;
+    return kCGErrorSuccess;
 }
 CGEventFlags CGEventSourceFlagsState(CGEventSourceStateID stateID)
 {

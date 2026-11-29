@@ -427,6 +427,15 @@ static void *lookup_symbol(struct image *im, const char *raw, int ordinal)
     strip_symbol(raw, name, sizeof name);
     if ((addr = ferry_lookup(name)))
         return addr;
+    /* "$NOCANCEL" names the same call without its thread-cancellation point,
+     * which a cancellation that never comes doesn't tell apart (freemac
+     * 1.NEXT: .NET's System.Native reads with preadv$NOCANCEL) */
+    size_t n = strlen(name);
+    if (n > 9 && !strcmp(name + n - 9, "$NOCANCEL")) {
+        name[n - 9] = 0;
+        if ((addr = ferry_lookup(name)))
+            return addr;
+    }
     for (int i = 0; i < nimages && !addr; i++)
         if (images[i] != im || ordinal != 0)
             addr = trie_lookup(images[i], raw, 0);
@@ -527,8 +536,10 @@ static void *resolve_as(struct image *im, const char *raw, int weak, int ordinal
 {
     void *addr = lookup_symbol(im, raw, ordinal);
     if (!addr) {
-        if (weak)
+        if (weak) {
+            note("  missing %s (weak, so left NULL, in %s)", raw, short_name(im->path));
             return NULL;
+        }
         if (!is_function && looks_like_string_constant(raw) && (addr = missing_string_constant(im, raw)))
             return addr;
         if (!strncmp(raw, "_OBJC_EHTYPE_$_", 15)) {
@@ -1005,6 +1016,10 @@ static const struct { const char *name, *served_by; } framework_aliases[] = {
     {"AddressBook", "AppKit"},       /* an empty book, appkit/AddressBook.m (1.233) */
     {"PIP", "AppKit"},               /* picture in picture (a private framework), appkit/PIP.m (1.262) */
     {"VideoToolbox", "AppKit"},      /* no hardware codecs, appkit/VideoToolbox.m (1.262) */
+    /* Java's Mac runtime: Aqua's controls and text, appkit/JavaRuntimeSupport.m,
+       and the masks of foundation/NSExceptionHandler.m (Logisim, freemac 1.NEXT) */
+    {"JavaRuntimeSupport", "AppKit"},
+    {"ExceptionHandling", "Foundation"},
     {"LocalAuthentication", "Security"}, /* LAContext: no Touch ID here, security/LocalAuthentication.m */
     /* ColorSync's display profile walk lives beside CoreDisplay's in graphics/ColorSync.m
      * (IINA, 1.262); Hammerspoon's screen module links ColorSync (freemac 1.274) */

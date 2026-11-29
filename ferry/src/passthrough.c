@@ -55,6 +55,9 @@ const char *const ferry_passthrough[] = {
     "link", "symlink", "readlink", "isatty", "ttyname", "mkstemp", "mkstemps", "mkdtemp",
     "mktemp", "select", "poll", "gethostname", "getpagesize",
     "getdtablesize", "flock", "times",
+    /* reads and writes at a position into several buffers, and the NIS domain
+     * name: the same iovec and calls on both (freemac 1.NEXT, .NET) */
+    "preadv", "pwritev", "getdomainname",
     /* folders' changes, for FSEvents (foundation/FSEvents.m) */
     "inotify_init1", "inotify_add_watch", "inotify_rm_watch",
     /* memory maps (mmap itself is converted) */

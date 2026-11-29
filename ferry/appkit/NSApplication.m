@@ -810,8 +810,11 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     return self;
 }
 
-- (id)delegate { return _delegate; }
-- (void)setDelegate:(id)delegate { _delegate = delegate; }
+/* The delegate is held weakly, as AppKit's is: once the app lets go of it,
+ * it reads as nil rather than as freed memory (freemac 1.NEXT: Avalonia
+ * releases the delegate it sets, then asks NSApp for it again on quitting). */
+- (id)delegate { return objc_loadWeak(&_delegate); }
+- (void)setDelegate:(id)delegate { objc_storeWeak(&_delegate, delegate); }
 - (NSMenu *)mainMenu { return _mainMenu; }
 - (void)setMainMenu:(NSMenu *)menu
 {

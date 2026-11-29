@@ -139,7 +139,7 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env env FERRY_TEST_TLS_CERT="$build/tls.der" timeout 60 "$top/ferry" "$exe" > "$build/$name.got" \
                 2> "$build/$name.err" ;;
-        security_trust)
+        security_trust|security_securetransport)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env env FERRY_TEST_TLS_CERT="$build/tls.der" "$top/ferry" "$exe" > "$build/$name.got" \
                 2> "$build/$name.err" ;;
@@ -156,7 +156,7 @@ run_one() {
         # threads: a hang is a failure, not a stuck run
         tlv_*|cxx_thread_local) timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         pthreads|dispatch_concurrent|foundation_threads|foundation_locks|cxx_threads|libsystem_sockets|libsystem_kqueue|\
-        dispatch_sources|corefoundation_socket|foundation_netservice)
+        dispatch_sources|corefoundation_socket|foundation_netservice|foundation_lapce_calls)
             timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # Core Data (freemac 1.209, Ferry 0.35.0): stores in a home of the
         # test's own, no display, and threads, so a hang is a failure
@@ -195,7 +195,7 @@ run_one() {
         # WebKit (freemac 1.214, Ferry 0.40.0): two tests with no display
         # (one as if WebKitGTK weren't installed), and the others on the X
         # display of run.sh's own Xvfb; each in a home of its own
-        webkit_linked|webkit_missing)
+        webkit_linked|webkit_missing|webkit_tauri)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             missing=; [ "$name" = webkit_missing ] && missing="$build/home_$name/none/libwebkit2gtk-4.1.so.0"
             env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" TMPDIR="$build/home_$name" XDG_CONFIG_HOME= \
@@ -670,12 +670,15 @@ if command -v python3 > /dev/null 2>&1; then
         openssl x509 -in "$build/tls.crt" -outform DER -out "$build/tls.der"
         run_one security_trust "$here/security/trust.m" "$here/security/trust.out" -framework Foundation \
             -framework Security
+        # Secure Transport over a program's own socket functions, blocking and not (freemac 1.NEXT, for Lapce)
+        run_one security_securetransport "$here/security/securetransport.m" "$here/security/securetransport.out" \
+            -framework Foundation -framework Security
         # NSStream and CFStream: memory, files, a bound pair, TCP to an echo server on 127.0.0.1,
         # and TLS to the test server (CFNetwork's names, linked under CFNetwork's own Mac name)
         run_one foundation_streams "$here/foundation/streams.m" "$here/foundation/streams.out" -framework Foundation \
             -framework CFNetwork -framework Security
     else
-        echo "skip foundation_urltrust, security_trust and foundation_streams (need openssl, to make the test server a certificate)"
+        echo "skip foundation_urltrust, security_trust, security_securetransport and foundation_streams (need openssl, to make the test server a certificate)"
     fi
     kill "$http_pid" 2> /dev/null; wait "$http_pid" 2> /dev/null
 else
@@ -1655,6 +1658,8 @@ run_one webkit_linked "$here/webkit/linked.m" "$here/webkit/linked.out" $webkit_
 webkit_message webkit_linked "^WebKit (Ferry): web views need "
 run_one webkit_missing "$here/webkit/linked.m" "$here/webkit/linked.out" $webkit_flags
 webkit_message webkit_missing "^WebKit (Ferry): web views need WebKitGTK (libwebkit2gtk-4.1), which isn't installed"
+# what a Tauri app's web view asks of WebKit before a page (freemac 1.NEXT)
+run_one webkit_tauri "$here/webkit/tauri.m" "$here/webkit/tauri.out" $webkit_flags
 # WebKitGTK is opened only by programs that make a web view
 if LD_DEBUG=libs env -u DISPLAY -u WAYLAND_DISPLAY "$top/ferry" "$build/webkit_linked" classes 2>&1 >/dev/null |
         grep -q "libwebkit2gtk"; then
@@ -1834,6 +1839,11 @@ fi
 # lists, HFS types, NSMatrix, the spelling checker, history items) with
 # more of NSCell.
 run_one libsystem_older "$here/libsystem_older.c" "$here/libsystem_older.out" -lbz2
+# stat, lstat, fstat, readdir and getfsstat by their plain names, in the older
+# Mac layouts Free Pascal programs use (freemac 1.NEXT, Double Commander)
+run_one libsystem_pascal "$here/libsystem_pascal.c" "$here/libsystem_pascal.out"
+# what .NET 10 asks of libSystem as an Avalonia app starts (freemac 1.NEXT, UVtools)
+run_one libsystem_avalonia "$here/libsystem_avalonia.c" "$here/libsystem_avalonia.out" '-Wl,-U,_preadv$NOCANCEL'
 run_one foundation_older "$here/foundation/older.m" "$here/foundation/older.out" -framework Foundation \
     -framework CoreServices
 run_one appkit_older "$here/appkit/older.m" "$here/appkit/older.out" -framework Cocoa -framework WebKit
@@ -1851,6 +1861,9 @@ run_one appkit_macvim "$here/appkit/macvim.m" "$here/appkit/macvim.out" -framewo
 # (1.272) Alacritty: winit's waker timer stopped by a BeforeWaiting observer, its zsh shell,
 # and Menlo's faces as crossfont finds them
 run_one foundation_alacritty_calls "$here/foundation/alacritty_calls.m" "$here/foundation/alacritty_calls.out" \
+    -framework Foundation
+# (1.NEXT) Lapce: its bundle as a file reference URL, and the main run loop asked whether it waits
+run_one foundation_lapce_calls "$here/foundation/lapce_calls.m" "$here/foundation/lapce_calls.out" -fobjc-arc \
     -framework Foundation
 run_one graphics_alacritty_fonts "$here/graphics/alacritty_fonts.m" "$here/graphics/alacritty_fonts.out" -fobjc-arc \
     -framework CoreText -framework Foundation
@@ -2048,6 +2061,17 @@ run_one appkit_gtk_layers "$here/appkit/gtk_layers.m" "$here/appkit/gtk_layers.o
 # Buttons drawn through their cells, as Qt 6's Mac style draws them (OBS).
 # what JavaFX's Glass toolkit calls on windows and views (freemac 1.NEXT, JabRef)
 run_one appkit_javafx "$here/appkit/javafx.m" "$here/appkit/javafx.out" -fobjc-arc -framework Cocoa
+# What Java's own AppKit window code asks of a Mac beyond AppKit (freemac
+# 1.NEXT, Logisim-evolution): JavaRuntimeSupport's native controls and
+# scroll bars drawn, fonts and menus, and ExceptionHandling
+run_one appkit_java_runtime "$here/appkit/java_runtime.m" "$here/appkit/java_runtime.out" -fobjc-arc \
+    -framework Cocoa -framework JavaRuntimeSupport -framework ExceptionHandling
+# what a Lazarus (Free Pascal) Cocoa program calls besides (freemac 1.NEXT, Double Commander)
+run_one appkit_lazarus "$here/appkit/lazarus.m" "$here/appkit/lazarus.out" -fobjc-arc -framework Cocoa \
+    -framework CoreImage -framework CoreServices
+# what Avalonia's Mac backend asks of AppKit and friends besides (freemac 1.NEXT, UVtools)
+run_one appkit_avalonia "$here/appkit/avalonia.m" "$here/appkit/avalonia.out" -fobjc-arc -framework Cocoa \
+    -framework CoreText
 # what Tk's Aqua port asks of AppKit, HITheme, Core Text and Core Graphics (freemac 1.NEXT, Thonny)
 run_one appkit_tk "$here/appkit/tk.m" "$here/appkit/tk.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa
@@ -2076,6 +2100,11 @@ fi
 run_one opengl_missing "$here/opengl/missing.m" "$here/opengl/missing.out" -framework Cocoa -framework QuartzCore \
     -framework CoreVideo -framework OpenGL
 webkit_message opengl_missing "^ferry: this program draws with OpenGL, and this system's OpenGL (libEGL.so.1, Mesa) isn't installed$"
+# Metal command buffers of two queues: one committed after another sees
+# what that one wrote, and one waiting for an event isn't held back by it
+# (freemac 1.NEXT, Logisim-evolution); no shaders, so no compiler needed
+run_one metal_queues "$here/metal/queues.m" "$here/metal/queues.out" -fobjc-arc -fblocks -framework Foundation \
+    -framework Metal
 # Metal: the shader compiler (metal/tests), then a device,
 # shaders compiled from source, drawing (a depth test, indexed drawing, a
 # sampled texture), a compute kernel and blits, read back; and a

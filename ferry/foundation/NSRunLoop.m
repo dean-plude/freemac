@@ -40,6 +40,7 @@ NSString *const NSRunLoopCommonModes = @"kCFRunLoopCommonModes";
 
 @interface NSRunLoop ()
 - (void)_wakeUp;
+- (BOOL)_isWaiting;
 @end
 
 struct fsource {
@@ -125,6 +126,7 @@ static FRunLoopObserver *new_observer(CFOptionFlags activities, Boolean repeats,
     os_unfair_lock _lock; /* other threads add blocks and timers, and stop it */
     int _wake[2];
     int _keepAlive; /* sources with nothing to poll for yet (CFRunLoopSource, a stream being opened) */
+    volatile int _sleeping; /* in poll() with a wait, for CFRunLoopIsWaiting */
 }
 
 /* NSThread.m keeps each thread's run loop. */
@@ -525,7 +527,9 @@ static void drain_wake(int fd)
         if (tms < ms)
             ms = tms;
     }
+    __atomic_store_n(&_sleeping, ms != 0, __ATOMIC_RELEASE);
     int ready = poll(fds, all, ms);
+    __atomic_store_n(&_sleeping, 0, __ATOMIC_RELEASE);
     if (waiting)   /* AfterWaiting always follows BeforeWaiting, as Chromium checks */
         [self _tellObservers:kCFRunLoopAfterWaiting];
     if (ready > 0 && fds[0].revents)
@@ -622,6 +626,9 @@ static void drain_wake(int fd)
     [self runOnceBefore:[NSDate timeIntervalSinceReferenceDate] handled:&handled];
     _mode = saved;
 }
+/* For CFRunLoopIsWaiting (freemac 1.NEXT, Lapce's event loop asks before
+ * it wakes the main thread). */
+- (BOOL)_isWaiting { return __atomic_load_n(&_sleeping, __ATOMIC_ACQUIRE) != 0; }
 - (void)runUntilDate:(NSDate *)limit
 {
     _stopped = NO;

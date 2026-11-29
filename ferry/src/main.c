@@ -218,6 +218,13 @@ int main(int argc, char **argv, char **envp)
          * such sandbox, so the app is told plainly, with Chromium's own
          * switch for running without it, which it passes on to its helpers
          * (freemac 1.265). */
+        /* A Mac starts an app (Launch Services, open(1), the Dock) by its
+         * full path, so the program sees itself in argv[0] that way, and
+         * some find their own files by it after changing directory, as
+         * Double Commander does (freemac 1.NEXT). */
+        char full[PATH_MAX];
+        if (program[0] != '/' && realpath(program, full))
+            snprintf(program, sizeof program, "%s", full);
         char electron[PATH_MAX];
         snprintf(electron, sizeof electron, "%s/Contents/Frameworks/Electron Framework.framework", argv[i]);
         char webengine[PATH_MAX];

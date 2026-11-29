@@ -18,6 +18,7 @@ module AddressBook [system] {
 module AppKit [system] {
     header "AppKit/AppKit.h"
     header "AppKit/AppKitApps.h"
+    header "AppKit/AppKitAvalonia.h"
     header "AppKit/AppKitDocumentApps.h"
     header "AppKit/AppKitElectron.h"
     header "AppKit/AppKitGTK.h"
@@ -591,6 +592,7 @@ module Security [system] {
     header "Security/Authorization.h"
     header "Security/AuthorizationTags.h"
     header "Security/CSCommon.h"
+    header "Security/CipherSuite.h"
     header "Security/CodeSigning.h"
     header "Security/SecBase.h"
     header "Security/SecCertificate.h"
@@ -609,6 +611,7 @@ module Security [system] {
     header "Security/SecStaticCode.h"
     header "Security/SecTransform.h"
     header "Security/SecTrust.h"
+    header "Security/SecureTransport.h"
     export *
     link framework "Security"
 }

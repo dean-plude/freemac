@@ -43,8 +43,22 @@ CFIndex CFCalendarGetFirstWeekday(CFCalendarRef calendar);
 CFIndex CFCalendarGetMinimumDaysInFirstWeek(CFCalendarRef calendar);
 void CFTimeZoneResetSystem(void);
 CFTimeZoneRef CFTimeZoneCopySystem(void);
+CFAbsoluteTime CFGregorianDateGetAbsoluteTime(CFGregorianDate gdate, CFTimeZoneRef tz);
+CFGregorianDate CFAbsoluteTimeGetGregorianDate(CFAbsoluteTime at, CFTimeZoneRef tz);
 CFTimeZoneRef CFTimeZoneCopyDefault(void);
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef tz);
+CFTimeInterval CFTimeZoneGetSecondsFromGMT(CFTimeZoneRef tz, CFAbsoluteTime at);
+/* (freemac 1.NEXT: Java's time zones) */
+typedef CFIndex CFTimeZoneNameStyle;
+enum {
+    kCFTimeZoneNameStyleStandard, kCFTimeZoneNameStyleShortStandard, kCFTimeZoneNameStyleDaylightSaving,
+    kCFTimeZoneNameStyleShortDaylightSaving, kCFTimeZoneNameStyleGeneric, kCFTimeZoneNameStyleShortGeneric,
+};
+CFTimeZoneRef CFTimeZoneCreateWithName(CFAllocatorRef allocator, CFStringRef name, Boolean tryAbbrev);
+CFStringRef CFTimeZoneCopyLocalizedName(CFTimeZoneRef tz, CFTimeZoneNameStyle style, CFLocaleRef locale);
+/* the computer's name, as Sharing would show it */
+CFStringRef CSCopyMachineName(void);
+CFStringRef CSCopyUserName(Boolean useShortName);
 
 /* ---- what a date formatter knows -------------------------------------------------- */
 typedef CFStringRef CFDateFormatterKey;

@@ -426,6 +426,8 @@ GdkWindow *gtk_widget_get_window(GtkWidget *widget);
 GdkCursor *gdk_cursor_new_from_name(GdkDisplay *display, const char *name);
 GdkCursor *gdk_cursor_new_from_surface(GdkDisplay *display, cairo_surface_t *surface, double x, double y);
 void gdk_window_set_cursor(GdkWindow *window, GdkCursor *cursor);
+/* raising a window without giving it the keys (NSWindow.m) */
+void gdk_window_raise(GdkWindow *window);
 GtkWidget *gtk_window_get_focus(GtkWidget *window);
 /* The app's main menu in the desktop's menu bar (AMainMenuBar.m): GIO's
  * menu models and actions, exported on the session bus as org.gtk.Menus and

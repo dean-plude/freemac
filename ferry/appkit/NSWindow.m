@@ -52,6 +52,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSWindowStyleMask _style;
     NSString *_title;
     NSString *_miniwindowTitle;
+    NSImage *_miniwindowImage;
     NSView *_contentView;
     NSView *_frameView;               /* AMakeWindowFrameView, made when asked */
     id _delegate;
@@ -90,6 +91,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSToolbar *_toolbar;
     NSView *_toolbarView, *_overlay;
     CGFloat _toolbarHeight;
+    BOOL _frameUnsettled; /* a titled window not yet given a frame (see setFrame:display:) */
     NSWindowToolbarStyle _toolbarStyle;
     /* sheets: the one shown and those waiting their turn; as a sheet, its
      * window (not retained), its handler and whether it is drawn there */
@@ -196,6 +198,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
         return nil;
     _frame = rect;
     _style = style;
+    _frameUnsettled = (style & NSWindowStyleMaskTitled) != 0;
     _title = @"";
     _number = next_number++;
     _released = ![self isKindOfClass:[NSPanel class]];
@@ -256,6 +259,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     [_toolbarView release];
     [_title release];
     [_miniwindowTitle release];
+    [_miniwindowImage release];
     [_background release];
     [_autosaveName release];
     [_sheet release];
@@ -294,6 +298,15 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSString *old = _miniwindowTitle;
     _miniwindowTitle = [title copy];
     [old release];
+}
+/* the picture the Dock shows for the window while it's minimized: kept,
+ * as there is no Dock picture of a window here (freemac 1.NEXT: Java) */
+- (NSImage *)miniwindowImage { return _miniwindowImage; }
+- (void)setMiniwindowImage:(NSImage *)image
+{
+    [image retain];
+    [_miniwindowImage release];
+    _miniwindowImage = image;
 }
 /* The thick bottom or top border of textured windows: kept, but drawn as
  * part of the window's ordinary background. */
@@ -737,6 +750,7 @@ static char default_cell_key;
 {
     if (NSEqualSizes(size, _frame.size))
         return;
+    _frameUnsettled = NO;
     _frame.size = size;
     [_contentView setFrameSize:NSMakeSize(size.width, fmax(size.height - _toolbarHeight, 0))];
     [_toolbarView setFrame:NSMakeRect(0, size.height - _toolbarHeight, size.width, _toolbarHeight)];
@@ -867,6 +881,16 @@ static BOOL places_own_windows(void)
         _gtkWanted = frame.size, _gtkWantedTries = 0;
         [self _askSize];
     }
+    /* On a Mac a titled window's frame is taller than the content rect it
+     * was made with, by its title bar, so the first frame a program sets to
+     * that rect resizes it. Java makes its windows with the frame it wants
+     * as their content rect, then sets that frame, and makes its drawing
+     * surface only when it hears of the resize (freemac 1.NEXT, Logisim):
+     * here frame and content are the same, so it is told all the same. */
+    BOOL first = _frameUnsettled;
+    _frameUnsettled = NO;
+    if (first && NSEqualSizes(frame.size, _frame.size))
+        [self _post:NSWindowDidResizeNotification selector:@selector(windowDidResize:)];
     [self _resizedTo:frame.size];
     if (moved)
         [self _placeGtk];
@@ -1291,8 +1315,10 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
             [self _occlusionChanged];
     }
     [self _makeGtk];
-    if (_gtk && _alpha > 0)
+    if (_gtk && _alpha > 0) {
         gtk_window_present(_gtk);
+        [self _raiseWhatStaysAbove];
+    }
     /* the children put away with it come back, above it */
     for (NSWindow *c in [[_children copy] autorelease])
         if (c->_hiddenWithParent || !was) {
@@ -1308,6 +1334,33 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
         gtk_window_present(modal->_gtk);
     if (!was)
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOnScreenNotification object:self];
+}
+/* On a Mac a window brought forward stays under its own child windows and
+ * under the app's windows at a higher level: Avalonia orders its main window
+ * front again just after opening a menu, which is a window of its own (freemac
+ * 1.NEXT, for UVtools). Those are raised again here, without the keys. */
+static void raise_gtk(NSWindow *w)
+{
+    GdkWindow *g = w->_gtk ? gtk_widget_get_window(w->_gtk) : NULL;
+    if (g)
+        gdk_window_raise(g);
+}
+- (void)_raiseChildren
+{
+    for (NSWindow *c in [[_children copy] autorelease])
+        if (c->_visible && c->_alpha > 0) {
+            raise_gtk(c);
+            [c _raiseChildren];
+        }
+}
+- (void)_raiseWhatStaysAbove
+{
+    [self _raiseChildren];
+    for (NSWindow *w in [NSApp windows])
+        if (w != self && w->_visible && w->_alpha > 0 && w->_level > _level && ![self _isChildOf:w]) {
+            raise_gtk(w);
+            [w _raiseChildren];
+        }
 }
 - (BOOL)_isChildOf:(NSWindow *)w
 {

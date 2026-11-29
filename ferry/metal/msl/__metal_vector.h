@@ -304,11 +304,22 @@ __FERRY_SNAMES(ushort) __FERRY_SNAMES(char) __FERRY_SNAMES(uchar) __FERRY_SNAMES
     typedef t##4x2 simd_##t##4x2; typedef t##4x3 simd_##t##4x3; typedef t##4x4 simd_##t##4x4;
 __FERRY_SMNAMES(float) __FERRY_SMNAMES(half)
 #undef __FERRY_SMNAMES
+/* Metal declares every scalar, vector, packed and matrix name in namespace
+ * metal too; naga, wgpu's shader translator, spells them all that way
+ * ("using metal::uint;", metal::float3x2), as Lapce's shaders do
+ * (freemac 1.NEXT). */
 namespace metal {
-using ::float2; using ::float3; using ::float4; using ::half2; using ::half3; using ::half4;
-using ::int2; using ::int3; using ::int4; using ::uint2; using ::uint3; using ::uint4;
-using ::bool2; using ::bool3; using ::bool4;
-using ::float2x2; using ::float3x3; using ::float4x4;
+using ::uchar; using ::ushort; using ::uint;
+#define __FERRY_MVNAMES(n) using ::n##2; using ::n##3; using ::n##4; \
+    using ::packed_##n##2; using ::packed_##n##3; using ::packed_##n##4;
+__FERRY_MVNAMES(float) __FERRY_MVNAMES(half) __FERRY_MVNAMES(int) __FERRY_MVNAMES(uint)
+__FERRY_MVNAMES(short) __FERRY_MVNAMES(ushort) __FERRY_MVNAMES(char) __FERRY_MVNAMES(uchar)
+__FERRY_MVNAMES(bool) __FERRY_MVNAMES(long) __FERRY_MVNAMES(ulong)
+#undef __FERRY_MVNAMES
+#define __FERRY_MMNAMES(t) using ::t##2x2; using ::t##2x3; using ::t##2x4; using ::t##3x2; using ::t##3x3; \
+    using ::t##3x4; using ::t##4x2; using ::t##4x3; using ::t##4x4;
+__FERRY_MMNAMES(float) __FERRY_MMNAMES(half)
+#undef __FERRY_MMNAMES
 }
 
 /* ferry-mslc passes each side of a ?: in a program's code through this. In

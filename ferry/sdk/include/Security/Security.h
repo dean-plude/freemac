@@ -16,6 +16,8 @@
  *   transforms that read, digest and check a signature (SecTransform),
  *   also by this system's OpenSSL;
  * - authorization (Authorization.h), which never grants a right.
+ * - Secure Transport (SecureTransport.h): TLS clients over the program's
+ *   own read and write functions, by this system's OpenSSL.
  *
  * In Ferry every Security object is also an Objective-C object, so
  * CFRetain, CFRelease and CFEqual work on them. */
@@ -284,6 +286,7 @@ typedef struct SecKeychainAttributeList {
 
 /* The user's one keychain; a keychain argument may be NULL for it. */
 OSStatus SecKeychainCopyDefault(SecKeychainRef *keychain);
+OSStatus SecKeychainItemCopyKeychain(SecKeychainItemRef item, SecKeychainRef *keychain);
 OSStatus SecKeychainSetUserInteractionAllowed(Boolean state);
 OSStatus SecKeychainGetUserInteractionAllowed(Boolean *state);
 
@@ -518,6 +521,17 @@ bool SecTrustEvaluateWithError(SecTrustRef trust, CFErrorRef *error);
 OSStatus SecTrustEvaluate(SecTrustRef trust, SecTrustResultType *result);
 OSStatus SecTrustEvaluateAsyncWithError(SecTrustRef trust, dispatch_queue_t queue,
                                         void (^result)(SecTrustRef trust, bool trusted, CFErrorRef error));
+/* (freemac 1.NEXT, .NET) */
+SecPolicyRef SecPolicyCreateRevocation(CFOptionFlags revocationFlags);
+enum {
+    kSecRevocationOCSPMethod = 1 << 0, kSecRevocationCRLMethod = 1 << 1, kSecRevocationPreferCRL = 1 << 2,
+    kSecRevocationRequirePositiveResponse = 1 << 3, kSecRevocationNetworkAccessDisabled = 1 << 4,
+    kSecRevocationUseAnyAvailableMethod = kSecRevocationOCSPMethod | kSecRevocationCRLMethod,
+};
+OSStatus SecTrustSetNetworkFetchAllowed(SecTrustRef trust, Boolean allowFetch);
+OSStatus SecTrustGetNetworkFetchAllowed(SecTrustRef trust, Boolean *allowFetch);
+extern const CFStringRef kSecTrustResultValue, kSecTrustEvaluationDate;
+CFDictionaryRef SecTrustCopyResult(SecTrustRef trust);
 OSStatus SecTrustGetTrustResult(SecTrustRef trust, SecTrustResultType *result);
 /* The chain after evaluation (evaluated first if need be), the server's own first. */
 CFIndex SecTrustGetCertificateCount(SecTrustRef trust);
@@ -894,6 +908,85 @@ OSStatus SecTrustSettingsSetTrustSettings(SecCertificateRef certRef, SecTrustSet
                                           CFTypeRef trustSettingsDictOrArray);
 OSStatus SecRequirementCopyData(SecRequirementRef requirement, SecCSFlags flags, CFDataRef *data);
 OSStatus SecRequirementCreateWithData(CFDataRef data, SecCSFlags flags, SecRequirementRef *requirement);
+
+/* ---- Secure Transport (SecureTransport.h, CipherSuite.h), freemac 1.NEXT ----------- *
+ * TLS over the program's own read and write functions, on this system's
+ * OpenSSL (libssl). Client side only; the server's certificates are
+ * checked by Ferry's SecTrust against this system's authorities, or left
+ * to the program after errSSLPeerAuthCompleted when it asks to break on
+ * server authentication. A client certificate is not supported. */
+typedef struct SSLContext *SSLContextRef;
+typedef const void *SSLConnectionRef;
+typedef uint32_t SSLCipherSuite;
+typedef enum { kSSLServerSide = 0, kSSLClientSide = 1 } SSLProtocolSide;
+typedef enum { kSSLStreamType = 0, kSSLDatagramType = 1 } SSLConnectionType;
+typedef enum { kSSLIdle = 0, kSSLHandshake = 1, kSSLConnected = 2, kSSLClosed = 3, kSSLAborted = 4 } SSLSessionState;
+typedef enum {
+    kSSLProtocolUnknown = 0, kSSLProtocol3 = 2, kTLSProtocol1 = 4, kTLSProtocol11 = 7, kTLSProtocol12 = 8,
+    kDTLSProtocol1 = 9, kTLSProtocol13 = 10, kDTLSProtocol12 = 11, kTLSProtocolMaxSupported = 999,
+    kSSLProtocol2 = 1, kSSLProtocol3Only = 3, kTLSProtocol1Only = 5, kSSLProtocolAll = 6
+} SSLProtocol;
+typedef enum {
+    kSSLSessionOptionBreakOnServerAuth = 0, kSSLSessionOptionBreakOnCertRequested = 1,
+    kSSLSessionOptionBreakOnClientAuth = 2, kSSLSessionOptionFalseStart = 3, kSSLSessionOptionSendOneByteRecord = 4,
+    kSSLSessionOptionAllowServerIdentityChange = 5, kSSLSessionOptionFallback = 6,
+    kSSLSessionOptionBreakOnClientHello = 7, kSSLSessionOptionAllowRenegotiation = 8,
+    kSSLSessionOptionEnableSessionTickets = 9
+} SSLSessionOption;
+typedef enum { kNeverAuthenticate = 0, kAlwaysAuthenticate = 1, kTryAuthenticate = 2 } SSLAuthenticate;
+typedef enum { kSSLClientCertNone = 0, kSSLClientCertRequested = 1, kSSLClientCertSent = 2, kSSLClientCertRejected = 3 } SSLClientCertificateState;
+enum {
+    errSSLProtocol = -9800, errSSLNegotiation = -9801, errSSLFatalAlert = -9802, errSSLWouldBlock = -9803,
+    errSSLSessionNotFound = -9804, errSSLClosedGraceful = -9805, errSSLClosedAbort = -9806,
+    errSSLXCertChainInvalid = -9807, errSSLBadCert = -9808, errSSLCrypto = -9809, errSSLInternal = -9810,
+    errSSLModuleAttach = -9811, errSSLUnknownRootCert = -9812, errSSLNoRootCert = -9813,
+    errSSLCertExpired = -9814, errSSLCertNotYetValid = -9815, errSSLClosedNoNotify = -9816,
+    errSSLBufferOverflow = -9817, errSSLBadCipherSuite = -9818, errSSLPeerUnexpectedMsg = -9819,
+    errSSLPeerBadRecordMac = -9820, errSSLPeerHandshakeFail = -9824, errSSLIllegalParam = -9830,
+    errSSLHostNameMismatch = -9843, errSSLConnectionRefused = -9844, errSSLDecryptionFail = -9845,
+    errSSLBadRecordMac = -9846, errSSLRecordOverflow = -9847, errSSLBadConfiguration = -9848,
+    errSSLUnexpectedRecord = -9849, errSSLWeakPeerEphemeralDHKey = -9850, errSSLClientHelloReceived = -9851,
+    errSSLPeerAuthCompleted = -9841, errSSLClientCertRequested = -9842,
+    errSSLServerAuthCompleted = -9841
+};
+typedef OSStatus (*SSLReadFunc)(SSLConnectionRef connection, void *data, size_t *dataLength);
+typedef OSStatus (*SSLWriteFunc)(SSLConnectionRef connection, const void *data, size_t *dataLength);
+CFTypeID SSLContextGetTypeID(void);
+SSLContextRef SSLCreateContext(CFAllocatorRef alloc, SSLProtocolSide protocolSide, SSLConnectionType connectionType)
+    CF_RETURNS_RETAINED;
+OSStatus SSLNewContext(Boolean isServer, SSLContextRef *contextPtr);
+OSStatus SSLDisposeContext(SSLContextRef context);
+OSStatus SSLGetSessionState(SSLContextRef context, SSLSessionState *state);
+OSStatus SSLSetSessionOption(SSLContextRef context, SSLSessionOption option, Boolean value);
+OSStatus SSLGetSessionOption(SSLContextRef context, SSLSessionOption option, Boolean *value);
+OSStatus SSLSetIOFuncs(SSLContextRef context, SSLReadFunc readFunc, SSLWriteFunc writeFunc);
+OSStatus SSLSetConnection(SSLContextRef context, SSLConnectionRef connection);
+OSStatus SSLGetConnection(SSLContextRef context, SSLConnectionRef *connection);
+OSStatus SSLSetPeerDomainName(SSLContextRef context, const char *peerName, size_t peerNameLen);
+OSStatus SSLGetPeerDomainNameLength(SSLContextRef context, size_t *peerNameLen);
+OSStatus SSLGetPeerDomainName(SSLContextRef context, char *peerName, size_t *peerNameLen);
+OSStatus SSLSetProtocolVersionMin(SSLContextRef context, SSLProtocol minVersion);
+OSStatus SSLGetProtocolVersionMin(SSLContextRef context, SSLProtocol *minVersion);
+OSStatus SSLSetProtocolVersionMax(SSLContextRef context, SSLProtocol maxVersion);
+OSStatus SSLGetProtocolVersionMax(SSLContextRef context, SSLProtocol *maxVersion);
+OSStatus SSLGetNegotiatedProtocolVersion(SSLContextRef context, SSLProtocol *protocol);
+OSStatus SSLGetNumberSupportedCiphers(SSLContextRef context, size_t *numCiphers);
+OSStatus SSLGetSupportedCiphers(SSLContextRef context, SSLCipherSuite *ciphers, size_t *numCiphers);
+OSStatus SSLGetNumberEnabledCiphers(SSLContextRef context, size_t *numCiphers);
+OSStatus SSLGetEnabledCiphers(SSLContextRef context, SSLCipherSuite *ciphers, size_t *numCiphers);
+OSStatus SSLSetEnabledCiphers(SSLContextRef context, const SSLCipherSuite *ciphers, size_t numCiphers);
+OSStatus SSLGetNegotiatedCipher(SSLContextRef context, SSLCipherSuite *cipherSuite);
+OSStatus SSLSetALPNProtocols(SSLContextRef context, CFArrayRef protocols);
+OSStatus SSLCopyALPNProtocols(SSLContextRef context, CFArrayRef *protocols);
+OSStatus SSLSetCertificate(SSLContextRef context, CFArrayRef certRefs);
+OSStatus SSLSetClientSideAuthenticate(SSLContextRef context, SSLAuthenticate auth);
+OSStatus SSLGetClientCertificateState(SSLContextRef context, SSLClientCertificateState *clientState);
+OSStatus SSLCopyPeerTrust(SSLContextRef context, SecTrustRef *trust);
+OSStatus SSLHandshake(SSLContextRef context);
+OSStatus SSLRead(SSLContextRef context, void *data, size_t dataLength, size_t *processed);
+OSStatus SSLWrite(SSLContextRef context, const void *data, size_t dataLength, size_t *processed);
+OSStatus SSLGetBufferedReadSize(SSLContextRef context, size_t *bufferSize);
+OSStatus SSLClose(SSLContextRef context);
 
 __FERRY_END
 #endif

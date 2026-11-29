@@ -186,6 +186,16 @@ double CGEventSourceGetPixelsPerLine(CGEventSourceRef source);
 void CGEventSourceSetPixelsPerLine(CGEventSourceRef source, double pixelsPerLine);
 CFTimeInterval CGEventSourceGetLocalEventsSuppressionInterval(CGEventSourceRef source);
 void CGEventSourceSetLocalEventsSuppressionInterval(CGEventSourceRef source, CFTimeInterval seconds);
+typedef uint32_t CGEventFilterMask;
+enum { kCGEventFilterMaskPermitLocalMouseEvents = 1, kCGEventFilterMaskPermitLocalKeyboardEvents = 2,
+       kCGEventFilterMaskPermitSystemDefinedEvents = 4 };
+typedef uint32_t CGEventSuppressionState;
+enum { kCGEventSuppressionStateSuppressionInterval = 0, kCGEventSuppressionStateRemoteMouseDrag = 1,
+       kCGNumberOfEventSuppressionStates = 2 };
+/* the older, system-wide forms Java's Robot sets (freemac 1.NEXT): kept, and nothing more */
+CGError CGEnableEventStateCombining(boolean_t combineState);
+CGError CGSetLocalEventsFilterDuringSuppressionState(CGEventFilterMask filter, CGEventSuppressionState state);
+CGError CGSetLocalEventsSuppressionInterval(CFTimeInterval seconds);
 /* This app's own idea of the keyboard and mouse: Wayland tells an app
  * about keys only while one of its windows has the keyboard. */
 CGEventFlags CGEventSourceFlagsState(CGEventSourceStateID stateID);
