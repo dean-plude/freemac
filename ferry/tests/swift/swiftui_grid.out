@@ -10,6 +10,7 @@ window "Grid" 192x288
   slider 0.5 at 16,163 160x21
   button "Start" at 16,192 60x32
   text "Picked: none" at 16,232 84x16
+  plain button "Picked: none" at 16,232 84x16
   text "AppKit: none, pass 1" at 16,256 129x16
 click Long
 window "Grid" 192x288
@@ -24,6 +25,7 @@ window "Grid" 192x288
   slider 0.5 at 16,163 160x21
   button "Start" at 16,192 60x32
   text "Picked: Long" at 16,232 84x16
+  plain button "Picked: Long" at 16,232 84x16
   text "AppKit: Long, pass 2" at 16,256 132x16
 click Start
 window "Grid" 192x288
@@ -38,5 +40,6 @@ window "Grid" 192x288
   slider 0.5 at 16,163 160x21
   button "Start" at 16,192 60x32
   text "Picked: started" at 16,232 96x16
+  plain button "Picked: started" at 16,232 96x16
   text "AppKit: started, pass 3" at 16,256 145x16
 exit=0

@@ -110,6 +110,7 @@ final class SceneSpec {
 public protocol Scene {
     associatedtype Body: Scene
     @SceneBuilder var body: Body { get }
+    static func _makeScene(scene: _GraphValue<Self>, inputs: _SceneInputs) -> _SceneOutputs
 }
 
 extension Never: Scene {}
@@ -129,26 +130,46 @@ func specs(_ scene: any Scene) -> [SceneSpec] {
 
 private func specsOfBody<S: Scene>(_ scene: S) -> [SceneSpec] { specs(scene.body) }
 
-public struct _TupleScene: Scene, _PrimitiveScene {
+/// Scenes listed one after another, as a scene builder makes them; as on a
+/// Mac it holds the tuple, and its scenes are read out of it.
+@frozen public struct _TupleScene<T>: Scene, _PrimitiveScene {
     public typealias Body = Never
-    let scenes: [any Scene]
-    func _specs() -> [SceneSpec] { scenes.flatMap { specs($0) } }
+    public var value: T
+    @inlinable public init(_ value: T) { self.value = value }
+    func _specs() -> [SceneSpec] {
+        Mirror(reflecting: value).children.compactMap { $0.value as? any Scene }.flatMap { specs($0) }
+    }
 }
 
 @resultBuilder
-public enum SceneBuilder {
+public struct SceneBuilder {
     public static func buildBlock<S: Scene>(_ s: S) -> S { s }
-    public static func buildBlock<S0: Scene, S1: Scene>(_ s0: S0, _ s1: S1) -> _TupleScene {
-        _TupleScene(scenes: [s0, s1])
+    public static func buildBlock<S0: Scene, S1: Scene>(_ s0: S0, _ s1: S1) -> _TupleScene<(S0, S1)> {
+        _TupleScene((s0, s1))
     }
-    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene>(_ s0: S0, _ s1: S1, _ s2: S2) -> _TupleScene {
-        _TupleScene(scenes: [s0, s1, s2])
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene>(_ s0: S0, _ s1: S1, _ s2: S2) -> _TupleScene<(S0, S1, S2)> {
+        _TupleScene((s0, s1, s2))
     }
-    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3) -> _TupleScene {
-        _TupleScene(scenes: [s0, s1, s2, s3])
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3) -> _TupleScene<(S0, S1, S2, S3)> {
+        _TupleScene((s0, s1, s2, s3))
     }
-    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene, S4: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3, _ s4: S4) -> _TupleScene {
-        _TupleScene(scenes: [s0, s1, s2, s3, s4])
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene, S4: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3, _ s4: S4) -> _TupleScene<(S0, S1, S2, S3, S4)> {
+        _TupleScene((s0, s1, s2, s3, s4))
+    }
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene, S4: Scene, S5: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3, _ s4: S4, _ s5: S5) -> _TupleScene<(S0, S1, S2, S3, S4, S5)> {
+        _TupleScene((s0, s1, s2, s3, s4, s5))
+    }
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene, S4: Scene, S5: Scene, S6: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3, _ s4: S4, _ s5: S5, _ s6: S6) -> _TupleScene<(S0, S1, S2, S3, S4, S5, S6)> {
+        _TupleScene((s0, s1, s2, s3, s4, s5, s6))
+    }
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene, S4: Scene, S5: Scene, S6: Scene, S7: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3, _ s4: S4, _ s5: S5, _ s6: S6, _ s7: S7) -> _TupleScene<(S0, S1, S2, S3, S4, S5, S6, S7)> {
+        _TupleScene((s0, s1, s2, s3, s4, s5, s6, s7))
+    }
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene, S4: Scene, S5: Scene, S6: Scene, S7: Scene, S8: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3, _ s4: S4, _ s5: S5, _ s6: S6, _ s7: S7, _ s8: S8) -> _TupleScene<(S0, S1, S2, S3, S4, S5, S6, S7, S8)> {
+        _TupleScene((s0, s1, s2, s3, s4, s5, s6, s7, s8))
+    }
+    public static func buildBlock<S0: Scene, S1: Scene, S2: Scene, S3: Scene, S4: Scene, S5: Scene, S6: Scene, S7: Scene, S8: Scene, S9: Scene>(_ s0: S0, _ s1: S1, _ s2: S2, _ s3: S3, _ s4: S4, _ s5: S5, _ s6: S6, _ s7: S7, _ s8: S8, _ s9: S9) -> _TupleScene<(S0, S1, S2, S3, S4, S5, S6, S7, S8, S9)> {
+        _TupleScene((s0, s1, s2, s3, s4, s5, s6, s7, s8, s9))
     }
 }
 
@@ -176,9 +197,9 @@ public struct Window<Content: View>: Scene, _PrimitiveScene {
 /// The app's settings window, opened from its menu.
 public struct Settings<Content: View>: Scene, _PrimitiveScene {
     public typealias Body = Never
-    let content: () -> Content
-    public init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
-    func _specs() -> [SceneSpec] { [SceneSpec(.settings, title: "Settings", content: content)] }
+    let content: Content
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    func _specs() -> [SceneSpec] { let c = content; return [SceneSpec(.settings, title: "Settings", content: { c })] }
 }
 
 public enum MenuBarExtraStyleKind { case menu, window }
@@ -251,13 +272,25 @@ extension Scene {
 
 // ---- commands: the app's menus -------------------------------------------------------------
 
-public protocol Commands {}
+/// Menus and menu items a scene adds, described by a body as views are.
+public protocol Commands {
+    associatedtype Body: Commands
+    @CommandsBuilder var body: Body { get }
+    static func _makeCommands(content: _GraphValue<Self>, inputs: _CommandsInputs) -> _CommandsOutputs
+    func _resolve(into resolved: inout _ResolvedCommands)
+}
 
-public struct _TupleCommands: Commands { let items: [any Commands] }
-public struct EmptyCommands: Commands { public init() {} }
+extension Never: Commands {}
+
+extension Commands where Body == Never {
+    public var body: Never { fatalError("\(Self.self) is made by Ferry; it has no body") }
+}
+
+public struct _TupleCommands: Commands { public typealias Body = Never; let items: [any Commands] }
+public struct EmptyCommands: Commands { public typealias Body = Never; public init() {} }
 
 @resultBuilder
-public enum CommandsBuilder {
+public struct CommandsBuilder {
     public static func buildBlock() -> EmptyCommands { EmptyCommands() }
     public static func buildBlock<C: Commands>(_ c: C) -> C { c }
     public static func buildBlock(_ cs: any Commands...) -> _TupleCommands { _TupleCommands(items: cs) }
@@ -265,6 +298,7 @@ public enum CommandsBuilder {
 
 /// A menu of the app's own, in the menu bar.
 public struct CommandMenu<Content: View>: Commands {
+    public typealias Body = Never
     let name: String
     let content: () -> Content
     public init(_ name: String, @ViewBuilder content: @escaping () -> Content) {
@@ -278,18 +312,24 @@ public enum CommandGroupPlacement { case appInfo, appSettings, appTermination, n
 /// Items added to one of the standard menus. (Ferry takes them, and does
 /// not show them yet.)
 public struct CommandGroup<Content: View>: Commands {
+    public typealias Body = Never
     public init(replacing: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {}
     public init(after: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {}
     public init(before: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {}
 }
 
-public struct SidebarCommands: Commands { public init() {} }
-public struct ToolbarCommands: Commands { public init() {} }
+public struct SidebarCommands: Commands { public typealias Body = Never; public init() {} }
+public struct ToolbarCommands: Commands { public typealias Body = Never; public init() {} }
 
 func commandMenus(_ c: any Commands) -> [(String, () -> any View)] {
     if let t = c as? _TupleCommands { return t.items.flatMap { commandMenus($0) } }
     if let m = c as? _CommandMenuItem { return [m._menu] }
-    return []
+    return commandBodyMenus(c)
+}
+
+/// An app's own Commands type: the menus its body makes.
+private func commandBodyMenus<C: Commands>(_ c: C) -> [(String, () -> any View)] {
+    C.Body.self == Never.self ? [] : commandMenus(c.body)
 }
 
 protocol _CommandMenuItem { var _menu: (String, () -> any View) { get } }
@@ -391,10 +431,17 @@ public protocol App {
 extension App {
     /// Runs the app: what @main calls.
     public static func main() {
-        let app = Self()
+        // the app's own @StateObject and the like are made once and kept
+        let core = HostCore(root: { EmptyView() })
+        let app = _attachProperties(Self(), slot: core.slot("app"),
+                                    cx: ResolveContext(host: core, path: "app", environment: EnvironmentValues()))
+        appPropertiesCore = core
         AppRunner.run(specs(app.body), name: String(describing: Self.self))
     }
 }
+
+/// Where the app's own properties are kept, for as long as it runs.
+var appPropertiesCore: HostCore?
 
 /// The app's own NSApplicationDelegate, made once, for
 /// @NSApplicationDelegateAdaptor.

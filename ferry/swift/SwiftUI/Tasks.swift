@@ -73,25 +73,47 @@ extension View {
     }
 
     /// Calls the action with each value the publisher sends while the view is there.
-    public func onReceive<P: Publisher>(_ publisher: P, perform action: @escaping (P.Output) -> Void) -> some View
+    @inlinable public func onReceive<P: Publisher>(_ publisher: P, perform action: @escaping (P.Output) -> Void) -> some View
         where P.Failure == Never {
-        _wrap { n, cx in
-            let work = cx.host.slot(cx.path).work(-4)
-            cx.host.visited.insert(cx.path)
-            if work.cancellable == nil {
-                work.cancellable = publisher.sink { action($0) }
-            }
-            return n
-        }
+        SubscriptionView(content: self, publisher: publisher, action: action)
     }
 
     /// Where the view sits against its stack's other views, by a guide of
     /// the stack's alignment; taken, and the view lines up as the stack's
     /// alignment says.
-    public func alignmentGuide(_ g: HorizontalAlignment,
-                               computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View { self }
-    public func alignmentGuide(_ g: VerticalAlignment,
-                               computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View { self }
+    @inlinable public func alignmentGuide(_ g: HorizontalAlignment,
+                                          computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View {
+        modifier(_AlignmentWritingModifier(key: g.key, computeValue: unsafeBitCast(computeValue, to: (@Sendable (ViewDimensions) -> CGFloat).self)))
+    }
+    @inlinable public func alignmentGuide(_ g: VerticalAlignment,
+                                          computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View {
+        modifier(_AlignmentWritingModifier(key: g.key, computeValue: unsafeBitCast(computeValue, to: (@Sendable (ViewDimensions) -> CGFloat).self)))
+    }
+}
+
+/// A view that calls an action with each value a publisher sends while the
+/// view is there.
+@frozen public struct SubscriptionView<PublisherType: Publisher, Content: View>: View, _PrimitiveView
+    where PublisherType.Failure == Never {
+    public typealias Body = Never
+    public var content: Content
+    public var publisher: PublisherType
+    public var action: (PublisherType.Output) -> Void
+    @inlinable public init(content: Content, publisher: PublisherType, action: @escaping (PublisherType.Output) -> Void) {
+        self.content = content
+        self.publisher = publisher
+        self.action = action
+    }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let work = cx.host.slot(cx.path).work(-4)
+        cx.host.visited.insert(cx.path)
+        if work.cancellable == nil {
+            let action = action
+            work.cancellable = publisher.sink { action($0) }
+        }
+        return n
+    }
 }
 
 /// A label beside what it labels: a value, or a control.

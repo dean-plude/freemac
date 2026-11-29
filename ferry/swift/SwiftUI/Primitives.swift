@@ -8,32 +8,58 @@ import AppKit
 
 // ---- fonts, colors, alignment -----------------------------------------------------------
 
+/// What a font is, kept in its box.
+struct _FontSpec: Hashable {
+    var size: CGFloat
+    var weight: Font.Weight
+    var design: Font.Design = .default
+}
+
+/// A font's box: as on a Mac a font is one reference to one (freemac 1.279).
+@usableFromInline final class AnyFontBox: Hashable, @unchecked Sendable {
+    let spec: _FontSpec
+    init(_ spec: _FontSpec) { self.spec = spec }
+    @usableFromInline static func == (a: AnyFontBox, b: AnyFontBox) -> Bool { a.spec == b.spec }
+    @usableFromInline func hash(into h: inout Hasher) { h.combine(spec) }
+}
+
 /// A font, by its role or its size.
-public struct Font: Hashable, Sendable {
-    public enum Weight: Hashable, Sendable {
-        case ultraLight, thin, light, regular, medium, semibold, bold, heavy, black
-        var value: CGFloat {
-            switch self {
-            case .ultraLight: return -0.8
-            case .thin: return -0.6
-            case .light: return -0.4
-            case .regular: return 0
-            case .medium: return 0.23
-            case .semibold: return 0.3
-            case .bold: return 0.4
-            case .heavy: return 0.56
-            case .black: return 0.62
-            }
-        }
+@frozen public struct Font: Hashable, Sendable {
+    /// How heavy a font's strokes are, from -1 (thinnest) to 1.
+    @frozen public struct Weight: Hashable, Sendable {
+        @usableFromInline var value: CGFloat
+        init(value: CGFloat) { self.value = value }
+        public static let ultraLight = Weight(value: -0.8)
+        public static let thin = Weight(value: -0.6)
+        public static let light = Weight(value: -0.4)
+        public static let regular = Weight(value: 0)
+        public static let medium = Weight(value: 0.23)
+        public static let semibold = Weight(value: 0.3)
+        public static let bold = Weight(value: 0.4)
+        public static let heavy = Weight(value: 0.56)
+        public static let black = Weight(value: 0.62)
     }
     public enum Design: Hashable, Sendable { case `default`, serif, rounded, monospaced }
     public enum TextStyle: Hashable, Sendable {
         case largeTitle, title, title2, title3, headline, subheadline, body, callout, footnote, caption, caption2
     }
 
-    var size: CGFloat
-    var weight: Weight
-    var design: Design = .default
+    @usableFromInline let provider: AnyFontBox
+    init(size: CGFloat, weight: Weight, design: Design = .default) {
+        provider = AnyFontBox(_FontSpec(size: size, weight: weight, design: design))
+    }
+    var size: CGFloat {
+        get { provider.spec.size }
+        set { self = Font(size: newValue, weight: weight, design: design) }
+    }
+    var weight: Weight {
+        get { provider.spec.weight }
+        set { self = Font(size: size, weight: newValue, design: design) }
+    }
+    var design: Design {
+        get { provider.spec.design }
+        set { self = Font(size: size, weight: weight, design: newValue) }
+    }
 
     // The point sizes macOS's text styles are documented with.
     public static let largeTitle = Font(size: 26, weight: .regular)
@@ -85,21 +111,33 @@ public struct Font: Hashable, Sendable {
     }
 }
 
+/// A color's box: as on a Mac a color is one reference to one (freemac 1.279).
+@usableFromInline final class AnyColorBox: Hashable, @unchecked Sendable {
+    let kind: Color.Kind
+    init(_ kind: Color.Kind) { self.kind = kind }
+    @usableFromInline static func == (a: AnyColorBox, b: AnyColorBox) -> Bool { a.kind == b.kind }
+    @usableFromInline func hash(into h: inout Hasher) { h.combine(kind) }
+}
+
 /// A color, which is also a view that fills its room with it.
-public struct Color: View, _PrimitiveView, Hashable, Sendable {
+@frozen public struct Color: View, _PrimitiveView, Hashable, Sendable {
     public typealias Body = Never
     enum Kind: Hashable, Sendable {
         case rgb(Double, Double, Double, Double)
         case named(String)
+        case ns(NSColor)
     }
-    let kind: Kind
+    @usableFromInline let provider: AnyColorBox
+    var kind: Kind { provider.kind }
+    init(kind: Kind) { provider = AnyColorBox(kind) }
 
     public init(red: Double, green: Double, blue: Double, opacity: Double = 1) {
-        kind = .rgb(red, green, blue, opacity)
+        self.init(kind: .rgb(red, green, blue, opacity))
     }
-    public init(white: Double, opacity: Double = 1) { kind = .rgb(white, white, white, opacity) }
-    public init(_ name: String) { kind = .named(name) }
-    init(named: String) { kind = .named(named) }
+    public init(white: Double, opacity: Double = 1) { self.init(kind: .rgb(white, white, white, opacity)) }
+    public init(_ name: String) { self.init(kind: .named(name)) }
+    public init(nsColor: NSColor) { self.init(kind: .ns(nsColor)) }
+    init(named: String) { self.init(kind: .named(named)) }
 
     public static let red = Color(named: "red")
     public static let orange = Color(named: "orange")
@@ -130,6 +168,8 @@ public struct Color: View, _PrimitiveView, Hashable, Sendable {
         switch kind {
         case .rgb(let r, let g, let b, let a):
             return NSColor(srgbRed: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: CGFloat(a))
+        case .ns(let c):
+            return c
         case .named(let n):
             switch n {
             case "red": return NSColor.systemRed
@@ -146,52 +186,108 @@ public struct Color: View, _PrimitiveView, Hashable, Sendable {
     func _resolve(_ cx: ResolveContext) -> RNode { RNode(.color(self)) }
 }
 
-/// Where a view sits in room bigger than it: across and down, -1, 0 or 1.
-public struct Alignment: Hashable, Sendable {
-    let h: Int, v: Int
-    public static let center = Alignment(h: 0, v: 0)
-    public static let leading = Alignment(h: -1, v: 0)
-    public static let trailing = Alignment(h: 1, v: 0)
-    public static let top = Alignment(h: 0, v: -1)
-    public static let bottom = Alignment(h: 0, v: 1)
-    public static let topLeading = Alignment(h: -1, v: -1)
-    public static let topTrailing = Alignment(h: 1, v: -1)
-    public static let bottomLeading = Alignment(h: -1, v: 1)
-    public static let bottomTrailing = Alignment(h: 1, v: 1)
+/// Which alignment a guide is, as a Mac's SwiftUI keeps it: a number, its
+/// low bit the axis and the rest an index into the kinds of alignment the
+/// app has used (freemac 1.279). Ferry's own kinds come first, each with
+/// where it falls, -1, 0 or 1, and an app's own AlignmentIDs after them,
+/// which fall in the middle.
+@frozen public struct AlignmentKey: Hashable, Comparable {
+    let bits: UInt
+    init(bits: UInt) { self.bits = bits }
+    public static func < (a: AlignmentKey, b: AlignmentKey) -> Bool { a.bits < b.bits }
+
+    /// Where each kind falls, -1, 0 or 1, by index, and its name.
+    nonisolated(unsafe) static var kinds: [(value: Int, name: String)] = [
+        (-1, "leading"), (0, "center"), (1, "trailing"), (-1, "top"), (1, "bottom"),
+        (0, "firstTextBaseline"), (0, "lastTextBaseline"),
+        (-1, "listRowSeparatorLeading"), (1, "listRowSeparatorTrailing"),
+    ]
+    nonisolated(unsafe) static var custom: [ObjectIdentifier: Int] = [:]
+    static let lock = NSLock()
+
+    init(_ index: Int, axis: Int) { bits = UInt(index) << 1 | UInt(axis) }
+    init(id: any AlignmentID.Type, axis: Int) {
+        AlignmentKey.lock.lock(); defer { AlignmentKey.lock.unlock() }
+        let i: Int
+        if let known = AlignmentKey.custom[ObjectIdentifier(id)] { i = known } else {
+            i = AlignmentKey.kinds.count
+            AlignmentKey.kinds.append((0, String(reflecting: id)))
+            AlignmentKey.custom[ObjectIdentifier(id)] = i
+        }
+        self.init(i, axis: axis)
+    }
+    var index: Int { Int(bits >> 1) }
+    var value: Int {
+        AlignmentKey.lock.lock(); defer { AlignmentKey.lock.unlock() }
+        return index < AlignmentKey.kinds.count ? AlignmentKey.kinds[index].value : 0
+    }
+    var name: String {
+        AlignmentKey.lock.lock(); defer { AlignmentKey.lock.unlock() }
+        return index < AlignmentKey.kinds.count ? AlignmentKey.kinds[index].name : ""
+    }
+}
+
+/// Where a view sits in room bigger than it: across and down.
+@frozen public struct Alignment: Hashable, Sendable {
+    public var horizontal: HorizontalAlignment
+    public var vertical: VerticalAlignment
+    @inlinable public init(horizontal: HorizontalAlignment, vertical: VerticalAlignment) {
+        self.horizontal = horizontal
+        self.vertical = vertical
+    }
+    /// Across and down, -1, 0 or 1.
+    var h: Int { horizontal.value }
+    var v: Int { vertical.value }
+    public static let center = Alignment(horizontal: .center, vertical: .center)
+    public static let leading = Alignment(horizontal: .leading, vertical: .center)
+    public static let trailing = Alignment(horizontal: .trailing, vertical: .center)
+    public static let top = Alignment(horizontal: .center, vertical: .top)
+    public static let bottom = Alignment(horizontal: .center, vertical: .bottom)
+    public static let topLeading = Alignment(horizontal: .leading, vertical: .top)
+    public static let topTrailing = Alignment(horizontal: .trailing, vertical: .top)
+    public static let bottomLeading = Alignment(horizontal: .leading, vertical: .bottom)
+    public static let bottomTrailing = Alignment(horizontal: .trailing, vertical: .bottom)
+    public static let centerFirstTextBaseline = Alignment(horizontal: .center, vertical: .firstTextBaseline)
+    public static let centerLastTextBaseline = Alignment(horizontal: .center, vertical: .lastTextBaseline)
+    public static let leadingFirstTextBaseline = Alignment(horizontal: .leading, vertical: .firstTextBaseline)
+    public static let trailingFirstTextBaseline = Alignment(horizontal: .trailing, vertical: .firstTextBaseline)
 }
 
 /// Where views line up across a vertical stack: their leading edges,
 /// centres or trailing edges. One of an app's own (an AlignmentID's) lines
 /// them up on their centres here (freemac 1.230).
-public struct HorizontalAlignment: Hashable, Sendable {
-    let value: Int
-    let name: String
-    init(value: Int, name: String) { self.value = value; self.name = name }
-    public init(_ id: any AlignmentID.Type) { value = 0; name = String(reflecting: id) }
-    public static let leading = HorizontalAlignment(value: -1, name: "leading")
-    public static let center = HorizontalAlignment(value: 0, name: "center")
-    public static let trailing = HorizontalAlignment(value: 1, name: "trailing")
-    public static let listRowSeparatorLeading = HorizontalAlignment(value: -1, name: "listRowSeparatorLeading")
-    public static let listRowSeparatorTrailing = HorizontalAlignment(value: 1, name: "listRowSeparatorTrailing")
+@frozen public struct HorizontalAlignment: Hashable, Sendable {
+    public let key: AlignmentKey
+    init(key: AlignmentKey) { self.key = key }
+    public init(_ id: any AlignmentID.Type) { key = AlignmentKey(id: id, axis: 0) }
+    var value: Int { key.value }
+    var name: String { key.name }
+    public static let leading = HorizontalAlignment(key: AlignmentKey(0, axis: 0))
+    public static let center = HorizontalAlignment(key: AlignmentKey(1, axis: 0))
+    public static let trailing = HorizontalAlignment(key: AlignmentKey(2, axis: 0))
+    public static let listRowSeparatorLeading = HorizontalAlignment(key: AlignmentKey(7, axis: 0))
+    public static let listRowSeparatorTrailing = HorizontalAlignment(key: AlignmentKey(8, axis: 0))
 }
 
 /// Where views line up across a horizontal stack; the text baselines line
 /// up as centres do here.
-public struct VerticalAlignment: Hashable, Sendable {
-    let value: Int
-    let name: String
-    init(value: Int, name: String) { self.value = value; self.name = name }
-    public init(_ id: any AlignmentID.Type) { value = 0; name = String(reflecting: id) }
-    public static let top = VerticalAlignment(value: -1, name: "top")
-    public static let center = VerticalAlignment(value: 0, name: "center")
-    public static let bottom = VerticalAlignment(value: 1, name: "bottom")
-    public static let firstTextBaseline = VerticalAlignment(value: 0, name: "firstTextBaseline")
-    public static let lastTextBaseline = VerticalAlignment(value: 0, name: "lastTextBaseline")
+@frozen public struct VerticalAlignment: Hashable, Sendable {
+    public let key: AlignmentKey
+    init(key: AlignmentKey) { self.key = key }
+    public init(_ id: any AlignmentID.Type) { key = AlignmentKey(id: id, axis: 1) }
+    var value: Int { key.value }
+    var name: String { key.name }
+    public static let top = VerticalAlignment(key: AlignmentKey(3, axis: 1))
+    public static let center = VerticalAlignment(key: AlignmentKey(1, axis: 1))
+    public static let bottom = VerticalAlignment(key: AlignmentKey(4, axis: 1))
+    public static let firstTextBaseline = VerticalAlignment(key: AlignmentKey(5, axis: 1))
+    public static let lastTextBaseline = VerticalAlignment(key: AlignmentKey(6, axis: 1))
 }
 
 /// A kind of alignment of an app's own, and where it falls in a view by default.
 public protocol AlignmentID {
     static func defaultValue(in context: ViewDimensions) -> CGFloat
+    static func _combineExplicit(childValue: CGFloat, _ n: Int, into parentValue: inout CGFloat?)
 }
 
 /// A view's size, and where its alignments fall in it.
@@ -205,11 +301,12 @@ public struct ViewDimensions {
     public subscript(explicit guide: VerticalAlignment) -> CGFloat? { nil }
 }
 
-public enum Edge: Hashable, Sendable {
+@frozen public enum Edge: Int8, Hashable, Sendable, CaseIterable {
     case top, leading, bottom, trailing
-    public struct Set: OptionSet, Hashable, Sendable {
-        public let rawValue: Int
-        public init(rawValue: Int) { self.rawValue = rawValue }
+    @frozen public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+        public init(rawValue: Int8) { self.rawValue = rawValue }
+        public init(_ e: Edge) { rawValue = 1 << e.rawValue }
         public static let top = Set(rawValue: 1)
         public static let leading = Set(rawValue: 2)
         public static let bottom = Set(rawValue: 4)
@@ -220,11 +317,13 @@ public enum Edge: Hashable, Sendable {
     }
 }
 
-public struct EdgeInsets: Hashable, Sendable {
+@frozen public struct EdgeInsets: Hashable, Sendable {
     public var top: CGFloat, leading: CGFloat, bottom: CGFloat, trailing: CGFloat
-    public init(top: CGFloat = 0, leading: CGFloat = 0, bottom: CGFloat = 0, trailing: CGFloat = 0) {
+    @inlinable public init(top: CGFloat, leading: CGFloat, bottom: CGFloat, trailing: CGFloat) {
         self.top = top; self.leading = leading; self.bottom = bottom; self.trailing = trailing
     }
+    @inlinable public init() { self.init(top: 0, leading: 0, bottom: 0, trailing: 0) }
+    public init(_all v: CGFloat) { self.init(top: v, leading: v, bottom: v, trailing: v) }
 }
 
 // ---- text and images ---------------------------------------------------------------------
@@ -254,15 +353,22 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
 /// The key of a text in an app's strings tables (freemac 1.230). A key
 /// written with values in it, "\(n) left", is looked up as "%lld left",
 /// and the values go in the text the table gives.
-public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation {
+@frozen public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation {
     var key: String
-    var arguments: [CVarArg] = []
+    var hasFormatting: Bool = false
+    var arguments: [FormatArgument] = []
+
+    /// A value written into a key's text.
+    @usableFromInline struct FormatArgument {
+        let value: CVarArg
+    }
 
     public init(_ value: String) { key = value }
     public init(stringLiteral value: String) { key = value }
     public init(stringInterpolation: StringInterpolation) {
         key = stringInterpolation.key
-        arguments = stringInterpolation.arguments
+        hasFormatting = true
+        arguments = stringInterpolation.arguments.map { FormatArgument(value: $0) }
     }
 
     public struct StringInterpolation: StringInterpolationProtocol {
@@ -279,46 +385,114 @@ public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation {
             key += "%@"
             arguments.append(String(describing: value) as NSString)
         }
+        /// A number written with a printf format of the app's own: "%.1f".
+        public mutating func appendInterpolation<T: _FormatSpecifiable>(_ value: T, specifier: String) {
+            key += specifier
+            arguments.append(value._arg)
+        }
     }
 
     func resolved(table: String?, bundle: Bundle) -> String {
         let found = bundle.localizedString(forKey: key, value: key, table: table) ?? key
-        return arguments.isEmpty ? found.replacingOccurrences(of: "%%", with: "%") : String(format: found, arguments: arguments)
+        return arguments.isEmpty ? found.replacingOccurrences(of: "%%", with: "%")
+            : String(format: found, arguments: arguments.map { $0.value })
     }
 
     public static func == (a: LocalizedStringKey, b: LocalizedStringKey) -> Bool { a.key == b.key }
 }
 
-/// Words on the screen.
-public struct Text: View, _PrimitiveView, _TitleView {
-    public typealias Body = Never
-    var string: String
-    var font: Font?
-    var color: Color?
+/// Numbers an app can write into a key's text with a format of its own.
+public protocol _FormatSpecifiable: Equatable {
+    associatedtype _Arg: CVarArg
+    var _arg: _Arg { get }
+}
+extension Int: _FormatSpecifiable { public var _arg: Int { self } }
+extension Int8: _FormatSpecifiable { public var _arg: Int32 { Int32(self) } }
+extension Int16: _FormatSpecifiable { public var _arg: Int32 { Int32(self) } }
+extension Int32: _FormatSpecifiable { public var _arg: Int32 { self } }
+extension Int64: _FormatSpecifiable { public var _arg: Int64 { self } }
+extension UInt: _FormatSpecifiable { public var _arg: UInt { self } }
+extension UInt8: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) } }
+extension UInt16: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) } }
+extension UInt32: _FormatSpecifiable { public var _arg: UInt32 { self } }
+extension UInt64: _FormatSpecifiable { public var _arg: UInt64 { self } }
+extension Float: _FormatSpecifiable { public var _arg: Double { Double(self) } }
+extension Double: _FormatSpecifiable { public var _arg: Double { self } }
 
-    public init(_ s: String) { string = s }
-    public init<S: StringProtocol>(_ s: S) { string = String(s) }
-    public init(verbatim s: String) { string = s }
+/// A text's words, when they aren't given verbatim.
+@usableFromInline class AnyTextStorage {
+    let string: String
+    init(_ string: String) { self.string = string }
+}
+
+/// Words on the screen. As on a Mac (freemac 1.279) a text holds its words
+/// and the changes made to how they look, in order.
+@frozen public struct Text: View, _PrimitiveView, _TitleView {
+    public typealias Body = Never
+    @usableFromInline @frozen enum Storage {
+        case verbatim(String)
+        case anyTextStorage(AnyTextStorage)
+    }
+    @usableFromInline @frozen enum Modifier {
+        case color(Color?)
+        case font(Font?)
+        case italic
+        case weight(Font.Weight?)
+        case kerning(CGFloat)
+        case tracking(CGFloat)
+        case baseline(CGFloat)
+        case rounded
+        case anyTextModifier(AnyObject)
+    }
+    @usableFromInline var storage: Storage
+    @usableFromInline var modifiers: [Modifier] = []
+
+    @inlinable public init(verbatim content: String) { storage = .verbatim(content) }
+    public init(_ s: String) { storage = .verbatim(s) }
+    public init<S: StringProtocol>(_ s: S) { storage = .verbatim(String(s)) }
     /// The text a key gives in a strings table of the bundle (the main
     /// one unless another is given), or the key itself.
     public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil) {
-        string = key.resolved(table: tableName, bundle: bundle ?? Bundle.main)
+        storage = .anyTextStorage(AnyTextStorage(key.resolved(table: tableName, bundle: bundle ?? Bundle.main)))
+    }
+
+    var string: String {
+        switch storage {
+        case .verbatim(let s): return s
+        case .anyTextStorage(let t): return t.string
+        }
+    }
+    var font: Font? {
+        var f: Font?
+        for m in modifiers {
+            switch m {
+            case .font(let x): f = x
+            case .weight(let w): f = (f ?? .body).weight(w ?? .regular)
+            default: break
+            }
+        }
+        return f
+    }
+    var color: Color? {
+        var c: Color?
+        for case .color(let x) in modifiers { c = x }
+        return c
     }
 
     var _title: String { string }
 
-    public func font(_ f: Font?) -> Text { var t = self; t.font = f; return t }
-    public func bold() -> Text { var t = self; t.font = (t.font ?? .body).bold(); return t }
-    public func fontWeight(_ w: Font.Weight?) -> Text { var t = self; t.font = (t.font ?? .body).weight(w ?? .regular); return t }
-    public func italic() -> Text { self }
+    func adding(_ m: Modifier) -> Text { var t = self; t.modifiers.append(m); return t }
+    public func font(_ f: Font?) -> Text { adding(.font(f)) }
+    public func bold() -> Text { adding(.weight(.bold)) }
+    public func fontWeight(_ w: Font.Weight?) -> Text { adding(.weight(w)) }
+    public func italic() -> Text { adding(.italic) }
     public func monospacedDigit() -> Text { self }
-    public func foregroundColor(_ c: Color?) -> Text { var t = self; t.color = c; return t }
+    public func foregroundColor(_ c: Color?) -> Text { adding(.color(c)) }
 
     public static func + (a: Text, b: Text) -> Text {
-        var t = a
-        t.string += b.string
-        return t
+        Text(storage: .anyTextStorage(AnyTextStorage(a.string + b.string)), modifiers: a.modifiers)
     }
+    init(storage: Storage, modifiers: [Modifier]) { self.storage = storage; self.modifiers = modifiers }
 
     func _resolve(_ cx: ResolveContext) -> RNode {
         let n = RNode(.text(string))
@@ -331,11 +505,12 @@ public struct Text: View, _PrimitiveView, _TitleView {
 /// A picture. Ferry has no symbol images of its own, and Apple's may not be
 /// used, so a symbol's name stands for one of a few drawn characters, or
 /// for nothing.
-public struct Image: View, _PrimitiveView, _TitleView {
+@frozen public struct Image: View, _PrimitiveView, _TitleView {
     public typealias Body = Never
-    let name: String
-    public init(systemName: String) { name = systemName }
-    public init(_ name: String) { self.name = name }
+    @usableFromInline let provider: AnyImageProviderBox
+    var name: String { provider.name }
+    public init(systemName: String) { provider = AnyImageProviderBox(systemName) }
+    public init(_ name: String) { provider = AnyImageProviderBox(name) }
 
     var _title: String { "" }
 
@@ -359,6 +534,12 @@ public struct Image: View, _PrimitiveView, _TitleView {
     }
 
     func _resolve(_ cx: ResolveContext) -> RNode { RNode(.image(name)) }
+}
+
+/// An image's box: as on a Mac an image is one reference to one (freemac 1.279).
+@usableFromInline class AnyImageProviderBox {
+    let name: String
+    init(_ name: String) { self.name = name }
 }
 
 /// A title with an icon.
@@ -501,27 +682,34 @@ extension SecureField where Label == Text {
     }
 }
 
-/// A slider over a range of numbers.
-public struct Slider<Label: View>: View, _PrimitiveView {
+/// A slider over a range of numbers. As on a Mac it has a label and a
+/// label for its values (a Mac shows them only in a form; Ferry not yet).
+public struct Slider<Label: View, ValueLabel: View>: View, _PrimitiveView {
     public typealias Body = Never
     let value: Binding<Double>
     let range: ClosedRange<Double>
+    let onEditingChanged: (Bool) -> Void
+    init<V: BinaryFloatingPoint>(_value value: Binding<V>, in range: ClosedRange<V>,
+                                 onEditingChanged: @escaping (Bool) -> Void) where V.Stride: BinaryFloatingPoint {
+        self.value = Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = V($0) })
+        self.range = Double(range.lowerBound)...Double(range.upperBound)
+        self.onEditingChanged = onEditingChanged
+    }
     func _resolve(_ cx: ResolveContext) -> RNode { RNode(.slider(value, range)) }
 }
 
-extension Slider where Label == EmptyView {
-    public init<V: BinaryFloatingPoint>(value: Binding<V>, in range: ClosedRange<V> = 0...1) where V.Stride: BinaryFloatingPoint {
-        self.value = Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = V($0) })
-        self.range = Double(range.lowerBound)...Double(range.upperBound)
+extension Slider where Label == EmptyView, ValueLabel == EmptyView {
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in range: ClosedRange<V> = 0...1,
+                                        onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint {
+        self.init(_value: value, in: range, onEditingChanged: onEditingChanged)
     }
 }
 
-extension Slider {
-    /// (A Mac's slider shows its label only in a form; Ferry's not yet.)
+extension Slider where ValueLabel == EmptyView {
     public init<V: BinaryFloatingPoint>(value: Binding<V>, in range: ClosedRange<V> = 0...1,
+                                        onEditingChanged: @escaping (Bool) -> Void = { _ in },
                                         @ViewBuilder label: () -> Label) where V.Stride: BinaryFloatingPoint {
-        self.value = Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = V($0) })
-        self.range = Double(range.lowerBound)...Double(range.upperBound)
+        self.init(_value: value, in: range, onEditingChanged: onEditingChanged)
     }
 }
 
@@ -547,6 +735,10 @@ extension Stepper {
         self.label = label()
         up = { if value.wrappedValue.advanced(by: step) <= range.upperBound { value.wrappedValue = value.wrappedValue.advanced(by: step) } }
         down = { if value.wrappedValue.advanced(by: -step) >= range.lowerBound { value.wrappedValue = value.wrappedValue.advanced(by: -step) } }
+    }
+    public init<V: Strideable>(value: Binding<V>, in range: ClosedRange<V>, step: V.Stride = 1,
+                               onEditingChanged: @escaping (Bool) -> Void = { _ in }, @ViewBuilder label: () -> Label) {
+        self.init(value: value, in: range, step: step, label: label)
     }
     public init(@ViewBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?) {
         title = ""
@@ -595,7 +787,10 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
             for c in n.children { walk(c) }
         }
         walk(tree)
-        let selected = tags.firstIndex(of: AnyHashable(selection.wrappedValue)) ?? -1
+        // (an app built for a Mac tags each choice as itself and as an
+        // optional, for a selection of either type; they match either way)
+        let current = _unwrapped(AnyHashable(selection.wrappedValue))
+        let selected = tags.firstIndex { _unwrapped($0) == current } ?? -1
         let sel = selection
         let node = RNode(.picker(title, titles, selected, { i in
             if i >= 0 && i < tags.count, let v = tags[i].base as? SelectionValue { sel.wrappedValue = v }
@@ -606,9 +801,24 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
     }
 }
 
+/// A tag or selection with any optional taken off, so that .some(x) and x match.
+func _unwrapped(_ h: AnyHashable) -> AnyHashable {
+    if let o = h.base as? _OptionalHashable, let w = o._wrappedHashable { return _unwrapped(w) }
+    return h
+}
+protocol _OptionalHashable { var _wrappedHashable: AnyHashable? { get } }
+extension Optional: _OptionalHashable where Wrapped: Hashable {
+    var _wrappedHashable: AnyHashable? { map { AnyHashable($0) } }
+}
+
 extension Picker where Label == Text {
-    public init(_ title: String, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {
-        self.title = title
+    public init<S: StringProtocol>(_ title: S, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {
+        self.title = String(title)
+        self.selection = selection
+        self.content = content()
+    }
+    public init(_ titleKey: LocalizedStringKey, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {
+        self.title = titleKey.resolved(table: nil, bundle: Bundle.main)
         self.selection = selection
         self.content = content()
     }
@@ -632,10 +842,10 @@ extension ProgressView where Label == EmptyView, CurrentValueLabel == EmptyView 
 }
 
 /// Room that grows along its stack.
-public struct Spacer: View, _PrimitiveView {
+@frozen public struct Spacer: View, _PrimitiveView {
     public typealias Body = Never
-    let minLength: CGFloat?
-    public init(minLength: CGFloat? = nil) { self.minLength = minLength }
+    public var minLength: CGFloat?
+    @inlinable public init(minLength: CGFloat? = nil) { self.minLength = minLength }
     func _resolve(_ cx: ResolveContext) -> RNode { RNode(.spacer(minLength)) }
 }
 
@@ -648,51 +858,11 @@ public struct Divider: View, _PrimitiveView {
 
 // ---- stacks and containers ---------------------------------------------------------------
 
-/// Views one above the other.
-public struct VStack<Content: View>: View, _PrimitiveView {
-    public typealias Body = Never
-    let alignment: HorizontalAlignment
-    let spacing: CGFloat?
-    let content: Content
-    public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
-        self.alignment = alignment
-        self.spacing = spacing
-        self.content = content()
-    }
-    func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.vertical, spacing ?? Layout.defaultSpacing, alignment: alignment.value), children: [cx.resolve(content, at: 0)])
-    }
-}
-
-/// Views side by side.
-public struct HStack<Content: View>: View, _PrimitiveView {
-    public typealias Body = Never
-    let alignment: VerticalAlignment
-    let spacing: CGFloat?
-    let content: Content
-    public init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
-        self.alignment = alignment
-        self.spacing = spacing
-        self.content = content()
-    }
-    func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.horizontal, spacing ?? Layout.defaultSpacing, alignment: alignment.value), children: [cx.resolve(content, at: 0)])
-    }
-}
-
-/// Views on top of one another.
-public struct ZStack<Content: View>: View, _PrimitiveView {
-    public typealias Body = Never
-    let content: Content
-    public init(alignment: Alignment = .center, @ViewBuilder content: () -> Content) { self.content = content() }
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.zstack, children: [cx.resolve(content, at: 0)]) }
-}
-
-public enum Axis: Hashable, Sendable {
+@frozen public enum Axis: Int8, Hashable, Sendable, CaseIterable {
     case horizontal, vertical
-    public struct Set: OptionSet, Hashable, Sendable {
-        public let rawValue: Int
-        public init(rawValue: Int) { self.rawValue = rawValue }
+    @frozen public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+        public init(rawValue: Int8) { self.rawValue = rawValue }
         public static let horizontal = Set(rawValue: 1)
         public static let vertical = Set(rawValue: 2)
     }

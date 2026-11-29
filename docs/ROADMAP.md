@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.279 "TomatoBar's download" (done)
+
+Ferry 0.102.0: TomatoBar 3.6.1, the Pomodoro timer, from its official release rather than built from its source, is the first SwiftUI app from a real Mac download to run under Ferry. Its menu bar item opens its panel; the arrows change the intervals, the tabs switch with the chosen one marked, its switches turn, and Start runs the countdown in the menu bar and on the button.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | SwiftUI's property wrappers laid out as an app built for a Mac expects them: Binding (with its transaction), Transaction, AppStorage as a single reference, State's projected value | Ferry SwiftUI | done |
+| 2 | The controls' and modifiers' signatures a Mac's SwiftUI has: Slider and Stepper with their labels, Picker titles from a localized key, the primitive button styles, help, controlSize in the environment, pinned scrollable views, a conditional view's storage | Ferry SwiftUI | done |
+| 3 | A picker marks its choice when the app tags each one both as itself and as an optional | Ferry SwiftUI | done |
+| 4 | An object built in its maker's own memory (Swift's boxes for values passed as objects) keeps its retain count beside it; retaining one used to change the bytes before it, which broke a list of Combine's subscribers and crashed Start | Ferry Objective-C | done |
+| 5 | TomatoBar's download runs: its panel, arrows, tabs, switches and countdown | Ferry / TomatoBar | done |
+| 6 | BibDesk, the reference manager, opens a library, edits a reference and saves (see its own notes) | Ferry | done |
+
 ## 1.278 "NetNewsWire" (done)
 
 Ferry 0.101.0: NetNewsWire 6.1.10, the RSS reader, from its official download, opens its window with its sidebar of feeds and their icons, adds a feed from its New Feed sheet, lists the feed's articles in its timeline and shows the one clicked in its article view. NetNewsWire is written almost entirely in Swift with storyboards, and it links Apple's CryptoKit, which is Swift through and through, so it tested Ferry's Swift overlays harder than any app before it. This build also brings Skim, the PDF reader, on Ferry's own PDFKit.

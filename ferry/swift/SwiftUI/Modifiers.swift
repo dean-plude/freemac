@@ -36,6 +36,12 @@ public protocol ViewModifier {
     associatedtype Body: View
     typealias Content = _ViewModifier_Content<Self>
     @ViewBuilder @MainActor func body(content: Content) -> Body
+    // defaults in ABI.swift
+    static func _makeView(modifier: _GraphValue<Self>, inputs: _ViewInputs,
+                          body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs) -> _ViewOutputs
+    static func _makeViewList(modifier: _GraphValue<Self>, inputs: _ViewListInputs,
+                              body: @escaping (_Graph, _ViewListInputs) -> _ViewListOutputs) -> _ViewListOutputs
+    static func _viewListCount(inputs: _ViewListCountInputs, body: (_ViewListCountInputs) -> Int?) -> Int?
 }
 
 /// The view a ViewModifier is given to change.
@@ -45,29 +51,228 @@ public struct _ViewModifier_Content<Modifier: ViewModifier>: View, _PrimitiveVie
     func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
 }
 
-/// A view with a modifier applied.
-public struct ModifiedContent<Content: View, Modifier: ViewModifier>: View, _PrimitiveView {
-    public typealias Body = Never
+/// A view with a modifier applied; or, a Mac's SwiftUI has it, one
+/// modifier after another, which is a modifier itself.
+@frozen public struct ModifiedContent<Content, Modifier> {
     public var content: Content
     public var modifier: Modifier
-    public init(content: Content, modifier: Modifier) {
+    @inlinable public init(content: Content, modifier: Modifier) {
         self.content = content
         self.modifier = modifier
     }
-    func _resolve(_ cx: ResolveContext) -> RNode {
-        cx.attachProperties(of: modifier)
-        // Views are resolved on the main thread, where the main actor runs.
-        let body: @MainActor () -> RNode = {
-            cx.resolve(modifier.body(content: _ViewModifier_Content(view: content)), at: 0)
-        }
-        return unsafeBitCast(body, to: (() -> RNode).self)()
+}
+
+extension ModifiedContent: View where Content: View, Modifier: ViewModifier {
+    public typealias Body = Never
+}
+
+extension ModifiedContent: _PrimitiveView where Content: View, Modifier: ViewModifier {
+    func _resolve(_ cx: ResolveContext) -> RNode { _resolveModified(content, modifier, cx) }
+}
+
+extension ModifiedContent: ViewModifier where Content: ViewModifier, Modifier: ViewModifier {
+    public typealias Body = Never
+}
+
+extension ModifiedContent: _PrimitiveModifier where Content: ViewModifier, Modifier: ViewModifier {
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _resolveModified(ModifiedContent<_AnyContent, Content>(content: _AnyContent(view: content), modifier: self.content),
+                         modifier, cx)
+    }
+}
+
+/// A view of any type, as a modifier is given it.
+struct _AnyContent: View, _PrimitiveView {
+    typealias Body = Never
+    let view: any View
+    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+}
+
+/// A modifier Ferry applies itself, with no body.
+protocol _PrimitiveModifier { func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode }
+
+/// A view with a modifier applied: Ferry's own modifiers wrap the view's
+/// node, and an app's own give a body made of the view.
+func _resolveModified<M: ViewModifier>(_ content: any View, _ modifier: M, _ cx: ResolveContext) -> RNode {
+    if let p = modifier as? _PrimitiveModifier { return p._resolve(content, cx) }
+    let modifier = cx.attached(modifier)
+    // Views are resolved on the main thread, where the main actor runs.
+    let body: @MainActor () -> RNode = {
+        cx.resolve(modifier.body(content: _ViewModifier_Content(view: content)), at: 0)
+    }
+    return unsafeBitCast(body, to: (() -> RNode).self)()
+}
+
+extension ViewModifier where Body == Never {
+    public func body(content: Content) -> Never { fatalError("\(Self.self) is applied by Ferry; it has no body") }
+}
+
+extension ViewModifier {
+    @inlinable public func concat<T>(_ modifier: T) -> ModifiedContent<Self, T> {
+        ModifiedContent(content: self, modifier: modifier)
     }
 }
 
 extension View {
-    public func modifier<M: ViewModifier>(_ m: M) -> ModifiedContent<Self, M> {
-        ModifiedContent(content: self, modifier: m)
+    @inlinable public func modifier<T>(_ modifier: T) -> ModifiedContent<Self, T> {
+        ModifiedContent(content: self, modifier: modifier)
     }
+}
+
+/// A modifier that changes what a view inherits, by one of its values.
+@frozen public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var keyPath: WritableKeyPath<EnvironmentValues, Value>
+    public var value: Value
+    @inlinable public init(keyPath: WritableKeyPath<EnvironmentValues, Value>, value: Value) {
+        self.keyPath = keyPath
+        self.value = value
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        cx.environment[keyPath: keyPath] = value
+        return cx.resolve(content, at: 0)
+    }
+}
+
+/// Padding around a view: its own amount on the edges given, or the
+/// usual 16 points.
+@frozen public struct _PaddingLayout: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var edges: Edge.Set
+    public var insets: EdgeInsets?
+    @inlinable public init(edges: Edge.Set = .all, insets: EdgeInsets?) {
+        self.edges = edges
+        self.insets = insets
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let i = insets ?? EdgeInsets(_all: 16)
+        let e = NSEdgeInsets(top: edges.contains(.top) ? i.top : 0, left: edges.contains(.leading) ? i.leading : 0,
+                             bottom: edges.contains(.bottom) ? i.bottom : 0, right: edges.contains(.trailing) ? i.trailing : 0)
+        return RNode(.padding(e), children: [cx.resolve(content, at: 0)])
+    }
+}
+
+/// A frame of a fixed width, height or both.
+@frozen public struct _FrameLayout: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    let width: CGFloat?
+    let height: CGFloat?
+    let alignment: Alignment
+    @usableFromInline init(width: CGFloat?, height: CGFloat?, alignment: Alignment) {
+        self.width = width; self.height = height; self.alignment = alignment
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        RNode(.frame(width: width, height: height, minWidth: nil, maxWidth: nil,
+                     minHeight: nil, maxHeight: nil, alignment: alignment), children: [cx.resolve(content, at: 0)])
+    }
+}
+
+/// A frame between a least and a most width or height.
+@frozen public struct _FlexFrameLayout: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    let minWidth: CGFloat?
+    let idealWidth: CGFloat?
+    let maxWidth: CGFloat?
+    let minHeight: CGFloat?
+    let idealHeight: CGFloat?
+    let maxHeight: CGFloat?
+    let alignment: Alignment
+    @usableFromInline init(minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil,
+                           minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil,
+                           alignment: Alignment) {
+        self.minWidth = minWidth; self.idealWidth = idealWidth; self.maxWidth = maxWidth
+        self.minHeight = minHeight; self.idealHeight = idealHeight; self.maxHeight = maxHeight
+        self.alignment = alignment
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        RNode(.frame(width: nil, height: nil, minWidth: minWidth, maxWidth: maxWidth,
+                     minHeight: minHeight, maxHeight: maxHeight, alignment: alignment), children: [cx.resolve(content, at: 0)])
+    }
+}
+
+/// Where a view's guide of an alignment falls; taken, and the view lines
+/// up as its stack's alignment says.
+@frozen public struct _AlignmentWritingModifier: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public let key: AlignmentKey
+    @usableFromInline let computeValue: @Sendable (ViewDimensions) -> CGFloat
+    @usableFromInline init(key: AlignmentKey, computeValue: @escaping @Sendable (ViewDimensions) -> CGFloat) {
+        self.key = key
+        self.computeValue = computeValue
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+}
+
+/// Runs an action when a value is seen to differ from the last pass.
+@frozen public struct _ValueActionModifier<Value: Equatable>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var value: Value
+    public var action: (Value) -> Void
+    @inlinable public init(value: Value, action: @escaping (Value) -> Void) {
+        (self.value, self.action) = (value, action)
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let slot = cx.host.slot(cx.path)
+        cx.host.visited.insert(cx.path)
+        if let old = slot.values[-1] as? Value, old != value {
+            let (action, value) = (action, value)
+            cx.host.appearHandlers.append { action(value) }
+        }
+        slot.values[-1] = value as AnyObject
+        return n
+    }
+}
+
+/// A key a view's trait is kept under, and its value when the view has none.
+public protocol _ViewTraitKey {
+    associatedtype Value
+    static var defaultValue: Value { get }
+}
+
+/// The value a picker's choice is told apart by.
+public struct TagValueTraitKey<V: Hashable>: _ViewTraitKey {
+    @frozen public enum Value {
+        case untagged
+        case tagged(V)
+    }
+    @inlinable public static var defaultValue: Value { .untagged }
+}
+
+/// A modifier that gives a view one of its traits: its tag, say.
+@frozen public struct _TraitWritingModifier<Trait: _ViewTraitKey>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public let value: Trait.Value
+    @inlinable public init(value: Trait.Value) { self.value = value }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        // the innermost tag is the choice's own; one round it adds its optional
+        if n.tag == nil, let tag = (value as? _TagValue)?._tag { n.tag = tag }
+        return n
+    }
+}
+
+protocol _TagValue { var _tag: AnyHashable? { get } }
+extension TagValueTraitKey.Value: _TagValue {
+    var _tag: AnyHashable? { if case .tagged(let v) = self { return AnyHashable(v) }; return nil }
+}
+
+extension View {
+    @inlinable public func _trait<K: _ViewTraitKey>(_ key: K.Type, _ value: K.Value) -> some View {
+        modifier(_TraitWritingModifier<K>(value: value))
+    }
+}
+
+/// A view told apart from the one it was by an identity of the app's own.
+@frozen public struct IDView<Content: View, ID: Hashable>: View, _PrimitiveView {
+    public typealias Body = Never
+    @usableFromInline var content: Content
+    @usableFromInline var id: ID
+    @inlinable public init(_ content: Content, id: ID) {
+        self.content = content
+        self.id = id
+    }
+    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
 }
 
 // ---- layout
@@ -76,31 +281,21 @@ extension View {
     public func padding(_ length: CGFloat) -> some View { padding(.all, length) }
 
     public func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View {
-        let l = length ?? 16
-        let e = NSEdgeInsets(top: edges.contains(.top) ? l : 0, left: edges.contains(.leading) ? l : 0,
-                             bottom: edges.contains(.bottom) ? l : 0, right: edges.contains(.trailing) ? l : 0)
-        return _wrap { n, _ in RNode(.padding(e), children: [n]) }
+        modifier(_PaddingLayout(edges: edges, insets: length.map { EdgeInsets(_all: $0) }))
     }
 
-    public func padding(_ insets: EdgeInsets) -> some View {
-        let e = NSEdgeInsets(top: insets.top, left: insets.leading, bottom: insets.bottom, right: insets.trailing)
-        return _wrap { n, _ in RNode(.padding(e), children: [n]) }
-    }
+    public func padding(_ insets: EdgeInsets) -> some View { modifier(_PaddingLayout(insets: insets)) }
 
     public func frame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> some View {
-        _wrap { n, _ in
-            RNode(.frame(width: width, height: height, minWidth: nil, maxWidth: nil,
-                         minHeight: nil, maxHeight: nil, alignment: alignment), children: [n])
-        }
+        modifier(_FrameLayout(width: width, height: height, alignment: alignment))
     }
 
     public func frame(minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil,
                       minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil,
                       alignment: Alignment = .center) -> some View {
-        _wrap { n, _ in
-            RNode(.frame(width: nil, height: nil, minWidth: minWidth, maxWidth: maxWidth,
-                         minHeight: minHeight, maxHeight: maxHeight, alignment: alignment), children: [n])
-        }
+        modifier(_FlexFrameLayout(minWidth: minWidth, idealWidth: idealWidth, maxWidth: maxWidth,
+                                  minHeight: minHeight, idealHeight: idealHeight, maxHeight: maxHeight,
+                                  alignment: alignment))
     }
 
     public func fixedSize() -> some View { self }
@@ -115,11 +310,11 @@ extension View {
     public func foregroundColor(_ color: Color?) -> some View { _environment { $0.foreground = color } }
     public func foregroundStyle(_ color: Color) -> some View { _environment { $0.foreground = color } }
     public func disabled(_ disabled: Bool) -> some View { _environment { if disabled { $0.isEnabled = false } } }
-    public func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View {
-        _environment { $0[keyPath: keyPath] = value }
+    @inlinable public func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View {
+        modifier(_EnvironmentKeyWritingModifier(keyPath: keyPath, value: value))
     }
-    public func environmentObject<O: ObservableObject>(_ object: O) -> some View {
-        _environment { $0.objects[ObjectIdentifier(O.self)] = object }
+    @inlinable public func environmentObject<T: ObservableObject>(_ object: T) -> some View {
+        environment(T.environmentStore, object)
     }
     public func tint(_ color: Color?) -> some View { self }
     public func accentColor(_ color: Color?) -> some View { self }
@@ -156,21 +351,23 @@ extension View {
     public func onDisappear(perform action: (() -> Void)? = nil) -> some View { self }
 
     /// Runs when a value is seen to differ from the last pass.
-    public func onChange<V: Equatable>(of value: V, perform action: @escaping (V) -> Void) -> some View {
-        _wrap { n, cx in
-            let slot = cx.host.slot(cx.path)
-            cx.host.visited.insert(cx.path)
-            if let old = slot.values[-1] as? V, old != value {
-                cx.host.appearHandlers.append { action(value) }
-            }
-            slot.values[-1] = value as AnyObject
-            return n
-        }
+    @inlinable public func onChange<V: Equatable>(of value: V, perform action: @escaping (V) -> Void) -> some View {
+        modifier(_ValueActionModifier(value: value, action: action))
     }
 
-    public func help(_ text: String) -> some View { _wrap { n, _ in n.help = text; return n } }
-    public func tag<T: Hashable>(_ tag: T) -> some View { _wrap { n, _ in n.tag = AnyHashable(tag); return n } }
-    public func id<T: Hashable>(_ id: T) -> some View { self }
+    public func help<S: StringProtocol>(_ text: S) -> some View {
+        let text = String(text)
+        return _wrap { n, _ in n.help = text; return n }
+    }
+    public func help(_ textKey: LocalizedStringKey) -> some View {
+        let text = textKey.resolved(table: nil, bundle: Bundle.main)
+        return _wrap { n, _ in n.help = text; return n }
+    }
+    public func help(_ text: Text) -> some View { _wrap { n, _ in n.help = text.string; return n } }
+    @inlinable public func tag<V: Hashable>(_ tag: V) -> some View {
+        _trait(TagValueTraitKey<V>.self, .tagged(tag))
+    }
+    @inlinable public func id<ID: Hashable>(_ id: ID) -> some View { IDView(self, id: id) }
 
     public func navigationTitle(_ title: String) -> some View {
         _wrap { n, cx in cx.host.title = title; return n }
@@ -204,11 +401,13 @@ extension View {
     }
     /// Plain, borderless and link buttons show their label's views with no
     /// bezel (freemac 1.231); the others are push buttons.
-    public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View {
+    public func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> some View {
         let name = style is PlainButtonStyle ? "plain" : style is BorderlessButtonStyle ? "borderless"
             : style is LinkButtonStyle ? "link" : style is BorderedProminentButtonStyle ? "prominent" : ""
         return _environment { $0[_ButtonStyleKey.self] = name }
     }
+    /// (A style of the app's own is not drawn yet; its buttons stay push buttons.)
+    public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View { self }
     /// The segmented style shows a picker as a segmented control; the
     /// others as a pop-up button.
     public func pickerStyle<S: PickerStyle>(_ style: S) -> some View {
@@ -294,6 +493,12 @@ public struct KeyboardShortcut: Hashable, Sendable {
 
 public enum ControlSize: Hashable, Sendable { case mini, small, regular, large, extraLarge }
 struct _ControlSizeKey: EnvironmentKey { static let defaultValue = ControlSize.regular }
+extension EnvironmentValues {
+    public var controlSize: ControlSize {
+        get { self[_ControlSizeKey.self] }
+        set { self[_ControlSizeKey.self] = newValue }
+    }
+}
 struct _ButtonStyleKey: EnvironmentKey { static let defaultValue = "" }
 struct _ToggleStyleKey: EnvironmentKey { static let defaultValue = "" }
 
@@ -324,18 +529,21 @@ public struct ButtonToggleStyle: ToggleStyle { public init() {} }
 extension ToggleStyle where Self == ButtonToggleStyle { public static var button: ButtonToggleStyle { .init() } }
 
 public protocol ButtonStyle {}
-public struct DefaultButtonStyle: ButtonStyle { public init() {} }
-extension ButtonStyle where Self == DefaultButtonStyle { public static var automatic: DefaultButtonStyle { .init() } }
-public struct BorderedButtonStyle: ButtonStyle { public init() {} }
-extension ButtonStyle where Self == BorderedButtonStyle { public static var bordered: BorderedButtonStyle { .init() } }
-public struct BorderedProminentButtonStyle: ButtonStyle { public init() {} }
-extension ButtonStyle where Self == BorderedProminentButtonStyle { public static var borderedProminent: BorderedProminentButtonStyle { .init() } }
-public struct BorderlessButtonStyle: ButtonStyle { public init() {} }
-extension ButtonStyle where Self == BorderlessButtonStyle { public static var borderless: BorderlessButtonStyle { .init() } }
-public struct PlainButtonStyle: ButtonStyle { public init() {} }
-extension ButtonStyle where Self == PlainButtonStyle { public static var plain: PlainButtonStyle { .init() } }
-public struct LinkButtonStyle: ButtonStyle { public init() {} }
-extension ButtonStyle where Self == LinkButtonStyle { public static var link: LinkButtonStyle { .init() } }
+/// A style that makes a button whole, as Apple's built-in styles do; on a
+/// Mac the built-in styles are these (freemac 1.279).
+public protocol PrimitiveButtonStyle {}
+public struct DefaultButtonStyle: PrimitiveButtonStyle { public init() {} }
+extension PrimitiveButtonStyle where Self == DefaultButtonStyle { public static var automatic: DefaultButtonStyle { .init() } }
+public struct BorderedButtonStyle: PrimitiveButtonStyle { public init() {} }
+extension PrimitiveButtonStyle where Self == BorderedButtonStyle { public static var bordered: BorderedButtonStyle { .init() } }
+public struct BorderedProminentButtonStyle: PrimitiveButtonStyle { public init() {} }
+extension PrimitiveButtonStyle where Self == BorderedProminentButtonStyle { public static var borderedProminent: BorderedProminentButtonStyle { .init() } }
+public struct BorderlessButtonStyle: PrimitiveButtonStyle { public init() {} }
+extension PrimitiveButtonStyle where Self == BorderlessButtonStyle { public static var borderless: BorderlessButtonStyle { .init() } }
+public struct PlainButtonStyle: PrimitiveButtonStyle { public init() {} }
+extension PrimitiveButtonStyle where Self == PlainButtonStyle { public static var plain: PlainButtonStyle { .init() } }
+public struct LinkButtonStyle: PrimitiveButtonStyle { public init() {} }
+extension PrimitiveButtonStyle where Self == LinkButtonStyle { public static var link: LinkButtonStyle { .init() } }
 
 public protocol PickerStyle {}
 struct _PickerStyleKey: EnvironmentKey { static let defaultValue = "" }

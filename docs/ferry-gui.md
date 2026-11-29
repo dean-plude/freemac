@@ -3396,6 +3396,17 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## TomatoBar from its official download (freemac 1.279, Ferry 0.102.0)
+
+TomatoBar 3.6.1, the Pomodoro timer, now runs from its official release, as a user would download it, and not only built from its source by `ferry/apps/tomatobar.sh`. Its menu bar item opens its panel; the arrows beside each interval change it and it stays changed; the Intervals, Settings and Sounds tabs switch, with the chosen one marked; its switches turn; and Start runs the countdown, shown in the menu bar beside its icon and on the button. It is the first SwiftUI app from a real Mac download to run under Ferry. An app built against a Mac's SwiftUI puts some of SwiftUI's types together itself, in its own code, so Ferry's have to be laid out the same way. What it needed:
+
+- **SwiftUI's property wrappers, laid out as on a Mac.** A Binding holds its transaction, the place its value lives and the value read last; a Transaction is one reference; `@AppStorage` is a single reference that an app passes in a register. Ferry's were larger or shaped otherwise, so TomatoBar wrote past the room it had made for them. A setting changed through `@AppStorage` now redraws the views that show it.
+- **The rest of the signatures a Mac's SwiftUI has.** Slider and Stepper with their labels and editing callbacks, a Picker titled by a localized key, the primitive button styles, `help` with a string, a key or a Text, `controlSize` in the environment, pinned scrollable views, and how an if-else in a view builder stores its two sides.
+- **Tags.** An app built for a Mac tags each choice twice, as itself and as an optional, so that a picker whose selection is either can find it. Ferry's picker now matches the two, so the chosen tab is marked from the start.
+- **Objects in borrowed memory.** Swift's runtime builds the boxes it passes values in as objects inside memory of its own, with `objc_constructInstance`, so they have none of the room Ferry's runtime keeps before each object for its retain count. Retaining one changed the 16 bytes before it, which might belong to anything. After a tab switch those bytes were an entry in the list of things following TomatoBar's timer, and Start crashed telling them. Such objects now keep their count in a table beside them.
+
+Not there yet: the Settings tab's longer labels are cut short, and TomatoBar's global shortcut can't be recorded, as Ferry has no system-wide hotkeys for it yet.
+
 ## NetNewsWire reads feeds (freemac 1.278, Ferry 0.101.0)
 
 NetNewsWire 6.1.10, the RSS reader, installs from its official download and opens its window with its sidebar: the smart feeds, and the feeds it starts with, each with its icon. Its + button opens the New Feed sheet, which takes a feed's address; the feed it adds shows its unread count, its articles are listed in the timeline, and a click on one shows it in the article view, which is a web view. NetNewsWire is written almost all in Swift, with its windows in storyboards, so it leant on Ferry's Swift overlays more than any app before it. What it needed:

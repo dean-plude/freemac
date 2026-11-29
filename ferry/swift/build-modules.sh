@@ -108,6 +108,6 @@ if [ -d "$here/Combine" ]; then
     module Combine "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -lswiftDarwin -framework Foundation" "$here"/Combine/*.swift
 fi
 if [ -d "$here/SwiftUI" ]; then
-    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -framework AppKit" "$here"/SwiftUI/*.swift
+    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -framework AppKit" "$here"/SwiftUI/*.swift
 fi
 echo "build-modules: done; Ferry's Swift modules are in $res/macosx"

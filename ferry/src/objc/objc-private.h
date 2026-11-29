@@ -126,6 +126,7 @@ enum {
     RT_FUTURE = 1 << 10,
     RT_ZOMBIE = 1 << 11,            /* _NSZombie_: the class of a freed object (NSZombieEnabled) */
     RT_SWIFT_INIT = 1 << 12,        /* Swift's metadata initializer has run (freemac 1.278) */
+    RT_HEADERLESS = 1 << 13,        /* some instances were built by objc_constructInstance (freemac 1.279) */
 };
 
 Class ferry_objc_zombie_class(Class cls);
@@ -174,6 +175,9 @@ struct fobj_header {
 };
 #define OBJ_DEALLOCATING 1u
 #define OBJ_HEADER(o) ((struct fobj_header *)(o) - 1)
+/* The header of an object: before it, or for one built in memory Ferry
+ * didn't allocate (objc_constructInstance), kept beside it (nsobject.c) */
+struct fobj_header *ferry_objc_header(id obj);
 
 /* ---- small hash tables (runtime.c) ------------------------------------------ */
 

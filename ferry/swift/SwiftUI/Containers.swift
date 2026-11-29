@@ -55,6 +55,15 @@ public struct GridItem: Hashable, Sendable {
     }
 }
 
+/// Which kinds of a lazy stack's or grid's views stay in sight as it
+/// scrolls (Ferry's do not pin them yet).
+@frozen public struct PinnedScrollableViews: OptionSet {
+    public let rawValue: UInt32
+    public init(rawValue: UInt32) { self.rawValue = rawValue }
+    public static let sectionHeaders = PinnedScrollableViews(rawValue: 1 << 0)
+    public static let sectionFooters = PinnedScrollableViews(rawValue: 1 << 1)
+}
+
 /// Views in rows of as many columns as it is given.
 public struct LazyVGrid<Content: View>: View, _PrimitiveView {
     public typealias Body = Never
@@ -63,7 +72,7 @@ public struct LazyVGrid<Content: View>: View, _PrimitiveView {
     let spacing: CGFloat?
     let content: Content
     public init(columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil,
-                pinnedViews: Any? = nil, @ViewBuilder content: () -> Content) {
+                pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content) {
         self.columns = columns
         self.alignment = alignment
         self.spacing = spacing
@@ -81,7 +90,7 @@ public struct LazyVGrid<Content: View>: View, _PrimitiveView {
                                         maxHeight: nil, alignment: .leading), children: [cell])
                 }
                 return RNode(.frame(width: nil, height: nil, minWidth: nil, maxWidth: .infinity, minHeight: nil,
-                                    maxHeight: nil, alignment: Alignment(h: alignment.value, v: 0)), children: [cell])
+                                    maxHeight: nil, alignment: Alignment(horizontal: alignment, vertical: .center)), children: [cell])
             }
             rows.append(RNode(.stack(.horizontal, columns.first?.spacing ?? Layout.defaultSpacing, alignment: 0), children: row))
             i += n
@@ -120,25 +129,109 @@ public struct GridRow<Content: View>: View, _PrimitiveView {
     }
 }
 
-// ---- gestures: taken, not yet acted on
+// ---- gestures: a tap, or a tap's end, acts as a plain button does (freemac
+// 1.279); the others are taken, not yet acted on
 
-public protocol Gesture {}
+public struct _GestureInputs { init() {} }
+public struct _GestureOutputs<Value> { init() {} }
+
+/// Something the user does with the pointer over a view, and what it gives.
+public protocol Gesture {
+    associatedtype Value
+    static func _makeGesture(gesture: _GraphValue<Self>, inputs: _GestureInputs) -> _GestureOutputs<Value>
+    associatedtype Body: Gesture
+    var body: Body { get }
+}
+
+extension Gesture {
+    public static func _makeGesture(gesture: _GraphValue<Self>, inputs: _GestureInputs) -> _GestureOutputs<Value> {
+        _GestureOutputs()
+    }
+}
+
+extension Gesture where Body == Never {
+    public var body: Never { fatalError("\(Self.self) is Ferry's; it has no body") }
+}
+
+extension Never: Gesture { public typealias Value = Never }
+
+/// A gesture Ferry acts on: a tap, and what to do once it's done.
+protocol _TapGestureAction { var _tapAction: (() -> Void)? { get } }
 
 public struct TapGesture: Gesture {
-    public init(count: Int = 1) {}
-    public func onEnded(_ action: @escaping () -> Void) -> TapGesture { self }
+    public typealias Value = Void
+    public typealias Body = Never
+    public var count: Int
+    public init(count: Int = 1) { self.count = count }
 }
 
 public struct LongPressGesture: Gesture {
-    public init(minimumDuration: Double = 0.5) {}
-    public func onEnded(_ action: @escaping (Bool) -> Void) -> LongPressGesture { self }
+    public typealias Value = Bool
+    public typealias Body = Never
+    public var minimumDuration: Double
+    public var maximumDistance: CGFloat
+    public init(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10) {
+        self.minimumDuration = minimumDuration
+        self.maximumDistance = maximumDistance
+    }
+}
+
+/// A gesture, and what to do when it ends.
+public struct _EndedGesture<Content: Gesture>: Gesture, _TapGestureAction {
+    public typealias Value = Content.Value
+    public typealias Body = Never
+    let content: Content
+    let action: (Content.Value) -> Void
+    var _tapAction: (() -> Void)? {
+        guard content is TapGesture else { return nil }
+        let action = action
+        return { action(() as! Content.Value) }
+    }
+}
+
+extension Gesture {
+    public func onEnded(_ action: @escaping (Value) -> Void) -> _EndedGesture<Self> {
+        _EndedGesture(content: self, action: action)
+    }
+}
+
+/// Which gestures a view's own gesture leaves its views to act on.
+@frozen public struct GestureMask: OptionSet {
+    public let rawValue: UInt32
+    public init(rawValue: UInt32) { self.rawValue = rawValue }
+    public static let none = GestureMask([])
+    public static let gesture = GestureMask(rawValue: 1)
+    public static let subviews = GestureMask(rawValue: 2)
+    public static let all = GestureMask(rawValue: 3)
+}
+
+/// A view a tap on runs an action: the view's own nodes, with a clickable
+/// area over them, as a plain button has.
+struct _TapView<Content: View>: View, _PrimitiveView {
+    typealias Body = Never
+    let content: Content
+    let action: () -> Void
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let area = RNode(.clickArea(n.allText, action))
+        area.path = cx.path + "/tap"
+        area.enabled = cx.environment.isEnabled
+        return RNode(.layered(primary: 0, alignment: .center), children: [n, area])
+    }
 }
 
 extension View {
-    public func gesture<G: Gesture>(_ gesture: G) -> some View { self }
-    public func simultaneousGesture<G: Gesture>(_ gesture: G) -> some View { self }
-    public func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View { self }
-    public func onHover(perform action: @escaping (Bool) -> Void) -> some View { self }
+    public func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View {
+        _TapView(content: self, action: (gesture as? _TapGestureAction)?._tapAction ?? {})
+    }
+    public func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View { self }
+    public func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View { self }
+    public func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View {
+        _TapView(content: self, action: action)
+    }
+    @inlinable public func onHover(perform action: @escaping (Bool) -> Void) -> some View {
+        modifier(_HoverRegionModifier(callback: action))
+    }
     public func contentShape<S>(_ shape: S) -> some View { self }
     public func accessibilityLabel(_ label: String) -> some View { self }
     public func accessibilityLabel(_ label: Text) -> some View { self }
@@ -146,6 +239,15 @@ extension View {
     public func truncationMode(_ mode: Text.TruncationMode) -> some View { self }
     public func allowsHitTesting(_ enabled: Bool) -> some View { self }
     public func zIndex(_ value: Double) -> some View { self }
+}
+
+/// Calls back when the pointer comes over a view, or leaves it; taken, not
+/// yet called.
+@frozen public struct _HoverRegionModifier: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public let callback: (Bool) -> Void
+    @inlinable public init(callback: @escaping (Bool) -> Void) { self.callback = callback }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
 }
 
 extension Text {
