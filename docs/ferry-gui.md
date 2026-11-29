@@ -3396,6 +3396,20 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## LocalSend, the first Flutter app (freemac 1.277, Ferry 0.100.0)
+
+LocalSend 1.17.0, the app for sending files to devices on the same network, installs from its official Mac download and opens its window. It finds the network and announces itself, its Receive, Send and Settings pages open with their icons, and its Text button opens a box that takes typing. LocalSend is written in Dart with Flutter, so it is the first Flutter app under Ferry. Flutter draws its whole window itself, with Metal, into IOSurfaces it shows as a layer's contents; its Dart runtime checks the processor before anything else; and its icons come from a font it carries as data. What it needed:
+
+- **The processor, as Dart reads it.** Dart's runtime asks sysctl for `machdep.cpu.features` and its neighbours and stops if they aren't there. Ferry now gives the feature lists in a Mac's words (FPU, SSE2, AVX1.0 and the rest) from the processor's own CPUID bits, with its family, model and stepping.
+- **A relative path through @rpath.** LocalSend's Dart code opens its Rust library as `rhttp.framework/rhttp`. A Mac's dyld looks for a relative path with a folder in it under the program's rpaths when it isn't found from the current folder, and Ferry now does too.
+- **Drawing that reaches the screen.** A Metal texture made on an IOSurface was a copy, so Flutter's drawing never reached the surface and the window stayed black. The texture now draws straight into the surface's memory.
+- **Fonts on every thread.** Pango's default font map is each thread's own. Flutter adds its icon font on its own thread, so the map every font is loaded from never saw it, and each icon drew as a box. A font added from data or a file now goes into the font map Ferry loads every font from.
+- **Clicks where they're made.** On a Mac a view's backing coordinates are its own, scaled to pixels with y running up, so a point in a flipped view comes out with a negative y. Flutter negates it; Ferry gave the window's coordinates, so every click landed above the window. Ferry now gives them as a Mac does.
+- **The window.** Flutter's window_manager plugin overrides `orderWindow:relativeTo:` and hides the window from there while the app starts; Ferry now sends `orderFront:` and `orderOut:` through it as a Mac does, and `setIsVisible:` doesn't go round again. The window it shows again goes where its frame was set while it was hidden. NSApp reports its occlusion state and announces changes, which Flutter waits for before drawing.
+- **The rest.** A menu bar icon in an asset catalog kept as bare LZVN, NSTextContent's content type (which Flutter sets on its text input view), and Swift's Mac overlays its plugins call: NWPathMonitor and NWPath over Ferry's Network, UTType as a Swift value, NSDictionary and NSArray from literals, `DispatchGroup.notify`, CGMutablePath's Swift methods, a Logger's `logObject`, `NSApplicationMain` for `@NSApplicationMain` apps, KVO's key-path calls and security-scoped URLs.
+
+Not there yet: sending to another device hasn't been tried (the test machine has no second device on its network), LocalSend's window has no title bar buttons because it asks for a hidden title bar, and its plugins for Photos, StoreKit and Wi-Fi names carry on without those frameworks.
+
 ## Pinta paints (freemac 1.276, Ferry 0.99.0)
 
 Pinta 3.1.2, the paint program, installs from its official Intel Mac disk image and opens its window with its toolbox, palette, canvas, Layers and History panels. The paintbrush draws, a click on the palette changes the colour, the rectangle and ellipse tools draw shapes, the text tool takes typing on the canvas, and each step appears in History. Pinta is written in C# and runs on .NET 8, with its user interface in GTK 4 and libadwaita, all shipped inside the app. That made it the first .NET app and the first GTK 4 app under Ferry. What it needed:

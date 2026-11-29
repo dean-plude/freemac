@@ -915,7 +915,15 @@ static BOOL places_own_windows(void)
         [self displayIfNeeded];
 }
 - (void)setFrame:(NSRect)frame display:(BOOL)display animate:(BOOL)animate { [self setFrame:frame display:display]; }
-- (void)setFrameOrigin:(NSPoint)origin { [self setFrame:(NSRect){origin, _frame.size} display:NO]; }
+/* only a move: a window centered or placed before its frame is set (as a
+ * Mac's is, with no resize) still hears of the first frame it is given */
+- (void)setFrameOrigin:(NSPoint)origin
+{
+    BOOL unsettled = _frameUnsettled;
+    _frameUnsettled = NO;
+    [self setFrame:(NSRect){origin, _frame.size} display:NO];
+    _frameUnsettled = unsettled;
+}
 - (void)setFrameTopLeftPoint:(NSPoint)p { [self setFrameOrigin:NSMakePoint(p.x, p.y - _frame.size.height)]; }
 - (NSPoint)cascadeTopLeftFromPoint:(NSPoint)p
 {

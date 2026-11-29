@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.277 "LocalSend" (done)
+
+Ferry 0.100.0: LocalSend 1.17.0, the app for sending files to nearby devices, from its official Mac download, opens its window, finds the network, and its Receive, Send and Settings pages work, with typing in its message box. LocalSend is written in Dart with Flutter, so it is the first Flutter app under Ferry. Flutter draws everything itself with Metal into IOSurfaces and shows them as a layer's contents, loads its icons from a font it carries as data, and has its own Dart runtime that reads the processor's features, so it tested Ferry's Metal, fonts and low-level calls together. This build also brings the apps tried since 1.276 on their own: Lapce, Kanri (a Tauri app), Logisim-evolution (Java Swing), Double Commander (Free Pascal), UVtools (Avalonia on .NET 10), TextMate and Quicksilver.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | machdep.cpu.features, extfeatures, leaf7_features, family, model and stepping, which Dart's runtime reads at start | Ferry libSystem | done |
+| 2 | dlopen of a relative path with a folder in it (rhttp.framework/rhttp) is found under the program's rpaths, as a Mac's dyld finds it | Ferry dyld | done |
+| 3 | An asset catalog picture kept as bare LZVN (LocalSend's menu bar icon) is unpacked | Ferry AppKit | done |
+| 4 | A Metal texture made on an IOSurface is the surface's memory, so what Flutter draws is what the layer shows | Ferry Metal | done |
+| 5 | NSApp's occlusion state and its notification; a subclass's orderWindow:relativeTo: sees every ordering and may hide its window from there; a window shown again goes where its frame now says | Ferry AppKit | done |
+| 6 | A font added from data on one thread is found on every thread, so Flutter's icon font draws its icons instead of boxes | Ferry Core Text | done |
+| 7 | A view's backing coordinates are its own, y up, as on a Mac, so Flutter's clicks land where they are made; NSTextContent's content type | Ferry AppKit | done |
+| 8 | Swift's Mac overlays for Flutter's plugins: NWPathMonitor (Network), UTType, NSDictionary and NSArray from literals, a group's notify, CGMutablePath, a Logger's log, NSApplicationMain and more | Ferry Swift | done |
+| 9 | LocalSend runs: its pages, its icons, clicks and typing | Ferry / LocalSend | done |
+| 10 | Lapce, Kanri, Logisim-evolution, Double Commander, UVtools, TextMate and Quicksilver, from their official downloads (see their own notes) | Ferry | done |
+
 ## 1.276 "Pinta" (done)
 
 Ferry 0.99.0: Pinta 3.1.2, the paint program, from its official Intel Mac download, opens its window and paints: brush strokes, colours from the palette, rectangles and ellipses, text typed with the text tool, layers and history. Pinta is written in C# on .NET 8 and draws with GTK 4 and libadwaita, so it is the first .NET app and the first GTK 4 app under Ferry, and it tested how much of a Mac's low-level runtime services Ferry gives: .NET's just-in-time compiler, garbage collector and debugger startup all reach far below AppKit.
