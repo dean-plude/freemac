@@ -1195,6 +1195,7 @@ Ferry 0.99.0: Pinta 3.1.2, the paint program, from its official Intel Mac downlo
 | 4 | A layer-hosting view that is flipped draws its geometry-flipped layer the Mac's way up; an IOSurface as contents is a texture, first row at the layer's lowest y, so GTK 4's OpenGL tiles and Qt's backing store are both upright | Ferry AppKit / Core Animation | done |
 | 5 | The calls GTK 4's macOS backend makes besides: preservesContentDuringLiveResize, preventWindowOrdering, colours on the pasteboard, contentsOpaque, NSData with a deallocator block | Ferry AppKit / Foundation / Core Animation | done |
 | 6 | Pinta paints: brushes, colours, shapes, text, layers and history | Ferry / Pinta | done |
+| 7 | SuperCollider 3.14.1, the audio programming app, from its official download: its IDE, help browser and interpreter run, and its sound server plays a tone through Core Audio | Ferry / SuperCollider | done |
 
 ## 1.275 "Transmission" (done)
 
