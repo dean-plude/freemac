@@ -1154,10 +1154,20 @@ static struct image *load_library(struct image *loader, const char *install_name
             found = find_framework(base + 1, path, sizeof path);
         /* A framework that is Swift through and through on a Mac, which Ferry
          * builds as one of its Swift libraries: CryptoKit's hash functions,
-         * swift/CryptoKit (freemac 1.278, NetNewsWire). */
-        if (!found && fw && base && !strcmp(base + 1, "CryptoKit"))
-            found = ferry_find_swift_library("libswiftCryptoKit.dylib", path, sizeof path);
-        else if (!strncmp(install_name, "/usr/lib/swift/", 15))
+         * swift/CryptoKit (freemac 1.278, NetNewsWire); SwiftUI and Combine,
+         * so that an app built against a Mac's SwiftUI finds Ferry's (freemac
+         * 1.279, CodeEdit and TomatoBar's own downloads). */
+        static const char *const swift_frameworks[] = {"CryptoKit", "SwiftUI", "SwiftUICore", "Combine", NULL};
+        int swift_fw = 0;
+        for (int i = 0; fw && base && swift_frameworks[i]; i++)
+            if (!strcmp(base + 1, swift_frameworks[i]))
+                swift_fw = i + 1;
+        if (!found && swift_fw) {
+            char lib[64];
+            snprintf(lib, sizeof lib, "libswift%s.dylib",
+                     !strcmp(swift_frameworks[swift_fw - 1], "SwiftUICore") ? "SwiftUI" : swift_frameworks[swift_fw - 1]);
+            found = ferry_find_swift_library(lib, path, sizeof path);
+        } else if (!strncmp(install_name, "/usr/lib/swift/", 15))
             found = ferry_find_swift_library(install_name, path, sizeof path);   /* swiftsupport.c */
         else if (base)  /* a plain library one of Ferry's frameworks serves (libIOReport.dylib) */
             for (int i = 0; framework_aliases[i].name; i++)

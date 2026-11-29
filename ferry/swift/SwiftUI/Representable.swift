@@ -18,6 +18,14 @@ public protocol NSViewRepresentable: View where Body == Never {
     func updateNSView(_ nsView: NSViewType, context: Context)
     func makeCoordinator() -> Coordinator
     static func dismantleNSView(_ nsView: NSViewType, coordinator: Coordinator)
+    // macOS 13's sizing, and a Mac's SwiftUI's own parts (defaults in ABI.swift)
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSViewType, context: Context) -> CGSize?
+    func _identifiedViewTree(in nsView: NSViewType) -> _IdentifiedViewTree
+    func _overrideSizeThatFits(_ size: inout CGSize, in proposedSize: _ProposedSize, nsView: NSViewType)
+    func _overrideLayoutTraits(_ layoutTraits: inout _LayoutTraits, for nsView: NSViewType)
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs)
+    static var _invalidatesSizeOnConstraintChanges: Bool { get }
+    static func _layoutOptions(_ provider: NSViewType) -> _PlatformViewRepresentableLayoutOptions
 }
 
 extension NSViewRepresentable where Coordinator == Void {

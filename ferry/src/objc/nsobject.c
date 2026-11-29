@@ -68,13 +68,63 @@ void *object_getIndexedIvars(id obj)
     return cls ? (char *)obj + class_rt(cls)->instance_size : NULL;
 }
 
+/* Objects built in memory of their maker's own (Swift's runtime makes its
+ * __SwiftValue boxes this way) have no header before them, so theirs is
+ * kept in a table, and their class is marked so that only its objects are
+ * looked up there. Before this, retaining one changed the 16 bytes before
+ * it: the end of whatever the heap had put there, such as an array of
+ * Combine's subscribers (freemac 1.279: TomatoBar's Start button). */
+static pthread_mutex_t headerless_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct ftable headerless;
+
+struct fobj_header *ferry_objc_header(id obj)
+{
+    if (__builtin_expect(!(class_rt(obj->isa)->flags & RT_HEADERLESS), 1))
+        return OBJ_HEADER(obj);
+    pthread_mutex_lock(&headerless_lock);
+    struct fobj_header *h = ferry_table_get(&headerless, obj);
+    pthread_mutex_unlock(&headerless_lock);
+    return h ? h : OBJ_HEADER(obj);
+}
+
+static int forget_headerless(id obj)
+{
+    if (!(class_rt(obj->isa)->flags & RT_HEADERLESS))
+        return 0;
+    pthread_mutex_lock(&headerless_lock);
+    struct fobj_header *h = ferry_table_get(&headerless, obj);
+    if (h)
+        ferry_table_put(&headerless, obj, NULL);
+    pthread_mutex_unlock(&headerless_lock);
+    free(h);
+    return h != NULL;
+}
+
 id objc_constructInstance(Class cls, void *bytes)
 {
     if (!cls || !bytes)
         return nil;
     id obj = bytes;
     obj->isa = cls;
-    return construct(cls, obj);
+    struct fobj_header *h = calloc(1, sizeof *h);
+    if (!h) {
+        fputs("ferry: out of memory\n", stderr);
+        abort();
+    }
+    pthread_mutex_lock(&headerless_lock);
+    free(ferry_table_get(&headerless, obj));     /* one that was never taken apart */
+    ferry_table_put(&headerless, obj, h);
+    pthread_mutex_unlock(&headerless_lock);
+    if (!(class_rt(cls)->flags & RT_HEADERLESS)) {
+        LOCK();
+        class_rt(cls)->flags |= RT_HEADERLESS;
+        UNLOCK();
+    }
+    if (!construct(cls, obj)) {
+        forget_headerless(obj);
+        return nil;
+    }
+    return obj;
 }
 
 void *objc_destructInstance(id obj)
@@ -92,6 +142,7 @@ void *objc_destructInstance(id obj)
      * header, so the side tables are always checked. */
     ferry_objc_assoc_clear(obj);
     ferry_objc_weak_clear(obj);
+    forget_headerless(obj);
     return obj;
 }
 
@@ -99,7 +150,13 @@ id object_dispose(id obj)
 {
     if (!obj)
         return nil;
+    /* one built in memory of its maker's: free as on a Mac, without a header */
+    int headerless = ferry_objc_header(obj) != OBJ_HEADER(obj);
     objc_destructInstance(obj);
+    if (headerless) {
+        free(obj);
+        return nil;
+    }
     /* NSZombieEnabled=YES, as on a Mac: a freed object's memory is kept and
      * its class becomes _NSZombie_<class>, so a message sent to it later
      * stops the program with what was sent, not a corrupted heap
@@ -130,14 +187,14 @@ static int has_header(id obj)
 
 static id rr_retain(id obj)
 {
-    __atomic_fetch_add(&OBJ_HEADER(obj)->extra_rc, 1, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&ferry_objc_header(obj)->extra_rc, 1, __ATOMIC_RELAXED);
     return obj;
 }
 
 /* a retain that fails once the last release has begun (for weak references) */
 static int rr_try_retain(id obj)
 {
-    struct fobj_header *h = OBJ_HEADER(obj);
+    struct fobj_header *h = ferry_objc_header(obj);
     uintptr_t rc = __atomic_load_n(&h->extra_rc, __ATOMIC_RELAXED);
     do {
         if (rc & RC_GONE)
@@ -148,7 +205,7 @@ static int rr_try_retain(id obj)
 
 static void rr_release(id obj)
 {
-    struct fobj_header *h = OBJ_HEADER(obj);
+    struct fobj_header *h = ferry_objc_header(obj);
     uintptr_t rc = __atomic_load_n(&h->extra_rc, __ATOMIC_RELAXED);
     for (;;) {
         if (rc == 0) {
@@ -169,7 +226,7 @@ static void rr_release(id obj)
 
 static uintptr_t rr_count(id obj)
 {
-    return (__atomic_load_n(&OBJ_HEADER(obj)->extra_rc, __ATOMIC_RELAXED) & ~RC_GONE) + 1;
+    return (__atomic_load_n(&ferry_objc_header(obj)->extra_rc, __ATOMIC_RELAXED) & ~RC_GONE) + 1;
 }
 
 /* Autorelease pools: one stack of objects per thread; NULL marks where each
@@ -379,8 +436,8 @@ static int is_deallocating(id obj)
     if (!has_header(obj))
         return 0;
     if (ferry_objc_has_default_rr(obj->isa))
-        return (__atomic_load_n(&OBJ_HEADER(obj)->extra_rc, __ATOMIC_ACQUIRE) & RC_GONE) ||
-               (__atomic_load_n(&OBJ_HEADER(obj)->flags, __ATOMIC_ACQUIRE) & OBJ_DEALLOCATING);
+        return (__atomic_load_n(&ferry_objc_header(obj)->extra_rc, __ATOMIC_ACQUIRE) & RC_GONE) ||
+               (__atomic_load_n(&ferry_objc_header(obj)->flags, __ATOMIC_ACQUIRE) & OBJ_DEALLOCATING);
     /* a class with its own retain/release (perhaps static objects) */
     return SEND0(BOOL, obj, SEL_isDeallocating);
 }
@@ -783,7 +840,7 @@ static BOOL i_no(id self, SEL _cmd) { (void)self; (void)_cmd; return NO; }
 static BOOL i_isDeallocating(id self, SEL _cmd)
 {
     (void)_cmd;
-    return !!(__atomic_load_n(&OBJ_HEADER(self)->flags, __ATOMIC_ACQUIRE) & OBJ_DEALLOCATING);
+    return !!(__atomic_load_n(&ferry_objc_header(self)->flags, __ATOMIC_ACQUIRE) & OBJ_DEALLOCATING);
 }
 static BOOL i_yes(id self, SEL _cmd) { (void)self; (void)_cmd; return YES; }
 static NSZone i_zone(id self, SEL _cmd) { (void)self; (void)_cmd; return NULL; }

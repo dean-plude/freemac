@@ -138,7 +138,6 @@ final class ResolveContext {
         } else if let r = view as? any NSViewRepresentable {
             node = r._hostedNode(cx)
         } else {
-            cx.attachProperties(of: view)
             node = cx.resolveBody(of: view)
         }
         if node.path.isEmpty { node.path = cx.path }
@@ -149,21 +148,48 @@ final class ResolveContext {
     }
 
     private func resolveBody<V: View>(of view: V) -> RNode {
-        resolve(view.body)
+        resolve(attached(view).body)
     }
 
-    /// Points the view's @State and the like at the storage for this place.
-    func attachProperties(of view: Any) {
+    var hostIfAny: HostCore? { host }
+
+    /// The view, its @State and the like pointed at the storage for this
+    /// place: each is filled in where its field is, in the view's copy.
+    func attached<V>(_ view: V) -> V {
         let slot = host.slot(path)
-        var key = 0
-        for child in Mirror(reflecting: view).children {
-            key += 1
-            if let p = child.value as? _AttachableProperty {
-                p._attach(to: slot, key: key, cx: self)
-            }
-        }
         host.visited.insert(path)
+        return _attachProperties(view, slot: slot, cx: self)
     }
+}
+
+/// Where each stored property of a struct is, from the type's own
+/// metadata (its field offset vector), as the Swift runtime keeps it; nil
+/// for anything else.
+func _fieldOffsets(_ type: Any.Type) -> [Int]? {
+    let md = unsafeBitCast(type, to: UnsafeRawPointer.self)
+    guard md.load(as: Int.self) == 0x200 else { return nil }     // a struct
+    let desc = md.load(fromByteOffset: 8, as: UnsafeRawPointer.self)
+    let count = Int(desc.load(fromByteOffset: 20, as: UInt32.self))
+    let vector = Int(desc.load(fromByteOffset: 24, as: UInt32.self))
+    guard count > 0, vector > 0 else { return count == 0 ? [] : nil }
+    let base = md + vector * MemoryLayout<Int>.size
+    return (0..<count).map { Int(base.load(fromByteOffset: $0 * 4, as: UInt32.self)) }
+}
+
+/// A view or an app with its property wrappers attached to a slot's storage.
+func _attachProperties<V>(_ value: V, slot: Slot, cx: ResolveContext) -> V {
+    var copy = value
+    let children = Array(Mirror(reflecting: value).children)
+    guard children.contains(where: { $0.value is _AttachableProperty }) else { return value }
+    let offsets = _fieldOffsets(V.self)
+    withUnsafeMutableBytes(of: &copy) { raw in
+        for (i, child) in children.enumerated() {
+            guard var p = child.value as? _AttachableProperty else { continue }
+            p._attach(to: slot, key: i + 1, cx: cx)
+            if let offsets, i < offsets.count, let base = raw.baseAddress { p._store(at: base + offsets[i]) }
+        }
+    }
+    return copy
 }
 
 // ---- the hosting core: slots, views and passes ------------------------------------------
