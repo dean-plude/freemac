@@ -1,0 +1,14 @@
+a push button paints: 1
+keys: widget 1, value 1
+a vertical scroll bar's thumb: inside 1, a quarter tall 1, at the top 1
+hits: on the thumb 1, below it in the track 1
+the thumb dragged 75 of the 150 points it can travel: 0.50 of the way
+a scroll bar paints: 1
+font styles: fractional metrics off 0, on 1, once aligned 1
+Lucida Grande's A: a glyph 1, a box 1
+a fallback for a Chinese character: 1
+menus: Java's 1, the program's 0
+its delegate: as Java's 1, as the menu's 1
+an input method takes a key: 0
+the exception handler: one 1, its mask 3
+exit=0

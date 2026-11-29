@@ -45,6 +45,17 @@ void CFTimeZoneResetSystem(void);
 CFTimeZoneRef CFTimeZoneCopySystem(void);
 CFTimeZoneRef CFTimeZoneCopyDefault(void);
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef tz);
+/* (freemac 1.NEXT: Java's time zones) */
+typedef CFIndex CFTimeZoneNameStyle;
+enum {
+    kCFTimeZoneNameStyleStandard, kCFTimeZoneNameStyleShortStandard, kCFTimeZoneNameStyleDaylightSaving,
+    kCFTimeZoneNameStyleShortDaylightSaving, kCFTimeZoneNameStyleGeneric, kCFTimeZoneNameStyleShortGeneric,
+};
+CFTimeZoneRef CFTimeZoneCreateWithName(CFAllocatorRef allocator, CFStringRef name, Boolean tryAbbrev);
+CFStringRef CFTimeZoneCopyLocalizedName(CFTimeZoneRef tz, CFTimeZoneNameStyle style, CFLocaleRef locale);
+/* the computer's name, as Sharing would show it */
+CFStringRef CSCopyMachineName(void);
+CFStringRef CSCopyUserName(Boolean useShortName);
 
 /* ---- what a date formatter knows -------------------------------------------------- */
 typedef CFStringRef CFDateFormatterKey;

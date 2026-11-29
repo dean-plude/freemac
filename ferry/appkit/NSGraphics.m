@@ -768,6 +768,24 @@ static NSFont *named(const char *name, CGFloat size)
         size = 12;
     return [(id)CTFontCreateWithName((CFStringRef)name, size, NULL) autorelease];
 }
+/* a font by its name and a matrix [a b c d tx ty]: the size the matrix
+ * scales by, and the rest of it (a slant, a flip) as the font's own
+ * transform (freemac 1.NEXT: Java's fonts) */
++ (NSFont *)fontWithName:(NSString *)name matrix:(const CGFloat *)m
+{
+    if (!name)
+        return nil;
+    if (!m)
+        return [self fontWithName:name size:12];
+    CGFloat size = hypot(m[2], m[3]);
+    if (size <= 0)
+        size = 12;
+    CGAffineTransform t = CGAffineTransformMake(m[0] / size, m[1] / size, m[2] / size, m[3] / size, 0, 0);
+    if (CGAffineTransformIsIdentity(t))
+        return [self fontWithName:name size:size];
+    return [(id)CTFontCreateWithName((CFStringRef)name, size, &t) autorelease];
+}
+const CGFloat NSFontIdentityMatrix[6] = {1, 0, 0, 1, 0, 0};
 + (NSFont *)systemFontOfSize:(CGFloat)size { return named(".AppleSystemUIFont", size > 0 ? size : 13); }
 + (NSFont *)systemFontOfSize:(CGFloat)size weight:(NSFontWeight)weight
 {

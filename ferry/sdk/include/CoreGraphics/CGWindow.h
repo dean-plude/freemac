@@ -52,6 +52,8 @@ enum {
     kCGAssistiveTechHighWindowLevelKey, kCGNumberOfWindowLevelKeys,
 };
 CGWindowLevel CGWindowLevelForKey(CGWindowLevelKey key);
+/* the level of a window that covers the screens when they are captured (freemac 1.NEXT) */
+CGWindowLevel CGShieldingWindowLevel(void);
 #define kCGNormalWindowLevel CGWindowLevelForKey(kCGNormalWindowLevelKey)
 #define kCGFloatingWindowLevel CGWindowLevelForKey(kCGFloatingWindowLevelKey)
 #define kCGStatusWindowLevel CGWindowLevelForKey(kCGStatusWindowLevelKey)

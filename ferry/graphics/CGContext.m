@@ -1473,3 +1473,122 @@ CGContextRef CGBitmapContextCreateWithData(void *data, size_t width, size_t heig
     }
     return c;
 }
+
+void CGContextShowGlyphsAtPoint(CGContextRef c, CGFloat x, CGFloat y, const CGGlyph glyphs[], size_t count)
+{
+    CGContextSetTextPosition(c, x, y);
+    CGContextShowGlyphs(c, glyphs, count);
+}
+
+/* ---- patterns (freemac 1.NEXT) -------------------------------------------------------
+ * Java fills a TexturePaint with one. Ferry's drawing has no tiled fill yet,
+ * so a fill with a pattern is drawn in the colour its cell averages to: the
+ * cell is drawn once into a small bitmap and its pixels averaged. */
+
+struct CGPattern {
+    int refs;
+    void *info;
+    CGRect bounds;
+    bool colored;
+    CGPatternCallbacks callbacks;
+    double average[4];   /* worked out on first use */
+    bool averaged;
+};
+
+CGPatternRef CGPatternCreate(void *info, CGRect bounds, CGAffineTransform matrix, CGFloat xStep, CGFloat yStep,
+                             CGPatternTiling tiling, bool isColored, const CGPatternCallbacks *callbacks)
+{
+    (void)matrix, (void)xStep, (void)yStep, (void)tiling;
+    CGPatternRef p = calloc(1, sizeof *p);
+    p->refs = 1;
+    p->info = info;
+    p->bounds = bounds;
+    p->colored = isColored;
+    if (callbacks)
+        p->callbacks = *callbacks;
+    return p;
+}
+
+CGPatternRef CGPatternRetain(CGPatternRef p)
+{
+    if (p)
+        __atomic_add_fetch(&p->refs, 1, __ATOMIC_RELAXED);
+    return p;
+}
+
+void CGPatternRelease(CGPatternRef p)
+{
+    if (!p || __atomic_sub_fetch(&p->refs, 1, __ATOMIC_ACQ_REL))
+        return;
+    if (p->callbacks.releaseInfo)
+        p->callbacks.releaseInfo(p->info);
+    free(p);
+}
+
+static void pattern_average(CGPatternRef p)
+{
+    if (p->averaged)
+        return;
+    p->averaged = true;
+    p->average[0] = p->average[1] = p->average[2] = 0.5;
+    p->average[3] = 1;
+    CGFloat w = p->bounds.size.width, h = p->bounds.size.height;
+    if (!p->callbacks.drawPattern || w <= 0 || h <= 0)
+        return;
+    size_t pw = (size_t)fmax(1, fmin(64, ceil(w))), ph = (size_t)fmax(1, fmin(64, ceil(h)));
+    uint8_t *px = calloc(pw * ph, 4);
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef g = CGBitmapContextCreate(px, pw, ph, 8, pw * 4, rgb, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(rgb);
+    if (g) {
+        CGContextScaleCTM(g, pw / w, ph / h);
+        CGContextTranslateCTM(g, -p->bounds.origin.x, -p->bounds.origin.y);
+        p->callbacks.drawPattern(p->info, g);
+        CGContextRelease(g);
+        double sum[4] = {0, 0, 0, 0};
+        for (size_t i = 0; i < pw * ph; i++)
+            for (int k = 0; k < 4; k++)
+                sum[k] += px[i * 4 + k];
+        if (sum[3] > 0) {
+            for (int k = 0; k < 3; k++)
+                p->average[k] = sum[k] / sum[3];   /* the premultiplied colour, divided out */
+            p->average[3] = sum[3] / (255.0 * pw * ph);
+        } else {
+            p->average[3] = 0;
+        }
+    }
+    free(px);
+}
+
+static void set_pattern(double out[4], CGPatternRef p, const CGFloat components[], size_t ncomp)
+{
+    if (!p)
+        return;
+    pattern_average(p);
+    memcpy(out, p->average, sizeof p->average);
+    if (!components)
+        return;
+    if (p->colored) {
+        out[3] *= components[0];   /* a coloured pattern's one component is its alpha */
+    } else if (ncomp >= 3) {
+        /* the fill's own colour, through the cell's coverage */
+        out[0] = components[0], out[1] = components[1], out[2] = components[2];
+        out[3] *= components[3];
+    } else if (ncomp == 1) {
+        out[0] = out[1] = out[2] = components[0];
+        out[3] *= components[1];
+    }
+}
+
+void CGContextSetFillPattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[])
+{
+    if (c)
+        set_pattern(GSTATE(CTX)->fill, pattern, components, GSTATE(CTX)->fillSpace ? GSTATE(CTX)->fillSpace->ncomp : 0);
+}
+
+void CGContextSetStrokePattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[])
+{
+    if (c)
+        set_pattern(GSTATE(CTX)->stroke, pattern, components,
+                    GSTATE(CTX)->strokeSpace ? GSTATE(CTX)->strokeSpace->ncomp : 0);
+}

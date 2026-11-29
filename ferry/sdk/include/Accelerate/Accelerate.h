@@ -71,6 +71,12 @@ vImage_Error vImageBuffer_InitWithCGImage(vImage_Buffer *buf, vImage_CGImageForm
 CGImageRef vImageCreateCGImageFromBuffer(const vImage_Buffer *buf, const vImage_CGImageFormat *format,
                                          void (*callback)(void *userData, void *buf_data), void *userData,
                                          vImage_Flags flags, vImage_Error *error);
+/* (freemac 1.NEXT: Java's images) */
+typedef uint8_t Pixel_8888[4];
+typedef float Pixel_F;
+vImage_Error vImageBufferFill_ARGB8888(const vImage_Buffer *dest, const Pixel_8888 color, vImage_Flags flags);
+vImage_Error vImageLookupTable_Planar8toPlanarF(const vImage_Buffer *src, const vImage_Buffer *dest,
+                                                const Pixel_F table[256], vImage_Flags flags);
 vImage_Error vImageCopyBuffer(const vImage_Buffer *src, const vImage_Buffer *dest, size_t pixelSize, vImage_Flags flags);
 
 

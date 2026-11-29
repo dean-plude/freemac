@@ -361,10 +361,15 @@ static void perform_on(NSThread *thread, id target, SEL sel, id arg, BOOL wait)
     struct perform_wait *w = calloc(1, sizeof *w);
     pthread_mutex_init(&w->lock, NULL);
     pthread_cond_init(&w->cond, NULL);
+    /* The block holds the two as bare pointers, so that nothing of it is
+       left to let go once the waiting thread goes on: its argument can be
+       a block on that thread's stack (Java's AWT waits on one this way),
+       gone by the time the run loop drops this block (freemac 1.NEXT). */
+    void *t = target, *a = arg;
     [loop performBlock:^{
-      ((void (*)(id, SEL, id))objc_msgSend)(target, sel, arg);
-      [target release];
-      [arg release];
+      ((void (*)(id, SEL, id))objc_msgSend)((id)t, sel, (id)a);
+      [(id)t release];
+      [(id)a release];
       pthread_mutex_lock(&w->lock);
       w->done = YES;
       pthread_cond_signal(&w->cond);
