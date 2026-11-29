@@ -304,10 +304,14 @@ template<class T, int C> struct __texbase {
             __ferry_tex_write_f(__t, x, y, z, lod, f4);
         }
     }
-    /* Implicit lod (and bias) take the quad's derivatives of the coordinates. */
-    void __grads(const fcoord &c, __sargs &a) const
+    /* Implicit lod (and bias) take the quad's derivatives of the coordinates,
+     * when the lod picks anything: a texture of one level whose sampler
+     * filters the same both ways samples the same at any lod, so its quad's
+     * pixels needn't wait for each other (freemac 1.NEXT: Qt shows a
+     * window's widgets through such a texture every frame). */
+    void __grads(const sampler &s, const fcoord &c, __sargs &a) const
     {
-        if (a.mode == 0 || a.mode == 2) {
+        if ((a.mode == 0 || a.mode == 2) && __ferry_tex_lod_matters(__t, &s.d)) {
             fcoord dx = dfdx(c), dy = dfdy(c);
             for (int i = 0; i < C; i++) {
                 a.g[i] = dx.c[i];
@@ -319,7 +323,7 @@ template<class T, int C> struct __texbase {
     {
         __sargs a;
         (a.put(o), ...);
-        __grads(c, a);
+        __grads(s, c, a);
         float cc[3] = {0, 0, 0}, out[4];
         for (int i = 0; i < C; i++) cc[i] = c.c[i];
         __ferry_tex_sample(__t, &s.d, cc, C, a.layer, a.mode, a.lod, a.g, a.off, __texel_kind<T>::is_int, out);
