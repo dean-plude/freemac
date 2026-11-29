@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.278 "NetNewsWire" (done)
+
+Ferry 0.101.0: NetNewsWire 6.1.10, the RSS reader, from its official download, opens its window with its sidebar of feeds and their icons, adds a feed from its New Feed sheet, lists the feed's articles in its timeline and shows the one clicked in its article view. NetNewsWire is written almost entirely in Swift with storyboards, and it links Apple's CryptoKit, which is Swift through and through, so it tested Ferry's Swift overlays harder than any app before it. This build also brings Skim, the PDF reader, on Ferry's own PDFKit.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | CryptoKit's hash functions (MD5 and SHA-1 under Insecure, SHA-256, SHA-384, SHA-512) as a Swift library on CommonCrypto, which the loader serves for CryptoKit.framework | Ferry Swift | done |
+| 2 | A storyboard's window controller hears windowDidLoad and performs its window segues, so its content view controller is set and the window takes its size | Ferry AppKit | done |
+| 3 | Ranges in a Swift Substring, and NSRange to and from them, keep the Substring's own indices; a Set bridges from an NSArray handed where an NSSet was declared; NSSet's block methods | Ferry Swift / Foundation | done |
+| 4 | A Swift class whose metadata needs initializing at load, PropertyListEncoder and Decoder, Scanner, OSAllocatedUnfairLock, a file's dispatch source, OSLog by subsystem and category | Ferry Swift | done |
+| 5 | An asset catalogue's deepmap2 picture with no bands (the app's own feed icon) | Ferry AppKit | done |
+| 6 | A sheet over a web view is drawn over it, not under | Ferry WebKit | done |
+| 7 | A separator box is a point thick, so the line under the timeline's header doesn't fill the pane; a wrapping label's fitting size stops at its maximum number of lines, so article rows are their proper height | Ferry AppKit | done |
+| 8 | NSUserActivity's persistent identifier and saved activities, a responder's restorable state, a window's identifier, an app group's container | Ferry AppKit / Foundation | done |
+| 9 | NetNewsWire runs: its feeds, a new feed added, its articles listed and read | Ferry / NetNewsWire | done |
+
 ## 1.277 "LocalSend" (done)
 
 Ferry 0.100.0: LocalSend 1.17.0, the app for sending files to nearby devices, from its official Mac download, opens its window, finds the network, and its Receive, Send and Settings pages work, with typing in its message box. LocalSend is written in Dart with Flutter, so it is the first Flutter app under Ferry. Flutter draws everything itself with Metal into IOSurfaces and shows them as a layer's contents, loads its icons from a font it carries as data, and has its own Dart runtime that reads the processor's features, so it tested Ferry's Metal, fonts and low-level calls together. This build also brings the apps tried since 1.276 on their own: Lapce, Kanri (a Tauri app), Logisim-evolution (Java Swing), Double Commander (Free Pascal), UVtools (Avalonia on .NET 10), TextMate and Quicksilver.
