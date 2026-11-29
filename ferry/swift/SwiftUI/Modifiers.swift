@@ -298,18 +298,12 @@ extension View {
                                   alignment: alignment))
     }
 
-    public func fixedSize() -> some View { self }
-    public func fixedSize(horizontal: Bool, vertical: Bool) -> some View { self }
-    public func layoutPriority(_ p: Double) -> some View { self }
 }
 
 // ---- what views inherit
 
 extension View {
     public func font(_ font: Font?) -> some View { _environment { $0.font = font } }
-    public func foregroundColor(_ color: Color?) -> some View { _environment { $0.foreground = color } }
-    public func foregroundStyle(_ color: Color) -> some View { _environment { $0.foreground = color } }
-    public func disabled(_ disabled: Bool) -> some View { _environment { if disabled { $0.isEnabled = false } } }
     @inlinable public func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View {
         modifier(_EnvironmentKeyWritingModifier(keyPath: keyPath, value: value))
     }
@@ -317,39 +311,16 @@ extension View {
         environment(T.environmentStore, object)
     }
     public func tint(_ color: Color?) -> some View { self }
-    public func accentColor(_ color: Color?) -> some View { self }
 }
 
 // ---- drawing
 
 extension View {
-    public func background(_ color: Color) -> some View {
-        _wrap { n, _ in RNode(.background(color), children: [n]) }
-    }
-    public func opacity(_ o: Double) -> some View { self }
-    public func cornerRadius(_ r: CGFloat) -> some View { self }
-    public func shadow(radius: CGFloat) -> some View { self }
-    public func lineLimit(_ n: Int?) -> some View { self }
-    public func multilineTextAlignment(_ a: Any?) -> some View { self }
 }
 
 // ---- behaviour
 
 extension View {
-    /// Runs once, after the view is first shown.
-    public func onAppear(perform action: (() -> Void)? = nil) -> some View {
-        _wrap { n, cx in
-            let slot = cx.host.slot(cx.path)
-            cx.host.visited.insert(cx.path)
-            if !slot.appeared, let action {
-                slot.appeared = true
-                cx.host.appearHandlers.append(action)
-            }
-            return n
-        }
-    }
-    public func onDisappear(perform action: (() -> Void)? = nil) -> some View { self }
-
     /// Runs when a value is seen to differ from the last pass.
     @inlinable public func onChange<V: Equatable>(of value: V, perform action: @escaping (V) -> Void) -> some View {
         modifier(_ValueActionModifier(value: value, action: action))

@@ -78,14 +78,47 @@ public struct Path {
 
 public enum RoundedCornerStyle: Hashable, Sendable { case circular, continuous }
 
-/// Something a shape is filled or stroked with: a colour here.
+/// Something a shape is filled or stroked with: a colour, a gradient, a
+/// material; for Ferry, the colour it stands for.
 public protocol ShapeStyle {}
 extension Color: ShapeStyle {}
 
-/// How a stroke is drawn.
-public struct StrokeStyle: Hashable {
+/// How a shape's inside is worked out when it is filled.
+@frozen public struct FillStyle: Equatable {
+    public var isEOFilled: Bool
+    public var isAntialiased: Bool
+    @inlinable public init(eoFill: Bool = false, antialiased: Bool = true) {
+        isEOFilled = eoFill; isAntialiased = antialiased
+    }
+}
+
+/// The background a view is drawn on: the window's, for Ferry.
+@frozen public struct BackgroundStyle: ShapeStyle {
+    @inlinable public init() {}
+}
+
+/// The colour text and shapes in a view are drawn in.
+@frozen public struct ForegroundStyle: ShapeStyle {
+    @inlinable public init() {}
+}
+
+/// How a stroke is drawn, as on a Mac.
+@frozen public struct StrokeStyle: Equatable {
     public var lineWidth: CGFloat
-    public init(lineWidth: CGFloat = 1) { self.lineWidth = lineWidth }
+    public var lineCap: CGLineCap
+    public var lineJoin: CGLineJoin
+    public var miterLimit: CGFloat
+    public var dash: [CGFloat]
+    public var dashPhase: CGFloat
+    public init(lineWidth: CGFloat = 1, lineCap: CGLineCap = .butt, lineJoin: CGLineJoin = .miter,
+                miterLimit: CGFloat = 10, dash: [CGFloat] = [CGFloat](), dashPhase: CGFloat = 0) {
+        self.lineWidth = lineWidth
+        self.lineCap = lineCap
+        self.lineJoin = lineJoin
+        self.miterLimit = miterLimit
+        self.dash = dash
+        self.dashPhase = dashPhase
+    }
 }
 
 /// A view that is an outline, drawn in the room it is given.
@@ -94,47 +127,100 @@ public protocol Shape: View {
 }
 
 extension Shape {
-    public var body: _ShapeView { _ShapeView(path: { self.path(in: $0) }) }
-    public func fill<S: ShapeStyle>(_ style: S) -> _ShapeView { body.fill(style) }
-    public func stroke<S: ShapeStyle>(_ style: S, lineWidth: CGFloat = 1) -> _ShapeView { body.stroke(style, lineWidth: lineWidth) }
-    public func stroke<S: ShapeStyle>(_ style: S, style stroke: StrokeStyle) -> _ShapeView {
-        body.stroke(style, lineWidth: stroke.lineWidth)
+    public var body: _ShapeView<Self, ForegroundStyle> { _ShapeView(shape: self, style: ForegroundStyle()) }
+    @inlinable public func fill<S: ShapeStyle>(_ content: S, style: FillStyle = FillStyle()) -> some View {
+        _ShapeView(shape: self, style: content, fillStyle: style)
     }
-    public func strokeBorder<S: ShapeStyle>(_ style: S, lineWidth: CGFloat = 1) -> _ShapeView {
-        body.stroke(style, lineWidth: lineWidth, inset: true)
+    @inlinable public func fill(style: FillStyle = FillStyle()) -> some View {
+        _ShapeView(shape: self, style: ForegroundStyle(), fillStyle: style)
+    }
+    @inlinable public func stroke(style: StrokeStyle) -> some Shape { _StrokedShape(shape: self, style: style) }
+    @inlinable public func stroke(lineWidth: CGFloat = 1) -> some Shape { stroke(style: StrokeStyle(lineWidth: lineWidth)) }
+    @inlinable public func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle) -> some View {
+        stroke(style: style).fill(content)
+    }
+    @inlinable public func stroke<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1) -> some View {
+        stroke(content, style: StrokeStyle(lineWidth: lineWidth))
+    }
+    @inlinable public func trim(from startFraction: CGFloat = 0, to endFraction: CGFloat = 1) -> some Shape {
+        _TrimmedShape(shape: self, startFraction: startFraction, endFraction: endFraction)
     }
 }
 
-/// A shape as it is drawn: its path, and what fills or strokes it.
-public struct _ShapeView: View, _PrimitiveView {
-    public typealias Body = Never
-    let path: (CGRect) -> Path
-    var fillColor: Color?
-    var strokeColor: Color?
-    var lineWidth: CGFloat = 1
-    var inset = false
+/// A shape that can be drawn inset from the room it is given.
+public protocol InsettableShape: Shape {
+    associatedtype InsetShape: InsettableShape
+    func inset(by amount: CGFloat) -> InsetShape
+}
 
-    public func fill<S: ShapeStyle>(_ style: S) -> _ShapeView {
-        var s = self
-        s.fillColor = style as? Color
-        s.strokeColor = nil
-        return s
+extension InsettableShape {
+    @inlinable @_disfavoredOverload
+    public func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> some View {
+        inset(by: style.lineWidth * 0.5).stroke(style: style).fill(content, style: FillStyle(antialiased: antialiased))
     }
-    public func stroke<S: ShapeStyle>(_ style: S, lineWidth: CGFloat = 1) -> _ShapeView {
-        stroke(style, lineWidth: lineWidth, inset: false)
+    @inlinable @_disfavoredOverload
+    public func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> some View {
+        inset(by: style.lineWidth * 0.5).stroke(style: style).fill(style: FillStyle(antialiased: antialiased))
     }
-    func stroke<S: ShapeStyle>(_ style: S, lineWidth: CGFloat, inset: Bool) -> _ShapeView {
-        var s = self
-        s.strokeColor = (style as? Color) ?? Color.primary
-        s.fillColor = nil
-        s.lineWidth = lineWidth
-        s.inset = inset
-        return s
+    @inlinable @_disfavoredOverload
+    public func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View {
+        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth), antialiased: antialiased)
+    }
+    @inlinable @_disfavoredOverload
+    public func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View {
+        strokeBorder(style: StrokeStyle(lineWidth: lineWidth), antialiased: antialiased)
+    }
+}
+
+/// A shape as it is drawn: the shape, what fills it, and how.
+@frozen public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View, _PrimitiveView {
+    public typealias Body = Never
+    public var shape: Content
+    public var style: Style
+    public var fillStyle: FillStyle
+    @inlinable public init(shape: Content, style: Style, fillStyle: FillStyle = FillStyle()) {
+        self.shape = shape; self.style = style; self.fillStyle = fillStyle
     }
 
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.shape(ShapeSpec(path: path, fill: fillColor, stroke: strokeColor, lineWidth: lineWidth, inset: inset)))
+        let color = _color(of: style, cx.environment)
+        if let stroked = shape as? _StrokedShapeInfo {
+            let st = stroked._stroke
+            return RNode(.shape(ShapeSpec(path: stroked._basePath, fill: nil,
+                                          stroke: color ?? cx.environment.foreground ?? Color.primary,
+                                          lineWidth: st.lineWidth, inset: false)))
+        }
+        let shape = shape
+        return RNode(.shape(ShapeSpec(path: { shape.path(in: $0) }, fill: color, stroke: nil, lineWidth: 1, inset: false)))
     }
+}
+
+/// A shape's outline, as a shape of its own.
+@frozen public struct _StrokedShape<S: Shape>: Shape {
+    public var shape: S
+    public var style: StrokeStyle
+    @inlinable public init(shape: S, style: StrokeStyle) { self.shape = shape; self.style = style }
+    public func path(in rect: CGRect) -> Path { shape.path(in: rect) }
+}
+
+protocol _StrokedShapeInfo {
+    var _stroke: StrokeStyle { get }
+    var _basePath: (CGRect) -> Path { get }
+}
+extension _StrokedShape: _StrokedShapeInfo {
+    var _stroke: StrokeStyle { style }
+    var _basePath: (CGRect) -> Path { let s = shape; return { s.path(in: $0) } }
+}
+
+/// Part of a shape's outline; Ferry draws the whole.
+@frozen public struct _TrimmedShape<S: Shape>: Shape {
+    public var shape: S
+    public var startFraction: CGFloat
+    public var endFraction: CGFloat
+    @inlinable public init(shape: S, startFraction: CGFloat = 0, endFraction: CGFloat = 1) {
+        self.shape = shape; self.startFraction = startFraction; self.endFraction = endFraction
+    }
+    public func path(in rect: CGRect) -> Path { shape.path(in: rect) }
 }
 
 struct ShapeSpec {
@@ -145,44 +231,103 @@ struct ShapeSpec {
     let inset: Bool
 }
 
-public struct Rectangle: Shape {
-    public init() {}
+@frozen public struct Rectangle: Shape {
+    @inlinable public init() {}
     public func path(in rect: CGRect) -> Path { Path(rect) }
 }
 
-public struct RoundedRectangle: Shape {
+@frozen public struct RoundedRectangle: Shape {
     public var cornerSize: CGSize
     public var style: RoundedCornerStyle
-    public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) {
-        cornerSize = CGSize(width: cornerRadius, height: cornerRadius)
-        self.style = style
-    }
-    public init(cornerSize: CGSize, style: RoundedCornerStyle = .continuous) {
+    @inlinable public init(cornerSize: CGSize, style: RoundedCornerStyle = .continuous) {
         self.cornerSize = cornerSize
         self.style = style
+    }
+    @inlinable public init(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) {
+        self.init(cornerSize: CGSize(width: cornerRadius, height: cornerRadius), style: style)
     }
     public func path(in rect: CGRect) -> Path {
         Path(roundedRect: rect, cornerRadius: min(cornerSize.width, cornerSize.height))
     }
 }
 
-public struct Circle: Shape {
-    public init() {}
+@frozen public struct Circle: Shape {
+    @inlinable public init() {}
     public func path(in rect: CGRect) -> Path {
         let d = min(rect.width, rect.height)
         return Path(ellipseIn: CGRect(x: rect.midX - d / 2, y: rect.midY - d / 2, width: d, height: d))
     }
 }
 
-public struct Ellipse: Shape {
-    public init() {}
+@frozen public struct Ellipse: Shape {
+    @inlinable public init() {}
     public func path(in rect: CGRect) -> Path { Path(ellipseIn: rect) }
 }
 
-public struct Capsule: Shape {
-    public init(style: RoundedCornerStyle = .continuous) {}
+@frozen public struct Capsule: Shape {
+    public var style: RoundedCornerStyle
+    @inlinable public init(style: RoundedCornerStyle = .continuous) { self.style = style }
     public func path(in rect: CGRect) -> Path {
         Path(roundedRect: rect, cornerRadius: min(rect.width, rect.height) / 2)
+    }
+}
+
+// The shapes as they are drawn inset (freemac 1.280): a Mac's SwiftUI
+// writes an inset shape as one of these, inlined into the app.
+
+extension Rectangle: InsettableShape {
+    @inlinable public func inset(by amount: CGFloat) -> some InsettableShape { _Inset(amount: amount) }
+    @usableFromInline @frozen struct _Inset: InsettableShape {
+        @usableFromInline var amount: CGFloat
+        @inlinable init(amount: CGFloat) { self.amount = amount }
+        @usableFromInline func path(in rect: CGRect) -> Path { Rectangle().path(in: rect.insetBy(dx: amount, dy: amount)) }
+        @inlinable func inset(by amount: CGFloat) -> Self { var c = self; c.amount += amount; return c }
+    }
+}
+
+extension RoundedRectangle: InsettableShape {
+    @inlinable public func inset(by amount: CGFloat) -> some InsettableShape { _Inset(base: self, amount: amount) }
+    @usableFromInline @frozen struct _Inset: InsettableShape {
+        @usableFromInline var base: RoundedRectangle
+        @usableFromInline var amount: CGFloat
+        @inlinable init(base: RoundedRectangle, amount: CGFloat) { self.base = base; self.amount = amount }
+        @usableFromInline func path(in rect: CGRect) -> Path {
+            guard rect.width >= amount * 2, rect.height >= amount * 2 else { return Path() }
+            let w = max(base.cornerSize.width - amount, 0), h = max(base.cornerSize.height - amount, 0)
+            return RoundedRectangle(cornerSize: CGSize(width: w, height: h), style: base.style)
+                .path(in: rect.insetBy(dx: amount, dy: amount))
+        }
+        @inlinable func inset(by amount: CGFloat) -> Self { var c = self; c.amount += amount; return c }
+    }
+}
+
+extension Capsule: InsettableShape {
+    @inlinable public func inset(by amount: CGFloat) -> some InsettableShape { _Inset(amount: amount) }
+    @usableFromInline @frozen struct _Inset: InsettableShape {
+        @usableFromInline var amount: CGFloat
+        @inlinable init(amount: CGFloat) { self.amount = amount }
+        @usableFromInline func path(in rect: CGRect) -> Path { Capsule().path(in: rect.insetBy(dx: amount, dy: amount)) }
+        @inlinable func inset(by amount: CGFloat) -> Self { var c = self; c.amount += amount; return c }
+    }
+}
+
+extension Ellipse: InsettableShape {
+    @inlinable public func inset(by amount: CGFloat) -> some InsettableShape { _Inset(amount: amount) }
+    @usableFromInline @frozen struct _Inset: InsettableShape {
+        @usableFromInline var amount: CGFloat
+        @inlinable init(amount: CGFloat) { self.amount = amount }
+        @usableFromInline func path(in rect: CGRect) -> Path { Ellipse().path(in: rect.insetBy(dx: amount, dy: amount)) }
+        @inlinable func inset(by amount: CGFloat) -> Self { var c = self; c.amount += amount; return c }
+    }
+}
+
+extension Circle: InsettableShape {
+    @inlinable public func inset(by amount: CGFloat) -> some InsettableShape { _Inset(amount: amount) }
+    @usableFromInline @frozen struct _Inset: InsettableShape {
+        @usableFromInline var amount: CGFloat
+        @inlinable init(amount: CGFloat) { self.amount = amount }
+        @usableFromInline func path(in rect: CGRect) -> Path { Circle().path(in: rect.insetBy(dx: amount, dy: amount)) }
+        @inlinable func inset(by amount: CGFloat) -> Self { var c = self; c.amount += amount; return c }
     }
 }
 
@@ -203,32 +348,6 @@ final class ShapeView: NSView {
             (spec.fill?.nsColor ?? defaultColor).setFill()
             spec.path(bounds).bezier.fill()
         }
-    }
-}
-
-// ---- overlays and backgrounds
-
-extension View {
-    /// A view drawn behind this one, offered its size and placed by the alignment.
-    public func background<B: View>(_ view: B, alignment: Alignment = .center) -> some View {
-        _wrap { n, cx in
-            if let c = view as? Color { return RNode(.background(c), children: [n]) }
-            let b = cx.child("background").resolve(view)
-            return RNode(.layered(primary: 1, alignment: alignment), children: [b, n])
-        }
-    }
-    public func background<B: View>(alignment: Alignment = .center, @ViewBuilder _ content: () -> B) -> some View {
-        background(content(), alignment: alignment)
-    }
-    /// A view drawn over this one, offered its size and placed by the alignment.
-    public func overlay<O: View>(_ view: O, alignment: Alignment = .center) -> some View {
-        _wrap { n, cx in
-            let o = cx.child("overlay").resolve(view)
-            return RNode(.layered(primary: 0, alignment: alignment), children: [n, o])
-        }
-    }
-    public func overlay<O: View>(alignment: Alignment = .center, @ViewBuilder _ content: () -> O) -> some View {
-        overlay(content(), alignment: alignment)
     }
 }
 

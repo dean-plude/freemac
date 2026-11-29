@@ -16,6 +16,7 @@ import Combine
 final class _ViewWork {
     var task: Task<Void, Never>?
     var id: AnyHashable?
+    var value: Any?
     var cancellable: AnyCancellable?
     deinit { task?.cancel() }
 
@@ -43,35 +44,6 @@ extension Slot {
 }
 
 extension View {
-    /// Runs an async action when the view appears, and cancels it when the view goes.
-    public func task(priority: TaskPriority = .userInitiated,
-                     _ action: @escaping @Sendable () async -> Void) -> some View {
-        _wrap { n, cx in
-            let work = cx.host.slot(cx.path).work(-3)
-            cx.host.visited.insert(cx.path)
-            if work.task == nil {
-                cx.host.appearHandlers.append { work.start(priority, action) }
-            }
-            return n
-        }
-    }
-
-    /// Runs an async action when the view appears and again, after
-    /// cancelling the last run, each time the id differs.
-    public func task<T: Equatable & Hashable>(id value: T, priority: TaskPriority = .userInitiated,
-                                              _ action: @escaping @Sendable () async -> Void) -> some View {
-        _wrap { n, cx in
-            let work = cx.host.slot(cx.path).work(-3)
-            cx.host.visited.insert(cx.path)
-            let id = AnyHashable(value)
-            if work.task == nil || work.id != id {
-                work.id = id
-                cx.host.appearHandlers.append { work.start(priority, action) }
-            }
-            return n
-        }
-    }
-
     /// Calls the action with each value the publisher sends while the view is there.
     @inlinable public func onReceive<P: Publisher>(_ publisher: P, perform action: @escaping (P.Output) -> Void) -> some View
         where P.Failure == Never {

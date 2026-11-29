@@ -1,0 +1,811 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Effects and the modifiers a Mac's SwiftUI writes them as (freemac 1.280),
+// with the names, shapes and fields Apple's SwiftUI documentation and an
+// app built against it give them: an app built for a Mac makes most of its
+// modifiers itself, inlined from SwiftUI's interface, as one of these types
+// around its view, so Ferry's have to be laid out the same way. The names
+// and layouts come from the app's own list of what it calls and from
+// OpenSwiftUI (MIT), written from the public interface; nothing here is
+// Apple's.
+//
+// Ferry draws few of them: an opacity is the views' own, hidden hides,
+// overlays and backgrounds are layered; offsets, scaling, rotation, blurs,
+// shadows, clipping and animation are taken and the views drawn as they are.
+
+import AppKit
+
+// ---- geometry
+
+/// A point in a view's room, as fractions of its width and height.
+@frozen public struct UnitPoint: Hashable, Sendable {
+    public var x: CGFloat
+    public var y: CGFloat
+    @inlinable public init() { self.init(x: 0, y: 0) }
+    @inlinable public init(x: CGFloat, y: CGFloat) { self.x = x; self.y = y }
+    public static let zero = UnitPoint(x: 0, y: 0)
+    public static let center = UnitPoint(x: 0.5, y: 0.5)
+    public static let leading = UnitPoint(x: 0, y: 0.5)
+    public static let trailing = UnitPoint(x: 1, y: 0.5)
+    public static let top = UnitPoint(x: 0.5, y: 0)
+    public static let bottom = UnitPoint(x: 0.5, y: 1)
+    public static let topLeading = UnitPoint(x: 0, y: 0)
+    public static let topTrailing = UnitPoint(x: 1, y: 0)
+    public static let bottomLeading = UnitPoint(x: 0, y: 1)
+    public static let bottomTrailing = UnitPoint(x: 1, y: 1)
+}
+
+/// An angle, in radians.
+@frozen public struct Angle: Hashable, Comparable, Sendable {
+    public var radians: Double
+    @inlinable public var degrees: Double {
+        get { radians * (180.0 / .pi) }
+        set { radians = newValue * (.pi / 180.0) }
+    }
+    @inlinable public init() { self.init(radians: 0) }
+    @inlinable public init(radians: Double) { self.radians = radians }
+    @inlinable public init(degrees: Double) { self.init(radians: degrees * (.pi / 180.0)) }
+    @inlinable public static func radians(_ radians: Double) -> Angle { Angle(radians: radians) }
+    @inlinable public static func degrees(_ degrees: Double) -> Angle { Angle(degrees: degrees) }
+    @inlinable public static func < (a: Angle, b: Angle) -> Bool { a.radians < b.radians }
+    public static let zero = Angle()
+}
+
+/// The two edges across or down a view.
+@frozen public enum VerticalEdge: Int8, Hashable, CaseIterable, Codable, Sendable {
+    case top, bottom
+    @frozen public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+        public init(rawValue: Int8) { self.rawValue = rawValue }
+        public static let top = Set(.top)
+        public static let bottom = Set(.bottom)
+        public static let all: Set = [.top, .bottom]
+        public init(_ e: VerticalEdge) { self.init(rawValue: 1 << e.rawValue) }
+    }
+}
+
+@frozen public enum HorizontalEdge: Int8, Hashable, CaseIterable, Codable, Sendable {
+    case leading, trailing
+    @frozen public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+        public init(rawValue: Int8) { self.rawValue = rawValue }
+        public static let leading = Set(.leading)
+        public static let trailing = Set(.trailing)
+        public static let all: Set = [.leading, .trailing]
+        public init(_ e: HorizontalEdge) { self.init(rawValue: 1 << e.rawValue) }
+    }
+}
+
+/// Whether something is shown, hidden, or as the system chooses.
+@frozen public enum Visibility: Hashable, CaseIterable, Sendable { case automatic, visible, hidden }
+
+/// How text lines up across the room it is given.
+@frozen public enum TextAlignment: Hashable, CaseIterable, Sendable { case leading, center, trailing }
+
+/// How a view fills the room an aspect ratio gives it.
+@frozen public enum ContentMode: Hashable, CaseIterable, Sendable { case fit, fill }
+
+/// The parts of a window's edges a view can draw under.
+@frozen public struct SafeAreaRegions: OptionSet, Sendable {
+    public let rawValue: UInt
+    @inlinable public init(rawValue: UInt) { self.rawValue = rawValue }
+    public static let container = SafeAreaRegions(rawValue: 1 << 0)
+    public static let keyboard = SafeAreaRegions(rawValue: 1 << 1)
+    public static let all = SafeAreaRegions(rawValue: .max)
+}
+
+/// How a view's colours are mixed with what is behind it.
+public enum BlendMode: Hashable, Sendable {
+    case normal, multiply, screen, overlay, darken, lighten, colorDodge, colorBurn, softLight, hardLight
+    case difference, exclusion, hue, saturation, color, luminosity, sourceAtop, destinationOver, destinationOut
+    case plusDarker, plusLighter
+}
+
+// ---- animations and transitions (taken: views change at once)
+
+@usableFromInline class AnimationBoxBase: @unchecked Sendable {
+    let duration: Double
+    init(duration: Double) { self.duration = duration }
+}
+
+/// How a change is animated; Ferry makes changes at once.
+@frozen public struct Animation: Equatable, Sendable {
+    @usableFromInline var box: AnimationBoxBase
+    init(duration: Double) { box = AnimationBoxBase(duration: duration) }
+    public static func == (a: Animation, b: Animation) -> Bool { a.box === b.box }
+    public static let `default` = Animation(duration: 0.35)
+    public static let linear = Animation(duration: 0.35)
+    public static let easeIn = Animation(duration: 0.35)
+    public static let easeOut = Animation(duration: 0.35)
+    public static let easeInOut = Animation(duration: 0.35)
+    public static var spring: Animation { Animation(duration: 0.5) }
+    public static func linear(duration: Double) -> Animation { Animation(duration: duration) }
+    public static func easeIn(duration: Double) -> Animation { Animation(duration: duration) }
+    public static func easeOut(duration: Double) -> Animation { Animation(duration: duration) }
+    public static func easeInOut(duration: Double) -> Animation { Animation(duration: duration) }
+    public static func spring(response: Double = 0.55, dampingFraction: Double = 0.825,
+                              blendDuration: Double = 0) -> Animation { Animation(duration: response) }
+    public static func interactiveSpring(response: Double = 0.15, dampingFraction: Double = 0.86,
+                                         blendDuration: Double = 0.25) -> Animation { Animation(duration: response) }
+    public func delay(_ delay: Double) -> Animation { self }
+    public func speed(_ speed: Double) -> Animation { self }
+    public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation { self }
+    public func repeatForever(autoreverses: Bool = true) -> Animation { self }
+}
+
+/// Runs the body, as a change made with an animation; Ferry makes it at once.
+public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+    try body()
+}
+
+extension Transaction {
+    /// The animation a change is made with; Ferry keeps it and makes the change at once.
+    public var animation: Animation? {
+        get { plist.values["animation"] as? Animation }
+        set { plist.values["animation"] = newValue }
+    }
+    public init(animation: Animation?) {
+        self.init()
+        self.animation = animation
+    }
+    public var disablesAnimations: Bool {
+        get { plist.values["disablesAnimations"] as? Bool ?? false }
+        set { plist.values["disablesAnimations"] = newValue }
+    }
+}
+
+@usableFromInline class AnyTransitionBox: @unchecked Sendable { init() {} }
+
+/// How a view comes and goes; Ferry shows and removes views at once.
+@frozen public struct AnyTransition {
+    @usableFromInline var box: AnyTransitionBox
+    init() { box = AnyTransitionBox() }
+    public static let identity = AnyTransition()
+    public static let opacity = AnyTransition()
+    public static let slide = AnyTransition()
+    public static let scale = AnyTransition()
+    public static func move(edge: Edge) -> AnyTransition { AnyTransition() }
+    public static func offset(_ offset: CGSize) -> AnyTransition { AnyTransition() }
+    public static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition { AnyTransition() }
+    public static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition { AnyTransition() }
+    public static func push(from edge: Edge) -> AnyTransition { AnyTransition() }
+    public static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition { insertion }
+    public static func modifier<E: ViewModifier>(active: E, identity: E) -> AnyTransition { AnyTransition() }
+    public func combined(with other: AnyTransition) -> AnyTransition { self }
+    public func animation(_ animation: Animation?) -> AnyTransition { self }
+}
+
+// ---- traits a view carries for its container
+
+public struct ZIndexTraitKey: _ViewTraitKey { public static var defaultValue: Double { 0 } }
+public struct LayoutPriorityTraitKey: _ViewTraitKey { public static var defaultValue: Double { 0 } }
+public struct TransitionTraitKey: _ViewTraitKey { public static var defaultValue: AnyTransition { .opacity } }
+public struct ListRowInsetsTraitKey: _ViewTraitKey { public static var defaultValue: EdgeInsets? { nil } }
+public struct ListRowBackgroundTraitKey: _ViewTraitKey { public static var defaultValue: AnyView? { nil } }
+public struct OnDeleteTraitKey: _ViewTraitKey { public static var defaultValue: ((IndexSet) -> Void)? { nil } }
+public struct OnMoveTraitKey: _ViewTraitKey { public static var defaultValue: ((IndexSet, Int) -> Void)? { nil } }
+
+// ---- effects: the modifier types
+
+/// A modifier Ferry draws its content plainly for.
+protocol _PassThroughModifier: _PrimitiveModifier {}
+extension _PassThroughModifier {
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+}
+
+/// A modifier that changes each node of its content.
+func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
+    f(n)
+    for c in n.children { _eachNode(c, f) }
+}
+
+@frozen public struct _OffsetEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var offset: CGSize
+    @inlinable public init(offset: CGSize) { self.offset = offset }
+}
+
+@frozen public struct _ScaleEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var scale: CGSize
+    public var anchor: UnitPoint
+    @inlinable public init(scale: CGSize, anchor: UnitPoint = .center) { self.scale = scale; self.anchor = anchor }
+}
+
+@frozen public struct _RotationEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var angle: Angle
+    public var anchor: UnitPoint
+    @inlinable public init(angle: Angle, anchor: UnitPoint = .center) { self.angle = angle; self.anchor = anchor }
+}
+
+/// Views drawn see-through: the views' own opacity.
+@frozen public struct _OpacityEffect: ViewModifier, Equatable, _PrimitiveModifier {
+    public typealias Body = Never
+    public var opacity: Double
+    @inlinable public init(opacity: Double) { self.opacity = opacity }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let o = CGFloat(opacity)
+        _eachNode(n) { $0.alpha *= o }
+        return n
+    }
+}
+
+@frozen public struct _BlurEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var radius: CGFloat
+    public var isOpaque: Bool
+    @inlinable public init(radius: CGFloat, opaque: Bool) { self.radius = radius; self.isOpaque = opaque }
+}
+
+@frozen public struct _BrightnessEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var amount: Double
+    @inlinable public init(amount: Double) { self.amount = amount }
+}
+
+@frozen public struct _GrayscaleEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var amount: Double
+    @inlinable public init(amount: Double) { self.amount = amount }
+}
+
+@frozen public struct _SaturationEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var amount: Double
+    @inlinable public init(amount: Double) { self.amount = amount }
+}
+
+@frozen public struct _HueRotationEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var angle: Angle
+    @inlinable public init(angle: Angle) { self.angle = angle }
+}
+
+@frozen public struct _ShadowEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var color: Color
+    public var radius: CGFloat
+    public var offset: CGSize
+    @inlinable public init(color: Color, radius: CGFloat, offset: CGSize) {
+        self.color = color; self.radius = radius; self.offset = offset
+    }
+}
+
+@frozen public struct _BlendModeEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var blendMode: BlendMode
+    @inlinable public init(blendMode: BlendMode) { self.blendMode = blendMode }
+}
+
+/// A view kept in its place but not drawn.
+@frozen public struct _HiddenModifier: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    @inlinable public init() {}
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        _eachNode(n) { $0.alpha = 0; $0.enabled = false }
+        return n
+    }
+}
+
+@frozen public struct _FixedSizeLayout: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    @usableFromInline var horizontal: Bool
+    @usableFromInline var vertical: Bool
+    @inlinable public init(horizontal: Bool = true, vertical: Bool = true) {
+        self.horizontal = horizontal; self.vertical = vertical
+    }
+}
+
+@frozen public struct _AspectRatioLayout: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var aspectRatio: CGFloat?
+    public var contentMode: ContentMode
+    @inlinable public init(aspectRatio: CGFloat? = nil, contentMode: ContentMode) {
+        self.aspectRatio = aspectRatio; self.contentMode = contentMode
+    }
+}
+
+@frozen public struct _SafeAreaIgnoringLayout: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var edges: Edge.Set
+    @inlinable public init(edges: Edge.Set = .all) { self.edges = edges }
+}
+
+@frozen public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var regions: SafeAreaRegions
+    public var edges: Edge.Set
+    @inlinable init(regions: SafeAreaRegions, edges: Edge.Set) { self.regions = regions; self.edges = edges }
+}
+
+/// Views that don't take clicks while it is false.
+@frozen public struct _AllowsHitTestingModifier: ViewModifier, Equatable, _PrimitiveModifier {
+    public typealias Body = Never
+    public var allowsHitTesting: Bool
+    @inlinable public init(allowsHitTesting: Bool) { self.allowsHitTesting = allowsHitTesting }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+}
+
+/// Runs an action when the view is first shown, and another when it goes.
+@frozen public struct _AppearanceActionModifier: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var appear: (() -> Void)?
+    public var disappear: (() -> Void)?
+    @inlinable public init(appear: (() -> Void)? = nil, disappear: (() -> Void)? = nil) {
+        self.appear = appear; self.disappear = disappear
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let slot = cx.host.slot(cx.path)
+        cx.host.visited.insert(cx.path)
+        if !slot.appeared, let appear {
+            slot.appeared = true
+            cx.host.appearHandlers.append(appear)
+        }
+        return n
+    }
+}
+
+/// Changes the transaction the view's changes are made in.
+@frozen public struct _TransactionModifier: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var transform: (inout Transaction) -> Void
+    @inlinable public init(transform: @escaping (inout Transaction) -> Void) { self.transform = transform }
+}
+
+@frozen public struct _AnimationModifier<Value: Equatable>: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var animation: Animation?
+    public var value: Value
+    @inlinable public init(animation: Animation?, value: Value) { self.animation = animation; self.value = value }
+}
+
+@frozen public struct _AnimationView<Content: Equatable & View>: View, _PrimitiveView {
+    public typealias Body = Never
+    public var content: Content
+    public var animation: Animation?
+    @inlinable public init(content: Content, animation: Animation?) { self.content = content; self.animation = animation }
+    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+}
+
+/// A view drawn inside a shape; Ferry draws the view whole.
+@frozen public struct _ClipEffect<ClipShape: Shape>: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var shape: ClipShape
+    public var style: FillStyle
+    @inlinable public init(shape: ClipShape, style: FillStyle = FillStyle()) { self.shape = shape; self.style = style }
+}
+
+@frozen public struct _MaskEffect<Mask: View>: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var mask: Mask
+    @inlinable public init(mask: Mask) { self.mask = mask }
+}
+
+/// A view drawn over this one, offered its size and placed by the alignment.
+@frozen public struct _OverlayModifier<Overlay: View>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var overlay: Overlay
+    public var alignment: Alignment
+    @inlinable public init(overlay: Overlay, alignment: Alignment = .center) {
+        self.overlay = overlay; self.alignment = alignment
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let o = cx.child("overlay").resolve(overlay)
+        return RNode(.layered(primary: 0, alignment: alignment), children: [n, o])
+    }
+}
+
+/// A view drawn behind this one, offered its size and placed by the alignment.
+@frozen public struct _BackgroundModifier<Background: View>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var background: Background
+    public var alignment: Alignment
+    @inlinable public init(background: Background, alignment: Alignment = .center) {
+        self.background = background; self.alignment = alignment
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        if let c = background as? Color { return RNode(.background(c), children: [n]) }
+        let b = cx.child("background").resolve(background)
+        return RNode(.layered(primary: 1, alignment: alignment), children: [b, n])
+    }
+}
+
+/// A view's background filled with a style: its colour, where it is one.
+@frozen public struct _BackgroundStyleModifier<Style: ShapeStyle>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var style: Style
+    public var ignoresSafeAreaEdges: Edge.Set
+    @inlinable public init(style: Style, ignoresSafeAreaEdges: Edge.Set) {
+        self.style = style; self.ignoresSafeAreaEdges = ignoresSafeAreaEdges
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        guard let c = _color(of: style, cx.environment) else { return n }
+        return RNode(.background(c), children: [n])
+    }
+}
+
+@frozen public struct _OverlayStyleModifier<Style: ShapeStyle>: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var style: Style
+    public var ignoresSafeAreaEdges: Edge.Set
+    @inlinable public init(style: Style, ignoresSafeAreaEdges: Edge.Set) {
+        self.style = style; self.ignoresSafeAreaEdges = ignoresSafeAreaEdges
+    }
+}
+
+/// What text and shapes in the view are drawn with: its colour, where it is one.
+@frozen public struct _ForegroundStyleModifier<Style: ShapeStyle>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var style: Style
+    @inlinable public init(style: Style) { self.style = style }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        if let c = _color(of: style, cx.environment) { cx.environment.foreground = c }
+        return cx.resolve(content, at: 0)
+    }
+}
+
+@frozen public struct _ForegroundStyleModifier2<S1: ShapeStyle, S2: ShapeStyle>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var primary: S1
+    public var secondary: S2
+    @inlinable public init(primary: S1, secondary: S2) { self.primary = primary; self.secondary = secondary }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        if let c = _color(of: primary, cx.environment) { cx.environment.foreground = c }
+        return cx.resolve(content, at: 0)
+    }
+}
+
+@frozen public struct _ContentShapeModifier<ContentShape: Shape>: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var shape: ContentShape
+    public var eoFill: Bool
+    @inlinable public init(shape: ContentShape, eoFill: Bool = false) { self.shape = shape; self.eoFill = eoFill }
+}
+
+@frozen public struct _CoordinateSpaceModifier<Name: Hashable>: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var name: Name
+    @inlinable public init(name: Name) { self.name = name }
+}
+
+/// A view set along one of this view's edges: Ferry stacks the two.
+@frozen public struct _InsetViewModifier<Content: View>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    @usableFromInline var content: Content
+    @usableFromInline var properties: (regions: SafeAreaRegions, spacing: CGFloat?, edge: Edge, alignmentKey: AlignmentKey)
+    @inlinable public init(content: Content, regions: SafeAreaRegions, spacing: CGFloat?, edge: Edge, alignmentKey: AlignmentKey) {
+        self.content = content
+        self.properties = (regions, spacing, edge, alignmentKey)
+    }
+    func _resolve(_ main: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(main, at: 0)
+        let inset = cx.child("inset").resolve(content)
+        let e = properties.edge
+        let axis: Axis2 = (e == .top || e == .bottom) ? .vertical : .horizontal
+        let first = e == .top || e == .leading
+        return RNode(.stack(axis, properties.spacing ?? 0, alignment: 0), children: first ? [inset, n] : [n, inset])
+    }
+}
+
+/// The same view in two places, moved from one to the other; taken.
+@frozen public struct _MatchedGeometryEffect<ID: Hashable>: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var id: ID
+    public var namespace: Namespace.ID
+    public var args: (properties: MatchedGeometryProperties, anchor: UnitPoint, isSource: Bool)
+    @inlinable public init(id: ID, namespace: Namespace.ID, properties: MatchedGeometryProperties,
+                           anchor: UnitPoint, isSource: Bool) {
+        self.id = id
+        self.namespace = namespace
+        self.args = (properties, anchor, isSource)
+    }
+}
+
+@frozen public struct MatchedGeometryProperties: OptionSet, Sendable {
+    public let rawValue: UInt32
+    @inlinable public init(rawValue: UInt32) { self.rawValue = rawValue }
+    public static let position = MatchedGeometryProperties(rawValue: 1 << 0)
+    public static let size = MatchedGeometryProperties(rawValue: 1 << 1)
+    public static let frame: MatchedGeometryProperties = [.position, .size]
+}
+
+/// A name for views that move between places together; each is its own.
+@frozen @propertyWrapper public struct Namespace: DynamicProperty, Sendable {
+    @usableFromInline var id: Int
+    @inlinable public init() { id = 0 }
+    nonisolated(unsafe) static var next = 1
+    public var wrappedValue: ID {
+        if id == 0 { Namespace.next += 1; return ID(id: Namespace.next) }
+        return ID(id: id)
+    }
+    @frozen public struct ID: Hashable, Sendable { var id: Int }
+}
+
+/// Changes one value the view inherits.
+@frozen public struct _EnvironmentKeyTransformModifier<Value>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var keyPath: WritableKeyPath<EnvironmentValues, Value>
+    public var transform: (inout Value) -> Void
+    @inlinable public init(keyPath: WritableKeyPath<EnvironmentValues, Value>, transform: @escaping (inout Value) -> Void) {
+        self.keyPath = keyPath; self.transform = transform
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        transform(&cx.environment[keyPath: keyPath])
+        return cx.resolve(content, at: 0)
+    }
+}
+
+// ---- preferences: values a view passes up to its containers
+
+/// A value views pass up to the views they are in.
+public protocol PreferenceKey {
+    associatedtype Value
+    static var defaultValue: Value { get }
+    static func reduce(value: inout Value, nextValue: () -> Value)
+    static var _includesRemovedValues: Bool { get }
+    static var _isReadableByHost: Bool { get }
+}
+
+extension PreferenceKey where Value: ExpressibleByNilLiteral {
+    public static var defaultValue: Value { nil }
+}
+
+extension PreferenceKey {
+    public static var _includesRemovedValues: Bool { false }
+    public static var _isReadableByHost: Bool { false }
+}
+
+/// The preferences a pass has seen, by key, and the actions waiting on them.
+final class _PreferenceBox { var value: Any?; var last: Any? }
+
+@frozen public struct _PreferenceWritingModifier<Key: PreferenceKey>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    public var value: Key.Value
+    @inlinable public init(key: Key.Type = Key.self, value: Key.Value) { self.value = value }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        n.preferences[ObjectIdentifier(Key.self)] = value
+        return n
+    }
+}
+
+/// Calls the action with the value the view's content passes up, when it changes.
+@frozen public struct _PreferenceActionModifier<Key: PreferenceKey>: ViewModifier, _PrimitiveModifier
+    where Key.Value: Equatable {
+    public typealias Body = Never
+    public var action: (Key.Value) -> Void
+    @inlinable public init(action: @escaping (Key.Value) -> Void) { self.action = action }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        var value = Key.defaultValue
+        var first = true
+        _eachNode(n) { node in
+            guard let v = node.preferences[ObjectIdentifier(Key.self)] as? Key.Value else { return }
+            if first { value = v; first = false } else { Key.reduce(value: &value) { v } }
+        }
+        let slot = cx.host.slot(cx.path)
+        cx.host.visited.insert(cx.path)
+        let box = (slot.values[-8] as? _PreferenceBox) ?? _PreferenceBox()
+        slot.values[-8] = box
+        if (box.last as? Key.Value) != value {
+            box.last = value
+            let action = action
+            let v = value
+            cx.host.appearHandlers.append { action(v) }
+        }
+        return n
+    }
+}
+
+// ---- tasks
+
+@frozen public struct _TaskModifier: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    nonisolated(unsafe) public var action: @Sendable () async -> Void
+    public var priority: TaskPriority
+    @inlinable public init(priority: TaskPriority, action: @escaping @Sendable () async -> Void) {
+        self.priority = priority; self.action = action
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let work = cx.host.slot(cx.path).work(-3)
+        cx.host.visited.insert(cx.path)
+        if work.task == nil {
+            let action = action, priority = priority
+            cx.host.appearHandlers.append { work.start(priority, action) }
+        }
+        return n
+    }
+}
+
+@frozen public struct _TaskValueModifier<Value: Equatable>: ViewModifier, _PrimitiveModifier {
+    public typealias Body = Never
+    nonisolated(unsafe) public var action: @Sendable () async -> Void
+    public var priority: TaskPriority
+    public var value: Value
+    @inlinable public init(value: Value, priority: TaskPriority, action: @escaping @Sendable () async -> Void) {
+        self.action = action; self.priority = priority; self.value = value
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let work = cx.host.slot(cx.path).work(-3)
+        cx.host.visited.insert(cx.path)
+        if work.task == nil || (work.value as? Value) != value {
+            work.value = value
+            let action = action, priority = priority
+            cx.host.appearHandlers.append { work.start(priority, action) }
+        }
+        return n
+    }
+}
+
+// ---- the View methods that make them
+
+extension View {
+    @inlinable public func opacity(_ opacity: Double) -> some View { modifier(_OpacityEffect(opacity: opacity)) }
+    @inlinable public func hidden() -> some View { modifier(_HiddenModifier()) }
+    @inlinable public func offset(_ offset: CGSize) -> some View { modifier(_OffsetEffect(offset: offset)) }
+    public func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View { offset(CGSize(width: x, height: y)) }
+    @inlinable public func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> some View {
+        modifier(_ScaleEffect(scale: scale, anchor: anchor))
+    }
+    @inlinable public func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some View {
+        scaleEffect(CGSize(width: s, height: s), anchor: anchor)
+    }
+    public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> some View {
+        scaleEffect(CGSize(width: x, height: y), anchor: anchor)
+    }
+    public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some View {
+        modifier(_RotationEffect(angle: angle, anchor: anchor))
+    }
+    public func blur(radius: CGFloat, opaque: Bool = false) -> some View {
+        modifier(_BlurEffect(radius: radius, opaque: opaque))
+    }
+    @inlinable public func brightness(_ amount: Double) -> some View { modifier(_BrightnessEffect(amount: amount)) }
+    @inlinable public func grayscale(_ amount: Double) -> some View { modifier(_GrayscaleEffect(amount: amount)) }
+    @inlinable public func saturation(_ amount: Double) -> some View { modifier(_SaturationEffect(amount: amount)) }
+    @inlinable public func hueRotation(_ angle: Angle) -> some View { modifier(_HueRotationEffect(angle: angle)) }
+    @inlinable public func shadow(color: Color = Color(white: 0, opacity: 0.33), radius: CGFloat,
+                                  x: CGFloat = 0, y: CGFloat = 0) -> some View {
+        modifier(_ShadowEffect(color: color, radius: radius, offset: CGSize(width: x, height: y)))
+    }
+    public func blendMode(_ blendMode: BlendMode) -> some View { modifier(_BlendModeEffect(blendMode: blendMode)) }
+    @inlinable public func fixedSize(horizontal: Bool, vertical: Bool) -> some View {
+        modifier(_FixedSizeLayout(horizontal: horizontal, vertical: vertical))
+    }
+    @inlinable public func fixedSize() -> some View { fixedSize(horizontal: true, vertical: true) }
+    @inlinable public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> some View {
+        modifier(_AspectRatioLayout(aspectRatio: aspectRatio, contentMode: contentMode))
+    }
+    @inlinable public func aspectRatio(_ aspectRatio: CGSize, contentMode: ContentMode) -> some View {
+        self.aspectRatio(aspectRatio.width / aspectRatio.height, contentMode: contentMode)
+    }
+    @inlinable public func scaledToFit() -> some View { aspectRatio(contentMode: .fit) }
+    @inlinable public func scaledToFill() -> some View { aspectRatio(contentMode: .fill) }
+    public func edgesIgnoringSafeArea(_ edges: Edge.Set) -> some View { modifier(_SafeAreaIgnoringLayout(edges: edges)) }
+    public func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View {
+        modifier(_SafeAreaRegionsIgnoringLayout(regions: regions, edges: edges))
+    }
+    @inlinable public func allowsHitTesting(_ enabled: Bool) -> some View {
+        modifier(_AllowsHitTestingModifier(allowsHitTesting: enabled))
+    }
+    @inlinable public func onAppear(perform action: (() -> Void)? = nil) -> some View {
+        modifier(_AppearanceActionModifier(appear: action, disappear: nil))
+    }
+    @inlinable public func onDisappear(perform action: (() -> Void)? = nil) -> some View {
+        modifier(_AppearanceActionModifier(appear: nil, disappear: action))
+    }
+    @inlinable public func transaction(_ transform: @escaping (inout Transaction) -> Void) -> some View {
+        modifier(_TransactionModifier(transform: transform))
+    }
+    public func animation<V: Equatable>(_ animation: Animation?, value: V) -> some View {
+        modifier(_AnimationModifier(animation: animation, value: value))
+    }
+    @inlinable public func animation(_ animation: Animation?) -> some View {
+        transaction { $0.animation = animation }
+    }
+    public func transition(_ t: AnyTransition) -> some View { _trait(TransitionTraitKey.self, t) }
+    @inlinable public func zIndex(_ value: Double) -> some View { _trait(ZIndexTraitKey.self, value) }
+    @inlinable public func layoutPriority(_ value: Double) -> some View { _trait(LayoutPriorityTraitKey.self, value) }
+    @inlinable public func clipShape<S: Shape>(_ shape: S, style: FillStyle = FillStyle()) -> some View {
+        modifier(_ClipEffect(shape: shape, style: style))
+    }
+    public func clipped(antialiased: Bool = false) -> some View {
+        clipShape(Rectangle(), style: FillStyle(eoFill: false, antialiased: antialiased))
+    }
+    public func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> some View {
+        clipShape(RoundedRectangle(cornerRadius: radius), style: FillStyle(eoFill: false, antialiased: antialiased))
+    }
+    @inlinable public func mask<Mask: View>(_ mask: Mask) -> some View { modifier(_MaskEffect(mask: mask)) }
+    @inlinable public func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View {
+        modifier(_MaskEffect(mask: mask()))
+    }
+    @inlinable public func overlay<Overlay: View>(_ overlay: Overlay, alignment: Alignment = .center) -> some View {
+        modifier(_OverlayModifier(overlay: overlay, alignment: alignment))
+    }
+    public func overlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View {
+        modifier(_OverlayModifier(overlay: content(), alignment: alignment))
+    }
+    @inlinable public func background<Background: View>(_ background: Background, alignment: Alignment = .center) -> some View {
+        modifier(_BackgroundModifier(background: background, alignment: alignment))
+    }
+    public func background<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View {
+        modifier(_BackgroundModifier(background: content(), alignment: alignment))
+    }
+    @_disfavoredOverload
+    public func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
+        modifier(_BackgroundStyleModifier(style: style, ignoresSafeAreaEdges: edges))
+    }
+    @inlinable public func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
+        modifier(_BackgroundStyleModifier(style: BackgroundStyle(), ignoresSafeAreaEdges: edges))
+    }
+    @_disfavoredOverload
+    public func overlay<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
+        modifier(_OverlayStyleModifier(style: style, ignoresSafeAreaEdges: edges))
+    }
+    @inlinable public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View {
+        modifier(_ForegroundStyleModifier(style: style))
+    }
+    @inlinable public func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> some View {
+        modifier(_ForegroundStyleModifier2(primary: primary, secondary: secondary))
+    }
+    public func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> some View {
+        modifier(_ContentShapeModifier(shape: shape, eoFill: eoFill))
+    }
+    public func coordinateSpace<T: Hashable>(name: T) -> some View { modifier(_CoordinateSpaceModifier(name: name)) }
+    public func matchedGeometryEffect<ID: Hashable>(id: ID, in namespace: Namespace.ID,
+                                                    properties: MatchedGeometryProperties = .frame,
+                                                    anchor: UnitPoint = .center, isSource: Bool = true) -> some View {
+        modifier(_MatchedGeometryEffect(id: id, namespace: namespace, properties: properties, anchor: anchor, isSource: isSource))
+    }
+    public func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center,
+                                       spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {
+        modifier(_InsetViewModifier(content: content(), regions: .container, spacing: spacing,
+                                    edge: edge == .top ? .top : .bottom, alignmentKey: alignment.key))
+    }
+    public func safeAreaInset<V: View>(edge: HorizontalEdge, alignment: VerticalAlignment = .center,
+                                       spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {
+        modifier(_InsetViewModifier(content: content(), regions: .container, spacing: spacing,
+                                    edge: edge == .leading ? .leading : .trailing, alignmentKey: alignment.key))
+    }
+    @inlinable public func preference<K: PreferenceKey>(key: K.Type = K.self, value: K.Value) -> some View {
+        modifier(_PreferenceWritingModifier<K>(value: value))
+    }
+    public func onPreferenceChange<K: PreferenceKey>(_ key: K.Type = K.self,
+                                                     perform action: @escaping (K.Value) -> Void) -> some View
+        where K.Value: Equatable {
+        modifier(_PreferenceActionModifier<K>(action: action))
+    }
+    @inlinable public func transformEnvironment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>,
+                                                   transform: @escaping (inout V) -> Void) -> some View {
+        modifier(_EnvironmentKeyTransformModifier(keyPath: keyPath, transform: transform))
+    }
+    @inlinable public func disabled(_ disabled: Bool) -> some View {
+        modifier(_EnvironmentKeyTransformModifier(keyPath: \.isEnabled, transform: { $0 = $0 && !disabled }))
+    }
+    @inlinable public func task(priority: TaskPriority = .userInitiated,
+                                _ action: @escaping @Sendable () async -> Void) -> some View {
+        modifier(_TaskModifier(priority: priority, action: action))
+    }
+    public func task<T: Equatable>(id value: T, priority: TaskPriority = .userInitiated,
+                                   _ action: @escaping @Sendable () async -> Void) -> some View {
+        modifier(_TaskValueModifier(value: value, priority: priority, action: action))
+    }
+}
+
+/// The colour a shape style stands for, where it stands for one.
+func _color<S: ShapeStyle>(of style: S, _ env: EnvironmentValues) -> Color? {
+    if let c = style as? Color { return c }
+    if let s = style as? _ColorStyle { return s._color(env) }
+    return nil
+}
+
+/// Shape styles that are, for Ferry, one colour.
+protocol _ColorStyle { func _color(_ env: EnvironmentValues) -> Color? }

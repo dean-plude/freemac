@@ -232,13 +232,9 @@ extension View {
     @inlinable public func onHover(perform action: @escaping (Bool) -> Void) -> some View {
         modifier(_HoverRegionModifier(callback: action))
     }
-    public func contentShape<S>(_ shape: S) -> some View { self }
     public func accessibilityLabel(_ label: String) -> some View { self }
     public func accessibilityLabel(_ label: Text) -> some View { self }
     public func accessibilityIdentifier(_ id: String) -> some View { self }
-    public func truncationMode(_ mode: Text.TruncationMode) -> some View { self }
-    public func allowsHitTesting(_ enabled: Bool) -> some View { self }
-    public func zIndex(_ value: Double) -> some View { self }
 }
 
 /// Calls back when the pointer comes over a view, or leaves it; taken, not

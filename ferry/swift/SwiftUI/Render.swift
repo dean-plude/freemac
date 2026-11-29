@@ -69,6 +69,8 @@ final class RNode {
     var keyModifiers: NSEvent.ModifierFlags = []
     var controlSize: ControlSize = .regular
     var wide = false                    // a button or picker that takes the width it's given
+    var alpha: CGFloat = 1              // how see-through it is drawn (freemac 1.280)
+    var preferences: [ObjectIdentifier: Any] = [:]   // values it passes up to its containers
 
     init(_ kind: Kind, children: [RNode] = []) {
         self.kind = kind
@@ -459,6 +461,7 @@ final class HostCore {
             used.insert(views.first(where: { $0.value === v })?.key ?? p)
             if let c = v as? NSControl { c.isEnabled = n.enabled }
             if let h = n.help { v.toolTip = h }
+            if v.alphaValue != n.alpha { v.alphaValue = n.alpha }
             order.append(v)
         }
         for c in n.children { reconcile(c, used: &used, order: &order) }

@@ -135,7 +135,6 @@ struct _FontSpec: Hashable {
         self.init(kind: .rgb(red, green, blue, opacity))
     }
     public init(white: Double, opacity: Double = 1) { self.init(kind: .rgb(white, white, white, opacity)) }
-    public init(_ name: String) { self.init(kind: .named(name)) }
     public init(nsColor: NSColor) { self.init(kind: .ns(nsColor)) }
     init(named: String) { self.init(kind: .named(named)) }
 
@@ -484,8 +483,15 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
     func adding(_ m: Modifier) -> Text { var t = self; t.modifiers.append(m); return t }
     public func font(_ f: Font?) -> Text { adding(.font(f)) }
     public func bold() -> Text { adding(.weight(.bold)) }
+    public func bold(_ isActive: Bool) -> Text { isActive ? bold() : self }
     public func fontWeight(_ w: Font.Weight?) -> Text { adding(.weight(w)) }
+    public func fontDesign(_ design: Font.Design?) -> Text { self }
     public func italic() -> Text { adding(.italic) }
+    public func italic(_ isActive: Bool) -> Text { isActive ? italic() : self }
+    public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
+    public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
+    public func accessibilityLabel(_ label: LocalizedStringKey) -> Text { self }
+    public func accessibilityLabel(_ label: Text) -> Text { self }
     public func monospacedDigit() -> Text { self }
     public func foregroundColor(_ c: Color?) -> Text { adding(.color(c)) }
 
@@ -510,13 +516,45 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
     @usableFromInline let provider: AnyImageProviderBox
     var name: String { provider.name }
     public init(systemName: String) { provider = AnyImageProviderBox(systemName) }
-    public init(_ name: String) { provider = AnyImageProviderBox(name) }
+    public init(_ name: String, bundle: Bundle? = nil) {
+        provider = AnyImageProviderBox(name, picture: (bundle ?? Bundle.main).image(forResource: NSImage.Name(name)) ?? NSImage(named: NSImage.Name(name)))
+    }
+    public init(nsImage: NSImage) { provider = AnyImageProviderBox("", picture: nsImage) }
+    public init(_ cgImage: CGImage, scale: CGFloat, orientation: Orientation = .up, label: Text) {
+        provider = AnyImageProviderBox("", picture: NSImage(cgImage: cgImage, size: .zero))
+    }
+    init(provider: AnyImageProviderBox) { self.provider = provider }
 
     var _title: String { "" }
 
-    public func resizable() -> Image { self }
-    public func renderingMode(_ m: Any?) -> Image { self }
-    public func imageScale(_ s: Any?) -> Image { self }
+    /// How big a symbol is drawn beside text.
+    public enum Scale: Hashable, Sendable { case small, medium, large }
+    /// How a resizable image fills its room.
+    public enum ResizingMode: Hashable, Sendable { case tile, stretch }
+    /// Whether an image is drawn in its own colours or as a shape in the foreground colour.
+    public enum TemplateRenderingMode: Hashable, Sendable { case template, original }
+    /// How an image is smoothed when it is scaled.
+    public enum Interpolation: Hashable, Sendable { case none, low, medium, high }
+    @frozen public enum Orientation: UInt8, CaseIterable, Hashable {
+        case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored
+    }
+
+    func with(_ f: (AnyImageProviderBox) -> Void) -> Image {
+        let b = AnyImageProviderBox(provider.name, picture: provider.picture)
+        b.resizable = provider.resizable
+        b.template = provider.template
+        f(b)
+        return Image(provider: b)
+    }
+    public func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: ResizingMode = .stretch) -> Image {
+        with { $0.resizable = true }
+    }
+    public func renderingMode(_ renderingMode: TemplateRenderingMode?) -> Image {
+        with { $0.template = renderingMode == .template }
+    }
+    public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Image { self }
+    public func interpolation(_ interpolation: Interpolation) -> Image { self }
+    public func antialiased(_ isAntialiased: Bool) -> Image { self }
 
     static func glyph(_ name: String) -> String {
         let map: [String: String] = [
@@ -533,13 +571,29 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
         return map[name] ?? ""
     }
 
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.image(name)) }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        guard let picture = provider.picture else { return RNode(.image(name)) }
+        let resizable = provider.resizable, template = provider.template
+        return RNode(.hosted(make: {
+            let v = NSImageView(image: picture) ?? NSImageView(frame: .zero)
+            v.imageScaling = resizable ? .scaleProportionallyUpOrDown : .scaleNone
+            return v
+        }, update: { v in
+            guard let v = v as? NSImageView else { return }
+            v.image = picture
+            picture.isTemplate = template
+        }))
+    }
 }
 
-/// An image's box: as on a Mac an image is one reference to one (freemac 1.279).
+/// An image's box: as on a Mac an image is one reference to one (freemac
+/// 1.279); a picture of its own, where it has one (freemac 1.280).
 @usableFromInline class AnyImageProviderBox {
     let name: String
-    init(_ name: String) { self.name = name }
+    let picture: NSImage?
+    var resizable = false
+    var template = false
+    init(_ name: String, picture: NSImage? = nil) { self.name = name; self.picture = picture }
 }
 
 /// A title with an icon.

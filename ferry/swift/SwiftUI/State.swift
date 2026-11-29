@@ -133,6 +133,16 @@ extension State where Value: ExpressibleByNilLiteral {
 @usableFromInline @frozen struct PropertyList {
     @usableFromInline var elements: AnyObject?
     @inlinable init() { elements = nil }
+    /// Its values, by name (Ferry's own way of keeping them).
+    var values: [String: Any] {
+        get { (elements as? _PropertyListValues)?.values ?? [:] }
+        set { elements = _PropertyListValues(newValue) }
+    }
+}
+
+final class _PropertyListValues {
+    let values: [String: Any]
+    init(_ values: [String: Any]) { self.values = values }
 }
 
 /// Reads and writes a value that lives somewhere else. As on a Mac it holds
