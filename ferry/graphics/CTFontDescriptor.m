@@ -757,7 +757,16 @@ CFArrayRef CTFontCopyDefaultCascadeListForLanguages(CTFontRef font, CFArrayRef l
         NSString *name = family_name(fam);
         if (own && [name caseInsensitiveCompare:own] == NSOrderedSame)
             continue;
-        CTFontDescriptorRef d = make_descriptor(@{(id)kCTFontFamilyNameAttribute : name});
+        /* each names its regular face too, as a Mac's do: Java reads the
+           list by PostScript name (freemac 1.NEXT) */
+        NSDictionary *regular = nil;
+        for (NSDictionary *face in family_faces(fam))
+            if (!regular || distance(face, @{}) < distance(regular, @{}))
+                regular = face;
+        NSString *ps = regular[(id)kCTFontNameAttribute];
+        CTFontDescriptorRef d = make_descriptor(
+            ps ? @{(id)kCTFontFamilyNameAttribute : name, (id)kCTFontNameAttribute : ps}
+               : @{(id)kCTFontFamilyNameAttribute : name});
         [out addObject:(id)d];
         CFRelease(d);
     }
@@ -1136,6 +1145,17 @@ static int ot_metric(CGFontRef cgfont, uint32_t tag, int fallback)
 }
 int CGFontGetXHeight(CGFontRef cgfont) { return ot_metric(cgfont, HB_TAG('x', 'h', 'g', 't'), cgfont ? (int)(CGFontGetUnitsPerEm(cgfont) / 2) : 0); }
 int CGFontGetCapHeight(CGFontRef cgfont) { return ot_metric(cgfont, HB_TAG('c', 'p', 'h', 't'), cgfont ? (int)(CGFontGetUnitsPerEm(cgfont) * 7 / 10) : 0); }
+
+/* the line metrics Java's text on a Mac measures with (freemac 1.NEXT) */
+int CGFontGetAscent(CGFontRef cgfont)
+{
+    return ot_metric(cgfont, HB_TAG('h', 'a', 's', 'c'), cgfont ? (int)(CGFontGetUnitsPerEm(cgfont) * 8 / 10) : 0);
+}
+int CGFontGetDescent(CGFontRef cgfont)
+{
+    return ot_metric(cgfont, HB_TAG('h', 'd', 's', 'c'), cgfont ? -(int)(CGFontGetUnitsPerEm(cgfont) * 2 / 10) : 0);
+}
+int CGFontGetLeading(CGFontRef cgfont) { return ot_metric(cgfont, HB_TAG('h', 'l', 'g', 'p'), 0); }
 
 CFArrayRef CGFontCopyTableTags(CGFontRef cgfont)
 {

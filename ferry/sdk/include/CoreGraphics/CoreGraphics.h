@@ -208,6 +208,10 @@ CFTypeID CGFontGetTypeID(void);
 bool CGFontGetGlyphAdvances(CGFontRef font, const uint16_t *glyphs /* CGGlyph */, size_t count, int *advances);
 bool CGFontGetGlyphBBoxes(CGFontRef font, const uint16_t *glyphs /* CGGlyph */, size_t count, CGRect *bboxes);
 int CGFontGetXHeight(CGFontRef font);
+/* the font's ascender, descender (below zero) and line gap, in font units (freemac 1.NEXT) */
+int CGFontGetAscent(CGFontRef font);
+int CGFontGetDescent(CGFontRef font);
+int CGFontGetLeading(CGFontRef font);
 int CGFontGetCapHeight(CGFontRef font);
 CFArrayRef CGFontCopyTableTags(CGFontRef font);
 CFArrayRef CGFontCopyVariationAxes(CGFontRef font);
@@ -468,6 +472,27 @@ void CGContextSetFont(CGContextRef c, CGFontRef font);
 void CGContextShowGlyphsAtPositions(CGContextRef c, const CGGlyph glyphs[], const CGPoint positions[], size_t count);
 void CGContextShowGlyphsWithAdvances(CGContextRef c, const CGGlyph glyphs[], const CGSize advances[], size_t count);
 void CGContextShowGlyphs(CGContextRef c, const CGGlyph glyphs[], size_t count);
+void CGContextShowGlyphsAtPoint(CGContextRef c, CGFloat x, CGFloat y, const CGGlyph glyphs[], size_t count);
+
+/* patterns (freemac 1.NEXT): a fill with one is drawn in the cell's average colour */
+typedef struct CGPattern *CGPatternRef;
+typedef void (*CGPatternDrawPatternCallback)(void *info, CGContextRef c);
+typedef void (*CGPatternReleaseInfoCallback)(void *info);
+typedef struct {
+    unsigned int version;
+    CGPatternDrawPatternCallback drawPattern;
+    CGPatternReleaseInfoCallback releaseInfo;
+} CGPatternCallbacks;
+typedef enum {
+    kCGPatternTilingNoDistortion, kCGPatternTilingConstantSpacingMinimalDistortion, kCGPatternTilingConstantSpacing,
+} CGPatternTiling;
+CGPatternRef CGPatternCreate(void *info, CGRect bounds, CGAffineTransform matrix, CGFloat xStep, CGFloat yStep,
+                             CGPatternTiling tiling, bool isColored, const CGPatternCallbacks *callbacks);
+CGPatternRef CGPatternRetain(CGPatternRef pattern);
+void CGPatternRelease(CGPatternRef pattern);
+CGColorSpaceRef CGColorSpaceCreatePattern(CGColorSpaceRef baseSpace);
+void CGContextSetFillPattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[]);
+void CGContextSetStrokePattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[]);
 void CGContextClipToMask(CGContextRef c, CGRect rect, CGImageRef mask);
 void CGContextSetShouldSubpixelQuantizeFonts(CGContextRef c, bool should);
 void CGContextSetAllowsFontSubpixelQuantization(CGContextRef c, bool allows);

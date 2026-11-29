@@ -1005,6 +1005,10 @@ static const struct { const char *name, *served_by; } framework_aliases[] = {
     {"AddressBook", "AppKit"},       /* an empty book, appkit/AddressBook.m (1.233) */
     {"PIP", "AppKit"},               /* picture in picture (a private framework), appkit/PIP.m (1.262) */
     {"VideoToolbox", "AppKit"},      /* no hardware codecs, appkit/VideoToolbox.m (1.262) */
+    /* Java's Mac runtime: Aqua's controls and text, appkit/JavaRuntimeSupport.m,
+       and the masks of foundation/NSExceptionHandler.m (Logisim, freemac 1.NEXT) */
+    {"JavaRuntimeSupport", "AppKit"},
+    {"ExceptionHandling", "Foundation"},
     {"LocalAuthentication", "Security"}, /* LAContext: no Touch ID here, security/LocalAuthentication.m */
     /* ColorSync's display profile walk lives beside CoreDisplay's in graphics/ColorSync.m
      * (IINA, 1.262); Hammerspoon's screen module links ColorSync (freemac 1.274) */

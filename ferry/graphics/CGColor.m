@@ -299,6 +299,14 @@ CGColorSpaceRef CGColorSpaceCreateWithPropertyList(CFPropertyListRef plist)
     return NULL;
 }
 
+/* a pattern's colour space (freemac 1.NEXT): no components of its own for a
+ * coloured pattern, the base space's for one coloured by the fill */
+CGColorSpaceRef CGColorSpaceCreatePattern(CGColorSpaceRef baseSpace)
+{
+    return (CGColorSpaceRef)make_space(kCGColorSpaceModelPattern, baseSpace ? ((GColorSpace *)baseSpace)->ncomp : 0,
+                                       @"kCGColorSpacePattern");
+}
+
 CGColorSpaceRef CGColorSpaceRetain(CGColorSpaceRef space) { return (CGColorSpaceRef)[OBJ(space) retain]; }
 void CGColorSpaceRelease(CGColorSpaceRef space) { [OBJ(space) release]; }
 size_t CGColorSpaceGetNumberOfComponents(CGColorSpaceRef space) { return space ? ((GColorSpace *)space)->ncomp : 0; }

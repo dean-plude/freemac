@@ -313,6 +313,7 @@ typedef unsigned int NSGlyph;
 @interface NSFont : NSObject <NSCopying, NSSecureCoding>
 #endif
 + (NSFont *)fontWithName:(NSString *)name size:(CGFloat)size;
++ (NSFont *)fontWithName:(NSString *)name matrix:(const CGFloat *)fontMatrix;
 + (NSFont *)systemFontOfSize:(CGFloat)size;
 + (NSFont *)systemFontOfSize:(CGFloat)size weight:(NSFontWeight)weight;
 + (NSFont *)boldSystemFontOfSize:(CGFloat)size;

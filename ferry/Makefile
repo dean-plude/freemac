@@ -300,6 +300,8 @@ $(FOUNDATION): $(FOUNDATION_OBJ) $(TBD)
 	sdk/gen-alias-tbd.sh ForceFeedback $@ > frameworks/ForceFeedback.framework/ForceFeedback.tbd
 	@mkdir -p frameworks/UniformTypeIdentifiers.framework
 	sdk/gen-alias-tbd.sh UniformTypeIdentifiers $@ > frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers.tbd
+	@mkdir -p frameworks/ExceptionHandling.framework
+	sdk/gen-alias-tbd.sh ExceptionHandling $@ > frameworks/ExceptionHandling.framework/ExceptionHandling.tbd
 
 $(HOST_TBD): ferry sdk/gen-tbd.sh
 	@mkdir -p graphics/build
@@ -400,6 +402,8 @@ $(APPKIT): $(APPKIT_OBJ) $(GRAPHICS) $(QUARTZCORE) $(OPENGL) $(COREVIDEO) $(IOSU
 	sdk/gen-alias-tbd.sh AddressBook $@ > frameworks/AddressBook.framework/AddressBook.tbd
 	sdk/gen-alias-tbd.sh VideoToolbox $@ > frameworks/VideoToolbox.framework/VideoToolbox.tbd
 	sdk/gen-alias-tbd.sh PIP $@ > frameworks/PIP.framework/PIP.tbd
+	@mkdir -p frameworks/JavaRuntimeSupport.framework
+	sdk/gen-alias-tbd.sh JavaRuntimeSupport $@ > frameworks/JavaRuntimeSupport.framework/JavaRuntimeSupport.tbd
 	# Quartz window and event services live in AppKit's file (CGServices.m),
 	# so ApplicationServices offers them too
 	sdk/gen-alias-tbd.sh ApplicationServices $(GRAPHICS) $@ $(FOUNDATION) > frameworks/ApplicationServices.framework/ApplicationServices.tbd

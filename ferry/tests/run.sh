@@ -2056,6 +2056,11 @@ run_one appkit_gtk_layers "$here/appkit/gtk_layers.m" "$here/appkit/gtk_layers.o
 # Buttons drawn through their cells, as Qt 6's Mac style draws them (OBS).
 # what JavaFX's Glass toolkit calls on windows and views (freemac 1.NEXT, JabRef)
 run_one appkit_javafx "$here/appkit/javafx.m" "$here/appkit/javafx.out" -fobjc-arc -framework Cocoa
+# What Java's own AppKit window code asks of a Mac beyond AppKit (freemac
+# 1.NEXT, Logisim-evolution): JavaRuntimeSupport's native controls and
+# scroll bars drawn, fonts and menus, and ExceptionHandling
+run_one appkit_java_runtime "$here/appkit/java_runtime.m" "$here/appkit/java_runtime.out" -fobjc-arc \
+    -framework Cocoa -framework JavaRuntimeSupport -framework ExceptionHandling
 # what Tk's Aqua port asks of AppKit, HITheme, Core Text and Core Graphics (freemac 1.NEXT, Thonny)
 run_one appkit_tk "$here/appkit/tk.m" "$here/appkit/tk.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa
@@ -2084,6 +2089,11 @@ fi
 run_one opengl_missing "$here/opengl/missing.m" "$here/opengl/missing.out" -framework Cocoa -framework QuartzCore \
     -framework CoreVideo -framework OpenGL
 webkit_message opengl_missing "^ferry: this program draws with OpenGL, and this system's OpenGL (libEGL.so.1, Mesa) isn't installed$"
+# Metal command buffers of two queues: one committed after another sees
+# what that one wrote, and one waiting for an event isn't held back by it
+# (freemac 1.NEXT, Logisim-evolution); no shaders, so no compiler needed
+run_one metal_queues "$here/metal/queues.m" "$here/metal/queues.out" -fobjc-arc -fblocks -framework Foundation \
+    -framework Metal
 # Metal: the shader compiler (metal/tests), then a device,
 # shaders compiled from source, drawing (a depth test, indexed drawing, a
 # sampled texture), a compute kernel and blits, read back; and a

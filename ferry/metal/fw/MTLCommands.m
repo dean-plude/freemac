@@ -146,7 +146,8 @@ typedef void (^ferry_cmd)(void);
     pthread_mutex_t _lock;
     pthread_cond_t _cond;
     MTLCommandBufferStatus _status;
-    BOOL _retainedReferences, _encoding;
+    BOOL _retainedReferences, _encoding, _waitsForEvent;
+    FerryMTLCommandBuffer *_after; /* committed before, on another queue: runs first */
     CFTimeInterval _start, _end;
     NSError *_error;
 }
@@ -207,6 +208,7 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
 }
 - (void)dealloc
 {
+    [_after release];
     [_queue release];
     [_commands release];
     [_retained release];
@@ -297,6 +299,11 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
 - (void)ferryRun
 {
     @autoreleasepool {
+        if (_after) {
+            [_after ferryWaitFor:MTLCommandBufferStatusCompleted];
+            [_after release];
+            _after = nil;
+        }
         [self ferrySetStatus:MTLCommandBufferStatusScheduled];
         _start = now();
         FerryMTLCommandBuffer *outer = scheduling_buffer;
@@ -333,6 +340,22 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
     _status = MTLCommandBufferStatusCommitted;
     pthread_mutex_unlock(&_lock);
     if (_encoding) mtl_log("a command buffer was committed while an encoder was still encoding");
+    /* As on a Mac, where the device tracks what each command buffer reads
+     * and writes, a buffer committed after another on a different queue of
+     * the device sees what that one drew: Java draws a window on one queue
+     * and copies it to the screen on another (freemac 1.NEXT, Logisim). A
+     * buffer that waits for an event is left out: the program orders it
+     * itself, and what signals the event may be committed after it. */
+    static pthread_mutex_t order_lock = PTHREAD_MUTEX_INITIALIZER;
+    static FerryMTLCommandBuffer *last;
+    pthread_mutex_lock(&order_lock);
+    if (last && last->_queue != _queue && last.status != MTLCommandBufferStatusCompleted)
+        _after = [last retain];
+    if (!_waitsForEvent) {
+        [last release];
+        last = [self retain];
+    }
+    pthread_mutex_unlock(&order_lock);
     if (run_sync() || !_queue) {
         [self ferryRun];
         return;
@@ -373,6 +396,7 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
 - (void)waitUntilCompleted { [self ferryWaitFor:MTLCommandBufferStatusCompleted]; }
 - (void)encodeWaitForEvent:(id<MTLEvent>)event value:(uint64_t)value
 {
+    _waitsForEvent = YES;
     [self ferryKeep:event];
     id<MTLSharedEvent> e = (id<MTLSharedEvent>)event;
     [self ferryAdd:^{
