@@ -149,6 +149,13 @@ CFComparisonResult CFStringCompareWithOptions(CFStringRef theString1, CFStringRe
 struct __CFLocale;
 Boolean CFStringFindWithOptionsAndLocale(CFStringRef theString, CFStringRef stringToFind, CFRange rangeToSearch,
                                          CFStringCompareFlags searchOptions, const struct __CFLocale *locale, CFRange *result);
+/* freemac 1.NEXT (BibDesk) */
+struct __CFCharacterSet;
+Boolean CFStringFindCharacterFromSet(CFStringRef theString, const struct __CFCharacterSet *theSet, CFRange rangeToSearch,
+                                     CFStringCompareFlags searchOptions, CFRange *result);
+CFArrayRef CFStringCreateArrayWithFindResults(CFAllocatorRef alloc, CFStringRef theString, CFStringRef stringToFind,
+                                              CFRange rangeToSearch, CFStringCompareFlags compareOptions);
+CFRange CFStringGetRangeOfComposedCharactersAtIndex(CFStringRef theString, CFIndex theIndex);
 CFComparisonResult CFStringCompareWithOptionsAndLocale(CFStringRef theString1, CFStringRef theString2,
                                                        CFRange rangeToCompare, CFStringCompareFlags compareOptions,
                                                        const struct __CFLocale *locale);

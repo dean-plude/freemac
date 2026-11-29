@@ -23,6 +23,10 @@ struct pf {
     NSString *(*description)(const void *item);
     void (*relinquish)(const void *item, NSUInteger (*size)(const void *item));
     void *(*acquire)(const void *src, NSUInteger (*size)(const void *item), BOOL shouldCopy);
+    /* a table NSCreateMapTable made: its callbacks, given the table (freemac 1.NEXT, BibDesk) */
+    const NSMapTableKeyCallBacks *kcb;
+    const NSMapTableValueCallBacks *vcb;
+    NSMapTable *owner;
 };
 static struct pf pf_of(NSPointerFunctionsOptions o) { return (struct pf){.o = o}; }
 
@@ -55,6 +59,17 @@ static void slot_clear(void **slot, const struct pf *f);
 static void slot_store(void **slot, void *value, const struct pf *f)
 {
     NSPointerFunctionsOptions o = f->o;
+    if (f->kcb || f->vcb) {
+        void (*retain)(NSMapTable *, const void *) = f->kcb ? f->kcb->retain : f->vcb->retain;
+        void (*release)(NSMapTable *, void *) = f->kcb ? f->kcb->release : f->vcb->release;
+        void *old = *slot;
+        if (retain)
+            retain(f->owner, value);
+        *slot = value;
+        if (release && old)
+            release(f->owner, old);
+        return;
+    }
     if (weak_memory(o)) {
         objc_storeWeak((id *)slot, (id)value);
         return;
@@ -92,7 +107,11 @@ static void *slot_load(void **slot, const struct pf *f)
 static void slot_clear(void **slot, const struct pf *f)
 {
     NSPointerFunctionsOptions o = f->o;
-    if (weak_memory(o))
+    if (f->kcb || f->vcb) {
+        void (*release)(NSMapTable *, void *) = f->kcb ? f->kcb->release : f->vcb->release;
+        if (release && *slot)
+            release(f->owner, *slot);
+    } else if (weak_memory(o))
         objc_storeWeak((id *)slot, nil);
     else if (f->relinquish && *slot)
         f->relinquish(*slot, f->size);
@@ -105,6 +124,8 @@ static void slot_clear(void **slot, const struct pf *f)
 
 static NSUInteger hash_of(void *p, const struct pf *f)
 {
+    if (f->kcb)
+        return f->kcb->hash ? f->kcb->hash(f->owner, p) : ((NSUInteger)p >> 4 ^ (NSUInteger)p);
     if (f->hash)
         return f->hash(p, f->size);
     switch (personality_of(f->o)) {
@@ -129,6 +150,8 @@ static BOOL same(void *a, void *b, const struct pf *f)
 {
     if (a == b)
         return YES;
+    if (f->kcb)
+        return f->kcb->isEqual ? f->kcb->isEqual(f->owner, a, b) : NO;
     if (!a || !b)
         return NO;
     if (f->isEqual)
@@ -147,6 +170,10 @@ static BOOL same(void *a, void *b, const struct pf *f)
 static id describe(void *p, const struct pf *f)
 {
     NSPointerFunctionsOptions o = f->o;
+    if (f->kcb || f->vcb) {
+        NSString *(*d)(NSMapTable *, const void *) = f->kcb ? f->kcb->describe : f->vcb->describe;
+        return d ? d(f->owner, p) : [NSString stringWithFormat:@"%p", p];
+    }
     if (holds_objects(o) || weak_memory(o))
         return (id)p;
     if (f->description && p)
@@ -371,6 +398,8 @@ static NSArray *table_list(struct table *t, BOOL values)
 
 @implementation NSMapTable {
     struct table _t;
+    NSMapTableKeyCallBacks _kcb;
+    NSMapTableValueCallBacks _vcb;
 }
 
 - (instancetype)initWithKeyOptions:(NSPointerFunctionsOptions)keyOptions
@@ -476,9 +505,11 @@ static NSArray *table_list(struct table *t, BOOL values)
 }
 - (id)copyWithZone:(NSZone *)zone
 {
-    NSMapTable *m = [[NSMapTable alloc] initWithKeyPointerFunctions:functions_for(&_t.keys)
-                                              valuePointerFunctions:functions_for(&_t.values)
-                                                           capacity:_t.count];
+    NSMapTable *m = _t.keys.kcb ? [[NSMapTable alloc] ferryInitWithKeyCallBacks:_kcb valueCallBacks:_vcb
+                                                                        capacity:_t.count]
+                                : [[NSMapTable alloc] initWithKeyPointerFunctions:functions_for(&_t.keys)
+                                                            valuePointerFunctions:functions_for(&_t.values)
+                                                                         capacity:_t.count];
     for (NSUInteger i = 0; i < _t.nbuckets; i++)
         for (struct entry *e = _t.buckets[i]; e; e = e->next)
             if (!entry_dead(&_t, e))
@@ -501,7 +532,7 @@ static NSArray *table_list(struct table *t, BOOL values)
 /* for NSMapMember, NSMapInsertIfAbsent and NSMapInsert */
 - (BOOL)ferryMember:(const void *)key key:(void **)originalKey value:(void **)value
 {
-    struct entry **p = key ? table_find(&_t, (void *)key, hash_of((void *)key, &_t.keys)) : NULL;
+    struct entry **p = (key || _t.keys.kcb) ? table_find(&_t, (void *)key, hash_of((void *)key, &_t.keys)) : NULL;
     if (!p)
         return NO;
     if (originalKey)
@@ -511,6 +542,37 @@ static NSArray *table_list(struct table *t, BOOL values)
     return YES;
 }
 - (void)ferryInsert:(const void *)key value:(const void *)value { table_set(&_t, (void *)key, (void *)value); }
+- (const void *)ferryNotAKey { return _t.keys.kcb ? _t.keys.kcb->notAKeyMarker : NULL; }
+- (void)ferryRemove:(const void *)key { table_remove(&_t, (void *)key); }
+/* a copy of the pairs, key then value, for an enumeration; malloc'd */
+- (NSUInteger)ferryPairs:(void ***)out
+{
+    table_prune(&_t);
+    void **pairs = malloc((2 * _t.count + 1) * sizeof *pairs);
+    NSUInteger n = 0;
+    for (NSUInteger i = 0; i < _t.nbuckets; i++)
+        for (struct entry *e = _t.buckets[i]; e; e = e->next) {
+            pairs[2 * n] = slot_load(&e->key, &_t.keys);
+            pairs[2 * n + 1] = slot_load(&e->value, &_t.values);
+            n++;
+        }
+    *out = pairs;
+    return n;
+}
+- (instancetype)ferryInitWithKeyCallBacks:(NSMapTableKeyCallBacks)k valueCallBacks:(NSMapTableValueCallBacks)v
+                                 capacity:(NSUInteger)capacity
+{
+    if ((self = [super init])) {
+        _kcb = k;
+        _vcb = v;
+        struct pf keys = pf_of(NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality);
+        struct pf values = keys;
+        keys.kcb = &_kcb, keys.owner = self;
+        values.vcb = &_vcb, values.owner = self;
+        table_init(&_t, keys, &values, capacity);
+    }
+    return self;
+}
 @end
 
 /* The functions over map and hash tables (freemac 1.NEXT, Skim), from
@@ -522,7 +584,7 @@ void *NSMapGet(NSMapTable *table, const void *key)
 }
 void NSMapInsert(NSMapTable *table, const void *key, const void *value)
 {
-    if (!key)
+    if (key == [table ferryNotAKey])
         FRaise(NSInvalidArgumentException, @"*** NSMapInsert(): key is NULL");
     [table ferryInsert:key value:value];
 }
@@ -540,7 +602,7 @@ void *NSMapInsertIfAbsent(NSMapTable *table, const void *key, const void *value)
     NSMapInsert(table, key, value);
     return NULL;
 }
-void NSMapRemove(NSMapTable *table, const void *key) { [table removeObjectForKey:(id)key]; }
+void NSMapRemove(NSMapTable *table, const void *key) { [table ferryRemove:key]; }
 BOOL NSMapMember(NSMapTable *table, const void *key, void **originalKey, void **value)
 {
     return [table ferryMember:key key:originalKey value:value];
@@ -548,6 +610,83 @@ BOOL NSMapMember(NSMapTable *table, const void *key, void **originalKey, void **
 NSUInteger NSCountMapTable(NSMapTable *table) { return [table count]; }
 void NSResetMapTable(NSMapTable *table) { [table removeAllObjects]; }
 void NSFreeMapTable(NSMapTable *table) { [table release]; }
+
+/* tables made with callbacks, as before NSPointerFunctions (freemac 1.NEXT,
+ * BibDesk): the callbacks are given the table and do the work themselves */
+NSMapTable *NSCreateMapTableWithZone(NSMapTableKeyCallBacks keyCallBacks, NSMapTableValueCallBacks valueCallBacks,
+                                     NSUInteger capacity, NSZone *zone)
+{
+    (void)zone;
+    return [[NSMapTable alloc] ferryInitWithKeyCallBacks:keyCallBacks valueCallBacks:valueCallBacks capacity:capacity];
+}
+NSMapTable *NSCreateMapTable(NSMapTableKeyCallBacks keyCallBacks, NSMapTableValueCallBacks valueCallBacks,
+                             NSUInteger capacity)
+{
+    return NSCreateMapTableWithZone(keyCallBacks, valueCallBacks, capacity, NULL);
+}
+NSMapTable *NSCopyMapTableWithZone(NSMapTable *table, NSZone *zone)
+{
+    (void)zone;
+    return [table copy];
+}
+NSMapEnumerator NSEnumerateMapTable(NSMapTable *table)
+{
+    void **pairs = NULL;
+    NSUInteger n = [table ferryPairs:&pairs];
+    return (NSMapEnumerator){0, n, pairs};
+}
+BOOL NSNextMapEnumeratorPair(NSMapEnumerator *e, void **key, void **value)
+{
+    if (!e || !e->_bs || e->_pi >= e->_si)
+        return NO;
+    void **pairs = e->_bs;
+    if (key)
+        *key = pairs[2 * e->_pi];
+    if (value)
+        *value = pairs[2 * e->_pi + 1];
+    e->_pi++;
+    return YES;
+}
+void NSEndMapTableEnumeration(NSMapEnumerator *e)
+{
+    if (e) {
+        free(e->_bs);
+        e->_bs = NULL;
+    }
+}
+
+/* the callbacks Foundation offers */
+static NSUInteger cb_ptr_hash(NSMapTable *t, const void *p) { return (NSUInteger)p >> 4 ^ (NSUInteger)p; }
+static BOOL cb_ptr_equal(NSMapTable *t, const void *a, const void *b) { return a == b; }
+static NSUInteger cb_obj_hash(NSMapTable *t, const void *p) { return [(id)p hash]; }
+static BOOL cb_obj_equal(NSMapTable *t, const void *a, const void *b) { return a == b || [(id)a isEqual:(id)b]; }
+static void cb_obj_retain(NSMapTable *t, const void *p) { [(id)p retain]; }
+static void cb_obj_release(NSMapTable *t, void *p) { [(id)p release]; }
+static void cb_free(NSMapTable *t, void *p) { free(p); }
+static NSString *cb_obj_describe(NSMapTable *t, const void *p) { return [(id)p description]; }
+static NSString *cb_int_describe(NSMapTable *t, const void *p) { return [NSString stringWithFormat:@"%ld", (long)p]; }
+static NSString *cb_ptr_describe(NSMapTable *t, const void *p) { return [NSString stringWithFormat:@"%p", p]; }
+
+const NSMapTableKeyCallBacks NSIntegerMapKeyCallBacks = {cb_ptr_hash, cb_ptr_equal, NULL, NULL, cb_int_describe,
+                                                         (const void *)NSNotAnIntegerMapKey};
+const NSMapTableKeyCallBacks NSIntMapKeyCallBacks = {cb_ptr_hash, cb_ptr_equal, NULL, NULL, cb_int_describe,
+                                                     (const void *)(intptr_t)NSNotAnIntMapKey};
+const NSMapTableKeyCallBacks NSNonOwnedPointerMapKeyCallBacks = {cb_ptr_hash, cb_ptr_equal, NULL, NULL,
+                                                                 cb_ptr_describe, NULL};
+const NSMapTableKeyCallBacks NSNonOwnedPointerOrNullMapKeyCallBacks = {cb_ptr_hash, cb_ptr_equal, NULL, NULL,
+                                                                       cb_ptr_describe, (const void *)-1};
+const NSMapTableKeyCallBacks NSNonRetainedObjectMapKeyCallBacks = {cb_obj_hash, cb_obj_equal, NULL, NULL,
+                                                                   cb_obj_describe, NULL};
+const NSMapTableKeyCallBacks NSObjectMapKeyCallBacks = {cb_obj_hash, cb_obj_equal, cb_obj_retain, cb_obj_release,
+                                                        cb_obj_describe, NULL};
+const NSMapTableKeyCallBacks NSOwnedPointerMapKeyCallBacks = {cb_ptr_hash, cb_ptr_equal, NULL, cb_free,
+                                                              cb_ptr_describe, NULL};
+const NSMapTableValueCallBacks NSIntegerMapValueCallBacks = {NULL, NULL, cb_int_describe};
+const NSMapTableValueCallBacks NSIntMapValueCallBacks = {NULL, NULL, cb_int_describe};
+const NSMapTableValueCallBacks NSNonOwnedPointerMapValueCallBacks = {NULL, NULL, cb_ptr_describe};
+const NSMapTableValueCallBacks NSNonRetainedObjectMapValueCallBacks = {NULL, NULL, cb_obj_describe};
+const NSMapTableValueCallBacks NSObjectMapValueCallBacks = {cb_obj_retain, cb_obj_release, cb_obj_describe};
+const NSMapTableValueCallBacks NSOwnedPointerMapValueCallBacks = {NULL, cb_free, cb_ptr_describe};
 
 /* ---- NSHashTable ---------------------------------------------------------------------- */
 

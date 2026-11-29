@@ -35,7 +35,7 @@ typed Bo, Return: edited row -1, name Bo
   may end editing? yes (control is the table: 1)
   set name of row 1 to Bo (a string)
   ended editing by return, edited row 1 column 1
-editing a row that isn't selected: NSInternalInconsistencyException
+editing a row that isn't selected: no exception; selected row 3, edited row 3
 editColumn:1 row:1 select:NO, typed !: field holds Bo!
 clicked row 3: edited row -1, name Bo!, selected row 3
   began editing (object is a table: 1)

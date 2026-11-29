@@ -1,0 +1,13 @@
+before registering, a connection can load echo: 0
+registered: 1, a non-protocol class: 0
+a connection can load echo: 1
+echo://hello/world: hello /world (tag none) [text/plain] at echo://hello/world
+echo://tagged/one: tagged /one (tag blue) [text/plain] at echo://tagged/one
+tag after removing: (null)
+echo://fail/x: error -1100
+echo://moved/x: here /after-move (tag none) [text/plain] at echo://here/after-move
+echo://quiet/: QUIET [text/plain] at echo://quiet/
+copied configuration keeps it: 1
+synchronous: sync /call (tag none) [text/plain]
+echo://gone/: error -1002
+exit=0

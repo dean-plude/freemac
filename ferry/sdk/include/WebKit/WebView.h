@@ -312,6 +312,8 @@ WEBKIT_EXTERN NSString *const WebViewProgressFinishedNotification;
 + (BOOL)canShowMIMEType:(NSString *)MIMEType;
 + (BOOL)canShowMIMETypeAsHTML:(NSString *)MIMEType;
 + (NSArray *)MIMETypesShownAsHTML;
++ (void)setMIMETypesShownAsHTML:(NSArray *)MIMETypes; /* freemac 1.NEXT, BibDesk */
++ (void)registerViewClass:(Class)viewClass representationClass:(Class)representationClass forMIMEType:(NSString *)MIMEType;
 - (instancetype)initWithFrame:(NSRect)frame frameName:(NSString *)frameName groupName:(NSString *)groupName;
 - (void)close;
 @property (readonly, retain) WebFrame *mainFrame;
@@ -410,4 +412,10 @@ WEBKIT_EXTERN NSString *const WebHistoryItemChangedNotification;
 @property (readonly) BOOL hasSelectedRange;
 @end
 
+/* freemac 1.NEXT, BibDesk */
+extern NSString *const WebKitErrorDomain;
+extern NSString *const WebElementDOMNodeKey, *const WebElementFrameKey, *const WebElementImageAltStringKey,
+    *const WebElementImageKey, *const WebElementImageRectKey, *const WebElementImageURLKey, *const WebElementIsSelectedKey,
+    *const WebElementLinkURLKey, *const WebElementLinkTargetFrameKey, *const WebElementLinkTitleKey,
+    *const WebElementLinkLabelKey;
 #endif

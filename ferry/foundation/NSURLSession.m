@@ -47,6 +47,9 @@
 #include <unistd.h>
 
 void *ferry_network_symbol(const char *name);                                 /* src/host.c */
+/* NSURLProtocol.m (freemac 1.NEXT, BibDesk) */
+Class ferry_url_protocol_class_for(NSURLRequest *request, NSArray *sessionClasses);
+void ferry_url_request_copy_properties(NSURLRequest *from, NSURLRequest *to);
 int mkstemps(char *template, int suffixlen);
 
 NSString *const NSURLErrorDomain = @"NSURLErrorDomain";
@@ -210,6 +213,7 @@ static NSString *trimmed(NSString *s)
     r->_method = [_method copy];
     [r->_fields setDictionary:_fields];
     r->_body = [_body copy];
+    ferry_url_request_copy_properties(self, r);
     return r;
 }
 - (id)copyWithZone:(NSZone *)zone
@@ -1161,6 +1165,8 @@ enum { MAX_REDIRECTS = 16 };
     BOOL sentCredential, triedURLCredential, triedStoredCredential, retriedStale;
     NSInteger failures;
     NSMutableSet *checked, *trusted; /* "host:port" asked about, and accepted by the delegate */
+    NSArray *protocolClasses;        /* the session's URL protocols, asked before the registered ones */
+    NSURLProtocol *protocol;         /* the one loading the request, if one is */
 }
 - (void)start;
 - (void)cancel;
@@ -1344,6 +1350,78 @@ static NSData *percent_decoded_bytes(NSString *s)
     return out;
 }
 
+/* The client a URL protocol tells what it got: passed on to the exchange,
+ * from whatever thread the protocol calls on. */
+@interface FURLProtocolClient : NSObject <NSURLProtocolClient> {
+@public
+    FURLExchange *exchange;
+    NSURLProtocol *protocol; /* not retained: it retains this */
+}
+@end
+
+@interface FURLExchange (FerryProtocols)
+- (void)_protocol:(NSURLProtocol *)p redirectedTo:(NSURLRequest *)to;
+- (void)_protocol:(NSURLProtocol *)p gotResponse:(NSURLResponse *)response;
+- (void)_protocol:(NSURLProtocol *)p gotData:(NSData *)data;
+- (void)_protocol:(NSURLProtocol *)p finished:(NSError *)error;
+@end
+
+@implementation FURLProtocolClient
+- (void)dealloc
+{
+    [exchange release];
+    [super dealloc];
+}
+- (void)URLProtocol:(NSURLProtocol *)p wasRedirectedToRequest:(NSURLRequest *)request
+   redirectResponse:(NSURLResponse *)redirectResponse
+{
+    LOCK_ENGINE();
+    [exchange _protocol:p redirectedTo:request];
+    UNLOCK_ENGINE();
+}
+- (void)URLProtocol:(NSURLProtocol *)p cachedResponseIsValid:(NSCachedURLResponse *)cachedResponse
+{
+    LOCK_ENGINE();
+    [exchange _protocol:p gotResponse:[cachedResponse response]];
+    [exchange _protocol:p gotData:[cachedResponse data]];
+    [exchange _protocol:p finished:nil];
+    UNLOCK_ENGINE();
+}
+- (void)URLProtocol:(NSURLProtocol *)p didReceiveResponse:(NSURLResponse *)response
+ cacheStoragePolicy:(NSURLCacheStoragePolicy)policy
+{
+    LOCK_ENGINE();
+    [exchange _protocol:p gotResponse:response];
+    UNLOCK_ENGINE();
+}
+- (void)URLProtocol:(NSURLProtocol *)p didLoadData:(NSData *)data
+{
+    LOCK_ENGINE();
+    [exchange _protocol:p gotData:data];
+    UNLOCK_ENGINE();
+}
+- (void)URLProtocolDidFinishLoading:(NSURLProtocol *)p
+{
+    LOCK_ENGINE();
+    [exchange _protocol:p finished:nil];
+    UNLOCK_ENGINE();
+}
+- (void)URLProtocol:(NSURLProtocol *)p didFailWithError:(NSError *)error
+{
+    LOCK_ENGINE();
+    [exchange _protocol:p finished:error ?: url_error(NSURLErrorUnknown, [p.request URL], nil)];
+    UNLOCK_ENGINE();
+}
+/* challenges a protocol raises itself aren't put to anyone: it is told
+ * nothing more, as when a delegate doesn't answer */
+- (void)URLProtocol:(NSURLProtocol *)p didReceiveAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge
+{
+}
+- (void)URLProtocol:(NSURLProtocol *)p didCancelAuthenticationChallenge:(NSURLAuthenticationChallenge *)challenge
+{
+}
+@end
+
 @implementation FURLExchange
 - (void)dealloc
 {
@@ -1368,6 +1446,8 @@ static NSData *percent_decoded_bytes(NSString *s)
     [pendingParams release];
     [checked release];
     [trusted release];
+    [protocolClasses release];
+    [protocol release];
     [super dealloc];
 }
 
@@ -1389,6 +1469,7 @@ static NSData *percent_decoded_bytes(NSString *s)
     if (!done) {
         done = YES;
         [[self retain] autorelease];
+        [self _endProtocol];
         cancel_load(load);
         [load release];
         load = nil;
@@ -1413,6 +1494,7 @@ static NSData *percent_decoded_bytes(NSString *s)
     if (done)
         return;
     done = YES;
+    [self _endProtocol];
     [[self retain] autorelease];
     id o = [owner autorelease];
     owner = nil;
@@ -1457,6 +1539,11 @@ static NSData *percent_decoded_bytes(NSString *s)
 {
     if (done)
         return;
+    Class protocolClass = ferry_url_protocol_class_for(request, protocolClasses);
+    if (protocolClass) {
+        [self _loadWithProtocol:protocolClass];
+        return;
+    }
     NSURL *url = [request URL];
     if ([lower_scheme(url) isEqualToString:@"data"]) {
         [self _loadData];
@@ -1955,6 +2042,97 @@ static NSData *percent_decoded_bytes(NSString *s)
 
 /* ---- data URLs */
 
+/* ---- a URL protocol's loading (freemac 1.NEXT, BibDesk) */
+
+- (void)_loadWithProtocol:(Class)cls
+{
+    NSURLRequest *canonical = [cls canonicalRequestForRequest:request] ?: request;
+    FURLProtocolClient *client = [[[FURLProtocolClient alloc] init] autorelease];
+    client->exchange = [self retain];
+    [protocol release];
+    if ([owner isKindOfClass:[NSURLSessionTask class]] && [cls instancesRespondToSelector:@selector(initWithTask:cachedResponse:client:)] &&
+        [cls instanceMethodForSelector:@selector(initWithTask:cachedResponse:client:)] !=
+            [NSURLProtocol instanceMethodForSelector:@selector(initWithTask:cachedResponse:client:)])
+        protocol = [[cls alloc] initWithTask:owner cachedResponse:nil client:client];
+    else
+        protocol = [[cls alloc] initWithRequest:canonical cachedResponse:nil client:client];
+    client->protocol = protocol;
+    NSURLProtocol *p = [protocol retain];
+    /* started off the engine's lock and thread, as on a Mac's loading thread,
+     * so it may wait on other threads */
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        @autoreleasepool {
+            BOOL stillWanted;
+            LOCK_ENGINE();
+            stillWanted = protocol == p && !done;
+            UNLOCK_ENGINE();
+            if (stillWanted)
+                [p startLoading];
+            [p release];
+        }
+    });
+}
+
+- (void)_endProtocol
+{
+    NSURLProtocol *p = protocol;
+    if (!p)
+        return;
+    protocol = nil;
+    [p stopLoading];
+    [p autorelease];
+}
+
+/* what a protocol's client hears, under the engine's lock */
+- (void)_protocol:(NSURLProtocol *)p redirectedTo:(NSURLRequest *)to
+{
+    if (done || p != protocol)
+        return;
+    [self _endProtocol];
+    if (++redirects > 16) {
+        [self _finish:url_error(NSURLErrorHTTPTooManyRedirects, [request URL], @"too many redirects")];
+        return;
+    }
+    [request release];
+    request = [to copy];
+    [self _begin];
+}
+
+- (void)_protocol:(NSURLProtocol *)p gotResponse:(NSURLResponse *)response
+{
+    if (done || p != protocol)
+        return;
+    [self _give:response data:nil];
+}
+
+- (void)_protocol:(NSURLProtocol *)p gotData:(NSData *)data
+{
+    if (done || p != protocol || ![data length])
+        return;
+    if (!delivered) {
+        NSURLResponse *r = [[[NSURLResponse alloc] initWithURL:[request URL] MIMEType:@"application/octet-stream"
+                                         expectedContentLength:-1
+                                              textEncodingName:nil] autorelease];
+        [self _give:r data:nil];
+        if (done)
+            return;
+    }
+    [owner _load:self receivedBytes:[data bytes] length:[data length]];
+}
+
+- (void)_protocol:(NSURLProtocol *)p finished:(NSError *)error
+{
+    if (done || p != protocol)
+        return;
+    if (!error && !delivered) {
+        NSURLResponse *r = [[[NSURLResponse alloc] initWithURL:[request URL] MIMEType:@"application/octet-stream"
+                                         expectedContentLength:0
+                                              textEncodingName:nil] autorelease];
+        [self _give:r data:nil];
+    }
+    [self _finish:error];
+}
+
 - (void)_loadData
 {
     NSURL *url = [request URL];
@@ -2168,6 +2346,7 @@ static void run_on(id opqueue, dispatch_queue_t queue, void (^block)(void))
 - (id)copyWithZone:(NSZone *)zone
 {
     NSURLSessionConfiguration *c = [[NSURLSessionConfiguration alloc] init];
+    c.protocolClasses = self.protocolClasses;
     c->_identifier = [_identifier copy];
     c->_container = [_container copy];
     c->_cachePolicy = _cachePolicy;
@@ -2468,6 +2647,7 @@ enum { KIND_DATA, KIND_UPLOAD, KIND_DOWNLOAD };
                                                                                     : [_original cachePolicy];
     x->mayStore = _kind != KIND_DOWNLOAD;
     x->cancelCode = NSURLErrorCancelled;
+    x->protocolClasses = [[c protocolClasses] copy];
     _exchange = x;
     [x start];
 }
@@ -3084,7 +3264,7 @@ static NSURLRequest *request_for(NSURL *url) { return url ? [NSURLRequest reques
 {
     NSString *scheme = [[[request URL] scheme] lowercaseString];
     return [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"] || [scheme isEqualToString:@"file"] ||
-           [scheme isEqualToString:@"data"];
+           [scheme isEqualToString:@"data"] || ferry_url_protocol_class_for(request, nil) != Nil;
 }
 + (NSURLConnection *)connectionWithRequest:(NSURLRequest *)request delegate:(id)delegate
 {

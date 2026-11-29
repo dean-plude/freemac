@@ -1821,9 +1821,33 @@ static WebHistoryItem *item_of(WKBackForwardListItem *wk)
     WebBackForwardList *_backForward;   /* freemac 1.226, Ferry 0.50.0 */
 }
 
+/* the types shown as HTML: these, or the list an app sets (freemac 1.NEXT,
+ * BibDesk, which adds its own) */
+static NSArray *shown_as_html;
 + (NSArray *)MIMETypesShownAsHTML
 {
+    @synchronized([WebView class]) {
+        if (shown_as_html)
+            return [[shown_as_html retain] autorelease];
+    }
     return @[ @"text/html", @"application/xhtml+xml", @"image/svg+xml", @"text/xml", @"application/xml" ];
+}
+
++ (void)setMIMETypesShownAsHTML:(NSArray *)types
+{
+    NSMutableArray *lower = [NSMutableArray array];
+    for (id t in types)
+        if ([t isKindOfClass:[NSString class]])
+            [lower addObject:[t lowercaseString]];
+    @synchronized([WebView class]) {
+        [shown_as_html release];
+        shown_as_html = [lower copy];
+    }
+}
+
+/* other views for other types: WebKit here shows what it can show itself */
++ (void)registerViewClass:(Class)viewClass representationClass:(Class)representationClass forMIMEType:(NSString *)MIMEType
+{
 }
 
 + (BOOL)canShowMIMETypeAsHTML:(NSString *)type

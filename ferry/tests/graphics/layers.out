@@ -1,0 +1,9 @@
+layer: made, size 10x10, type ok 1
+inside the layer: 255,0,0,255; outside: 0; scaled down copy: 255
+integer keys: 2, 0 -> zero, 7 -> seven, 8 -> none
+left: 7 -> seven
+object keys compare by value: Volume 1
+zone memory zeroed: 0, root /
+mergesort 0: 1.1 1.4 2.3 3.0 3.2 3.5
+fls(0x50) 7, flsl(1) 1
+exit=0
