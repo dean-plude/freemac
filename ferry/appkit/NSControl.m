@@ -289,6 +289,15 @@ static void to_apps_cell(NSControl *control, NSCell *cell, void (^set)(NSCell *)
     _lineBreak = m;
     [self setNeedsDisplay:YES];
 }
+/* Whether text that doesn't fit is squeezed a little before it is cut
+ * short (macOS 10.11); kept, as the desktop's text doesn't squeeze
+ * (freemac 1.278). */
+static char tightening_key;
+- (BOOL)allowsDefaultTighteningForTruncation { return [objc_getAssociatedObject(self, &tightening_key) boolValue]; }
+- (void)setAllowsDefaultTighteningForTruncation:(BOOL)b
+{
+    objc_setAssociatedObject(self, &tightening_key, b ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 - (NSControlSize)controlSize { return _controlSize; }
 - (void)setControlSize:(NSControlSize)s
 {
@@ -1441,6 +1450,17 @@ static BOOL keeps_state(NSButtonType t)
     if (_lineBreak == NSLineBreakByWordWrapping && _maxLines != 1) {
         CGFloat w = _preferredWidth > 0 ? _preferredWidth : ([self frame].size.width > 0 ? [self frame].size.width - 4 : 1e6);
         t = [s boundingRectWithSize:NSMakeSize(w, 0) options:NSStringDrawingUsesLineFragmentOrigin].size;
+        /* no taller than the lines it may show, as on a Mac: NetNewsWire
+         * sizes its article rows by a field of 3 lines (freemac 1.278) */
+        if (_maxLines > 1) {
+            NSMutableString *probe = [NSMutableString stringWithString:@"X"];
+            for (NSInteger i = 1; i < _maxLines; i++)
+                [probe appendString:@"\nX"];
+            NSAttributedString *lines = AAttributed(probe, [self font], nil);
+            CGFloat most = [lines boundingRectWithSize:NSMakeSize(1e6, 0) options:NSStringDrawingUsesLineFragmentOrigin].size.height;
+            if (t.height > most)
+                t.height = most;
+        }
     } else if (!_editable && !_singleLine && [[s string] rangeOfString:@"\n"].location != NSNotFound) {
         // A label with its own line breaks (wxWidgets' Wrap inserts them)
         // measures as its widest line by all its lines, as on a Mac.

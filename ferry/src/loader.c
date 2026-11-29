@@ -1151,6 +1151,11 @@ static struct image *load_library(struct image *loader, const char *install_name
         const char *base = strrchr(install_name, '/');
         if (fw && base)
             found = find_framework(base + 1, path, sizeof path);
+        /* A framework that is Swift through and through on a Mac, which Ferry
+         * builds as one of its Swift libraries: CryptoKit's hash functions,
+         * swift/CryptoKit (freemac 1.278, NetNewsWire). */
+        if (!found && fw && base && !strcmp(base + 1, "CryptoKit"))
+            found = ferry_find_swift_library("libswiftCryptoKit.dylib", path, sizeof path);
         else if (!strncmp(install_name, "/usr/lib/swift/", 15))
             found = ferry_find_swift_library(install_name, path, sizeof path);   /* swiftsupport.c */
         else if (base)  /* a plain library one of Ferry's frameworks serves (libIOReport.dylib) */

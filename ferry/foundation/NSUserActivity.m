@@ -13,7 +13,9 @@ NSString *const NSUserActivityTypeBrowsingWeb = @"NSUserActivityTypeBrowsingWeb"
             referrerURL = _referrerURL, expirationDate = _expirationDate, keywords = _keywords,
             needsSave = _needsSave, supportsContinuationStreams = _supportsContinuationStreams,
             eligibleForHandoff = _eligibleForHandoff, eligibleForSearch = _eligibleForSearch,
-            eligibleForPublicIndexing = _eligibleForPublicIndexing, delegate = _delegate;
+            eligibleForPublicIndexing = _eligibleForPublicIndexing, delegate = _delegate,
+            persistentIdentifier = _persistentIdentifier, targetContentIdentifier = _targetContentIdentifier,
+            eligibleForPrediction = _eligibleForPrediction, contentAttributeSet = _contentAttributeSet;
 
 - (instancetype)initWithActivityType:(NSString *)activityType
 {
@@ -36,6 +38,9 @@ NSString *const NSUserActivityTypeBrowsingWeb = @"NSUserActivityTypeBrowsingWeb"
     [_referrerURL release];
     [_expirationDate release];
     [_keywords release];
+    [_persistentIdentifier release];
+    [_targetContentIdentifier release];
+    [_contentAttributeSet release];
     [super dealloc];
 }
 
@@ -51,6 +56,19 @@ NSString *const NSUserActivityTypeBrowsingWeb = @"NSUserActivityTypeBrowsingWeb"
 {
     if (other)
         [_userInfo addEntriesFromDictionary:other];
+}
+/* No activity is ever saved here, so there is nothing to delete; the
+ * handler is still called, as the app may wait for it (1.278, NetNewsWire). */
++ (void)deleteSavedUserActivitiesWithPersistentIdentifiers:(NSArray<NSString *> *)ids
+                                         completionHandler:(void (^)(void))handler
+{
+    if (handler)
+        dispatch_async(dispatch_get_main_queue(), handler);
+}
++ (void)deleteAllSavedUserActivitiesWithCompletionHandler:(void (^)(void))handler
+{
+    if (handler)
+        dispatch_async(dispatch_get_main_queue(), handler);
 }
 - (void)becomeCurrent { }
 - (void)resignCurrent { }

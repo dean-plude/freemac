@@ -27,6 +27,14 @@ FOUNDATION_EXPORT NSString *const NSUserActivityTypeBrowsingWeb;
 @property (getter=isEligibleForSearch) BOOL eligibleForSearch;
 @property (getter=isEligibleForPublicIndexing) BOOL eligibleForPublicIndexing;
 @property (assign) id<NSUserActivityDelegate> delegate;
+/* kept and handed back, with no Spotlight or Siri to give them to (1.278) */
+@property (copy) NSString *persistentIdentifier;
+@property (copy) NSString *targetContentIdentifier;
+@property (getter=isEligibleForPrediction) BOOL eligibleForPrediction;
+@property (copy) id contentAttributeSet;
++ (void)deleteSavedUserActivitiesWithPersistentIdentifiers:(NSArray<NSString *> *)persistentIdentifiers
+                                         completionHandler:(void (^)(void))handler;
++ (void)deleteAllSavedUserActivitiesWithCompletionHandler:(void (^)(void))handler;
 - (void)addUserInfoEntriesFromDictionary:(NSDictionary *)otherDictionary;
 - (void)becomeCurrent;
 - (void)resignCurrent;

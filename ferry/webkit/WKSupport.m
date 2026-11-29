@@ -391,6 +391,16 @@ static void on_window_destroy(GtkWidget *window, void *data)
         (int)lround(NSMaxY(shown) - NSMaxY(full)), (int)lround(NSWidth(full)), (int)lround(NSHeight(full)),
     };
     BOOL visible = place[2] > 0 && place[3] > 0;
+    /* A sheet AppKit draws inside the window is under GTK's own widgets,
+     * so a web view it would cover steps aside while it shows, as one
+     * behind a Mac's sheet can't be used either (NetNewsWire's New Feed
+     * sheet over its article) (freemac 1.278). */
+    NSWindow *sheet = [window attachedSheet];
+    if (visible && sheet && ![sheet _gtkWindow]) {
+        NSRect s = NSOffsetRect([sheet frame], -NSMinX([window frame]), -NSMinY([window frame]));
+        if (NSIntersectsRect(s, shown))
+            visible = NO;
+    }
     if (visible && memcmp(place, _placed, sizeof place)) {
         gtk_widget_set_margin_start(_layout, place[0] > 0 ? place[0] : 0);
         gtk_widget_set_margin_top(_layout, place[1] > 0 ? place[1] : 0);

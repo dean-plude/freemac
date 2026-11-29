@@ -94,6 +94,9 @@ public struct UTType: Hashable, Sendable, CustomStringConvertible, CustomDebugSt
     public static var html: UTType { system("public.html") }
     public static var xml: UTType { system("public.xml") }
     public static var json: UTType { system("public.json") }
+    public static var propertyList: UTType { system("com.apple.property-list") }
+    public static var xmlPropertyList: UTType { system("com.apple.xml-property-list") }
+    public static var binaryPropertyList: UTType { system("com.apple.binary-property-list") }
     public static var commaSeparatedText: UTType { system("public.comma-separated-values-text") }
     public static var sourceCode: UTType { system("public.source-code") }
     public static var image: UTType { system("public.image") }

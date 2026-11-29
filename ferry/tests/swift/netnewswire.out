@@ -1,0 +1,17 @@
+md5 abc: 900150983cd24fb0d6963f7d28e17f72
+sha1 abc: a9993e364706816aba3e25717850c26c9cd0d89d
+sha256 abc: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+sha384 abc: cb00753f45a35e8b…
+sha512 abc: ddaf35a193617aba…
+md5 in pieces: true, 16 bytes
+described: SHA256 digest: ba7816bf8
+as bytes: 16
+property list round trip: true, binary true
+scanned: 42 7.5, at end true
+locked count: 5
+file source mask: true true
+words: ["Ferry", "runs", "NetNewsWire", "today"]
+in substring: World at 7 length 5
+back to a range: World
+set from an array: ["one", "two"]
+exit=0

@@ -88,6 +88,12 @@ if [ -f "$inc/os/log.h" ]; then
     echo "        header \"os/log.h\""
     echo "        export *"
     echo "    }"
+    if [ -f "$inc/os/lock.h" ]; then
+        echo "    module lock {"
+        echo "        header \"os/lock.h\""
+        echo "        export *"
+        echo "    }"
+    fi
     echo "}"
 fi
 

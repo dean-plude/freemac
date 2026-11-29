@@ -15,6 +15,7 @@
 #       AppKit         what AppKit's Swift side adds
 #       Network        the path monitor's Swift side (NWPathMonitor)
 #       UniformTypeIdentifiers  UTType as a Swift value
+#   CryptoKit         the hash functions (swift/CryptoKit), on CommonCrypto
 #   SwiftUI           Ferry's own SwiftUI, drawn with AppKit (swift/SwiftUI)
 #
 # Each goes into the "swift" folder of Ferry's frameworks, as Swift's own
@@ -102,6 +103,7 @@ module os "-lswiftCore -lswiftFoundation -framework Foundation" "$o"/os/*.swift
 module IOKit "-lswiftCore -framework IOKit" "$o"/IOKit/*.swift
 module Network "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -framework Foundation -framework Network" "$o"/Network/*.swift
 module UniformTypeIdentifiers "-lswiftCore -lswiftObjectiveC -lswiftFoundation -framework Foundation -framework UniformTypeIdentifiers" "$o"/UniformTypeIdentifiers/*.swift
+module CryptoKit "-lswiftCore -lswiftFoundation -framework Foundation" "$here"/CryptoKit/*.swift
 if [ -d "$here/Combine" ]; then
     module Combine "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -lswiftDarwin -framework Foundation" "$here"/Combine/*.swift
 fi

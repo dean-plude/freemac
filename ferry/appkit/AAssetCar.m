@@ -663,7 +663,9 @@ static uint8_t *celm_pixels(const struct csi *s, size_t *stride, int *bpp, int *
     const uint8_t *band[256];
     uint32_t band_len[256], band_rows[256];
     int nbands = 0;
-    if (version == 0) {
+    /* version 0, and a version 2 deepmap2 picture (NetNewsWire's), hold
+     * the picture whole after its length; others have 'KCBC' bands */
+    if (version == 0 || (s->body_length >= 20 && memcmp(b + 16, "KCBC", 4))) {
         uint32_t n = le32(b + 12);
         if (16 + (uint64_t)n > s->body_length)
             return NULL;

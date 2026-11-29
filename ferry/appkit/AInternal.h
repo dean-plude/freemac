@@ -215,6 +215,10 @@ NSDraggingSession *ABeginDragSession(NSPasteboard *pb, NSArray *items, id<NSDrag
 - (NSSize)_contentSize;
 @end
 
+@interface NSWindowController (FerryStoryboard)
+- (void)_storyboardSceneDidLoad;
+@end
+
 @interface NSControl (FerryPrivate)
 - (void)_setDefaults;
 - (void)_takeFromCell:(NSCell *)cell;
@@ -447,6 +451,10 @@ void ANoteRecentDocumentsMenu(NSMenu *menu);
 CGWindowID ACGWindowNumberForView(int64_t view); /* CGServices.m */
 NSStoryboard *AStoryboardLoading(void);
 void ALoadMainStoryboard(void);
+/* a storyboard controller's segues (freemac 1.278) */
+void AStoryboardKeepSegues(id controller, NSCoder *coder);
+void AStoryboardPerformTriggered(id controller, NSString *trigger);
+BOOL AStoryboardPerformSegue(id controller, NSString *identifier, id sender);
 @interface NSStoryboard (FerryPrivate)
 - (NSString *)_pathForNibNamed:(NSString *)name;
 @end

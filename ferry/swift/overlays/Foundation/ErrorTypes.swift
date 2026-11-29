@@ -192,6 +192,16 @@ public struct URLError: _BridgedStoredNSError {
         public static var badServerResponse: Code { Code(rawValue: -1011) }
         public static var userCancelledAuthentication: Code { Code(rawValue: -1012) }
         public static var notConnectedToInternet: Code { Code(rawValue: -1009) }
+        public static var cannotDecodeRawData: Code { Code(rawValue: -1015) }
+        public static var cannotDecodeContentData: Code { Code(rawValue: -1016) }
+        public static var cannotParseResponse: Code { Code(rawValue: -1017) }
+        public static var zeroByteResource: Code { Code(rawValue: -1014) }
+        public static var resourceUnavailable: Code { Code(rawValue: -1008) }
+        public static var httpTooManyRedirects: Code { Code(rawValue: -1007) }
+        public static var redirectToNonExistentLocation: Code { Code(rawValue: -1010) }
+        public static var userAuthenticationRequired: Code { Code(rawValue: -1013) }
+        public static var appTransportSecurityRequiresSecureConnection: Code { Code(rawValue: -1022) }
+        public static var dataNotAllowed: Code { Code(rawValue: -1020) }
         public static var fileDoesNotExist: Code { Code(rawValue: -1100) }
         public static var secureConnectionFailed: Code { Code(rawValue: -1200) }
     }

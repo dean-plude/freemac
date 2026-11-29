@@ -135,6 +135,28 @@ extension OS_dispatch_source {
         return unsafeBitCast(s, to: OS_dispatch_source_timer.self)
     }
 
+    /// What a file system object source watches for, DISPATCH_VNODE_* (freemac 1.278, NetNewsWire)
+    public struct FileSystemEvent: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let delete = FileSystemEvent(rawValue: 0x1)
+        public static let write = FileSystemEvent(rawValue: 0x2)
+        public static let extend = FileSystemEvent(rawValue: 0x4)
+        public static let attrib = FileSystemEvent(rawValue: 0x8)
+        public static let link = FileSystemEvent(rawValue: 0x10)
+        public static let rename = FileSystemEvent(rawValue: 0x20)
+        public static let revoke = FileSystemEvent(rawValue: 0x40)
+        public static let funlock = FileSystemEvent(rawValue: 0x100)
+        public static let all: FileSystemEvent = [.delete, .write, .extend, .attrib, .link, .rename, .revoke]
+    }
+
+    public class func makeFileSystemObjectSource(fileDescriptor: Int32, eventMask: FileSystemEvent,
+                                                 queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_vnode {
+        let q: NSObject = queue ?? unsafeBitCast(DispatchQueue.global().__object, to: OS_dispatch_queue.self)
+        let s = dispatch_source_create(_ferry_dispatch_source_type(8), UInt(fileDescriptor), eventMask.rawValue, q)!
+        return unsafeBitCast(s, to: OS_dispatch_source_vnode.self)
+    }
+
     /// Ferry never feels memory pressure, so this source never fires.
     public class func makeMemoryPressureSource(eventMask: MemoryPressureEvent,
                                                queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_memorypressure {
@@ -207,6 +229,16 @@ extension OS_dispatch_source_memorypressure {
         .init(rawValue: dispatch_source_get_data(unsafeBitCast(self, to: NSObject.self)))
     }
     public var mask: OS_dispatch_source.MemoryPressureEvent {
+        .init(rawValue: dispatch_source_get_mask(unsafeBitCast(self, to: NSObject.self)))
+    }
+}
+
+extension OS_dispatch_source_vnode {
+    public var handle: Int32 { Int32(truncatingIfNeeded: dispatch_source_get_handle(unsafeBitCast(self, to: NSObject.self))) }
+    public var data: OS_dispatch_source.FileSystemEvent {
+        .init(rawValue: dispatch_source_get_data(unsafeBitCast(self, to: NSObject.self)))
+    }
+    public var mask: OS_dispatch_source.FileSystemEvent {
         .init(rawValue: dispatch_source_get_mask(unsafeBitCast(self, to: NSObject.self)))
     }
 }

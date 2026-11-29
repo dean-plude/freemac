@@ -114,6 +114,12 @@ Classes:
   - Name: unsignedIntegerValue
     SwiftName: uintValue
 Enumerators:
+- Name: NSPropertyListOpenStepFormat
+  SwiftName: openStep
+- Name: NSPropertyListXMLFormat_v1_0
+  SwiftName: xml
+- Name: NSPropertyListBinaryFormat_v1_0
+  SwiftName: binary
 - Name: NSCaseInsensitiveSearch
   SwiftName: caseInsensitive
 - Name: NSLiteralSearch

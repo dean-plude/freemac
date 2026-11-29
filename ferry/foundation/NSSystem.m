@@ -1363,6 +1363,19 @@ static NSURL *replacement_directory(NSURL *url, NSError **error)
 {
     return FFileAttributes(path, error); /* NSFileAccess.m */
 }
+/* An app group's shared folder: on a Mac in ~/Library/Group Containers,
+ * here beside the apps' own folders, made when first asked for (freemac
+ * 1.278, NetNewsWire). */
+- (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)groupIdentifier
+{
+    if (![groupIdentifier isKindOfClass:[NSString class]] || ![groupIdentifier length] ||
+        [groupIdentifier rangeOfString:@"/"].location != NSNotFound || [groupIdentifier hasPrefix:@"."])
+        return nil;
+    NSString *dir = [[FUserFolder(NSApplicationSupportDirectory) stringByAppendingPathComponent:@"Group Containers"]
+        stringByAppendingPathComponent:groupIdentifier];
+    [self createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+    return [NSURL fileURLWithPath:dir isDirectory:YES];
+}
 - (NSArray *)URLsForDirectory:(NSSearchPathDirectory)directory inDomains:(NSSearchPathDomainMask)mask
 {
     NSMutableArray *a = [NSMutableArray array];
