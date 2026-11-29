@@ -16,6 +16,7 @@
 #include <errno.h>
 #include <malloc.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -263,6 +264,35 @@ static int32_t mac_toupper(int32_t c) { return c >= 0 && c < 256 ? default_rune.
 void ferry_unwind_resume(void *exception); /* objc/unwind.S */
 
 int *mac_error(void);
+/* <err.h>: a message after the program's name, then the error's text, as a
+ * Mac prints them; the err forms then exit. Python.org's app launcher reports
+ * a failed exec so (Thonny, freemac 1.NEXT). */
+static void mac_vwarnc(int code, int with_code, const char *fmt, va_list ap)
+{
+    fprintf(stderr, "%s: ", mac_getprogname());
+    if (fmt) {
+        vfprintf(stderr, fmt, ap);
+        if (with_code)
+            fputs(": ", stderr);
+    }
+    if (with_code)
+        fputs(strerror(ferry_errno_to_linux(code)), stderr);
+    fputc('\n', stderr);
+}
+static int current_errno(void) { return *mac_error(); }
+static void mac_vwarn(const char *fmt, va_list ap) { mac_vwarnc(current_errno(), 1, fmt, ap); }
+static void mac_vwarnx(const char *fmt, va_list ap) { mac_vwarnc(0, 0, fmt, ap); }
+static void mac_vwarnc_(int code, const char *fmt, va_list ap) { mac_vwarnc(code, 1, fmt, ap); }
+static void mac_warn(const char *fmt, ...) { int e = current_errno(); va_list ap; va_start(ap, fmt); mac_vwarnc(e, 1, fmt, ap); va_end(ap); }
+static void mac_warnx(const char *fmt, ...) { va_list ap; va_start(ap, fmt); mac_vwarnc(0, 0, fmt, ap); va_end(ap); }
+static void mac_warnc(int code, const char *fmt, ...) { va_list ap; va_start(ap, fmt); mac_vwarnc(code, 1, fmt, ap); va_end(ap); }
+static void mac_verr(int status, const char *fmt, va_list ap) { mac_vwarnc(current_errno(), 1, fmt, ap); exit(status); }
+static void mac_verrx(int status, const char *fmt, va_list ap) { mac_vwarnc(0, 0, fmt, ap); exit(status); }
+static void mac_verrc(int status, int code, const char *fmt, va_list ap) { mac_vwarnc(code, 1, fmt, ap); exit(status); }
+static void mac_err(int status, const char *fmt, ...) { int e = current_errno(); va_list ap; va_start(ap, fmt); mac_vwarnc(e, 1, fmt, ap); va_end(ap); exit(status); }
+static void mac_errx(int status, const char *fmt, ...) { va_list ap; va_start(ap, fmt); mac_vwarnc(0, 0, fmt, ap); va_end(ap); exit(status); }
+static void mac_errc(int status, int code, const char *fmt, ...) { va_list ap; va_start(ap, fmt); mac_vwarnc(code, 1, fmt, ap); va_end(ap); exit(status); }
+
 char *mac_strerror(int);
 int mac_strerror_r(int, char *, size_t);
 void mac_perror(const char *);
@@ -272,6 +302,10 @@ const struct ferry_symbol ferry_core_symbols[] = {
     {"strerror", mac_strerror},
     {"strerror_r", mac_strerror_r},
     {"perror", mac_perror},
+    {"err", mac_err}, {"errx", mac_errx}, {"errc", mac_errc},
+    {"verr", mac_verr}, {"verrx", mac_verrx}, {"verrc", mac_verrc},
+    {"warn", mac_warn}, {"warnx", mac_warnx}, {"warnc", mac_warnc},
+    {"vwarn", mac_vwarn}, {"vwarnx", mac_vwarnx}, {"vwarnc", mac_vwarnc_},
     {"_NSGetEnviron", mac_NSGetEnviron},
     {"_NSGetArgc", mac_NSGetArgc},
     {"_NSGetArgv", mac_NSGetArgv},

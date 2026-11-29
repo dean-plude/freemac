@@ -1215,6 +1215,102 @@ CGSize CTFramesetterSuggestFrameSizeWithConstraints(CTFramesetterRef framesetter
     return CGSizeMake(width, height);
 }
 
+/* ---- the typesetter (freemac 1.NEXT) ------------------------------------------------
+ * CTTypesetter breaks a string into lines one at a time, the way Tk lays out its
+ * text: ask how much fits at a width, then make a line of exactly that range.
+ * It keeps the string as the framesetter does, so a framesetter is its own
+ * typesetter. */
+
+CTTypesetterRef CTTypesetterCreateWithAttributedString(CFAttributedStringRef string)
+{
+    return string ? (CTTypesetterRef)CTFramesetterCreateWithAttributedString(string) : NULL;
+}
+
+CTTypesetterRef CTTypesetterCreateWithAttributedStringAndOptions(CFAttributedStringRef string, CFDictionaryRef options)
+{
+    return CTTypesetterCreateWithAttributedString(string);
+}
+
+CTTypesetterRef CTFramesetterGetTypesetter(CTFramesetterRef framesetter) { return (CTTypesetterRef)framesetter; }
+
+CFTypeID CTTypesetterGetTypeID(void) { return (CFTypeID)[GFramesetter class]; }
+
+CTLineRef CTTypesetterCreateLine(CTTypesetterRef typesetter, CFRange stringRange)
+{
+    GFramesetter *fs = (GFramesetter *)typesetter;
+    if (!fs)
+        return NULL;
+    GLayout *l = make_layout(fs->string, full_range(fs, stringRange));
+    pango_layout_set_single_paragraph_mode(l->layout, 1);
+    GLine *line = make_line(l, 0);
+    [l release];
+    return (CTLineRef)line;
+}
+
+CTLineRef CTTypesetterCreateLineWithOffset(CTTypesetterRef typesetter, CFRange stringRange, double offset)
+{
+    return CTTypesetterCreateLine(typesetter, stringRange);
+}
+
+static BOOL hard_break(unichar c) { return c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029 || c == 0x85; }
+
+/* how many UTF-16 units from start fit in width, breaking where wrap allows;
+ * a hard line break ends the line and belongs to it, and at least one
+ * character is always taken so that a caller looping on this moves on */
+static CFIndex suggest_break(CTTypesetterRef typesetter, CFIndex start, double width, int wrap)
+{
+    GFramesetter *fs = (GFramesetter *)typesetter;
+    if (!fs || start < 0 || (NSUInteger)start >= fs->string.length)
+        return 0;
+    NSString *text = fs->string.string;
+    NSUInteger len = text.length, end = (NSUInteger)start;
+    while (end < len && !hard_break([text characterAtIndex:end]))
+        end++;
+    NSUInteger count = end - (NSUInteger)start;
+    if (count > 0 && width > 0 && width < 1e7) {
+        GLayout *l = make_layout(fs->string, NSMakeRange((NSUInteger)start, count));
+        pango_layout_set_wrap(l->layout, wrap);
+        pango_layout_set_width(l->layout, (int)(width * PANGO_SCALE));
+        BOOL wrapped = pango_layout_get_line_count(l->layout) > 1;
+        if (wrapped) {
+            PangoLayoutLine *first = pango_layout_get_line_readonly(l->layout, 0);
+            NSUInteger fit = index_for_byte(l, first->start_index + first->length);
+            count = fit > 0 ? fit : 1;
+        }
+        [l release];
+        if (wrapped)
+            return (CFIndex)count;
+    }
+    if (end < len) { /* the hard break, with \r\n as one */
+        count++;
+        if ([text characterAtIndex:end] == '\r' && end + 1 < len && [text characterAtIndex:end + 1] == '\n')
+            count++;
+    }
+    return (CFIndex)(count ? count : 1);
+}
+
+CFIndex CTTypesetterSuggestLineBreak(CTTypesetterRef typesetter, CFIndex startIndex, double width)
+{
+    return suggest_break(typesetter, startIndex, width, PANGO_WRAP_WORD_CHAR);
+}
+
+CFIndex CTTypesetterSuggestLineBreakWithOffset(CTTypesetterRef typesetter, CFIndex startIndex, double width,
+                                              double offset)
+{
+    return CTTypesetterSuggestLineBreak(typesetter, startIndex, width);
+}
+
+CFIndex CTTypesetterSuggestClusterBreak(CTTypesetterRef typesetter, CFIndex startIndex, double width)
+{
+    return suggest_break(typesetter, startIndex, width, PANGO_WRAP_CHAR);
+}
+
+CFIndex CTTypesetterSuggestClusterBreakWithOffset(CTTypesetterRef typesetter, CFIndex startIndex, double width,
+                                                 double offset)
+{
+    return CTTypesetterSuggestClusterBreak(typesetter, startIndex, width);
+}
+
 #define FRAME ((GFrame *)frame)
 
 CFArrayRef CTFrameGetLines(CTFrameRef frame) { return (CFArrayRef)FRAME->lines; }

@@ -8,7 +8,7 @@ vm_remap 1 copy "Resource" original "resource" writable 1
 vm_allocate 1 zeroed 1
 flags kept 1
 posix_spawnp 0 exited 0 said "spawned", few descriptors 1
-SETEXEC refused 1
+SETEXEC of a missing program refused 1
 missing program 1
 CODESET "US-ASCII" DAY_1 "Sunday" ABMON_12 "Dec" RADIXCHAR "." D_MD_ORDER "md"
 struct termios 72 bytes, not a terminal 1

@@ -839,6 +839,241 @@ HIOSStatus HIThemeBrushCreateCGColor(int16_t brush, CGColorRef *out)
     return kHINoErr;
 }
 
+/* ---- more of HITheme, for Tk (freemac 1.NEXT) ---------------------------------------
+ * Tk's Aqua port draws its widgets with these and sizes its text with the
+ * theme's fonts. The look is freemac's own, drawn as the calls above draw. */
+
+/* The Core Text UI font that stands for a theme font, by the ThemeFontID
+ * numbers Appearance.h documents; kCTFontUIFontNone (-1) for any other. */
+int32_t HIThemeGetUIFontType(uint16_t themeFont)
+{
+    switch (themeFont) {
+    case 0: return 2;     /* kThemeSystemFont: kCTFontUIFontSystem */
+    case 1: return 4;     /* SmallSystem */
+    case 2: return 5;     /* SmallEmphasizedSystem */
+    case 3: return 8;     /* Views */
+    case 4: return 3;     /* EmphasizedSystem */
+    case 5: return 9;     /* Application */
+    case 6: return 10;    /* Label */
+    case 7: return 19;    /* SystemDetail */
+    case 8: return 20;    /* SystemDetailEmphasized */
+    case 100: return 11;  /* MenuTitle */
+    case 101: return 12;  /* MenuItem */
+    case 102: return 13;  /* MenuItemMark */
+    case 103: return 14;  /* MenuItemCmdKey */
+    case 104: return 15;  /* WindowTitle */
+    case 105: return 16;  /* PushButton */
+    case 106: return 17;  /* UtilityWindowTitle */
+    case 107: return 18;  /* AlertHeader */
+    case 108: return 21;  /* Toolbar */
+    case 109: return 6;   /* MiniSystem */
+    default: return -1;
+    }
+}
+
+HIOSStatus HIThemeSetFill(int16_t brush, void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!c)
+        return kHIParamErr;
+    CGColorRef color = NULL;
+    HIThemeBrushCreateCGColor(brush, &color);
+    CGContextSetFillColorWithColor(c, color);
+    CGColorRelease(color);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeSetStroke(int16_t brush, void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!c)
+        return kHIParamErr;
+    CGColorRef color = NULL;
+    HIThemeBrushCreateCGColor(brush, &color);
+    CGContextSetStrokeColorWithColor(c, color);
+    CGColorRelease(color);
+    return kHINoErr;
+}
+
+/* ThemeTextColor: black (-1) and white (-2), the inactive ones dimmed, and
+ * the label color for the rest */
+HIOSStatus HIThemeSetTextFill(int16_t textColor, void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!c)
+        return kHIParamErr;
+    NSColor *color;
+    switch (textColor) {
+    case -1: color = [NSColor blackColor]; break;
+    case -2: color = [NSColor whiteColor]; break;
+    case 2: case 4: case 6: case 8: case 10: case 13: case 16:
+        color = [NSColor disabledControlTextColor];
+        break;
+    default: color = [NSColor labelColor]; break;
+    }
+    CGContextSetFillColorWithColor(c, [color CGColor]);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeApplyBackground(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!c)
+        return kHIParamErr;
+    CGContextSetFillColorWithColor(c, [[NSColor windowBackgroundColor] CGColor]);
+    return kHINoErr;
+}
+
+/* a separator: a hairline along the longer side */
+HIOSStatus HIThemeDrawSeparator(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!bounds || !c)
+        return kHIParamErr;
+    CGRect r = CGRectStandardize(*bounds);
+    CGContextSaveGState(c);
+    CGContextSetFillColorWithColor(c, edge());
+    if (r.size.width >= r.size.height)
+        CGContextFillRect(c, CGRectMake(r.origin.x, CGRectGetMidY(r) - 0.5, r.size.width, 1));
+    else
+        CGContextFillRect(c, CGRectMake(CGRectGetMidX(r) - 0.5, r.origin.y, 1, r.size.height));
+    CGContextRestoreGState(c);
+    return kHINoErr;
+}
+
+static CGColorRef well(void) { return dark_look() ? rgb(1, 1, 1, 0.05) : rgb(0, 0, 0, 0.04); }
+
+/* a group box: a softly shaded rounded panel */
+HIOSStatus HIThemeDrawGroupBox(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!bounds || !c)
+        return kHIParamErr;
+    filled_box(c, CGRectStandardize(*bounds), 6, well(), dark_look() ? rgb(1, 1, 1, 0.12) : rgb(0, 0, 0, 0.1));
+    return kHINoErr;
+}
+
+/* the panel under a row of tabs */
+HIOSStatus HIThemeDrawTabPane(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
+{
+    return HIThemeDrawGroupBox(bounds, info, c, orientation);
+}
+
+/* One tab, as HITheme lays out its description: after the version, the
+ * ThemeTabStyle (front tabs are 3, 4 and 6) and the direction. */
+typedef struct {
+    uint32_t version;
+    uint16_t style;
+    uint16_t direction;
+} FerryThemeTabDrawInfo;
+
+HIOSStatus HIThemeDrawTab(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation,
+                          CGRect *labelRect)
+{
+    if (!bounds || !c)
+        return kHIParamErr;
+    const FerryThemeTabDrawInfo *d = info;
+    CGRect r = CGRectInset(CGRectStandardize(*bounds), 0.5, 1);
+    uint16_t style = d ? d->style : 0;
+    BOOL front = style == 3 || style == 4 || style == 6;
+    BOOL pressed = style == 1;
+    if (front)
+        filled_box(c, r, 5, face(NO), edge());
+    else if (pressed)
+        filled_box(c, r, 5, face(YES), NULL);
+    if (labelRect)
+        *labelRect = CGRectInset(CGRectStandardize(*bounds), 8, 2);
+    return kHINoErr;
+}
+
+static CGFloat grow_size(const void *info) { return 15; }
+
+HIOSStatus HIThemeGetGrowBoxBounds(const CGPoint *origin, const void *info, CGRect *out)
+{
+    if (!origin || !out)
+        return kHIParamErr;
+    CGFloat s = grow_size(info);
+    *out = CGRectMake(origin->x, origin->y, s, s);
+    return kHINoErr;
+}
+
+/* a window's grow box: three short diagonal strokes in its corner */
+HIOSStatus HIThemeDrawGrowBox(const CGPoint *origin, const void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!origin || !c)
+        return kHIParamErr;
+    CGFloat s = grow_size(info);
+    CGContextSaveGState(c);
+    CGContextSetStrokeColorWithColor(c, edge());
+    CGContextSetLineWidth(c, 1);
+    for (int i = 1; i <= 3; i++) {
+        CGFloat k = s * i / 4;
+        CGContextMoveToPoint(c, origin->x + s - k, origin->y + s - 1);
+        CGContextAddLineToPoint(c, origin->x + s - 1, origin->y + s - k);
+    }
+    CGContextStrokePath(c);
+    CGContextRestoreGState(c);
+    return kHINoErr;
+}
+
+/* Where a button's label goes, and the rectangle it draws in: the same
+ * places HIThemeDrawButton uses. */
+HIOSStatus HIThemeGetButtonContentBounds(const CGRect *bounds, const void *info, CGRect *out)
+{
+    if (!bounds || !info || !out)
+        return kHIParamErr;
+    const FerryThemeButtonDrawInfo *d = info;
+    CGRect r = CGRectStandardize(*bounds);
+    switch (d->kind) {
+    case kThemeCheckBox:
+    case kThemeSmallCheckBox:
+    case kThemeMiniCheckBox:
+    case kThemeRadioButton:
+    case kThemeSmallRadioButton:
+    case kThemeMiniRadioButton: {
+        CGFloat s = MIN(MIN(r.size.width, r.size.height), d->kind == kThemeCheckBox || d->kind == kThemeRadioButton ? 14 : 12);
+        CGFloat x = r.origin.x + 1 + s + 4;
+        *out = CGRectMake(x, r.origin.y, MAX(0, CGRectGetMaxX(r) - x), r.size.height);
+        break;
+    }
+    case kThemeComboBox:
+    case kThemeComboBoxSmall:
+    case kThemeComboBoxMini:
+    case kThemePopupButton:
+    case kThemePopupButtonNormal:
+    case kThemePopupButtonSmall:
+    case kThemePopupButtonMini: {
+        CGFloat w = MIN(18, r.size.width / 3);
+        *out = CGRectMake(r.origin.x + 8, r.origin.y, MAX(0, r.size.width - w - 12), r.size.height);
+        break;
+    }
+    default:
+        *out = CGRectInset(r, MIN(8, r.size.width / 4), MIN(2, r.size.height / 4));
+        break;
+    }
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeGetButtonBackgroundBounds(const CGRect *bounds, const void *info, CGRect *out)
+{
+    if (!bounds || !out)
+        return kHIParamErr;
+    *out = CGRectStandardize(*bounds);
+    return kHINoErr;
+}
+
+/* the room a menu item takes beyond its text, and a separator's height */
+HIOSStatus GetThemeMenuItemExtra(uint16_t itemType, int16_t *height, int16_t *width)
+{
+    if (height)
+        *height = 4;
+    if (width)
+        *width = 0;
+    return kHINoErr;
+}
+
+HIOSStatus GetThemeMenuSeparatorHeight(int16_t *height)
+{
+    if (!height)
+        return kHIParamErr;
+    *height = 11;
+    return kHINoErr;
+}
+
 /* ---- the Appearance Manager's metrics --------------------------------------------- */
 
 /* Indexed by ThemeMetric, in the order Appearance.h documents them. */

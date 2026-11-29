@@ -376,6 +376,17 @@ void AViewDecode(NSView *v, NSCoder *c)
     _wantsLayer = flag;
     if (flag && !_layer)   /* through setLayer:, as on a Mac, for views that override it (Qt's) */
         [self setLayer:[self makeBackingLayer]];
+    else if (flag && _hostsLayer && [_layer class] == [CALayer class] && ![_layer delegate]
+             && ![[_layer sublayers] count] && ![_layer contents] && ![_layer backgroundColor]) {
+        /* A plain empty layer set just before wantsLayer is the view's own
+         * backing on a Mac all the same: AppKit still runs its drawRect:.
+         * Tk 8.6 makes its content view so, and draws nothing else
+         * (Thonny, freemac 1.NEXT). */
+        CALayer *layer = [_layer retain];
+        [self _dropLayer];
+        [self _adoptLayer:layer hosting:NO];
+        [layer release];
+    }
     else if (!flag && _layer && !_hostsLayer)
         [self _dropLayer];
     [self setNeedsDisplay:YES];
@@ -1148,7 +1159,9 @@ static int focus_depth;
     [f->saved release];
     f->view = nil;
 }
-+ (NSView *)focusView { return focus_depth ? focus_stack[focus_depth - 1].view : nil; }
+/* the view drawing now: one locked, or else the one whose drawRect: runs,
+ * as on a Mac; Tk draws only when this is its view (freemac 1.NEXT) */
++ (NSView *)focusView { return focus_depth ? focus_stack[focus_depth - 1].view : drawing_view; }
 
 - (NSBitmapImageRep *)bitmapImageRepForCachingDisplayInRect:(NSRect)rect
 {

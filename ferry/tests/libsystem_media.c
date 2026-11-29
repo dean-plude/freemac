@@ -136,8 +136,9 @@ static void spawning(const char *self, const char *dir)
     printf("posix_spawn of a missing file: %d (ENOENT %d)\n", rc, ENOENT);
     posix_spawnattr_init(&attr);
     posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETEXEC);
-    rc = posix_spawn(&pid, "/bin/true", NULL, &attr, argv5, environ);
-    printf("POSIX_SPAWN_SETEXEC: %d (ENOTSUP %d)\n", rc, ENOTSUP);
+    /* it would replace this process (libsystem_tk.c runs it in a child) */
+    rc = posix_spawn(&pid, "/no/such/program", NULL, &attr, argv5, environ);
+    printf("POSIX_SPAWN_SETEXEC of a missing file: %d (ENOENT %d)\n", rc, ENOENT);
     posix_spawnattr_destroy(&attr);
 }
 

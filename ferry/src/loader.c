@@ -1047,9 +1047,15 @@ static int find_framework(const char *name, char *out, size_t size)
     return 0;
 }
 
+/* The folder a program or library is in, for @executable_path and
+ * @loader_path: the folder of the file itself, its symbolic links
+ * followed, as dyld does (freemac 1.NEXT, Thonny: the app's MacOS/Python
+ * is a link into Python.framework, whose rpath climbs from there). */
 static void dir_of(const char *path, char *out, size_t size)
 {
-    snprintf(out, size, "%s", path);
+    char *real = realpath(path, NULL);
+    snprintf(out, size, "%s", real ? real : path);
+    free(real);
     char *slash = strrchr(out, '/');
     if (slash)
         *slash = 0;

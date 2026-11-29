@@ -382,6 +382,8 @@ void CGContextAddPath(CGContextRef c, CGPathRef path);
 bool CGContextIsPathEmpty(CGContextRef c);
 CGPoint CGContextGetPathCurrentPoint(CGContextRef c);
 CGRect CGContextGetPathBoundingBox(CGContextRef c);
+void CGContextReplacePathWithStrokedPath(CGContextRef c);
+void CGContextSetPatternPhase(CGContextRef c, CGSize phase);
 CGPathRef CGContextCopyPath(CGContextRef c);
 bool CGContextPathContainsPoint(CGContextRef c, CGPoint point, CGPathDrawingMode mode);
 
