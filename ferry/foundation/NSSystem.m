@@ -311,6 +311,26 @@ static NSArray *loaded_bundles(BOOL frameworks)
  * com.apple.CoreServices, and CFBundleGetFunctionPointerForName looks past
  * the host for a call a Mac's umbrella framework would carry (freemac
  * 1.NEXT, DBeaver's shortcut keys). */
+/* freemac 1.NEXT: a synthesized framework bundle's info dictionary. Apps read
+   a system framework's version from it: wry (Tauri's web view) asks WebKit
+   for its CFBundleVersion and, with none, says no web view is installed. So
+   each carries the system's version, and WebKit a WebKit-style build number
+   of the kind macOS 14 ships. */
+static NSDictionary *framework_info(NSString *identifier, NSString *executable, NSString *name)
+{
+    NSString *version = [NSString stringWithUTF8String:ferry_macos_version(NULL)];
+    if ([identifier isEqualToString:@"com.apple.WebKit"])
+        version = @"19618.3.11";
+    return [@{
+        @"CFBundleIdentifier" : identifier,
+        @"CFBundleExecutable" : executable,
+        @"CFBundleName" : name,
+        @"CFBundlePackageType" : @"FMWK",
+        @"CFBundleVersion" : version,
+        @"CFBundleShortVersionString" : version
+    } retain];
+}
+
 static NSBundle *hosted_framework_bundle(NSString *identifier, NSString *name)
 {
     static NSString *const hosted[][2] = {{@"HIToolbox", @"AppKit"},          {@"Carbon", @"AppKit"},
@@ -346,7 +366,7 @@ static NSBundle *hosted_framework_bundle(NSString *identifier, NSString *name)
         b->_executable = [exe copy];
         b->_resources = [b->_path copy];
         b->_plugins = [[b->_path stringByAppendingPathComponent:@"PlugIns"] copy];
-        b->_info = [@{@"CFBundleIdentifier" : identifier, @"CFBundleExecutable" : host, @"CFBundleName" : name} retain];
+        b->_info = framework_info(identifier, host, name);
         @synchronized([NSBundle class]) {
             if (!made)
                 made = [[NSMutableDictionary alloc] init];
@@ -394,8 +414,7 @@ static NSBundle *system_framework_bundle(NSString *identifier)
             if (!b->_executable)
                 b->_executable = [exe copy];
             if (!b->_info)
-                b->_info = [@{@"CFBundleIdentifier" : identifier, @"CFBundleExecutable" : [exe lastPathComponent],
-                              @"CFBundleName" : base} retain];
+                b->_info = framework_info(identifier, [exe lastPathComponent], base);
         }
         return b;
     }

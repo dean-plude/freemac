@@ -202,10 +202,10 @@ src/host_names.h: graphics/host.h appkit/gtk.h webkit/WKHost.h
 
 src/host.o: src/host_names.h src/webkit_names.h src/jsc_names.h
 
-# The WebKitGTK and JavaScriptCore calls Ferry's WebKit may look up by name:
+# The WebKitGTK, libsoup and JavaScriptCore calls Ferry's WebKit may look up by name:
 # exactly the ones webkit/WKHost.h declares.
 src/webkit_names.h: webkit/WKHost.h
-	grep -oE '\b(webkit|jsc)_[a-z0-9_]+\(' $^ | tr -d '(' | sort -u | sed 's/.*/    "&",/' > $@
+	grep -oE '\b(webkit|jsc|soup)_[a-z0-9_]+\(' $^ | tr -d '(' | sort -u | sed 's/.*/    "&",/' > $@
 
 # The JavaScriptCore calls Ferry's JavaScriptCore may look up by name:
 # exactly the ones javascriptcore/JSCNames.h lists.

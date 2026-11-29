@@ -38,6 +38,12 @@ WK_EXTERN NSString *const WKJavaScriptExceptionSourceURL;
 @interface WKProcessPool : NSObject <NSSecureCoding>
 @end
 
+/* what a web view does while its window is hidden (macOS 14) */
+typedef NS_ENUM(NSInteger, WKInactiveSchedulingPolicy) {
+    WKInactiveSchedulingPolicySuspend,
+    WKInactiveSchedulingPolicyThrottle,
+    WKInactiveSchedulingPolicyNone,
+};
 @interface WKPreferences : NSObject <NSSecureCoding>
 @property CGFloat minimumFontSize;
 @property BOOL javaScriptEnabled;
@@ -48,6 +54,7 @@ WK_EXTERN NSString *const WKJavaScriptExceptionSourceURL;
 @property (getter=isElementFullscreenEnabled) BOOL elementFullscreenEnabled;
 @property BOOL javaEnabled;
 @property BOOL plugInsEnabled;
+@property WKInactiveSchedulingPolicy inactiveSchedulingPolicy;
 @end
 
 typedef NS_ENUM(NSInteger, WKContentMode) {
@@ -155,6 +162,30 @@ WK_EXTERN NSString *const WKWebsiteDataTypeServiceWorkerRegistrations;
         completionHandler:(void (^)(void))completionHandler;
 @end
 
+/* ---- the program's own URL schemes (macOS 10.13) ---------------------------------------- */
+
+/* One load of a URL whose scheme the program serves: it answers with a
+ * response, its data and didFinish, or with didFailWithError:. Ferry also
+ * takes the answer on another thread, as macOS does. */
+@protocol WKURLSchemeTask <NSObject>
+@property (readonly, copy) NSURLRequest *request;
+- (void)didReceiveResponse:(NSURLResponse *)response;
+- (void)didReceiveData:(NSData *)data;
+- (void)didFinish;
+- (void)didFailWithError:(NSError *)error;
+@end
+
+@protocol WKURLSchemeHandler <NSObject>
+- (void)webView:(WKWebView *)webView startURLSchemeTask:(id<WKURLSchemeTask>)urlSchemeTask;
+- (void)webView:(WKWebView *)webView stopURLSchemeTask:(id<WKURLSchemeTask>)urlSchemeTask;
+@end
+
+typedef NS_OPTIONS(NSUInteger, WKAudiovisualMediaTypes) {
+    WKAudiovisualMediaTypeNone = 0,
+    WKAudiovisualMediaTypeAudio = 1 << 0,
+    WKAudiovisualMediaTypeVideo = 1 << 1,
+    WKAudiovisualMediaTypeAll = NSUIntegerMax,
+};
 @interface WKWebViewConfiguration : NSObject <NSSecureCoding, NSCopying>
 @property (retain) WKProcessPool *processPool;
 @property (retain) WKPreferences *preferences;
@@ -166,6 +197,13 @@ WK_EXTERN NSString *const WKWebsiteDataTypeServiceWorkerRegistrations;
 @property BOOL allowsAirPlayForMediaPlayback;
 @property BOOL limitsNavigationsToAppBoundDomains;
 @property BOOL upgradeKnownHostsToHTTPS;
+/* which media needs a click before it plays (macOS 10.12; none by default);
+   here any kind means media waits for a click */
+@property WKAudiovisualMediaTypes mediaTypesRequiringUserActionForPlayback;
+/* Raises NSInvalidArgumentException for a scheme WebKit handles itself, or
+ * one that already has a handler. */
+- (void)setURLSchemeHandler:(id<WKURLSchemeHandler>)urlSchemeHandler forURLScheme:(NSString *)urlScheme;
+- (id<WKURLSchemeHandler>)urlSchemeHandlerForURLScheme:(NSString *)urlScheme;
 @end
 
 /* ---- what the delegates are told ---------------------------------------------------- */

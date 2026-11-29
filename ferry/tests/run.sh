@@ -195,7 +195,7 @@ run_one() {
         # WebKit (freemac 1.214, Ferry 0.40.0): two tests with no display
         # (one as if WebKitGTK weren't installed), and the others on the X
         # display of run.sh's own Xvfb; each in a home of its own
-        webkit_linked|webkit_missing)
+        webkit_linked|webkit_missing|webkit_tauri)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             missing=; [ "$name" = webkit_missing ] && missing="$build/home_$name/none/libwebkit2gtk-4.1.so.0"
             env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" TMPDIR="$build/home_$name" XDG_CONFIG_HOME= \
@@ -1658,6 +1658,8 @@ run_one webkit_linked "$here/webkit/linked.m" "$here/webkit/linked.out" $webkit_
 webkit_message webkit_linked "^WebKit (Ferry): web views need "
 run_one webkit_missing "$here/webkit/linked.m" "$here/webkit/linked.out" $webkit_flags
 webkit_message webkit_missing "^WebKit (Ferry): web views need WebKitGTK (libwebkit2gtk-4.1), which isn't installed"
+# what a Tauri app's web view asks of WebKit before a page (freemac 1.NEXT)
+run_one webkit_tauri "$here/webkit/tauri.m" "$here/webkit/tauri.out" $webkit_flags
 # WebKitGTK is opened only by programs that make a web view
 if LD_DEBUG=libs env -u DISPLAY -u WAYLAND_DISPLAY "$top/ferry" "$build/webkit_linked" classes 2>&1 >/dev/null |
         grep -q "libwebkit2gtk"; then
