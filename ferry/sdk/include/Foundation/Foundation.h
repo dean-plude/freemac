@@ -423,6 +423,10 @@ FOUNDATION_EXPORT NSKeyValueChangeKey const NSKeyValueChangeNotificationIsPriorK
 - (instancetype)initWithString:(NSString *)string;
 - (instancetype)initWithUTF8String:(const char *)s;
 - (instancetype)initWithCString:(const char *)s encoding:(NSStringEncoding)enc;
+- (instancetype)initWithCString:(const char *)s length:(NSUInteger)length;   /* old, default encoding (UTF-8) */
+- (instancetype)initWithCString:(const char *)s;
++ (instancetype)stringWithCString:(const char *)s length:(NSUInteger)length;
++ (instancetype)stringWithCString:(const char *)s;
 - (instancetype)initWithCharacters:(const unichar *)chars length:(NSUInteger)length;
 - (instancetype)initWithData:(NSData *)data encoding:(NSStringEncoding)enc;
 - (instancetype)initWithFormat:(NSString *)format, ... NS_FORMAT_FUNCTION(1, 2);

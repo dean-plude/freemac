@@ -77,18 +77,24 @@ static void draw_rect(NSView *view, NSRect dirty)
 }
 - (NSArray *)registeredDraggedTypes { return _draggedTypes ?: @[]; }
 
-/* Backing coordinates: the window's pixels (see NSWindow). */
+/* Backing coordinates: the view's own, in pixels, with y running up, so a
+ * flipped view's points below its top come out negative, as on a Mac
+ * (freemac 1.277: Flutter negates the y it gets, and its clicks landed
+ * above its window). */
 - (NSRect)convertRectToBacking:(NSRect)r
 {
-    NSRect w = [self convertRect:r toView:nil];
     CGFloat s = _window ? [_window backingScaleFactor] : AScreenScale();
-    return NSMakeRect(w.origin.x * s, w.origin.y * s, w.size.width * s, w.size.height * s);
+    if ([self isFlipped])
+        r.origin.y = -NSMaxY(r);
+    return NSMakeRect(r.origin.x * s, r.origin.y * s, r.size.width * s, r.size.height * s);
 }
 - (NSRect)convertRectFromBacking:(NSRect)r
 {
     CGFloat s = _window ? [_window backingScaleFactor] : AScreenScale();
-    return [self convertRect:NSMakeRect(r.origin.x / s, r.origin.y / s, r.size.width / s, r.size.height / s)
-                    fromView:nil];
+    NSRect v = NSMakeRect(r.origin.x / s, r.origin.y / s, r.size.width / s, r.size.height / s);
+    if ([self isFlipped])
+        v.origin.y = -NSMaxY(v);
+    return v;
 }
 - (NSPoint)convertPointToBacking:(NSPoint)p
 {

@@ -89,6 +89,18 @@ extension _KeyValueCodingAndObserving {
 
 }
 
+// A Mac's Foundation has these for any _KeyValueCodingAndObserving, taking
+// the key path __owned, which is how an app built there calls them
+// (freemac 1.277, LocalSend).
+extension _KeyValueCodingAndObserving {
+    public func willChangeValue<Value>(for keyPath: __owned KeyPath<Self, Value>) {
+        (self as AnyObject as? NSObject)?.willChangeValue(forKey: _kvcKey(keyPath))
+    }
+    public func didChangeValue<Value>(for keyPath: __owned KeyPath<Self, Value>) {
+        (self as AnyObject as? NSObject)?.didChangeValue(forKey: _kvcKey(keyPath))
+    }
+}
+
 extension _KeyValueCodingAndObserving where Self: NSObject {
     public func willChangeValue<Value>(for keyPath: KeyPath<Self, Value>) { willChangeValue(forKey: _kvcKey(keyPath)) }
     public func didChangeValue<Value>(for keyPath: KeyPath<Self, Value>) { didChangeValue(forKey: _kvcKey(keyPath)) }

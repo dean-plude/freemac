@@ -12,6 +12,12 @@
 - (void)viewDidChangeBackingProperties { self.changes++; }
 @end
 
+@interface Flipped : NSView
+@end
+@implementation Flipped
+- (BOOL)isFlipped { return YES; }
+@end
+
 int main(void)
 {
     @autoreleasepool {
@@ -30,6 +36,13 @@ int main(void)
         printf("view rect in pixels: %.0f,%.0f %.0fx%.0f\n", r.origin.x, r.origin.y, r.size.width, r.size.height);
         NSRect back = [v convertRectFromBacking:r];
         printf("and back: %.0f,%.0f %.0fx%.0f\n", back.origin.x, back.origin.y, back.size.width, back.size.height);
+        /* a flipped view's backing y runs up from its top, so points in it are
+         * negative (Flutter negates them) (freemac 1.277) */
+        NSView *flip = [[Flipped alloc] initWithFrame:NSMakeRect(10, 10, 50, 50)];
+        [[w contentView] addSubview:flip];
+        NSPoint fp = [flip convertPointToBacking:NSMakePoint(5, 7)];
+        NSPoint fb = [flip convertPointFromBacking:fp];
+        printf("flipped view point in pixels: %.0f,%.0f, and back %.0f,%.0f\n", fp.x, fp.y, fb.x, fb.y);
         NSSize s = [v convertSizeToBacking:NSMakeSize(3, 4)];
         printf("size: %.0fx%.0f\n", s.width, s.height);
         NSRect a = [w backingAlignedRect:NSMakeRect(0.3, 0.3, 10.1, 10.1) options:NSAlignAllEdgesOutward];

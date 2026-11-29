@@ -28,6 +28,7 @@
  * cell holds it: the two are kept alike both ways (NSControl.m). */
 BOOL AIsAppsCell(NSCell *cell);
 void ACellChanged(NSCell *cell);   /* the cell's value, font or state was set */
+void AWindowOrderDirectly(NSWindow *w, BOOL front); /* -setIsVisible:, past any orderWindow:relativeTo: override */
 extern BOOL ACellSyncing;
 @interface NSRunLoop (FerryPoll)
 - (void)_pollMode:(NSRunLoopMode)mode; /* one pass that waits for nothing (NSRunLoop.m) */

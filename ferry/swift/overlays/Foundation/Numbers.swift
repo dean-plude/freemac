@@ -300,3 +300,4 @@ extension UInt64 { public init(truncating number: __shared NSNumber) { self = UI
 extension Double { public init(truncating number: __shared NSNumber) { self = number.doubleValue } }
 extension Float { public init(truncating number: __shared NSNumber) { self = Float(number.doubleValue) } }
 extension Bool { public init(truncating number: __shared NSNumber) { self = number.boolValue } }
+extension CGFloat { public init(truncating number: __shared NSNumber) { self = CGFloat(number.doubleValue) } }

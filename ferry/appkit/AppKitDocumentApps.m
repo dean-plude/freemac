@@ -273,10 +273,7 @@ static char sharing_key, restorable_key, restoration_class_key, resize_indicator
 }
 - (void)setIsVisible:(BOOL)flag
 {
-    if (flag)
-        [self orderFront:nil];
-    else
-        [self orderOut:nil];
+    AWindowOrderDirectly(self, flag);
 }
 - (NSWindowSharingType)sharingType
 {

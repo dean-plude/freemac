@@ -23,6 +23,8 @@ NSNotificationName const NSApplicationDidFinishRestoringWindowsNotification =
     @"NSApplicationDidFinishRestoringWindowsNotification";
 NSNotificationName const NSApplicationWillTerminateNotification = @"NSApplicationWillTerminateNotification";
 NSNotificationName const NSApplicationDidBecomeActiveNotification = @"NSApplicationDidBecomeActiveNotification";
+NSNotificationName const NSApplicationDidChangeOcclusionStateNotification =
+    @"NSApplicationDidChangeOcclusionStateNotification";
 NSNotificationName const NSApplicationDidResignActiveNotification = @"NSApplicationDidResignActiveNotification";
 NSNotificationName const NSApplicationWillBecomeActiveNotification = @"NSApplicationWillBecomeActiveNotification";
 NSNotificationName const NSApplicationWillResignActiveNotification = @"NSApplicationWillResignActiveNotification";
@@ -841,6 +843,13 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
 - (NSWindow *)mainWindow { return AMainWindow(); }
 - (BOOL)isRunning { return _running; }
 - (BOOL)isActive { return _active; }
+- (NSApplicationOcclusionState)occlusionState
+{
+    for (NSWindow *w in [self windows])
+        if ([w isVisible] && ![w isMiniaturized])
+            return NSApplicationOcclusionStateVisible;
+    return 0;
+}
 - (NSEvent *)currentEvent { return _current; }
 - (id)applicationIconImage { return _icon ?: [NSImage imageNamed:NSImageNameApplicationIcon]; }
 - (void)setApplicationIconImage:(id)image

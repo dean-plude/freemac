@@ -127,6 +127,11 @@ int main(int argc, char **argv)
     printf("  bundle_value(), through the program's main_helper: %d\n", bv ? bv() : -1);
     printf("  hidden from RTLD_DEFAULT: %s\n", yes(dlsym(RTLD_DEFAULT, "bundle_value") == NULL));
     dlerror();
+    /* a relative path with a folder in it, found under the program's rpaths
+     * as a Mac's dyld finds it (freemac 1.277: LocalSend's Dart code opens
+     * "rhttp.framework/rhttp") */
+    void *framed = dlopen("Extra.framework/Extra", RTLD_NOW | RTLD_LOCAL);
+    printf("  a relative path through @rpath: %s\n", framed ? "ok" : dlerror());
 
     printf("libSystem and the frameworks\n");
     void *sys = dlopen("/usr/lib/libSystem.B.dylib", RTLD_LAZY);

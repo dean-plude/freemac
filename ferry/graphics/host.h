@@ -265,6 +265,10 @@ PangoFontMap *pango_font_get_font_map(PangoFont *font);
 typedef struct _FcConfig FcConfig;
 int FcConfigAppFontAddFile(FcConfig *config, const unsigned char *file);
 void pango_fc_font_map_config_changed(PangoFontMap *fcfontmap);
+/* (freemac 1.277) the configuration the font map reads, and the current one */
+FcConfig *pango_fc_font_map_get_config(PangoFontMap *fcfontmap);
+FcConfig *FcConfigGetCurrent(void);
+PangoFontMap *pango_context_get_font_map(PangoContext *context);
 
 /* ---- HarfBuzz ---------------------------------------------------------------- */
 

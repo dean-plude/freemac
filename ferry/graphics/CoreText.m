@@ -72,6 +72,14 @@ static PangoContext *pango_context(void)
     return context;
 }
 
+PangoFontMap *GPangoFontMap(void)
+{
+    GPangoLock();
+    PangoFontMap *map = pango_context_get_font_map(pango_context());
+    GPangoUnlock();
+    return map;
+}
+
 /* ---- fonts ------------------------------------------------------------------------ */
 
 @implementation GFont
