@@ -145,6 +145,9 @@ void __ferry_tex_write_i(const struct __ferry_tex *, int x, int y, int z, int lo
 /* mode: 0 implicit lod (from the quad), 1 explicit lod, 2 bias, 3 gradient */
 void __ferry_tex_sample(const struct __ferry_tex *, const void *sampler, const float *coord, int ncoord, int layer,
                         int mode, float lodval, const float *grad, const int *offset, int is_int, float *out);
+/* whether sampling with this sampler picks anything by lod, so implicit lod
+ * needs the quad's derivatives */
+int __ferry_tex_lod_matters(const struct __ferry_tex *, const void *sampler);
 float __ferry_tex_sample_compare(const struct __ferry_tex *, const void *sampler, const float *coord, int ncoord,
                                  int layer, float ref, int mode, float lodval, const int *offset);
 void __ferry_tex_gather(const struct __ferry_tex *, const void *sampler, const float *coord, int ncoord, int layer,

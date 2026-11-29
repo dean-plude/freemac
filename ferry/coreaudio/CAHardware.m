@@ -1081,6 +1081,14 @@ static ca_ioproc *find_proc(ca_device *d, AudioDeviceIOProcID key)
     for (ca_ioproc *p = d->procs; p; p = p->next)
         if (p->key == key)
             return p;
+    /* A program may name an IOProc made with AudioDeviceCreateIOProcID by
+     * the function itself, as it named one added with the older
+     * AudioDeviceAddIOProc: SuperCollider's sound server starts and stops
+     * its device with its IOProc function, and a Mac's HAL takes that
+     * (freemac 1.NEXT). */
+    for (ca_ioproc *p = d->procs; p; p = p->next)
+        if (p->proc && (void *)p->proc == (void *)key)
+            return p;
     return NULL;
 }
 

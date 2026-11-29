@@ -173,9 +173,12 @@ static FerryMTLDevice *device_for(const void *caller)
             /* one that links both draws with OpenGL, unless it links MetalKit
              * too, which only a program drawing with Metal does: Neovide links
              * OpenGL for its --opengl switch and stops without a Metal device
-             * (freemac 1.NEXT) */
+             * (freemac 1.NEXT); and with Metal when this system has no
+             * OpenGL to draw with: SuperCollider's Qt 6 links both, and its
+             * window stays black without a Metal device */
             metal_on = program_links("/Metal.framework/") &&
-                       (!program_links("/OpenGL.framework/") || program_links("/MetalKit.framework/"));
+                       (!program_links("/OpenGL.framework/") || program_links("/MetalKit.framework/") ||
+                        !system_has_opengl());
         else
             metal_on = -1;
         if (metal_on == 1 && mtl_verbose) mtl_log("the Ferry Software Renderer is on");

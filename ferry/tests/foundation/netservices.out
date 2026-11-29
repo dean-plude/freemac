@@ -1,0 +1,9 @@
+made: 1, type matches: 1
+domain: 
+type: _osc._udp.
+name: SuperCollider
+port: 57110
+registered: 0, error domain 10 code -72000
+addressing: none
+missing name: refused
+exit=0

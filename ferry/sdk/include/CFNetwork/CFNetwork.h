@@ -81,5 +81,51 @@ CFArrayRef CFNetworkCopyProxiesForURL(CFURLRef url, CFDictionaryRef proxySetting
 CFRunLoopSourceRef CFNetworkExecuteProxyAutoConfigurationURL(CFURLRef proxyAutoConfigURL, CFURLRef targetURL,
                                                             CFProxyAutoConfigurationResultCallback cb,
                                                             CFStreamClientContext *clientContext);
+
+/* ---- CFNetService (freemac 1.NEXT): a service a program would publish
+ * on the local network; with no Bonjour responder, registering and
+ * resolving report kCFNetServicesErrorUnknown ---- */
+typedef struct __CFNetService *CFNetServiceRef;
+enum { kCFStreamErrorDomainNetServices = 10 };
+typedef enum {
+    kCFNetServicesErrorUnknown = -72000,
+    kCFNetServicesErrorCollision = -72001,
+    kCFNetServicesErrorNotFound = -72002,
+    kCFNetServicesErrorInProgress = -72003,
+    kCFNetServicesErrorBadArgument = -72004,
+    kCFNetServicesErrorCancel = -72005,
+    kCFNetServicesErrorInvalid = -72006,
+    kCFNetServicesErrorTimeout = -72007,
+} CFNetServicesError;
+enum { kCFNetServiceFlagNoAutoRename = 1 };
+typedef struct {
+    CFIndex version;
+    void *info;
+    const void *(*retain)(const void *info);
+    void (*release)(const void *info);
+    CFStringRef (*copyDescription)(const void *info);
+} CFNetServiceClientContext;
+typedef void (*CFNetServiceClientCallBack)(CFNetServiceRef theService, CFStreamError *error, void *info);
+CFTypeID CFNetServiceGetTypeID(void);
+CFNetServiceRef CFNetServiceCreate(CFAllocatorRef alloc, CFStringRef domain, CFStringRef serviceType, CFStringRef name,
+                                   SInt32 port);
+CFNetServiceRef CFNetServiceCreateCopy(CFAllocatorRef alloc, CFNetServiceRef service);
+CFStringRef CFNetServiceGetDomain(CFNetServiceRef theService);
+CFStringRef CFNetServiceGetType(CFNetServiceRef theService);
+CFStringRef CFNetServiceGetName(CFNetServiceRef theService);
+SInt32 CFNetServiceGetPortNumber(CFNetServiceRef theService);
+CFArrayRef CFNetServiceGetAddressing(CFNetServiceRef theService);
+CFStringRef CFNetServiceGetTargetHost(CFNetServiceRef theService);
+CFDataRef CFNetServiceGetTXTData(CFNetServiceRef theService);
+Boolean CFNetServiceSetTXTData(CFNetServiceRef theService, CFDataRef txtRecord);
+Boolean CFNetServiceRegisterWithOptions(CFNetServiceRef theService, CFOptionFlags options, CFStreamError *error);
+Boolean CFNetServiceRegister(CFNetServiceRef theService, CFStreamError *error);
+Boolean CFNetServiceResolveWithTimeout(CFNetServiceRef theService, CFTimeInterval timeout, CFStreamError *error);
+Boolean CFNetServiceResolve(CFNetServiceRef theService, CFStreamError *error);
+void CFNetServiceCancel(CFNetServiceRef theService);
+Boolean CFNetServiceSetClient(CFNetServiceRef theService, CFNetServiceClientCallBack clientCB,
+                              CFNetServiceClientContext *clientContext);
+void CFNetServiceScheduleWithRunLoop(CFNetServiceRef theService, CFRunLoopRef runLoop, CFStringRef runLoopMode);
+void CFNetServiceUnscheduleFromRunLoop(CFNetServiceRef theService, CFRunLoopRef runLoop, CFStringRef runLoopMode);
 __FERRY_END
 #endif
