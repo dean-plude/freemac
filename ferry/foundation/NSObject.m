@@ -927,11 +927,36 @@ static BOOL is_integer_number(id v)
     return t && strchr("cCsSiIlLqQB", *t);
 }
 
+/* A collection's own key, past the arrays and sets that ask each element:
+ * "@name" is the collection's own -name (NSArray reference). */
+id FCollectionOwnValue(id collection, NSString *key)
+{
+    IMP own = class_getMethodImplementation([NSObject class], @selector(valueForKey:));
+    return ((id (*)(id, SEL, NSString *))own)(collection, @selector(valueForKey:), key);
+}
+
 static id collection_operator(id collection, NSString *path)
 {
     NSRange dot = [path rangeOfString:@"."];
     NSString *op = dot.location == NSNotFound ? path : [path substringToIndex:dot.location];
     NSString *right = dot.location == NSNotFound ? nil : [path substringFromIndex:dot.location + 1];
+    static NSSet *known;
+    if (!known)
+        known = [[NSSet alloc] initWithObjects:@"@count", @"@sum", @"@avg", @"@max", @"@min", @"@unionOfObjects",
+                 @"@distinctUnionOfObjects", @"@unionOfArrays", @"@distinctUnionOfArrays", @"@unionOfSets",
+                 @"@distinctUnionOfSets", nil];
+    if (![known containsObject:op]) {
+        /* an operator of the app's own, as -_<name>ForKeyPath:, or with nothing
+         * after it the collection's own key (Skim's notes templates, freemac 1.NEXT) */
+        NSString *name = [op substringFromIndex:1];
+        SEL custom = NSSelectorFromString([NSString stringWithFormat:@"_%@ForKeyPath:", name]);
+        if (name.length && [collection respondsToSelector:custom])
+            return ((id (*)(id, SEL, NSString *))objc_msgSend)(collection, custom, right);
+        if (name.length && !right)
+            return FCollectionOwnValue(collection, name);
+        if (name.length && right)
+            return [FCollectionOwnValue(collection, name) valueForKeyPath:right];
+    }
     BOOL isSet = [collection isKindOfClass:[NSSet class]];
     NSArray *items = isSet ? [collection allObjects] : collection;
     if ([op isEqualToString:@"@count"])
@@ -1006,7 +1031,7 @@ static id collection_operator(id collection, NSString *path)
         for (id v in values)
             put(v);
     } else if ([op isEqualToString:@"@unionOfArrays"] || [op isEqualToString:@"@distinctUnionOfArrays"] ||
-               [op isEqualToString:@"@distinctUnionOfSets"]) {
+               [op isEqualToString:@"@distinctUnionOfSets"] || [op isEqualToString:@"@unionOfSets"]) {
         for (id v in values) {
             if ([v isKindOfClass:[NSSet class]])
                 v = [v allObjects];
@@ -1014,7 +1039,7 @@ static id collection_operator(id collection, NSString *path)
                 for (id x in v)
                     put(x);
         }
-        if ([op isEqualToString:@"@distinctUnionOfSets"])
+        if ([op isEqualToString:@"@distinctUnionOfSets"] || [op isEqualToString:@"@unionOfSets"])
             return [NSSet setWithArray:out];
     } else {
         FRaise(@"NSUnknownKeyException", @"[<%@ %p> valueForKeyPath:]: this class does not implement the %@ operation.",
@@ -1041,6 +1066,8 @@ static id collection_operator(id collection, NSString *path)
 @implementation NSSet (FKVCCollections)
 - (id)valueForKey:(NSString *)key
 {
+    if ([key hasPrefix:@"@"] && key.length > 1)
+        return FCollectionOwnValue(self, [key substringFromIndex:1]);
     NSMutableSet *m = [NSMutableSet set];
     for (id o in self) {
         id v = [o valueForKey:key];

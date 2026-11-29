@@ -103,4 +103,7 @@ compound: count > 1 AND (price == 1 OR FALSEPREDICATE) -> fig,onion
 not: NOT (count > 1 AND (price == 1 OR FALSEPREDICATE))
 a format it can't read: NSInvalidArgumentException
 an unknown word: NSInvalidArgumentException
+own operator: f,cde,ab, then a key 1,3,2, by a method 2, @key 3
+union of sets: 3
+an operator nobody has: NSUnknownKeyException
 exit=0

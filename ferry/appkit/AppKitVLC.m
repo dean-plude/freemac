@@ -565,11 +565,17 @@ static char cap_insets_key, resizing_key;
     }
     NSRect b = [self bounds];
     if (_mask) {
-        /* the mask's shape: drawn stretched (by its cap insets) and filled in */
+        /* the mask's shape: drawn stretched (by its cap insets) and filled in,
+         * in a layer of its own so the fill keeps the mask's own alpha and not
+         * that of what lies under the view (freemac 1.NEXT: Skim's faint marks
+         * on recently visited outline rows drew as full selections) */
+        CGContextRef cg = [[NSGraphicsContext currentContext] CGContext];
+        CGContextBeginTransparencyLayer(cg, NULL);
         [_mask drawInRect:b fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1
            respectFlipped:YES hints:nil];
         [c setFill];
         NSRectFillUsingOperation(b, NSCompositingOperationSourceIn);
+        CGContextEndTransparencyLayer(cg);
     } else {
         [c setFill];
         NSRectFillUsingOperation(b, NSCompositingOperationSourceOver);

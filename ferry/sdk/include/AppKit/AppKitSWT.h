@@ -130,6 +130,9 @@ typedef NS_ENUM(NSUInteger, NSApplicationDelegateReply) {
 
 @interface NSBezierPath (FerrySWTGlyphs)
 - (void)appendBezierPathWithGlyphs:(const NSGlyph *)glyphs count:(NSInteger)count inFont:(NSFont *)font;
+- (void)appendBezierPathWithGlyph:(NSGlyph)glyph inFont:(NSFont *)font;
+- (void)appendBezierPathWithCGGlyph:(CGGlyph)glyph inFont:(NSFont *)font;
+- (void)appendBezierPathWithCGGlyphs:(const CGGlyph *)glyphs count:(NSInteger)count inFont:(NSFont *)font;
 @end
 
 @interface NSColorPanel (FerrySWT)

@@ -161,8 +161,16 @@ struct gstate {
     BOOL shadowOnly;    /* draw only the shadows of what is drawn (a text run's shadow, under the line) */
     void (*releaseData)(void *info, void *data); /* CGBitmapContextCreateWithData's */
     void *releaseInfo;
+    /* PDF contexts (freemac 1.NEXT): where the file goes, the page's box, and
+     * whether a page is open and the file closed */
+    id pdfConsumer;
+    CGRect pdfBox;
+    BOOL pdfPageOpen, pdfClosed;
 }
 @end
+
+/* bytes for a data consumer: appended to its data, given to its callbacks, or written to its file */
+void GDataConsumerPut(CGDataConsumerRef consumer, const void *bytes, size_t length);
 
 #define GSTATE(c) (&(c)->states[(c)->depth])
 void GContextWillDraw(GContext *c);    /* brings outside changes to the pixels in */

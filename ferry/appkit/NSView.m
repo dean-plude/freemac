@@ -1262,3 +1262,25 @@ void AWindowFrameViewDetach(NSView *frame)
     if (frame)
         [frame _setFrameViewWindow:nil];
 }
+
+/* Core Image filters on a view's layer (freemac 1.NEXT, Skim's thumbnails):
+ * kept, so that an app reads back what it set, and not applied, as Ferry
+ * draws views without Core Image's filters. */
+@implementation NSView (FerryLayerFilters)
+static char content_filters_key, background_filters_key, compositing_filter_key;
+- (NSArray *)contentFilters { return objc_getAssociatedObject(self, &content_filters_key) ?: @[]; }
+- (void)setContentFilters:(NSArray *)filters
+{
+    objc_setAssociatedObject(self, &content_filters_key, filters, OBJC_ASSOCIATION_COPY);
+}
+- (NSArray *)backgroundFilters { return objc_getAssociatedObject(self, &background_filters_key) ?: @[]; }
+- (void)setBackgroundFilters:(NSArray *)filters
+{
+    objc_setAssociatedObject(self, &background_filters_key, filters, OBJC_ASSOCIATION_COPY);
+}
+- (id)compositingFilter { return objc_getAssociatedObject(self, &compositing_filter_key); }
+- (void)setCompositingFilter:(id)filter
+{
+    objc_setAssociatedObject(self, &compositing_filter_key, filter, OBJC_ASSOCIATION_RETAIN);
+}
+@end

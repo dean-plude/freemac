@@ -59,6 +59,65 @@ void CFAllocatorGetContext(CFAllocatorRef allocator, CFAllocatorContext *context
         memset(context, 0, sizeof *context);
 }
 
+/* Memory from an allocator (freemac 1.NEXT, Skim): its own allocate and
+ * deallocate calls if it was made with them, malloc and free otherwise;
+ * Ferry's own allocators (kCFAllocatorDefault and the rest) are malloc's. */
+static FAllocator *made_allocator(CFAllocatorRef allocator)
+{
+    return allocator && [(id)allocator isKindOfClass:[FAllocator class]] ? (FAllocator *)allocator : nil;
+}
+void *CFAllocatorAllocate(CFAllocatorRef allocator, CFIndex size, CFOptionFlags hint)
+{
+    FAllocator *a = made_allocator(allocator);
+    if (size <= 0)
+        return NULL;
+    if (a && a->context.allocate)
+        return a->context.allocate(size, hint, a->context.info);
+    return malloc((size_t)size);
+}
+void *CFAllocatorReallocate(CFAllocatorRef allocator, void *ptr, CFIndex size, CFOptionFlags hint)
+{
+    FAllocator *a = made_allocator(allocator);
+    if (!ptr)
+        return CFAllocatorAllocate(allocator, size, hint);
+    if (size <= 0) {
+        CFAllocatorDeallocate(allocator, ptr);
+        return NULL;
+    }
+    if (a && a->context.reallocate)
+        return a->context.reallocate(ptr, size, hint, a->context.info);
+    if (a && a->context.allocate)
+        return NULL;   /* one that can't grow memory in place */
+    return realloc(ptr, (size_t)size);
+}
+void CFAllocatorDeallocate(CFAllocatorRef allocator, void *ptr)
+{
+    FAllocator *a = made_allocator(allocator);
+    if (!ptr)
+        return;
+    if (a && a->context.deallocate)
+        a->context.deallocate(ptr, a->context.info);
+    else if (!a || !a->context.allocate)
+        free(ptr);
+}
+CFIndex CFAllocatorGetPreferredSizeForSize(CFAllocatorRef allocator, CFIndex size, CFOptionFlags hint)
+{
+    FAllocator *a = made_allocator(allocator);
+    if (a && a->context.preferredSize)
+        return a->context.preferredSize(size, hint, a->context.info);
+    return size;
+}
+static CFAllocatorRef default_allocator;
+CFAllocatorRef CFAllocatorGetDefault(void) { return default_allocator; }
+void CFAllocatorSetDefault(CFAllocatorRef allocator)
+{
+    if (allocator)
+        CFRetain(allocator);
+    default_allocator = allocator;
+}
+/* Every Core Foundation object Ferry makes is made with the default allocator. */
+CFAllocatorRef CFGetAllocator(CFTypeRef cf) { return kCFAllocatorDefault; }
+
 /* ---- binary heaps -------------------------------------------------------------------- */
 
 @interface FBinaryHeap : NSObject {

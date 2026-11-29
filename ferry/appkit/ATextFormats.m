@@ -18,6 +18,8 @@ NSAttributedStringDocumentType const NSPlainTextDocumentType = @"NSPlainText";
 NSAttributedStringDocumentType const NSRTFTextDocumentType = @"NSRTF";
 NSAttributedStringDocumentType const NSRTFDTextDocumentType = @"NSRTFD";
 NSAttributedStringDocumentType const NSHTMLTextDocumentType = @"NSHTML";
+/* named for what apps ask Cocoa to write; Ferry writes none of these yet (Skim, freemac 1.NEXT) */
+NSAttributedStringDocumentType const NSOpenDocumentTextDocumentType = @"NSOpenDocument";
 
 /* ---- code pages for \'hh: bytes 0x80 to 0xff ------------------------------------------- */
 

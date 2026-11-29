@@ -94,6 +94,7 @@ APPKIT_SRC = $(wildcard appkit/*.m)
 APPKIT_OBJ = $(APPKIT_SRC:appkit/%.m=appkit/build/%.o)
 APPKIT = frameworks/AppKit.framework/AppKit
 APPKIT_HEADERS = appkit/AInternal.h appkit/AAssetCar.h appkit/gtk.h sdk/include/AppKit/AppKit.h $(QUARTZCORE_HEADERS) \
+                 appkit/APoppler.h appkit/APDFKit.h sdk/include/PDFKit/PDFKit.h \
                  appkit/ANotify.h sdk/include/AppKit/NSDockTile.h sdk/include/UserNotifications/UserNotifications.h \
                  sdk/include/AppKit/NSCollectionView.h sdk/include/AppKit/NSRulerView.h \
                  appkit/AWayfire.h sdk/include/AppKit/NSEventMonitors.h sdk/include/HIServices/Accessibility.h \
@@ -197,8 +198,8 @@ src/%.o: src/%.c src/ferry.h src/macho.h src/objc/objc-private.h
 src/cxx.o src/cxx_unwind.o src/cxx_threads.o src/lookup.o src/loader.o src/objc/exception.o: src/cxx.h
 
 # The Cairo, Pango, fontconfig, HarfBuzz, GTK, GdkPixbuf, Poppler and OpenJPEG calls Ferry's frameworks
-# may make: exactly the ones graphics/host.h and appkit/gtk.h declare.
-src/host_names.h: graphics/host.h appkit/gtk.h webkit/WKHost.h
+# may make: exactly the ones graphics/host.h, appkit/gtk.h and appkit/APoppler.h declare.
+src/host_names.h: graphics/host.h appkit/gtk.h appkit/APoppler.h webkit/WKHost.h
 	cat $^ | grep -oE '\b((cairo|pango|g|hb|gtk|gdk|poppler|opj)_[a-z0-9_]+|Fc[A-Z][A-Za-z]+)\(' | tr -d '(' | sort -u | sed 's/.*/    "&",/' > $@
 
 src/host.o: src/host_names.h src/webkit_names.h src/jsc_names.h
@@ -393,6 +394,8 @@ $(APPKIT): $(APPKIT_OBJ) $(GRAPHICS) $(QUARTZCORE) $(OPENGL) $(COREVIDEO) $(IOSU
 	sdk/gen-alias-tbd.sh ScriptingBridge $@ > frameworks/ScriptingBridge.framework/ScriptingBridge.tbd
 	@mkdir -p frameworks/Quartz.framework frameworks/QuickLook.framework
 	sdk/gen-alias-tbd.sh Quartz $@ > frameworks/Quartz.framework/Quartz.tbd
+	@mkdir -p frameworks/PDFKit.framework
+	sdk/gen-alias-tbd.sh PDFKit $@ > frameworks/PDFKit.framework/PDFKit.tbd
 	sdk/gen-alias-tbd.sh QuickLook $@ > frameworks/QuickLook.framework/QuickLook.tbd
 	@mkdir -p frameworks/CoreImage.framework
 	sdk/gen-alias-tbd.sh CoreImage $@ > frameworks/CoreImage.framework/CoreImage.tbd
@@ -501,7 +504,7 @@ install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(
 	install -Dm755 $(QUARTZCORE) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/QuartzCore.framework/QuartzCore
 	install -Dm755 $(SECURITY) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/Security.framework/Security
 	install -Dm755 $(APPKIT) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/AppKit.framework/AppKit
-	for f in CoreText ApplicationServices ImageIO Cocoa SystemConfiguration Carbon CoreServices CFNetwork ServiceManagement IOKit ForceFeedback AVFoundation UserNotifications ScriptingBridge Quartz QuickLook UniformTypeIdentifiers CoreImage MediaPlayer CoreMedia CoreMediaIO AddressBook VideoToolbox PIP LocalAuthentication; do \
+	for f in CoreText ApplicationServices ImageIO Cocoa SystemConfiguration Carbon CoreServices CFNetwork ServiceManagement IOKit ForceFeedback AVFoundation UserNotifications ScriptingBridge Quartz PDFKit QuickLook UniformTypeIdentifiers CoreImage MediaPlayer CoreMedia CoreMediaIO AddressBook VideoToolbox PIP LocalAuthentication; do \
 	    install -Dm644 frameworks/$$f.framework/$$f.tbd $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/$$f.framework/$$f.tbd; \
 	done
 	install -Dm644 binfmt/ferry.conf $(DESTDIR)$(PREFIX)/lib/binfmt.d/ferry.conf

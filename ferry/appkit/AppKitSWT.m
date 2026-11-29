@@ -433,6 +433,20 @@ static void add_element(void *info, const CGPathElement *e)
     }
     [self moveToPoint:at];
 }
+- (void)appendBezierPathWithGlyph:(NSGlyph)glyph inFont:(NSFont *)font
+{
+    [self appendBezierPathWithGlyphs:&glyph count:1 inFont:font];
+}
+- (void)appendBezierPathWithCGGlyph:(CGGlyph)glyph inFont:(NSFont *)font
+{
+    NSGlyph g = glyph;
+    [self appendBezierPathWithGlyphs:&g count:1 inFont:font];
+}
+- (void)appendBezierPathWithCGGlyphs:(const CGGlyph *)glyphs count:(NSInteger)count inFont:(NSFont *)font
+{
+    for (NSInteger i = 0; i < count; i++)
+        [self appendBezierPathWithCGGlyph:glyphs[i] inFont:font];
+}
 @end
 
 /* ---- panels, icons and files ---------------------------------------------------------- */

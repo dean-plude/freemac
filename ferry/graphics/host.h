@@ -65,6 +65,12 @@ int cairo_image_surface_get_format(cairo_surface_t *surface);
 int cairo_format_stride_for_width(int format, int width);
 void cairo_surface_flush(cairo_surface_t *surface);
 cairo_status_t cairo_surface_write_to_png_stream(cairo_surface_t *surface, cairo_write_func_t write, void *closure);
+/* PDF contexts (freemac 1.NEXT) */
+cairo_surface_t *cairo_pdf_surface_create_for_stream(cairo_write_func_t write, void *closure, double width,
+                                                     double height);
+void cairo_pdf_surface_set_size(cairo_surface_t *surface, double width, double height);
+void cairo_show_page(cairo_t *cr);
+void cairo_surface_finish(cairo_surface_t *surface);
 void cairo_surface_mark_dirty(cairo_surface_t *surface);
 void cairo_surface_destroy(cairo_surface_t *surface);
 cairo_surface_t *cairo_surface_reference(cairo_surface_t *surface);
