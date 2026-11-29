@@ -61,6 +61,10 @@ OSErr Gestalt(OSType selector, SInt32 *response);
  * gives them (freemac 1.NEXT); "" for a code Ferry doesn't know. */
 const char *GetMacOSStatusErrorString(OSStatus err);
 const char *GetMacOSStatusCommentString(OSStatus err);
+/* Time Machine's exclusions: there is no Time Machine, so nothing is
+ * excluded and asking succeeds (freemac 1.275, Transmission). */
+OSStatus CSBackupSetItemExcluded(CFURLRef item, Boolean exclude, Boolean excludeByPath);
+Boolean CSBackupIsItemExcluded(CFURLRef item, Boolean *excludeByPath);
 __FERRY_END
 #include <CoreServices/LSSharedFileList.h>
 /* File references and the trash (freemac 1.221, Ferry 0.45.0). */

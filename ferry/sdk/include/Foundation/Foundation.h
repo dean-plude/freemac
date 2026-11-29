@@ -3200,4 +3200,23 @@ enum { NSFormattingError = 2048 };
 #include <Foundation/NSHost.h>
 
 __FERRY_END
+
+/* NSNotificationQueue (freemac 1.275) */
+typedef NS_ENUM(NSUInteger, NSPostingStyle) { NSPostWhenIdle = 1, NSPostASAP = 2, NSPostNow = 3 };
+typedef NS_OPTIONS(NSUInteger, NSNotificationCoalescing) {
+    NSNotificationNoCoalescing = 0,
+    NSNotificationCoalescingOnName = 1,
+    NSNotificationCoalescingOnSender = 2
+};
+@interface NSNotificationQueue : NSObject
+@property (class, readonly, strong) NSNotificationQueue *defaultQueue;
+- (instancetype)initWithNotificationCenter:(NSNotificationCenter *)notificationCenter;
+- (void)enqueueNotification:(NSNotification *)notification postingStyle:(NSPostingStyle)postingStyle;
+- (void)enqueueNotification:(NSNotification *)notification
+               postingStyle:(NSPostingStyle)postingStyle
+               coalesceMask:(NSNotificationCoalescing)coalesceMask
+                   forModes:(NSArray *)modes;
+- (void)dequeueNotificationsMatching:(NSNotification *)notification coalesceMask:(NSUInteger)coalesceMask;
+@end
+
 #endif

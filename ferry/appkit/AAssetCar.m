@@ -798,6 +798,10 @@ static int decode_link(struct acar *c, const struct csi *s, struct acar_bitmap *
     }
     if (!w || !h || x + w > (uint32_t)sheet->width || y + h > (uint32_t)sheet->height)
         return -1;
+    /* the link's y counts from the sheet's bottom edge, as Quartz does,
+     * while the sheet's rows run from the top (freemac 1.275: Transmission's
+     * and HandBrake's small icons came out as other parts of their sheets) */
+    y = (uint32_t)sheet->height - y - h;
     out->width = w;
     out->height = h;
     out->scale = s->scale >= 100 ? s->scale / 100 : 1;

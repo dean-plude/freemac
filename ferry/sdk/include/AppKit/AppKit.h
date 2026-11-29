@@ -222,7 +222,7 @@ typedef NS_ENUM(NSInteger, NSColorType) {
     NSColorTypeComponentBased = 0, NSColorTypePattern = 1, NSColorTypeCatalog = 2,
 };
 
-@interface NSColor : NSObject <NSCopying, NSCoding>
+@interface NSColor : NSObject <NSCopying, NSSecureCoding>
 + (NSColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a;
 + (NSColor *)colorWithSRGBRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a;
 + (NSColor *)colorWithCalibratedRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a;
@@ -308,9 +308,9 @@ typedef unsigned int NSGlyph;
 /* An NSFont is a Core Text font: a CTFontRef can be used as an NSFont and an
  * NSFont as a CTFontRef, as on a Mac. */
 #ifdef FERRY_APPKIT_BUILD
-@interface NSFont : GFont <NSCopying, NSCoding>       /* inside Ferry: a Core Text font */
+@interface NSFont : GFont <NSCopying, NSSecureCoding>       /* inside Ferry: a Core Text font */
 #else
-@interface NSFont : NSObject <NSCopying, NSCoding>
+@interface NSFont : NSObject <NSCopying, NSSecureCoding>
 #endif
 + (NSFont *)fontWithName:(NSString *)name size:(CGFloat)size;
 + (NSFont *)systemFontOfSize:(CGFloat)size;
@@ -392,7 +392,7 @@ typedef NS_ENUM(NSUInteger, NSTextTabType) {
 };
 typedef NSString *NSTextTabOptionKey;
 APPKIT_EXTERN NSTextTabOptionKey const NSTabColumnTerminatorsAttributeName;
-@interface NSTextTab : NSObject <NSCopying, NSCoding>
+@interface NSTextTab : NSObject <NSCopying, NSSecureCoding>
 - (instancetype FERRY_SWIFT_NONNULL)initWithTextAlignment:(NSTextAlignment)alignment location:(CGFloat)loc
                               options:(NSDictionary<NSTextTabOptionKey, id> *)options;
 - (instancetype)initWithType:(NSTextTabType)type location:(CGFloat)loc;
@@ -403,9 +403,9 @@ APPKIT_EXTERN NSTextTabOptionKey const NSTabColumnTerminatorsAttributeName;
 @end
 
 #ifdef FERRY_APPKIT_BUILD
-@interface NSParagraphStyle : GParagraphStyle <NSCopying, NSMutableCopying, NSCoding>
+@interface NSParagraphStyle : GParagraphStyle <NSCopying, NSMutableCopying, NSSecureCoding>
 #else
-@interface NSParagraphStyle : NSObject <NSCopying, NSMutableCopying, NSCoding>
+@interface NSParagraphStyle : NSObject <NSCopying, NSMutableCopying, NSSecureCoding>
 #endif
 @property (class, readonly) NSParagraphStyle * FERRY_SWIFT_NONNULL defaultParagraphStyle;
 @property (readonly) NSTextAlignment alignment;
@@ -650,7 +650,7 @@ APPKIT_EXTERN NSString *const NSImageCompressionFactor;
  * catalogue (as ferry-actool compiles it, from freemac 1.224, Ferry
  * 0.48.0) and in its resources are found by imageNamed:, as are a few
  * standard template images, which Ferry draws itself. */
-@interface NSImage : NSObject <NSCopying, NSCoding>
+@interface NSImage : NSObject <NSCopying, NSSecureCoding>
 + (NSImage *)imageNamed:(NSImageName)name;
 - (instancetype FERRY_SWIFT_NONNULL)initWithFerryImageLiteralName:(NSString *)name; /* Swift's image literals */
 + (instancetype FERRY_SWIFT_NONNULL)imageWithSize:(NSSize)size flipped:(BOOL)flipped drawingHandler:(BOOL (^)(NSRect dstRect))handler;
@@ -2823,6 +2823,8 @@ APPKIT_EXTERN NSUserInterfaceItemIdentifier const NSTableViewRowViewKey;
 - (void)tableView:(NSTableView *)tableView willDisplayCell:(id)cell forTableColumn:(NSTableColumn *)column
               row:(NSInteger)row;
 - (NSCell *)tableView:(NSTableView *)tableView dataCellForTableColumn:(NSTableColumn *)column row:(NSInteger)row;
+- (BOOL)tableView:(NSTableView *)tableView shouldTrackCell:(NSCell *)cell forTableColumn:(NSTableColumn *)column
+              row:(NSInteger)row;
 - (BOOL)tableView:(NSTableView *)tableView shouldEditTableColumn:(NSTableColumn *)column row:(NSInteger)row;
 - (BOOL)selectionShouldChangeInTableView:(NSTableView *)tableView;
 - (BOOL)tableView:(NSTableView *)tableView shouldSelectRow:(NSInteger)row;
@@ -4633,7 +4635,7 @@ typedef NS_OPTIONS(NSUInteger, NSFontPanelModeMask) {
 typedef NS_OPTIONS(NSUInteger, NSGradientDrawingOptions) {
     NSGradientDrawsBeforeStartingLocation = 1 << 0, NSGradientDrawsAfterEndingLocation = 1 << 1,
 };
-@interface NSGradient : NSObject <NSCopying, NSCoding>
+@interface NSGradient : NSObject <NSCopying, NSSecureCoding>
 - (instancetype)initWithStartingColor:(NSColor *)start endingColor:(NSColor *)end;
 - (instancetype)initWithColors:(NSArray<NSColor *> *)colors;
 - (instancetype)initWithColorsAndLocations:(NSColor *)firstColor, ...;
@@ -4653,7 +4655,7 @@ typedef NS_OPTIONS(NSUInteger, NSGradientDrawingOptions) {
 @end
 
 APPKIT_EXTERN NSAttributedStringKey const NSShadowAttributeName;
-@interface NSShadow : NSObject <NSCopying, NSCoding>
+@interface NSShadow : NSObject <NSCopying, NSSecureCoding>
 @property NSSize shadowOffset;
 @property CGFloat shadowBlurRadius;
 @property (copy) NSColor *shadowColor;

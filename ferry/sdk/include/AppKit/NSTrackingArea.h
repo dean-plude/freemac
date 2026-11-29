@@ -69,7 +69,7 @@ typedef NSInteger NSTrackingRectTag;
 - (void)cursorUpdate:(NSEvent *)event;
 @end
 
-@interface NSCursor : NSObject <NSCoding>
+@interface NSCursor : NSObject <NSSecureCoding>
 @property (class, readonly, retain) NSCursor * FERRY_SWIFT_NONNULL currentCursor;
 @property (class, readonly, retain) NSCursor * FERRY_SWIFT_NONNULL currentSystemCursor;
 @property (class, readonly, retain) NSCursor * FERRY_SWIFT_NONNULL arrowCursor;
