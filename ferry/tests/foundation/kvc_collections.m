@@ -21,6 +21,17 @@ static const char *sorted(id collection)
 }
 static const char *str(id v) { return v ? [[v description] UTF8String] : "nil"; }
 
+/* an app's own collection operators: "@name" as the array's own method, and
+ * -_nameForKeyPath: (Skim's notes templates) */
+@interface NSArray (TestOperators)
+- (NSArray *)reversedItems;
+- (id)_firstOfForKeyPath:(NSString *)path;
+@end
+@implementation NSArray (TestOperators)
+- (NSArray *)reversedItems { return [[self reverseObjectEnumerator] allObjects]; }
+- (id)_firstOfForKeyPath:(NSString *)path { return [[self firstObject] valueForKeyPath:path]; }
+@end
+
 @interface Watcher : NSObject
 @property (strong) NSMutableArray *heard;
 @end
@@ -358,6 +369,15 @@ int main(void)
         printf("not: %s\n", [[[NSCompoundPredicate notPredicateWithSubpredicate:both2] predicateFormat] UTF8String]);
         raises("a format it can't read", ^{ [NSPredicate predicateWithFormat:@"name =="]; });
         raises("an unknown word", ^{ [NSPredicate predicateWithFormat:@"name SOUNDSLIKE 'x'"]; });
+        NSArray *words = @[ @"ab", @"cde", @"f" ];
+        printf("own operator: %s, then a key %s, by a method %s, @key %s\n",
+               [[[words valueForKeyPath:@"@reversedItems"] componentsJoinedByString:@","] UTF8String],
+               [[[words valueForKeyPath:@"@reversedItems.length"] componentsJoinedByString:@","] UTF8String],
+               [[[words valueForKeyPath:@"@firstOf.length"] description] UTF8String],
+               [[[words valueForKey:@"@count"] description] UTF8String]);
+        NSArray *sets = @[ [NSSet setWithObjects:@1, @2, nil], [NSSet setWithObjects:@2, @3, nil] ];
+        printf("union of sets: %lu\n", (unsigned long)[[sets valueForKeyPath:@"@unionOfSets.self"] count]);
+        raises("an operator nobody has", ^{ [words valueForKeyPath:@"@nothingLikeThis.length"]; });
     }
     return 0;
 }

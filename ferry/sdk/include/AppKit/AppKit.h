@@ -350,6 +350,9 @@ typedef unsigned int NSGlyph;
 - (void)getAdvancements:(NSSize *)advancements forGlyphs:(const NSGlyph *)glyphs count:(NSUInteger)count;
 - (void)getBoundingRects:(NSRect *)rects forCGGlyphs:(const CGGlyph *)glyphs count:(NSUInteger)count;
 - (void)getBoundingRects:(NSRect *)rects forGlyphs:(const NSGlyph *)glyphs count:(NSUInteger)count;
+- (NSGlyph)glyphWithName:(NSString *)name;
+- (NSRect)boundingRectForCGGlyph:(CGGlyph)glyph;
+- (NSRect)boundingRectForGlyph:(NSGlyph)glyph;
 - (void)set;
 - (void)setInContext:(NSGraphicsContext *)context;
 /* the screen and printer forms of a font: the font itself, as fonts draw the
@@ -1946,6 +1949,12 @@ APPKIT_EXTERN NSString *const NSBackingPropertyOldScaleFactorKey, *const NSBacki
 - (NSPoint)convertPointFromBacking:(NSPoint)point;
 - (NSRect)backingAlignedRect:(NSRect)rect options:(NSAlignmentOptions)options;
 @end
+@interface NSView (FerryLayerFilters)
+@property (copy) NSArray *contentFilters;
+@property (copy) NSArray *backgroundFilters;
+@property (strong) id compositingFilter;
+@end
+
 @interface NSView (NSBackingCoordinates)
 - (NSRect)convertRectToBacking:(NSRect)rect;
 - (NSRect)convertRectFromBacking:(NSRect)rect;
@@ -2421,7 +2430,7 @@ APPKIT_EXTERN NSAttributedStringDocumentAttributeKey const NSCharacterEncodingDo
 APPKIT_EXTERN NSAttributedStringDocumentReadingOptionKey const NSDocumentTypeDocumentOption;
 APPKIT_EXTERN NSAttributedStringDocumentReadingOptionKey const NSCharacterEncodingDocumentOption;
 APPKIT_EXTERN NSAttributedStringDocumentType const NSPlainTextDocumentType, NSRTFTextDocumentType,
-    NSRTFDTextDocumentType, NSHTMLTextDocumentType;
+    NSRTFDTextDocumentType, NSHTMLTextDocumentType, NSOpenDocumentTextDocumentType;
 @interface NSAttributedString (NSAttributedStringDocumentFormats)
 - (instancetype FERRY_SWIFT_NONNULL)initWithRTF:(NSData *)data documentAttributes:(NSDictionary **)attributes;
 - (instancetype FERRY_SWIFT_NONNULL)initWithRTFD:(NSData *)data documentAttributes:(NSDictionary **)attributes;
@@ -4604,6 +4613,15 @@ APPKIT_EXTERN NSPrintJobDispositionValue const NSPrintSpoolJob, NSPrintPreviewJo
 - (IBAction)runPageLayout:(id)sender;
 @end
 
+/* the views editing a document's contents, asked to finish before it saves */
+@interface NSDocument (NSEditorRegistration)
+- (void)objectDidBeginEditing:(id)editor;
+- (void)objectDidEndEditing:(id)editor;
+- (BOOL)commitEditing;
+- (BOOL)commitEditingAndReturnError:(NSError **)error;
+- (void)commitEditingWithDelegate:(id)delegate didCommitSelector:(SEL)sel contextInfo:(void *)contextInfo;
+- (void)discardEditing;
+@end
 @interface NSDocument (NSPrinting)
 @property (copy) NSPrintInfo *printInfo;
 - (BOOL)shouldChangePrintInfo:(NSPrintInfo *)printInfo;

@@ -65,7 +65,7 @@ run_one() {
         foundation_url*)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        appkit_panes|appkit_tables|appkit_table_dragging|appkit_controls|appkit_binding_controls|appkit_array_controller|appkit_tree_controller|appkit_nib_controllers|appkit_binding_validation)
+        appkit_panes|appkit_tables|appkit_table_dragging|appkit_controls|appkit_binding_controls|appkit_array_controller|appkit_tree_controller|appkit_nib_controllers|appkit_binding_validation|appkit_pdfkit)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= FERRY_TEST_DATA="$here/appkit" env -u WAYLAND_DISPLAY -u DISPLAY \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
@@ -895,6 +895,9 @@ run_one appkit_document_presenter "$here/appkit/document_presenter.m" "$here/app
 run_one appkit_editing "$here/appkit/editing.m" "$here/appkit/editing.out" -fobjc-arc -framework Cocoa
 # Formatters on text fields, cells and edited table cells (Ferry 0.17.0).
 run_one appkit_formatters "$here/appkit/formatters.m" "$here/appkit/formatters.out" -fobjc-arc -framework Cocoa
+# PDFKit on Poppler: a document's pages, text, outline and notes, and PDFView (freemac 1.NEXT, Skim).
+run_one appkit_pdfkit "$here/appkit/pdfkit.m" "$here/appkit/pdfkit.out" -fobjc-arc -fblocks \
+    -framework Cocoa -framework PDFKit
 # Bindings that follow and write back: controls, NSObjectController,
 # NSUserDefaultsController and bindings loaded from a nib (Ferry 0.17.0).
 run_one appkit_binding_controls "$here/appkit/binding_controls.m" "$here/appkit/binding_controls.out" -fobjc-arc \

@@ -674,11 +674,41 @@ static id raw_parent(id self)
     objc_setAssociatedObject(self, @selector(accessibilityParent), v, OBJC_ASSOCIATION_ASSIGN);
 }
 
+/* A segmented control's segments, one element each, as a Mac gives them
+ * (freemac 1.NEXT: Skim labels them through accessibilityChildren). They
+ * are kept while the number of segments stays the same, so labels set on
+ * them stay. */
+static NSArray *segment_elements(NSSegmentedControl *control)
+{
+    static char key;
+    NSInteger count = [control segmentCount];
+    NSArray *made = objc_getAssociatedObject(control, &key);
+    if ((NSInteger)[made count] == count)
+        return made;
+    NSMutableArray *elements = [NSMutableArray array];
+    NSRect frame = [control frame];
+    CGFloat x = 0;
+    for (NSInteger i = 0; i < count; i++) {
+        CGFloat w = [control widthForSegment:i];
+        if (w <= 0)
+            w = frame.size.width / count;
+        [elements addObject:[NSAccessibilityElement accessibilityElementWithRole:NSAccessibilityRadioButtonRole
+                                                                            frame:NSMakeRect(x, 0, w, frame.size.height)
+                                                                            label:[control labelForSegment:i]
+                                                                           parent:control]];
+        x += w;
+    }
+    objc_setAssociatedObject(control, &key, elements, OBJC_ASSOCIATION_RETAIN);
+    return elements;
+}
+
 - (NSArray *)accessibilityChildren
 {
     NSArray *c = kept(self, @selector(accessibilityChildren));
     if (c)
         return c;
+    if (is_a(self, "NSSegmentedControl"))
+        return segment_elements((NSSegmentedControl *)self);
     if (is_a(self, "NSView"))
         return NSAccessibilityUnignoredChildren([(NSView *)self subviews]);
     if (is_a(self, "NSWindow")) {

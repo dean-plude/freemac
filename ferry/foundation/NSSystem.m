@@ -29,6 +29,12 @@ NSString *const NSFilePosixPermissions = @"NSFilePosixPermissions";
 NSString *const NSFileTypeDirectory = @"NSFileTypeDirectory";
 NSString *const NSFileTypeRegular = @"NSFileTypeRegular";
 NSString *const NSFileTypeSymbolicLink = @"NSFileTypeSymbolicLink";
+/* a file's classic type and creator codes: kept in the attributes asked for
+ * and given, though no Linux file system holds them (Skim, freemac 1.NEXT) */
+NSString *const NSFileHFSCreatorCode = @"NSFileHFSCreatorCode";
+NSString *const NSFileHFSTypeCode = @"NSFileHFSTypeCode";
+/* Foundation's version as a number, newer than every 10.x one apps compare it with */
+double NSFoundationVersionNumber = 2048.0;
 
 /* ---- NSProcessInfo --------------------------------------------------------------------- */
 

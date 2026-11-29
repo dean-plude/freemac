@@ -4,7 +4,7 @@
 # files serves (CoreText, ApplicationServices and ImageIO live in CoreGraphics' file,
 # SystemConfiguration, CoreServices, CFNetwork, ServiceManagement, IOKit, ForceFeedback and
 # UniformTypeIdentifiers in Foundation's,
-# Cocoa, Quartz, QuickLook, ScriptingBridge, CoreImage, MediaPlayer, CoreMedia, CoreMediaIO,
+# Cocoa, Quartz, PDFKit, QuickLook, ScriptingBridge, CoreImage, MediaPlayer, CoreMedia, CoreMediaIO,
 # VideoToolbox, PIP (a private framework) and AddressBook in AppKit's, AudioToolbox and AudioUnit in CoreAudio's,
 # LocalAuthentication in Security's): the calls the
 # files export for that framework, under
@@ -51,7 +51,8 @@ case $framework in
     QuickLook) pattern='^_(QL|kQL)' ;;
     ScriptingBridge) pattern='^_OBJC_(METACLASS|CLASS)_\$_SB(Object|Application|ElementArray)$' ;;
     CoreImage) pattern='^_(OBJC_(METACLASS|CLASS)_\$_CI[A-Z][A-Za-z]*$|kCI|CI(Detector|Feature)[A-Z])' ;;
-    Quartz) pattern='^_(OBJC_(METACLASS|CLASS)_\$_(QL|QC)|QL|kQL|QC)' ;;
+    Quartz) pattern='^_(OBJC_(METACLASS|CLASS)_\$_(QL|QC|PDF[A-Z])|QL|kQL|QC|PDF[A-Z]|kPDF)' ;;
+    PDFKit) pattern='^_(OBJC_(METACLASS|CLASS)_\$_PDF[A-Z]|PDF[A-Z]|kPDF)' ;;
     # Core Audio's file serves AudioToolbox (with the audio objects' calls
     # its header brings in, 1.232) and AudioUnit (freemac 1.234); AUGraph and
     # MusicDevice calls join both (freemac 1.NEXT)

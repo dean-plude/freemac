@@ -453,6 +453,45 @@ CGRect CGPDFPageGetBoxRect(CGPDFPageRef page, CGPDFBox box);
 CGAffineTransform CGPDFPageGetDrawingTransform(CGPDFPageRef page, CGPDFBox box, CGRect rect, int rotate,
                                                bool preserveAspectRatio);
 void CGContextDrawPDFPage(CGContextRef c, CGPDFPageRef page);
+/* A document's own objects (freemac 1.NEXT): the catalog and the file's ID
+ * aren't read here, so a program walking them finds none and every lookup
+ * comes back empty. */
+typedef struct CGPDFDictionary *CGPDFDictionaryRef;
+typedef struct CGPDFArray *CGPDFArrayRef;
+typedef struct CGPDFString *CGPDFStringRef;
+typedef struct CGPDFStream *CGPDFStreamRef;
+typedef struct CGPDFObject *CGPDFObjectRef;
+typedef bool CGPDFBoolean;
+typedef long CGPDFInteger;
+typedef CGFloat CGPDFReal;
+CGPDFDictionaryRef CGPDFDocumentGetCatalog(CGPDFDocumentRef document);
+CGPDFDictionaryRef CGPDFDocumentGetInfo(CGPDFDocumentRef document);
+CGPDFArrayRef CGPDFDocumentGetID(CGPDFDocumentRef document);
+CGPDFDictionaryRef CGPDFPageGetDictionary(CGPDFPageRef page);
+size_t CGPDFDictionaryGetCount(CGPDFDictionaryRef dict);
+bool CGPDFDictionaryGetObject(CGPDFDictionaryRef dict, const char *key, CGPDFObjectRef *value);
+bool CGPDFDictionaryGetBoolean(CGPDFDictionaryRef dict, const char *key, CGPDFBoolean *value);
+bool CGPDFDictionaryGetInteger(CGPDFDictionaryRef dict, const char *key, CGPDFInteger *value);
+bool CGPDFDictionaryGetNumber(CGPDFDictionaryRef dict, const char *key, CGPDFReal *value);
+bool CGPDFDictionaryGetName(CGPDFDictionaryRef dict, const char *key, const char **value);
+bool CGPDFDictionaryGetString(CGPDFDictionaryRef dict, const char *key, CGPDFStringRef *value);
+bool CGPDFDictionaryGetArray(CGPDFDictionaryRef dict, const char *key, CGPDFArrayRef *value);
+bool CGPDFDictionaryGetDictionary(CGPDFDictionaryRef dict, const char *key, CGPDFDictionaryRef *value);
+bool CGPDFDictionaryGetStream(CGPDFDictionaryRef dict, const char *key, CGPDFStreamRef *value);
+size_t CGPDFArrayGetCount(CGPDFArrayRef array);
+bool CGPDFArrayGetObject(CGPDFArrayRef array, size_t index, CGPDFObjectRef *value);
+bool CGPDFArrayGetBoolean(CGPDFArrayRef array, size_t index, CGPDFBoolean *value);
+bool CGPDFArrayGetInteger(CGPDFArrayRef array, size_t index, CGPDFInteger *value);
+bool CGPDFArrayGetNumber(CGPDFArrayRef array, size_t index, CGPDFReal *value);
+bool CGPDFArrayGetName(CGPDFArrayRef array, size_t index, const char **value);
+bool CGPDFArrayGetString(CGPDFArrayRef array, size_t index, CGPDFStringRef *value);
+bool CGPDFArrayGetArray(CGPDFArrayRef array, size_t index, CGPDFArrayRef *value);
+bool CGPDFArrayGetDictionary(CGPDFArrayRef array, size_t index, CGPDFDictionaryRef *value);
+bool CGPDFArrayGetStream(CGPDFArrayRef array, size_t index, CGPDFStreamRef *value);
+size_t CGPDFStringGetLength(CGPDFStringRef string);
+const unsigned char *CGPDFStringGetBytePtr(CGPDFStringRef string);
+CFStringRef CGPDFStringCopyTextString(CGPDFStringRef string);
+CFDateRef CGPDFStringCopyDate(CGPDFStringRef string);
 void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef gradient, CGPoint startPoint, CGPoint endPoint,
                                  CGGradientDrawingOptions options);
 void CGContextDrawShading(CGContextRef c, CGShadingRef shading);
@@ -514,6 +553,11 @@ CGContextRef CGPDFContextCreateWithURL(CFURLRef url, const CGRect *mediaBox, CFD
 void CGPDFContextClose(CGContextRef c);
 void CGPDFContextBeginPage(CGContextRef c, CFDictionaryRef pageInfo);
 void CGPDFContextEndPage(CGContextRef c);
+/* PDF context keys (freemac 1.NEXT): a page's box is a CFData holding a CGRect */
+extern const CFStringRef kCGPDFContextMediaBox, kCGPDFContextCropBox, kCGPDFContextBleedBox, kCGPDFContextTrimBox,
+    kCGPDFContextArtBox, kCGPDFContextTitle, kCGPDFContextAuthor, kCGPDFContextSubject, kCGPDFContextKeywords,
+    kCGPDFContextCreator, kCGPDFContextOwnerPassword, kCGPDFContextUserPassword, kCGPDFContextAllowsPrinting,
+    kCGPDFContextAllowsCopying, kCGPDFContextOutputIntent, kCGPDFContextOutputIntents;
 void CGContextBeginPage(CGContextRef c, const CGRect *mediaBox);
 void CGContextEndPage(CGContextRef c);
 

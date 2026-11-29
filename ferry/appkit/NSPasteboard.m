@@ -638,6 +638,34 @@ static NSMutableDictionary *pasteboards;
 - (void)writeToPasteboard:(NSPasteboard *)pasteboard { [pasteboard writeObjects:@[ self ]]; }
 @end
 
+/* A color, archived (freemac 1.NEXT, Skim): colorFromPasteboard: and
+ * writeToPasteboard: are in AppKitGTK.m. */
+@implementation NSColor (NSPasteboardSupport)
+- (NSArray *)writableTypesForPasteboard:(NSPasteboard *)pasteboard { return @[ NSPasteboardTypeColor ]; }
+- (id)pasteboardPropertyListForType:(NSPasteboardType)type
+{
+    return [NSKeyedArchiver archivedDataWithRootObject:self];
+}
++ (NSArray *)readableTypesForPasteboard:(NSPasteboard *)pasteboard { return @[ NSPasteboardTypeColor ]; }
++ (NSPasteboardReadingOptions)readingOptionsForType:(NSPasteboardType)type pasteboard:(NSPasteboard *)pasteboard
+{
+    return NSPasteboardReadingAsData;
+}
+- (id)initWithPasteboardPropertyList:(id)plist ofType:(NSPasteboardType)type
+{
+    [self release];
+    id c = nil;
+    if ([plist isKindOfClass:[NSData class]]) {
+        @try {
+            c = [NSKeyedUnarchiver unarchiveObjectWithData:plist];
+        } @catch (id e) {
+            c = nil;
+        }
+    }
+    return [c isKindOfClass:[NSColor class]] ? [c retain] : nil;
+}
+@end
+
 @implementation NSImage (NSPasteboardSupport)
 - (NSArray *)writableTypesForPasteboard:(NSPasteboard *)pasteboard { return @[ NSPasteboardTypeTIFF, NSPasteboardTypePNG ]; }
 - (id)pasteboardPropertyListForType:(NSPasteboardType)type

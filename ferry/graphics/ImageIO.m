@@ -434,6 +434,31 @@ CGAffineTransform CGPDFPageGetDrawingTransform(CGPDFPageRef p, CGPDFBox box, CGR
     return CGAffineTransformMake(sx, 0, 0, sy, tx, ty);
 }
 
+/* The document's own objects aren't read (freemac 1.NEXT): no catalog, no
+ * ID and no page dictionary, so every lookup in one finds nothing. */
+CGPDFDictionaryRef CGPDFDocumentGetCatalog(CGPDFDocumentRef d) { return NULL; }
+CGPDFDictionaryRef CGPDFDocumentGetInfo(CGPDFDocumentRef d) { return NULL; }
+CGPDFArrayRef CGPDFDocumentGetID(CGPDFDocumentRef d) { return NULL; }
+CGPDFDictionaryRef CGPDFPageGetDictionary(CGPDFPageRef p) { return NULL; }
+size_t CGPDFDictionaryGetCount(CGPDFDictionaryRef d) { return 0; }
+#define NO_PDF_KEY(Kind, T) \
+    bool CGPDFDictionaryGet##Kind(CGPDFDictionaryRef d, const char *key, T *value) { return false; } \
+    bool CGPDFArrayGet##Kind(CGPDFArrayRef a, size_t index, T *value) { return false; }
+NO_PDF_KEY(Object, CGPDFObjectRef)
+NO_PDF_KEY(Boolean, CGPDFBoolean)
+NO_PDF_KEY(Integer, CGPDFInteger)
+NO_PDF_KEY(Number, CGPDFReal)
+NO_PDF_KEY(Name, const char *)
+NO_PDF_KEY(String, CGPDFStringRef)
+NO_PDF_KEY(Array, CGPDFArrayRef)
+NO_PDF_KEY(Dictionary, CGPDFDictionaryRef)
+NO_PDF_KEY(Stream, CGPDFStreamRef)
+size_t CGPDFArrayGetCount(CGPDFArrayRef a) { return 0; }
+size_t CGPDFStringGetLength(CGPDFStringRef s) { return 0; }
+const unsigned char *CGPDFStringGetBytePtr(CGPDFStringRef s) { return NULL; }
+CFStringRef CGPDFStringCopyTextString(CGPDFStringRef s) { return NULL; }
+CFDateRef CGPDFStringCopyDate(CGPDFStringRef s) { return NULL; }
+
 /* Draws the page with its lower left corner at the origin of user space,
  * one PDF unit to one unit there. */
 void CGContextDrawPDFPage(CGContextRef c, CGPDFPageRef page)

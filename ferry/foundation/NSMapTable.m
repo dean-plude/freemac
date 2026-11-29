@@ -12,6 +12,20 @@
 
 /* ---- one slot: how it holds what it is given, and how it compares -------------------- */
 
+/* What a slot is to do: its options, and the functions an NSPointerFunctions
+ * may give in place of the ones the options imply (freemac 1.NEXT, Skim's
+ * tables keyed by rectangles, ranges and strings whatever their case). */
+struct pf {
+    NSPointerFunctionsOptions o;
+    NSUInteger (*hash)(const void *item, NSUInteger (*size)(const void *item));
+    BOOL (*isEqual)(const void *item1, const void *item2, NSUInteger (*size)(const void *item));
+    NSUInteger (*size)(const void *item);
+    NSString *(*description)(const void *item);
+    void (*relinquish)(const void *item, NSUInteger (*size)(const void *item));
+    void *(*acquire)(const void *src, NSUInteger (*size)(const void *item), BOOL shouldCopy);
+};
+static struct pf pf_of(NSPointerFunctionsOptions o) { return (struct pf){.o = o}; }
+
 static NSUInteger memory_of(NSPointerFunctionsOptions o) { return o & 0xff; }
 static NSUInteger personality_of(NSPointerFunctionsOptions o) { return o & 0xff00; }
 static BOOL weak_memory(NSPointerFunctionsOptions o)
@@ -24,52 +38,76 @@ static BOOL holds_objects(NSPointerFunctionsOptions o)
     return memory_of(o) != NSPointerFunctionsOpaqueMemory && memory_of(o) != NSPointerFunctionsMallocMemory &&
            (p == NSPointerFunctionsObjectPersonality || p == NSPointerFunctionsObjectPointerPersonality);
 }
+/* the bytes a struct-personality item has (its size function says) */
+static NSUInteger struct_size(const struct pf *f, const void *p)
+{
+    return personality_of(f->o) == NSPointerFunctionsStructPersonality && f->size && p ? f->size(p) : 0;
+}
 
 static void check_options(NSPointerFunctionsOptions o)
 {
-    NSUInteger m = memory_of(o), p = personality_of(o);
-    if (m == NSPointerFunctionsMallocMemory || m == NSPointerFunctionsMachVirtualMemory ||
-        p == NSPointerFunctionsStructPersonality)
+    if (memory_of(o) == NSPointerFunctionsMachVirtualMemory)
         FRaise(NSInvalidArgumentException, @"*** pointer functions options %#lx are not supported here", (unsigned long)o);
 }
 
-/* Puts a value in a slot as the options say. */
-static void slot_store(void **slot, void *value, NSPointerFunctionsOptions o)
+/* Puts a value in a slot as the options and functions say. */
+static void slot_clear(void **slot, const struct pf *f);
+static void slot_store(void **slot, void *value, const struct pf *f)
 {
+    NSPointerFunctionsOptions o = f->o;
     if (weak_memory(o)) {
         objc_storeWeak((id *)slot, (id)value);
         return;
     }
-    if (holds_objects(o)) {
-        id v = (id)value;
-        v = (o & NSPointerFunctionsCopyIn) ? [v copyWithZone:NULL] : [v retain];
-        [(id)*slot release];
-        *slot = v;
+    if (*slot == value && !(o & NSPointerFunctionsCopyIn))
         return;
+    void *old = *slot;
+    if (f->acquire && value) {
+        value = f->acquire(value, f->size, (o & NSPointerFunctionsCopyIn) != 0);
+    } else if (holds_objects(o)) {
+        id v = (id)value;
+        value = (o & NSPointerFunctionsCopyIn) ? [v copyWithZone:NULL] : [v retain];
+    } else if ((o & NSPointerFunctionsCopyIn) && value) {
+        NSUInteger n = personality_of(o) == NSPointerFunctionsCStringPersonality ? strlen(value) + 1
+                                                                                  : struct_size(f, value);
+        if (n) {
+            void *copy = malloc(n);
+            memcpy(copy, value, n);
+            value = copy;
+        }
     }
+    *slot = old;
+    slot_clear(slot, f);
     *slot = value;
 }
 
 /* What a slot holds now, autoreleased if it is a weak object; NULL once it's gone. */
-static void *slot_load(void **slot, NSPointerFunctionsOptions o)
+static void *slot_load(void **slot, const struct pf *f)
 {
-    if (weak_memory(o))
+    if (weak_memory(f->o))
         return objc_loadWeak((id *)slot);
     return *slot;
 }
 
-static void slot_clear(void **slot, NSPointerFunctionsOptions o)
+static void slot_clear(void **slot, const struct pf *f)
 {
+    NSPointerFunctionsOptions o = f->o;
     if (weak_memory(o))
         objc_storeWeak((id *)slot, nil);
+    else if (f->relinquish && *slot)
+        f->relinquish(*slot, f->size);
     else if (holds_objects(o))
         [(id)*slot release];
+    else if (memory_of(o) == NSPointerFunctionsMallocMemory)
+        free(*slot);
     *slot = NULL;
 }
 
-static NSUInteger hash_of(void *p, NSPointerFunctionsOptions o)
+static NSUInteger hash_of(void *p, const struct pf *f)
 {
-    switch (personality_of(o)) {
+    if (f->hash)
+        return f->hash(p, f->size);
+    switch (personality_of(f->o)) {
     case NSPointerFunctionsObjectPersonality: return p ? [(id)p hash] : 0;
     case NSPointerFunctionsCStringPersonality: {
         NSUInteger h = 5381;
@@ -77,30 +115,100 @@ static NSUInteger hash_of(void *p, NSPointerFunctionsOptions o)
             h = h * 33 + *s;
         return h;
     }
+    case NSPointerFunctionsStructPersonality: {
+        NSUInteger h = 5381, n = struct_size(f, p);
+        for (const unsigned char *s = p; n--; s++)
+            h = h * 33 + *s;
+        return h;
+    }
     default: return (NSUInteger)p >> 4 ^ (NSUInteger)p;
     }
 }
 
-static BOOL same(void *a, void *b, NSPointerFunctionsOptions o)
+static BOOL same(void *a, void *b, const struct pf *f)
 {
     if (a == b)
         return YES;
     if (!a || !b)
         return NO;
-    switch (personality_of(o)) {
+    if (f->isEqual)
+        return f->isEqual(a, b, f->size);
+    switch (personality_of(f->o)) {
     case NSPointerFunctionsObjectPersonality: return [(id)a isEqual:(id)b];
     case NSPointerFunctionsCStringPersonality: return strcmp(a, b) == 0;
+    case NSPointerFunctionsStructPersonality: {
+        NSUInteger n = struct_size(f, a);
+        return n && n == struct_size(f, b) && !memcmp(a, b, n);
+    }
     default: return NO;
     }
 }
 
-static id describe(void *p, NSPointerFunctionsOptions o)
+static id describe(void *p, const struct pf *f)
 {
+    NSPointerFunctionsOptions o = f->o;
     if (holds_objects(o) || weak_memory(o))
         return (id)p;
+    if (f->description && p)
+        return f->description(p);
     if (personality_of(o) == NSPointerFunctionsCStringPersonality)
         return [NSString stringWithUTF8String:p];
+    if (personality_of(o) == NSPointerFunctionsIntegerPersonality)
+        return [NSString stringWithFormat:@"%ld", (long)p];
     return [NSString stringWithFormat:@"%p", p];
+}
+
+/* ---- NSPointerFunctions --------------------------------------------------------------- */
+
+@implementation NSPointerFunctions {
+@public
+    struct pf _f;
+}
+- (instancetype)initWithOptions:(NSPointerFunctionsOptions)options
+{
+    check_options(options);
+    if ((self = [super init]))
+        _f = pf_of(options);
+    return self;
+}
+- (instancetype)init { return [self initWithOptions:NSPointerFunctionsStrongMemory]; }
++ (NSPointerFunctions *)pointerFunctionsWithOptions:(NSPointerFunctionsOptions)options
+{
+    return [[[self alloc] initWithOptions:options] autorelease];
+}
+- (id)copyWithZone:(NSZone *)zone
+{
+    NSPointerFunctions *c = [[NSPointerFunctions alloc] initWithOptions:_f.o];
+    c->_f = _f;
+    return c;
+}
+- (NSUInteger (*)(const void *, NSUInteger (*)(const void *)))hashFunction { return _f.hash; }
+- (void)setHashFunction:(NSUInteger (*)(const void *, NSUInteger (*)(const void *)))fn { _f.hash = fn; }
+- (BOOL (*)(const void *, const void *, NSUInteger (*)(const void *)))isEqualFunction { return _f.isEqual; }
+- (void)setIsEqualFunction:(BOOL (*)(const void *, const void *, NSUInteger (*)(const void *)))fn { _f.isEqual = fn; }
+- (NSUInteger (*)(const void *))sizeFunction { return _f.size; }
+- (void)setSizeFunction:(NSUInteger (*)(const void *))fn { _f.size = fn; }
+- (NSString *(*)(const void *))descriptionFunction { return _f.description; }
+- (void)setDescriptionFunction:(NSString *(*)(const void *))fn { _f.description = fn; }
+- (void (*)(const void *, NSUInteger (*)(const void *)))relinquishFunction { return _f.relinquish; }
+- (void)setRelinquishFunction:(void (*)(const void *, NSUInteger (*)(const void *)))fn { _f.relinquish = fn; }
+- (void *(*)(const void *, NSUInteger (*)(const void *), BOOL))acquireFunction { return _f.acquire; }
+- (void)setAcquireFunction:(void *(*)(const void *, NSUInteger (*)(const void *), BOOL))fn { _f.acquire = fn; }
+- (BOOL)usesStrongWriteBarrier { return memory_of(_f.o) == NSPointerFunctionsStrongMemory; }
+- (void)setUsesStrongWriteBarrier:(BOOL)flag {}
+- (BOOL)usesWeakReadAndWriteBarriers { return weak_memory(_f.o); }
+- (void)setUsesWeakReadAndWriteBarriers:(BOOL)flag {}
+@end
+
+static struct pf pf_from(NSPointerFunctions *functions)
+{
+    return functions ? functions->_f : pf_of(NSPointerFunctionsStrongMemory);
+}
+static NSPointerFunctions *functions_for(const struct pf *f)
+{
+    NSPointerFunctions *p = [NSPointerFunctions pointerFunctionsWithOptions:f->o];
+    p->_f = *f;
+    return p;
 }
 
 /* ---- the table both classes are made on --------------------------------------------- */
@@ -114,18 +222,20 @@ struct entry {
 struct table {
     struct entry **buckets;
     NSUInteger nbuckets, count;
-    NSPointerFunctionsOptions keys, values;
+    struct pf keys, values;
+    BOOL hasValues;   /* a hash table's entries have none */
     unsigned long mutations;
 };
 
-static void table_init(struct table *t, NSPointerFunctionsOptions keys, NSPointerFunctionsOptions values,
-                       NSUInteger capacity)
+static void table_init(struct table *t, struct pf keys, const struct pf *values, NSUInteger capacity)
 {
-    check_options(keys);
-    if (values != (NSPointerFunctionsOptions)-1) /* a hash table's entries have no values */
-        check_options(values);
+    check_options(keys.o);
     t->keys = keys;
-    t->values = values;
+    t->hasValues = values != NULL;
+    if (values) {
+        check_options(values->o);
+        t->values = *values;
+    }
     t->nbuckets = 16;
     while (t->nbuckets < capacity)
         t->nbuckets *= 2;
@@ -135,16 +245,16 @@ static void table_init(struct table *t, NSPointerFunctionsOptions keys, NSPointe
 
 static BOOL entry_dead(struct table *t, struct entry *e)
 {
-    if (weak_memory(t->keys) && !slot_load(&e->key, t->keys))
+    if (weak_memory(t->keys.o) && !slot_load(&e->key, &t->keys))
         return YES;
-    return t->values != (NSPointerFunctionsOptions)-1 && weak_memory(t->values) && !slot_load(&e->value, t->values);
+    return t->hasValues && weak_memory(t->values.o) && !slot_load(&e->value, &t->values);
 }
 
 static void entry_free(struct table *t, struct entry *e)
 {
-    slot_clear(&e->key, t->keys);
-    if (t->values != (NSPointerFunctionsOptions)-1)
-        slot_clear(&e->value, t->values);
+    slot_clear(&e->key, &t->keys);
+    if (t->hasValues)
+        slot_clear(&e->value, &t->values);
     free(e);
     t->count--;
     t->mutations++;
@@ -153,7 +263,7 @@ static void entry_free(struct table *t, struct entry *e)
 /* Takes the entries whose weak key or value has gone out of the table. */
 static void table_prune(struct table *t)
 {
-    if (!weak_memory(t->keys) && (t->values == (NSPointerFunctionsOptions)-1 || !weak_memory(t->values)))
+    if (!weak_memory(t->keys.o) && (!t->hasValues || !weak_memory(t->values.o)))
         return;
     for (NSUInteger i = 0; i < t->nbuckets; i++)
         for (struct entry **p = &t->buckets[i]; *p;) {
@@ -176,7 +286,7 @@ static struct entry **table_find(struct table *t, void *key, NSUInteger h)
             entry_free(t, e);
             continue;
         }
-        if (e->hash == h && same(slot_load(&e->key, t->keys), key, t->keys))
+        if (e->hash == h && same(slot_load(&e->key, &t->keys), key, &t->keys))
             return p;
         p = &e->next;
     }
@@ -200,11 +310,11 @@ static void table_grow(struct table *t)
 
 static void table_set(struct table *t, void *key, void *value)
 {
-    NSUInteger h = hash_of(key, t->keys);
+    NSUInteger h = hash_of(key, &t->keys);
     struct entry **p = table_find(t, key, h);
     if (p) {
-        if (t->values != (NSPointerFunctionsOptions)-1)
-            slot_store(&(*p)->value, value, t->values);
+        if (t->hasValues)
+            slot_store(&(*p)->value, value, &t->values);
         t->mutations++;
         return;
     }
@@ -212,9 +322,9 @@ static void table_set(struct table *t, void *key, void *value)
         table_grow(t);
     struct entry *e = calloc(1, sizeof *e);
     e->hash = h;
-    slot_store(&e->key, key, t->keys);
-    if (t->values != (NSPointerFunctionsOptions)-1)
-        slot_store(&e->value, value, t->values);
+    slot_store(&e->key, key, &t->keys);
+    if (t->hasValues)
+        slot_store(&e->value, value, &t->values);
     e->next = t->buckets[h & (t->nbuckets - 1)];
     t->buckets[h & (t->nbuckets - 1)] = e;
     t->count++;
@@ -223,7 +333,7 @@ static void table_set(struct table *t, void *key, void *value)
 
 static void table_remove(struct table *t, void *key)
 {
-    struct entry **p = table_find(t, key, hash_of(key, t->keys));
+    struct entry **p = table_find(t, key, hash_of(key, &t->keys));
     if (p) {
         struct entry *e = *p;
         *p = e->next;
@@ -249,8 +359,8 @@ static NSArray *table_list(struct table *t, BOOL values)
     NSMutableArray *a = [NSMutableArray arrayWithCapacity:t->count];
     for (NSUInteger i = 0; i < t->nbuckets; i++)
         for (struct entry *e = t->buckets[i]; e; e = e->next) {
-            void *p = values ? slot_load(&e->value, t->values) : slot_load(&e->key, t->keys);
-            id o = describe(p, values ? t->values : t->keys);
+            void *p = values ? slot_load(&e->value, &t->values) : slot_load(&e->key, &t->keys);
+            id o = describe(p, values ? &t->values : &t->keys);
             if (o)
                 [a addObject:o];
         }
@@ -267,10 +377,24 @@ static NSArray *table_list(struct table *t, BOOL values)
                       valueOptions:(NSPointerFunctionsOptions)valueOptions
                           capacity:(NSUInteger)initialCapacity
 {
-    if ((self = [super init]))
-        table_init(&_t, keyOptions, valueOptions, initialCapacity);
+    if ((self = [super init])) {
+        struct pf values = pf_of(valueOptions);
+        table_init(&_t, pf_of(keyOptions), &values, initialCapacity);
+    }
     return self;
 }
+- (instancetype)initWithKeyPointerFunctions:(NSPointerFunctions *)keyFunctions
+                      valuePointerFunctions:(NSPointerFunctions *)valueFunctions
+                                   capacity:(NSUInteger)initialCapacity
+{
+    if ((self = [super init])) {
+        struct pf values = pf_from(valueFunctions);
+        table_init(&_t, pf_from(keyFunctions), &values, initialCapacity);
+    }
+    return self;
+}
+- (NSPointerFunctions *)keyPointerFunctions { return functions_for(&_t.keys); }
+- (NSPointerFunctions *)valuePointerFunctions { return functions_for(&_t.values); }
 - (instancetype)init
 {
     return [self initWithKeyOptions:NSPointerFunctionsStrongMemory valueOptions:NSPointerFunctionsStrongMemory
@@ -312,8 +436,8 @@ static NSArray *table_list(struct table *t, BOOL values)
 {
     if (!aKey)
         return nil;
-    struct entry **p = table_find(&_t, aKey, hash_of(aKey, _t.keys));
-    return p ? (id)slot_load(&(*p)->value, _t.values) : nil;
+    struct entry **p = table_find(&_t, aKey, hash_of(aKey, &_t.keys));
+    return p ? (id)slot_load(&(*p)->value, &_t.values) : nil;
 }
 - (void)setObject:(id)anObject forKey:(id)aKey
 {
@@ -343,7 +467,8 @@ static NSArray *table_list(struct table *t, BOOL values)
     NSMutableDictionary *d = [NSMutableDictionary dictionaryWithCapacity:_t.count];
     for (NSUInteger i = 0; i < _t.nbuckets; i++)
         for (struct entry *e = _t.buckets[i]; e; e = e->next) {
-            id k = describe(slot_load(&e->key, _t.keys), _t.keys), v = describe(slot_load(&e->value, _t.values), _t.values);
+            id k = describe(slot_load(&e->key, &_t.keys), &_t.keys);
+            id v = describe(slot_load(&e->value, &_t.values), &_t.values);
             if (k && v)
                 [d setObject:v forKey:k];
         }
@@ -351,11 +476,13 @@ static NSArray *table_list(struct table *t, BOOL values)
 }
 - (id)copyWithZone:(NSZone *)zone
 {
-    NSMapTable *m = [[NSMapTable alloc] initWithKeyOptions:_t.keys valueOptions:_t.values capacity:_t.count];
+    NSMapTable *m = [[NSMapTable alloc] initWithKeyPointerFunctions:functions_for(&_t.keys)
+                                              valuePointerFunctions:functions_for(&_t.values)
+                                                           capacity:_t.count];
     for (NSUInteger i = 0; i < _t.nbuckets; i++)
         for (struct entry *e = _t.buckets[i]; e; e = e->next)
             if (!entry_dead(&_t, e))
-                table_set(&m->_t, slot_load(&e->key, _t.keys), slot_load(&e->value, _t.values));
+                table_set(&m->_t, slot_load(&e->key, &_t.keys), slot_load(&e->value, &_t.values));
     return m;
 }
 - (NSUInteger)countByEnumeratingWithState:(NSFastEnumerationState *)state
@@ -371,7 +498,56 @@ static NSArray *table_list(struct table *t, BOOL values)
 {
     return [NSString stringWithFormat:@"NSMapTable %@", [self dictionaryRepresentation]];
 }
+/* for NSMapMember, NSMapInsertIfAbsent and NSMapInsert */
+- (BOOL)ferryMember:(const void *)key key:(void **)originalKey value:(void **)value
+{
+    struct entry **p = key ? table_find(&_t, (void *)key, hash_of((void *)key, &_t.keys)) : NULL;
+    if (!p)
+        return NO;
+    if (originalKey)
+        *originalKey = slot_load(&(*p)->key, &_t.keys);
+    if (value)
+        *value = slot_load(&(*p)->value, &_t.values);
+    return YES;
+}
+- (void)ferryInsert:(const void *)key value:(const void *)value { table_set(&_t, (void *)key, (void *)value); }
 @end
+
+/* The functions over map and hash tables (freemac 1.NEXT, Skim), from
+ * Apple's documentation of NSMapTable and NSHashTable. */
+void *NSMapGet(NSMapTable *table, const void *key)
+{
+    void *value = NULL;
+    return [table ferryMember:key key:NULL value:&value] ? value : NULL;
+}
+void NSMapInsert(NSMapTable *table, const void *key, const void *value)
+{
+    if (!key)
+        FRaise(NSInvalidArgumentException, @"*** NSMapInsert(): key is NULL");
+    [table ferryInsert:key value:value];
+}
+void NSMapInsertKnownAbsent(NSMapTable *table, const void *key, const void *value)
+{
+    if ([table ferryMember:key key:NULL value:NULL])
+        FRaise(NSInvalidArgumentException, @"*** NSMapInsertKnownAbsent(): key is in the table");
+    NSMapInsert(table, key, value);
+}
+void *NSMapInsertIfAbsent(NSMapTable *table, const void *key, const void *value)
+{
+    void *old = NULL;
+    if ([table ferryMember:key key:&old value:NULL])
+        return old;
+    NSMapInsert(table, key, value);
+    return NULL;
+}
+void NSMapRemove(NSMapTable *table, const void *key) { [table removeObjectForKey:(id)key]; }
+BOOL NSMapMember(NSMapTable *table, const void *key, void **originalKey, void **value)
+{
+    return [table ferryMember:key key:originalKey value:value];
+}
+NSUInteger NSCountMapTable(NSMapTable *table) { return [table count]; }
+void NSResetMapTable(NSMapTable *table) { [table removeAllObjects]; }
+void NSFreeMapTable(NSMapTable *table) { [table release]; }
 
 /* ---- NSHashTable ---------------------------------------------------------------------- */
 
@@ -382,9 +558,16 @@ static NSArray *table_list(struct table *t, BOOL values)
 - (instancetype)initWithOptions:(NSPointerFunctionsOptions)options capacity:(NSUInteger)initialCapacity
 {
     if ((self = [super init]))
-        table_init(&_t, options, (NSPointerFunctionsOptions)-1, initialCapacity);
+        table_init(&_t, pf_of(options), NULL, initialCapacity);
     return self;
 }
+- (instancetype)initWithPointerFunctions:(NSPointerFunctions *)functions capacity:(NSUInteger)initialCapacity
+{
+    if ((self = [super init]))
+        table_init(&_t, pf_from(functions), NULL, initialCapacity);
+    return self;
+}
+- (NSPointerFunctions *)pointerFunctions { return functions_for(&_t.keys); }
 - (instancetype)init { return [self initWithOptions:NSPointerFunctionsStrongMemory capacity:0]; }
 - (void)dealloc
 {
@@ -408,8 +591,8 @@ static NSArray *table_list(struct table *t, BOOL values)
 {
     if (!object)
         return nil;
-    struct entry **p = table_find(&_t, object, hash_of(object, _t.keys));
-    return p ? (id)slot_load(&(*p)->key, _t.keys) : nil;
+    struct entry **p = table_find(&_t, object, hash_of(object, &_t.keys));
+    return p ? (id)slot_load(&(*p)->key, &_t.keys) : nil;
 }
 - (BOOL)containsObject:(id)anObject { return [self member:anObject] != nil; }
 - (void)addObject:(id)object
@@ -468,7 +651,7 @@ static NSArray *table_list(struct table *t, BOOL values)
 }
 - (id)copyWithZone:(NSZone *)zone
 {
-    NSHashTable *h = [[NSHashTable alloc] initWithOptions:_t.keys capacity:_t.count];
+    NSHashTable *h = [[NSHashTable alloc] initWithPointerFunctions:functions_for(&_t.keys) capacity:_t.count];
     for (id o in [self allObjects])
         [h addObject:o];
     return h;
@@ -484,27 +667,49 @@ static NSArray *table_list(struct table *t, BOOL values)
 - (NSString *)description { return [NSString stringWithFormat:@"NSHashTable %@", [self allObjects]]; }
 @end
 
+void *NSHashGet(NSHashTable *table, const void *pointer) { return [table member:(id)pointer]; }
+void NSHashInsert(NSHashTable *table, const void *pointer)
+{
+    if (!pointer)
+        FRaise(NSInvalidArgumentException, @"*** NSHashInsert(): pointer is NULL");
+    [table addObject:(id)pointer];
+}
+void NSHashRemove(NSHashTable *table, const void *pointer) { [table removeObject:(id)pointer]; }
+NSUInteger NSCountHashTable(NSHashTable *table) { return [table count]; }
+NSArray *NSAllHashTableObjects(NSHashTable *table) { return [table allObjects]; }
+
 /* ---- NSPointerArray ---------------------------------------------------------------------- */
 
 /* Each element in memory of its own, for the same reason as a table's entries. */
 @implementation NSPointerArray {
     void ***_cells;
     NSUInteger _count, _cap;
-    NSPointerFunctionsOptions _options;
+    struct pf _f;
 }
 
 - (instancetype)initWithOptions:(NSPointerFunctionsOptions)options
 {
     check_options(options);
     if ((self = [super init]))
-        _options = options;
+        _f = pf_of(options);
     return self;
 }
+- (instancetype)initWithPointerFunctions:(NSPointerFunctions *)functions
+{
+    if ((self = [super init]))
+        _f = pf_from(functions);
+    return self;
+}
++ (NSPointerArray *)pointerArrayWithPointerFunctions:(NSPointerFunctions *)functions
+{
+    return [[[self alloc] initWithPointerFunctions:functions] autorelease];
+}
+- (NSPointerFunctions *)pointerFunctions { return functions_for(&_f); }
 - (instancetype)init { return [self initWithOptions:NSPointerFunctionsStrongMemory]; }
 - (void)dealloc
 {
     for (NSUInteger i = 0; i < _count; i++) {
-        slot_clear(_cells[i], _options);
+        slot_clear(_cells[i], &_f);
         free(_cells[i]);
     }
     free(_cells);
@@ -531,7 +736,7 @@ static void check_index(NSPointerArray *self, NSUInteger index, NSUInteger count
 {
     while (_count > count) {
         _count--;
-        slot_clear(_cells[_count], _options);
+        slot_clear(_cells[_count], &_f);
         free(_cells[_count]);
     }
     while (_count < count)
@@ -540,7 +745,7 @@ static void check_index(NSPointerArray *self, NSUInteger index, NSUInteger count
 - (void *)pointerAtIndex:(NSUInteger)index
 {
     check_index(self, index, _count, _cmd);
-    return slot_load(_cells[index], _options);
+    return slot_load(_cells[index], &_f);
 }
 - (void)insertPointer:(void *)item atIndex:(NSUInteger)index
 {
@@ -552,13 +757,13 @@ static void check_index(NSPointerArray *self, NSUInteger index, NSUInteger count
     memmove(_cells + index + 1, _cells + index, (_count - index) * sizeof *_cells);
     _cells[index] = calloc(1, sizeof(void *));
     _count++;
-    slot_store(_cells[index], item, _options);
+    slot_store(_cells[index], item, &_f);
 }
 - (void)addPointer:(void *)pointer { [self insertPointer:pointer atIndex:_count]; }
 - (void)removePointerAtIndex:(NSUInteger)index
 {
     check_index(self, index, _count, _cmd);
-    slot_clear(_cells[index], _options);
+    slot_clear(_cells[index], &_f);
     free(_cells[index]);
     memmove(_cells + index, _cells + index + 1, (_count - index - 1) * sizeof *_cells);
     _count--;
@@ -566,30 +771,30 @@ static void check_index(NSPointerArray *self, NSUInteger index, NSUInteger count
 - (void)replacePointerAtIndex:(NSUInteger)index withPointer:(void *)item
 {
     check_index(self, index, _count, _cmd);
-    slot_store(_cells[index], item, _options);
+    slot_store(_cells[index], item, &_f);
 }
 /* Takes out the NULL elements, those of gone weak objects included. */
 - (void)compact
 {
     for (NSUInteger i = _count; i > 0; i--)
-        if (!slot_load(_cells[i - 1], _options))
+        if (!slot_load(_cells[i - 1], &_f))
             [self removePointerAtIndex:i - 1];
 }
 - (NSArray *)allObjects
 {
     NSMutableArray *a = [NSMutableArray arrayWithCapacity:_count];
     for (NSUInteger i = 0; i < _count; i++) {
-        void *p = slot_load(_cells[i], _options);
+        void *p = slot_load(_cells[i], &_f);
         if (p)
-            [a addObject:describe(p, _options)];
+            [a addObject:describe(p, &_f)];
     }
     return a;
 }
 - (id)copyWithZone:(NSZone *)zone
 {
-    NSPointerArray *c = [[NSPointerArray alloc] initWithOptions:_options];
+    NSPointerArray *c = [[NSPointerArray alloc] initWithPointerFunctions:functions_for(&_f)];
     for (NSUInteger i = 0; i < _count; i++)
-        [c addPointer:slot_load(_cells[i], _options)];
+        [c addPointer:slot_load(_cells[i], &_f)];
     return c;
 }
 /* NULL elements are enumerated as nil, as on a Mac. */
@@ -599,7 +804,7 @@ static void check_index(NSPointerArray *self, NSUInteger index, NSUInteger count
 {
     NSUInteger n = 0;
     while (state->state < _count && n < len)
-        buffer[n++] = (id)slot_load(_cells[state->state++], _options);
+        buffer[n++] = (id)slot_load(_cells[state->state++], &_f);
     state->itemsPtr = buffer;
     state->mutationsPtr = (unsigned long *)&_count;
     return n;
