@@ -200,6 +200,17 @@ typedef NS_OPTIONS(NSUInteger, NSCellStyleMask) {
     NSNoCellMask = 0, NSContentsCellMask = 1, NSPushInCellMask = 2, NSChangeGrayCellMask = 4,
     NSChangeBackgroundCellMask = 8,
 };
+typedef NS_ENUM(NSUInteger, NSCellAttribute) {
+    NSCellDisabled = 0, NSCellState = 1, NSPushInCell = 2, NSCellEditable = 3, NSChangeGrayCell = 4,
+    NSCellHighlighted = 5, NSCellLightsByContents = 6, NSCellLightsByGray = 7, NSChangeBackgroundCell = 8,
+    NSCellLightsByBackground = 9, NSCellIsBordered = 10, NSCellHasOverlappingImage = 11,
+    NSCellHasImageHorizontal = 12, NSCellHasImageOnLeftOrBottom = 13, NSCellChangesContents = 14,
+    NSCellIsInsetButton = 15, NSCellAllowsMixedState = 16,
+};
+@interface NSCell (NSCellAttributes)
+- (void)setCellAttribute:(NSCellAttribute)attribute to:(NSInteger)value;
+- (NSInteger)cellAttribute:(NSCellAttribute)attribute;
+@end
 typedef NS_OPTIONS(NSUInteger, NSCellHitResult) {
     NSCellHitNone = 0, NSCellHitContentArea = 1 << 0, NSCellHitEditableTextArea = 1 << 1,
     NSCellHitTrackableArea = 1 << 2,

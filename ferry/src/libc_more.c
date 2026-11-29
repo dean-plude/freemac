@@ -921,6 +921,81 @@ static int mac_getfsstat64(struct mac_statfs *buf, int bufsize, int mode)
     return buf && count > room ? room : count;
 }
 
+/* The older struct statfs that an x86_64 program built without 64-bit
+ * inodes gets from plain getfsstat, as Mac OS X 10.4's <sys/mount.h> laid
+ * it out: longs for the sizes, 15-byte type and 90-byte path names (Free
+ * Pascal's Darwin library, freemac 1.NEXT, Double Commander). */
+struct mac_statfs_old {
+    int16_t otype, oflags;
+    long bsize, iosize, blocks, bfree, bavail, files, ffree;
+    int32_t fsid[2];
+    uint32_t owner;
+    int16_t reserved1, type;
+    long flags;
+    long reserved2[2];
+    char fstypename[15];
+    char mntonname[90];
+    char mntfromname[90];
+    char reserved3;
+    long reserved4[4];
+};
+_Static_assert(sizeof(struct mac_statfs_old) == 336, "the older Mac struct statfs is 336 bytes");
+
+static void old_statfs(struct mac_statfs_old *o, const struct mac_statfs *m)
+{
+    memset(o, 0, sizeof *o);
+    o->bsize = m->bsize;
+    o->iosize = m->iosize;
+    o->blocks = (long)m->blocks;
+    o->bfree = (long)m->bfree;
+    o->bavail = (long)m->bavail;
+    o->files = (long)m->files;
+    o->ffree = (long)m->ffree;
+    o->fsid[0] = m->fsid[0];
+    o->fsid[1] = m->fsid[1];
+    o->owner = m->owner;
+    o->type = (int16_t)m->type;
+    o->flags = m->flags;
+    snprintf(o->fstypename, sizeof o->fstypename, "%s", m->fstypename);
+    snprintf(o->mntonname, sizeof o->mntonname, "%s", m->mntonname);
+    snprintf(o->mntfromname, sizeof o->mntfromname, "%s", m->mntfromname);
+}
+
+static int mac_getfsstat_old(struct mac_statfs_old *buf, int bufsize, int mode)
+{
+    int room = buf && bufsize > 0 ? bufsize / (int)sizeof *buf : 0;
+    if (!buf)
+        return mac_getfsstat64(NULL, 0, mode);
+    if (!room)
+        return 0;
+    struct mac_statfs *all = calloc((size_t)room, sizeof *all);
+    if (!all)
+        return -1;
+    int n = mac_getfsstat64(all, room * (int)sizeof *all, mode);
+    for (int i = 0; i < n; i++)
+        old_statfs(&buf[i], &all[i]);
+    free(all);
+    return n;
+}
+
+static int mac_statfs_plain(const char *path, struct mac_statfs_old *out)
+{
+    struct mac_statfs m;
+    int r = mac_statfs64(path, &m);
+    if (r == 0)
+        old_statfs(out, &m);
+    return r;
+}
+
+static int mac_fstatfs_plain(int fd, struct mac_statfs_old *out)
+{
+    struct mac_statfs m;
+    int r = mac_fstatfs64(fd, &m);
+    if (r == 0)
+        old_statfs(out, &m);
+    return r;
+}
+
 /* getmntinfo: the same list, in a buffer the library keeps and reuses on
  * the next call, as on a Mac (Transmission looks up the disk a download
  * goes to with it, freemac 1.275). */
@@ -1397,6 +1472,9 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"fstatfs64", mac_fstatfs64},
     {"getfsstat$INODE64", mac_getfsstat64},
     {"getfsstat64", mac_getfsstat64},
+    {"getfsstat", mac_getfsstat_old},
+    {"statfs", mac_statfs_plain},
+    {"fstatfs", mac_fstatfs_plain},
     {"getmntinfo$INODE64", mac_getmntinfo64},
     {"getmntinfo64", mac_getmntinfo64},
     {"regcomp", mac_regcomp},

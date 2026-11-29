@@ -125,6 +125,7 @@ enum {
 @property (readonly) NSTimeInterval timestamp;
 @property (readonly, assign) NSWindow *window;
 @property (readonly) NSInteger windowNumber;
+@property (readonly) NSGraphicsContext *context; /* always nil, as since macOS 10.12 */
 @property (readonly) NSPoint locationInWindow;
 @property (readonly) NSInteger clickCount;
 @property (readonly) NSInteger buttonNumber;
@@ -583,6 +584,8 @@ APPKIT_EXTERN NSString *const NSDeviceRGBColorSpace;
 - (BOOL)draw;
 - (BOOL)drawAtPoint:(NSPoint)point;
 - (BOOL)drawInRect:(NSRect)rect;
+- (BOOL)drawInRect:(NSRect)rect fromRect:(NSRect)from operation:(NSCompositingOperation)op fraction:(CGFloat)f
+    respectFlipped:(BOOL)respect hints:(NSDictionary *)hints;
 @end
 
 /* Bitmaps of 8-bit RGB or RGBA (premultiplied, alpha last), as a view's
@@ -3920,6 +3923,25 @@ APPKIT_EXTERN NSNotificationName const NSToolbarDidRemoveItemNotification;
 @property (copy) NSSet<NSString *> *possibleLabels;
 @property (getter=isHidden) BOOL hidden;
 - (void)validate;
+@end
+
+/* the Services menu, which freemac has none of: running one fails, a refresh does nothing */
+BOOL NSPerformService(NSString *itemName, NSPasteboard *pboard);
+void NSUpdateDynamicServices(void);
+@interface NSMenuToolbarItem : NSToolbarItem
+@property (strong) NSMenu *menu;
+@property BOOL showsIndicator;
+@end
+@interface NSSearchToolbarItem : NSToolbarItem
+@property (strong) NSSearchField *searchField;
+@property CGFloat preferredWidthForSearchField;
+@property BOOL resignsFirstResponderWithCancel;
+- (void)beginSearchInteraction;
+- (void)endSearchInteraction;
+@end
+@protocol NSSharingServicePickerToolbarItemDelegate;
+@interface NSSharingServicePickerToolbarItem : NSToolbarItem
+@property (nullable, weak) id delegate;
 @end
 typedef NS_ENUM(NSInteger, NSToolbarItemGroupSelectionMode) {
     NSToolbarItemGroupSelectionModeSelectOne = 0, NSToolbarItemGroupSelectionModeSelectAny = 1,

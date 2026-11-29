@@ -127,6 +127,9 @@ static NSEvent *new_event(NSEventType type, NSPoint location, NSEventModifierFla
 - (NSTimeInterval)timestamp { return _time; }
 - (NSWindow *)window { return _window; }
 - (NSInteger)windowNumber { return _windowNumber; }
+/* The event's graphics context: deprecated since macOS 10.12, where it is
+ * always nil (freemac 1.NEXT, for Double Commander). */
+- (NSGraphicsContext *)context { return nil; }
 - (NSPoint)locationInWindow { return _location; }
 - (NSInteger)clickCount { return _clicks; }
 - (NSInteger)buttonNumber { return _button; }

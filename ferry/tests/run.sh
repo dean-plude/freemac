@@ -1839,6 +1839,9 @@ fi
 # lists, HFS types, NSMatrix, the spelling checker, history items) with
 # more of NSCell.
 run_one libsystem_older "$here/libsystem_older.c" "$here/libsystem_older.out" -lbz2
+# stat, lstat, fstat, readdir and getfsstat by their plain names, in the older
+# Mac layouts Free Pascal programs use (freemac 1.NEXT, Double Commander)
+run_one libsystem_pascal "$here/libsystem_pascal.c" "$here/libsystem_pascal.out"
 run_one foundation_older "$here/foundation/older.m" "$here/foundation/older.out" -framework Foundation \
     -framework CoreServices
 run_one appkit_older "$here/appkit/older.m" "$here/appkit/older.out" -framework Cocoa -framework WebKit
@@ -2061,6 +2064,9 @@ run_one appkit_javafx "$here/appkit/javafx.m" "$here/appkit/javafx.out" -fobjc-a
 # scroll bars drawn, fonts and menus, and ExceptionHandling
 run_one appkit_java_runtime "$here/appkit/java_runtime.m" "$here/appkit/java_runtime.out" -fobjc-arc \
     -framework Cocoa -framework JavaRuntimeSupport -framework ExceptionHandling
+# what a Lazarus (Free Pascal) Cocoa program calls besides (freemac 1.NEXT, Double Commander)
+run_one appkit_lazarus "$here/appkit/lazarus.m" "$here/appkit/lazarus.out" -fobjc-arc -framework Cocoa \
+    -framework CoreImage -framework CoreServices
 # what Tk's Aqua port asks of AppKit, HITheme, Core Text and Core Graphics (freemac 1.NEXT, Thonny)
 run_one appkit_tk "$here/appkit/tk.m" "$here/appkit/tk.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa

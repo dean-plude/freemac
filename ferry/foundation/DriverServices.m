@@ -66,3 +66,7 @@ Nanoseconds AbsoluteDeltaToNanoseconds(AbsoluteTime left, AbsoluteTime right) { 
 Duration AbsoluteDeltaToDuration(AbsoluteTime left, AbsoluteTime right) { return ns_duration(delta(left, right)); }
 Nanoseconds DurationToNanoseconds(Duration d) { return unwide(duration_ns(d)); }
 Duration NanosecondsToDuration(Nanoseconds ns) { return ns_duration(wide(ns)); }
+
+/* The Carbon tick count: sixtieths of a second since the computer started
+ * (freemac 1.NEXT, for Double Commander). */
+UInt32 TickCount(void) { return (UInt32)(mach_absolute_time() / (1000000000ull / 60)); }
