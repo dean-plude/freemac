@@ -304,6 +304,8 @@ public struct StateObject<ObjectType: ObservableObject>: DynamicProperty, _Attac
 public protocol EnvironmentKey {
     associatedtype Value
     static var defaultValue: Value { get }
+    /// Whether two values are the same, so views that read it need not change.
+    static func _valuesEqual(_ lhs: Value, _ rhs: Value) -> Bool
 }
 
 /// The values a view inherits.

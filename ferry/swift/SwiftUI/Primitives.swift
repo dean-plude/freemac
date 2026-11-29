@@ -5,6 +5,7 @@
 // into an RNode (Render.swift), which becomes an AppKit control.
 
 import AppKit
+import CoreText
 
 // ---- fonts, colors, alignment -----------------------------------------------------------
 
@@ -74,9 +75,23 @@ struct _FontSpec: Hashable {
     public static let caption = Font(size: 10, weight: .regular)
     public static let caption2 = Font(size: 10, weight: .regular)
 
+    @_disfavoredOverload
     public static func system(size: CGFloat, weight: Weight = .regular, design: Design = .default) -> Font {
         Font(size: size, weight: weight, design: design)
     }
+    public static func system(size: CGFloat, weight: Weight? = nil, design: Design? = nil) -> Font {
+        Font(size: size, weight: weight ?? .regular, design: design ?? .default)
+    }
+    public static func system(_ style: TextStyle, design: Design? = nil, weight: Weight? = nil) -> Font {
+        var f = system(style, design: design ?? .default)
+        if let weight { f.weight = weight }
+        return f
+    }
+    /// A font made from a Core Text font: Ferry keeps its size.
+    public init(_ font: CTFont) {
+        self.init(size: CTFontGetSize(font), weight: .regular)
+    }
+    @_disfavoredOverload
     public static func system(_ style: TextStyle, design: Design = .default) -> Font {
         var f: Font
         switch style {
@@ -449,6 +464,12 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
     @inlinable public init(verbatim content: String) { storage = .verbatim(content) }
     public init(_ s: String) { storage = .verbatim(s) }
     public init<S: StringProtocol>(_ s: S) { storage = .verbatim(String(s)) }
+    /// Text with styled runs: Ferry draws its characters.
+    public init(_ attributedContent: AttributedString) { storage = .verbatim(String(attributedContent)) }
+    /// A value put into words by a format style.
+    public init<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String {
+        storage = .verbatim(format.format(input))
+    }
     /// The text a key gives in a strings table of the bundle (the main
     /// one unless another is given), or the key itself.
     public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil) {
@@ -669,7 +690,7 @@ public struct Button<Label: View>: View, _PrimitiveView {
         let title = (label as? _TitleView)?._title ?? labelNode.allText
         // a label of several views lays them out side by side, as a Mac's does
         if labelNode.flattened.count > 1 {
-            labelNode = RNode(.stack(.horizontal, Layout.defaultSpacing, alignment: 0), children: [labelNode])
+            labelNode = RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [labelNode])
         }
         switch cx.environment[_ButtonStyleKey.self] {
         case "plain", "borderless", "link":
@@ -682,7 +703,7 @@ public struct Button<Label: View>: View, _PrimitiveView {
             let n = RNode(.button(title, action))
             n.controlSize = cx.environment[_ControlSizeKey.self]
             // a label that takes the width it's given gives it to the button
-            n.wide = Layout.flexible(labelNode, .horizontal)
+            n.wide = _LayoutEngine.flexible(labelNode, .horizontal)
             return n
         }
     }
@@ -741,7 +762,7 @@ public struct Toggle<Label: View>: View, _PrimitiveView {
         let labelNode = cx.child("label").resolve(label)
         let control = RNode(.switchToggle(labelNode.allText, isOn))
         control.path = cx.path + "/control"
-        return RNode(.stack(.horizontal, Layout.defaultSpacing, alignment: 0), children: [labelNode, control])
+        return RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [labelNode, control])
     }
 }
 
@@ -1062,29 +1083,76 @@ public struct Form<Content: View>: View, _PrimitiveView {
     }
 }
 
-/// Views under a header, in a list or a form.
-public struct Section<Parent: View, Content: View, Footer: View>: View, _PrimitiveView {
-    public typealias Body = Never
-    let header: String?
+/// Views under a header, and over a footer, in a list or a form. As on a
+/// Mac its parts need not be views; it is a view when they are.
+public struct Section<Parent, Content, Footer> {
+    let header: Parent?
     let content: Content
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.section(header), children: [cx.resolve(content, at: 0)]) }
-}
-
-extension Section where Parent == Text, Footer == EmptyView {
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
-        header = title
-        self.content = content()
-    }
-    public init(header: Text, @ViewBuilder content: () -> Content) {
-        self.header = header.string
-        self.content = content()
+    let footer: Footer?
+    init(_header header: Parent?, content: Content, footer: Footer?) {
+        self.header = header
+        self.content = content
+        self.footer = footer
     }
 }
 
-extension Section where Parent == EmptyView, Footer == EmptyView {
+extension Section: View where Parent: View, Content: View, Footer: View {
+    public typealias Body = Never
+}
+
+extension Section: _PrimitiveView where Parent: View, Content: View, Footer: View {
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        var title: String? = nil
+        if let header {
+            if let t = header as? Text { title = t.string } else { title = cx.child("header").resolve(header).allText }
+            if title?.isEmpty == true { title = nil }
+        }
+        var children = [cx.resolve(content, at: 0)]
+        if let footer, !(footer is EmptyView) { children.append(cx.child("footer").resolve(footer)) }
+        return RNode(.section(title), children: children)
+    }
+}
+
+extension Section where Parent == Text, Content: View, Footer == EmptyView {
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(_header: Text(titleKey), content: content(), footer: nil)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
+        self.init(_header: Text(title), content: content(), footer: nil)
+    }
+}
+
+extension Section where Parent: View, Content: View, Footer == EmptyView {
+    public init(header: Parent, @ViewBuilder content: () -> Content) {
+        self.init(_header: header, content: content(), footer: nil)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) {
+        self.init(_header: header(), content: content(), footer: nil)
+    }
+}
+
+extension Section where Parent: View, Content: View, Footer: View {
+    public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) {
+        self.init(_header: header, content: content(), footer: footer)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent, @ViewBuilder footer: () -> Footer) {
+        self.init(_header: header(), content: content(), footer: footer())
+    }
+}
+
+extension Section where Parent == EmptyView, Content: View, Footer == EmptyView {
     public init(@ViewBuilder content: () -> Content) {
-        header = nil
-        self.content = content()
+        self.init(_header: nil, content: content(), footer: nil)
+    }
+}
+
+extension Section where Parent == EmptyView, Content: View, Footer: View {
+    public init(footer: Footer, @ViewBuilder content: () -> Content) {
+        self.init(_header: nil, content: content(), footer: footer)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(_header: nil, content: content(), footer: footer())
     }
 }
 
@@ -1100,4 +1168,3 @@ public struct NavigationView<Content: View>: View, _PrimitiveView {
     }
 }
 
-public typealias NavigationStack = NavigationView

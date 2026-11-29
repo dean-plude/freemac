@@ -92,9 +92,13 @@ o=$here/overlays
 module ObjectiveC "-lswiftCore" "$o"/ObjectiveC/*.swift
 module CoreFoundation "-lswiftCore -framework CoreFoundation" "$o"/CoreFoundation/*.swift
 module CoreGraphics "-lswiftCore -framework CoreGraphics" "$o"/CoreGraphics/*.swift
-module Dispatch "-lswiftCore -lswiftObjectiveC" "$o"/Dispatch/*.swift
+# Combine comes before Dispatch and Foundation, which extend it, as on a Mac
+if [ -d "$here/Combine" ]; then
+    module Combine "-lswiftCore -lswiftDarwin" "$here"/Combine/*.swift
+fi
+module Dispatch "-lswiftCore -lswiftObjectiveC -lswiftCombine" "$o"/Dispatch/*.swift
 if [ -d "$o/Foundation" ] && [ -n "$(ls "$o/Foundation")" ]; then
-    module Foundation "-lswiftCore -lswiftDispatch -framework Foundation" "$o"/Foundation/*.swift
+    module Foundation "-lswiftCore -lswiftDispatch -lswiftCombine -framework Foundation" "$o"/Foundation/*.swift
 fi
 if [ -d "$o/AppKit" ] && [ -n "$(ls "$o/AppKit")" ]; then
     module AppKit "-lswiftCore -lswiftObjectiveC -lswiftFoundation -framework AppKit" "$o"/AppKit/*.swift
@@ -104,10 +108,9 @@ module IOKit "-lswiftCore -framework IOKit" "$o"/IOKit/*.swift
 module Network "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -framework Foundation -framework Network" "$o"/Network/*.swift
 module UniformTypeIdentifiers "-lswiftCore -lswiftObjectiveC -lswiftFoundation -framework Foundation -framework UniformTypeIdentifiers" "$o"/UniformTypeIdentifiers/*.swift
 module CryptoKit "-lswiftCore -lswiftFoundation -framework Foundation" "$here"/CryptoKit/*.swift
-if [ -d "$here/Combine" ]; then
-    module Combine "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -lswiftDarwin -framework Foundation" "$here"/Combine/*.swift
-fi
+module ExtensionFoundation "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/ExtensionFoundation/*.swift
+module ExtensionKit "-lswiftCore -lswiftObjectiveC -lswiftAppKit -lswiftExtensionFoundation -framework AppKit -framework ExtensionKit" "$o"/ExtensionKit/*.swift
 if [ -d "$here/SwiftUI" ]; then
-    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -framework AppKit" "$here"/SwiftUI/*.swift
+    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -lswiftUniformTypeIdentifiers -framework AppKit -framework CoreText -framework UniformTypeIdentifiers" "$here"/SwiftUI/*.swift
 fi
 echo "build-modules: done; Ferry's Swift modules are in $res/macosx"

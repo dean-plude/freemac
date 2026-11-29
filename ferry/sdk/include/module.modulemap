@@ -545,6 +545,18 @@ module PDFKit [system] {
     link framework "PDFKit"
 }
 
+module ExtensionKit [system] {
+    header "ExtensionKit/ExtensionKit.h"
+    export *
+    link framework "ExtensionKit"
+}
+
+module QuickLookUI [system] {
+    header "QuickLookUI/QuickLookUI.h"
+    export *
+    link framework "QuickLookUI"
+}
+
 module Quartz [system] {
     header "Quartz/Quartz.h"
     header "Quartz/QCView.h"

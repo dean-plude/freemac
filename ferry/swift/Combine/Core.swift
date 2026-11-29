@@ -9,13 +9,13 @@
 // along by the operators, and nothing here is thread-safe beyond what a
 // lock around each subject gives.
 
-import Foundation
+import Darwin
 
 // ---- the protocols ---------------------------------------------------------------------
 
 /// An identifier for a subscriber, unique for as long as it lives.
 public struct CombineIdentifier: Hashable, CustomStringConvertible, Sendable {
-    private static let lock = NSLock()
+    private static let lock = _Lock()
     nonisolated(unsafe) private static var next: UInt64 = 0
     private let value: UInt64
 
@@ -183,7 +183,7 @@ final class _SubjectConduit<Output, Failure: Error>: Subscription {
     weak var subject: _SubjectBase<Output, Failure>?
     var downstream: AnySubscriber<Output, Failure>?
     var demand: Subscribers.Demand = .none
-    let lock = NSRecursiveLock()
+    let lock = _RecursiveLock()
 
     init(_ subject: _SubjectBase<Output, Failure>, _ s: AnySubscriber<Output, Failure>) {
         self.subject = subject
@@ -230,7 +230,7 @@ public class _SubjectBase<Output, Failure: Error> {
     var conduits: [_SubjectConduit<Output, Failure>] = []
     var completion: Subscribers.Completion<Failure>?
     var upstream: [Subscription] = []
-    let lock = NSRecursiveLock()
+    let lock = _RecursiveLock()
 
     func attach<S: Subscriber>(_ subscriber: S) where S.Input == Output, S.Failure == Failure {
         lock.lock()
@@ -284,6 +284,8 @@ public final class PassthroughSubject<Output, Failure: Error>: _SubjectBase<Outp
     public override init() {}
 
     public func send(_ value: Output) { broadcast(value) }
+    public override func send(completion: Subscribers.Completion<Failure>) { super.send(completion: completion) }
+    public override func send(subscription: Subscription) { super.send(subscription: subscription) }
 
     public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
         attach(subscriber)
@@ -312,6 +314,8 @@ public final class CurrentValueSubject<Output, Failure: Error>: _SubjectBase<Out
         lock.unlock()
         broadcast(value)
     }
+    public override func send(completion: Subscribers.Completion<Failure>) { super.send(completion: completion) }
+    public override func send(subscription: Subscription) { super.send(subscription: subscription) }
 
     public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
         attach(subscriber)
@@ -401,7 +405,7 @@ extension Subscribers {
         public let receiveValue: (Input) -> Void
         public let receiveCompletion: (Subscribers.Completion<Failure>) -> Void
         private var subscription: Subscription?
-        private let lock = NSLock()
+        private let lock = _Lock()
 
         public init(receiveCompletion: @escaping (Subscribers.Completion<Failure>) -> Void,
                     receiveValue: @escaping (Input) -> Void) {

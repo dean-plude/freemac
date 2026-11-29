@@ -32,7 +32,7 @@ private extension Axis2 {
 
 private var parentAxes: [ObjectIdentifier: Axis2] = [:]
 
-enum Layout {
+enum _LayoutEngine {
     static let defaultSpacing: CGFloat = 8
 
     static func parentAxis(_ n: RNode) -> Axis2 { parentAxes[ObjectIdentifier(n)] ?? .vertical }

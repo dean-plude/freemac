@@ -303,7 +303,7 @@ extension View {
 // ---- what views inherit
 
 extension View {
-    public func font(_ font: Font?) -> some View { _environment { $0.font = font } }
+    @inlinable public func font(_ font: Font?) -> some View { environment(\.font, font) }
     @inlinable public func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View {
         modifier(_EnvironmentKeyWritingModifier(keyPath: keyPath, value: value))
     }
@@ -340,10 +340,6 @@ extension View {
     }
     @inlinable public func id<ID: Hashable>(_ id: ID) -> some View { IDView(self, id: id) }
 
-    public func navigationTitle(_ title: String) -> some View {
-        _wrap { n, cx in cx.host.title = title; return n }
-    }
-    public func navigationTitle(_ title: Text) -> some View { navigationTitle(title.string) }
 
     /// A button's keyboard shortcut is its key equivalent (freemac 1.231),
     /// so .defaultAction (Return) makes it the window's default button,

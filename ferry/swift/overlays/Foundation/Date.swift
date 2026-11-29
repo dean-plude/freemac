@@ -143,7 +143,7 @@ public struct URL: Hashable, Sendable, Codable, CustomStringConvertible, CustomD
 
 
 
-    public init(fileURLWithPath path: String, relativeTo base: URL?) {
+    public init(fileURLWithPath path: __shared String, relativeTo base: __shared URL?) {
         if path.hasPrefix("/") || base == nil { self.init(fileURLWithPath: path) }
         else { self.init(fileURLWithPath: base!.path + "/" + path) }
     }
@@ -193,15 +193,20 @@ public struct URL: Hashable, Sendable, Codable, CustomStringConvertible, CustomD
     public func appendingPathComponent(_ c: String, isDirectory: Bool) -> URL {
         _url.appendingPathComponent(c, isDirectory: isDirectory) ?? self
     }
-    public func appending(path c: String, directoryHint: DirectoryHint = .inferFromPath) -> URL {
+    public func appending<S: StringProtocol>(path c: S, directoryHint: DirectoryHint = .inferFromPath) -> URL {
+        let c = String(c)
         switch directoryHint {
         case .isDirectory: return appendingPathComponent(c, isDirectory: true)
         case .notDirectory: return appendingPathComponent(c, isDirectory: false)
         default: return appendingPathComponent(c)
         }
     }
-    public func appending(component c: String, directoryHint: DirectoryHint = .inferFromPath) -> URL {
-        appending(path: c, directoryHint: directoryHint)
+    public func appending<S: StringProtocol>(component c: S, directoryHint: DirectoryHint = .inferFromPath) -> URL {
+        // One component: a slash in it is part of the name, not a new level.
+        appending(path: String(c).replacingOccurrences(of: "/", with: ":"), directoryHint: directoryHint)
+    }
+    public func appending<S: StringProtocol>(components: S..., directoryHint: DirectoryHint = .inferFromPath) -> URL {
+        components.reduce(self) { $0.appending(component: $1, directoryHint: directoryHint) }
     }
     public func appendingPathExtension(_ e: String) -> URL { _url.appendingPathExtension(e) ?? self }
     public func deletingLastPathComponent() -> URL { _url.deletingLastPathComponent ?? self }
@@ -211,8 +216,11 @@ public struct URL: Hashable, Sendable, Codable, CustomStringConvertible, CustomD
     public mutating func appendPathComponent(_ c: String, isDirectory: Bool) {
         self = appendingPathComponent(c, isDirectory: isDirectory)
     }
-    public mutating func append(path c: String, directoryHint: DirectoryHint = .inferFromPath) {
+    public mutating func append<S: StringProtocol>(path c: S, directoryHint: DirectoryHint = .inferFromPath) {
         self = appending(path: c, directoryHint: directoryHint)
+    }
+    public mutating func append<S: StringProtocol>(component c: S, directoryHint: DirectoryHint = .inferFromPath) {
+        self = appending(component: c, directoryHint: directoryHint)
     }
     public mutating func appendPathExtension(_ e: String) { self = appendingPathExtension(e) }
     public mutating func deleteLastPathComponent() { self = deletingLastPathComponent() }

@@ -397,6 +397,9 @@ $(APPKIT): $(APPKIT_OBJ) $(GRAPHICS) $(QUARTZCORE) $(OPENGL) $(COREVIDEO) $(IOSU
 	@mkdir -p frameworks/PDFKit.framework
 	sdk/gen-alias-tbd.sh PDFKit $@ > frameworks/PDFKit.framework/PDFKit.tbd
 	sdk/gen-alias-tbd.sh QuickLook $@ > frameworks/QuickLook.framework/QuickLook.tbd
+	@mkdir -p frameworks/QuickLookUI.framework frameworks/ExtensionKit.framework
+	sdk/gen-alias-tbd.sh QuickLookUI $@ > frameworks/QuickLookUI.framework/QuickLookUI.tbd
+	sdk/gen-alias-tbd.sh ExtensionKit $@ > frameworks/ExtensionKit.framework/ExtensionKit.tbd
 	@mkdir -p frameworks/CoreImage.framework
 	sdk/gen-alias-tbd.sh CoreImage $@ > frameworks/CoreImage.framework/CoreImage.tbd
 	@mkdir -p frameworks/MediaPlayer.framework frameworks/CoreMedia.framework frameworks/CoreMediaIO.framework frameworks/AddressBook.framework frameworks/VideoToolbox.framework frameworks/PIP.framework
@@ -504,7 +507,7 @@ install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(
 	install -Dm755 $(QUARTZCORE) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/QuartzCore.framework/QuartzCore
 	install -Dm755 $(SECURITY) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/Security.framework/Security
 	install -Dm755 $(APPKIT) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/AppKit.framework/AppKit
-	for f in CoreText ApplicationServices ImageIO Cocoa SystemConfiguration Carbon CoreServices CFNetwork ServiceManagement IOKit ForceFeedback AVFoundation UserNotifications ScriptingBridge Quartz PDFKit QuickLook UniformTypeIdentifiers CoreImage MediaPlayer CoreMedia CoreMediaIO AddressBook VideoToolbox PIP LocalAuthentication; do \
+	for f in CoreText ApplicationServices ImageIO Cocoa SystemConfiguration Carbon CoreServices CFNetwork ServiceManagement IOKit ForceFeedback AVFoundation UserNotifications ScriptingBridge Quartz PDFKit QuickLook QuickLookUI ExtensionKit UniformTypeIdentifiers CoreImage MediaPlayer CoreMedia CoreMediaIO AddressBook VideoToolbox PIP LocalAuthentication; do \
 	    install -Dm644 frameworks/$$f.framework/$$f.tbd $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/$$f.framework/$$f.tbd; \
 	done
 	install -Dm644 binfmt/ferry.conf $(DESTDIR)$(PREFIX)/lib/binfmt.d/ferry.conf

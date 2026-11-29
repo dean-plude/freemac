@@ -670,10 +670,14 @@ public struct NSApplicationDelegateAdaptor<DelegateType: NSObject & NSApplicatio
     public init(_ type: DelegateType.Type = DelegateType.self) {
         if adaptedDelegate == nil { adaptedDelegate = DelegateType() }
     }
-    public init(_ type: DelegateType.Type = DelegateType.self) where DelegateType: ObservableObject {
+    public var wrappedValue: DelegateType { adaptedDelegate as! DelegateType }
+}
+
+extension NSApplicationDelegateAdaptor where DelegateType: ObservableObject {
+    public init(_ type: DelegateType.Type = DelegateType.self) {
         if adaptedDelegate == nil { adaptedDelegate = DelegateType() }
     }
-    public var wrappedValue: DelegateType { adaptedDelegate as! DelegateType }
+    public var projectedValue: ObservedObject<DelegateType>.Wrapper { ObservedObject(wrappedValue: wrappedValue).projectedValue }
 }
 
 final class AppRunner: NSObject, NSApplicationDelegate {

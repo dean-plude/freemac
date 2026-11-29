@@ -5,7 +5,7 @@
 // subscription to their subscriber as it is and change only the values on
 // the way, asking for one more when they drop one. Written for Ferry.
 
-import Foundation
+import Darwin
 
 // ---- simple publishers -----------------------------------------------------------------
 
@@ -118,7 +118,7 @@ public final class Future<Output, Failure: Error>: Publisher {
     public typealias Promise = (Result<Output, Failure>) -> Void
     private let subject = PassthroughSubject<Output, Failure>()
     private var result: Result<Output, Failure>?
-    private let lock = NSRecursiveLock()
+    private let lock = _RecursiveLock()
 
     public init(_ attemptToFulfill: @escaping (@escaping Promise) -> Void) {
         attemptToFulfill { [self] r in
@@ -289,6 +289,7 @@ extension Publishers {
         public typealias Failure = A.Failure
         public let a: A
         public let b: B
+        public init(_ a: A, _ b: B) { self.a = a; self.b = b }
         public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
             let subject = PassthroughSubject<Output, Failure>()
             subject.receive(subscriber: subscriber)
@@ -310,6 +311,7 @@ extension Publishers {
         public typealias Failure = A.Failure
         public let a: A
         public let b: B
+        public init(_ a: A, _ b: B) { self.a = a; self.b = b }
         public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
             let subject = PassthroughSubject<Output, Failure>()
             subject.receive(subscriber: subscriber)
@@ -362,10 +364,10 @@ extension Publisher {
         Publishers.MapError(upstream: self, transform: transform)
     }
     public func merge<P: Publisher>(with other: P) -> Publishers.Merge<Self, P> where P.Output == Output, P.Failure == Failure {
-        Publishers.Merge(a: self, b: other)
+        Publishers.Merge(self, other)
     }
     public func combineLatest<P: Publisher>(_ other: P) -> Publishers.CombineLatest<Self, P> where P.Failure == Failure {
-        Publishers.CombineLatest(a: self, b: other)
+        Publishers.CombineLatest(self, other)
     }
 }
 
