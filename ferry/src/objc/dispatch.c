@@ -805,9 +805,12 @@ struct dobj *dispatch_get_global_queue(long priority, unsigned long flags)
 }
 
 /* DISPATCH_QUEUE_CONCURRENT is the address of this variable; the others
- * are what dispatch_queue_attr_make_initially_inactive returns. */
-char ferry_dispatch_queue_attr_concurrent[16];
-static char attr_serial_inactive[16], attr_concurrent_inactive[16];
+ * are what dispatch_queue_attr_make_initially_inactive returns. Each is an
+ * object of a class that isn't counted, as ARC code retains and releases
+ * one it keeps (freemac 1.NEXT, Skim). */
+__attribute__((aligned(16))) char ferry_dispatch_queue_attr_concurrent[16];
+static __attribute__((aligned(16))) char attr_serial_inactive[16], attr_concurrent_inactive[16];
+static struct fobjc_class attr_class, attr_meta;
 
 static int attr_concurrent(void *attr)
 {
@@ -1902,6 +1905,11 @@ void ferry_dispatch_init(void)
     ferry_objc_make_class(&global_class, &global_meta, &kind_class[K_QUEUE], "OS_dispatch_queue_global",
                           sizeof(struct dobj), ferry_static_rr_methods, ferry_static_rr_count, NULL, 0,
                           RT_STATIC_INSTANCES);
+    ferry_objc_make_class(&attr_class, &attr_meta, &dispatch_class, "OS_dispatch_queue_attr", 16,
+                          ferry_static_rr_methods, ferry_static_rr_count, NULL, 0, RT_STATIC_INSTANCES);
+    *(Class *)(void *)ferry_dispatch_queue_attr_concurrent = (Class)&attr_class;
+    *(Class *)(void *)attr_serial_inactive = (Class)&attr_class;
+    *(Class *)(void *)attr_concurrent_inactive = (Class)&attr_class;
     static const char *const names[] = {"com.apple.root.user-interactive-qos", "com.apple.root.default-qos",
                                         "com.apple.root.utility-qos", "com.apple.root.background-qos"};
     ferry_dispatch_main_q.isa = &static_class;

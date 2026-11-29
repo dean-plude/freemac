@@ -354,6 +354,76 @@ static char sharing_key, restorable_key, restoration_class_key, resize_indicator
 - (void)objectDidEndEditing:(id<NSEditor>)editor {}
 @end
 
+/* A document hears from the views editing its contents (NSEditorRegistration,
+ * Skim's note editor) and asks them to finish before it saves or closes
+ * (NSEditor). They are not retained; each says when it is done. (freemac 1.NEXT, Skim) */
+static char editors_key;
+static NSPointerArray *document_editors(NSDocument *doc, BOOL make)
+{
+    NSPointerArray *list = objc_getAssociatedObject(doc, &editors_key);
+    if (!list && make) {
+        list = [NSPointerArray pointerArrayWithOptions:NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality];
+        objc_setAssociatedObject(doc, &editors_key, list, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return list;
+}
+static NSArray *editors_now(NSDocument *doc)
+{
+    NSPointerArray *list = document_editors(doc, NO);
+    NSMutableArray *all = [NSMutableArray array];
+    for (NSUInteger i = 0; i < list.count; i++)
+        if ([list pointerAtIndex:i])
+            [all addObject:(id)[list pointerAtIndex:i]];
+    return all;
+}
+
+@implementation NSDocument (FerryEditorRegistration)
+- (void)objectDidBeginEditing:(id)editor
+{
+    if (!editor)
+        return;
+    NSPointerArray *list = document_editors(self, YES);
+    for (NSUInteger i = 0; i < list.count; i++)
+        if ([list pointerAtIndex:i] == (void *)editor)
+            return;
+    [list addPointer:(void *)editor];
+}
+- (void)objectDidEndEditing:(id)editor
+{
+    NSPointerArray *list = document_editors(self, NO);
+    for (NSUInteger i = list.count; i > 0; i--)
+        if ([list pointerAtIndex:i - 1] == (void *)editor)
+            [list removePointerAtIndex:i - 1];
+}
+- (BOOL)commitEditing
+{
+    for (id editor in editors_now(self))
+        if ([editor respondsToSelector:@selector(commitEditing)] && ![editor commitEditing])
+            return NO;
+    return YES;
+}
+- (BOOL)commitEditingAndReturnError:(NSError **)error
+{
+    if (error)
+        *error = nil;
+    return [self commitEditing];
+}
+- (void)commitEditingWithDelegate:(id)delegate didCommitSelector:(SEL)sel contextInfo:(void *)contextInfo
+{
+    BOOL done = [self commitEditing];
+    if (!delegate || !sel)
+        return;
+    void (*f)(id, SEL, id, BOOL, void *) = (void (*)(id, SEL, id, BOOL, void *))objc_msgSend;
+    f(delegate, sel, self, done, contextInfo);
+}
+- (void)discardEditing
+{
+    for (id editor in editors_now(self))
+        if ([editor respondsToSelector:@selector(discardEditing)])
+            [editor discardEditing];
+}
+@end
+
 /* ---- attributed strings ---------------------------------------------------------------- */
 
 NSAttributedStringKey const NSStrikethroughColorAttributeName = @"NSStrikethroughColor";

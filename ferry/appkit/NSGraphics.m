@@ -871,6 +871,33 @@ const CGFloat NSFontIdentityMatrix[6] = {1, 0, 0, 1, 0, 0};
         CTFontGetBoundingRectsForGlyphs(CT, kCTFontOrientationHorizontal, &g, &rects[i], 1);
     }
 }
+/* NSFont reference: a glyph by its PostScript name. A font without glyph
+ * names still answers for a name that is one character, or uniXXXX, from its
+ * character map (Skim draws its note icons from "H", "U" and "S"). (freemac 1.NEXT, Skim) */
+- (NSGlyph)glyphWithName:(NSString *)name
+{
+    CGGlyph g = CTFontGetGlyphWithName(CT, (CFStringRef)name);
+    if (g || !name.length)
+        return g;
+    UniChar c = 0;
+    unsigned int code = 0;
+    if (name.length == 1)
+        c = [name characterAtIndex:0];
+    else if (name.length == 7 && [name hasPrefix:@"uni"] &&
+             sscanf([name substringFromIndex:3].UTF8String, "%4x", &code) == 1)
+        c = (UniChar)code;
+    else if ([name isEqualToString:@"space"])
+        c = ' ';
+    if (c)
+        CTFontGetGlyphsForCharacters(CT, &c, &g, 1);
+    return g;
+}
+/* NSFont reference: one glyph's bounds, from its origin. */
+- (NSRect)boundingRectForCGGlyph:(CGGlyph)glyph
+{
+    return CTFontGetBoundingRectsForGlyphs(CT, kCTFontOrientationHorizontal, &glyph, NULL, 1);
+}
+- (NSRect)boundingRectForGlyph:(NSGlyph)glyph { return [self boundingRectForCGGlyph:(CGGlyph)glyph]; }
 /* NSFont reference: the characters the font has glyphs for. */
 - (NSCharacterSet *)coveredCharacterSet { return [(NSCharacterSet *)CTFontCopyCharacterSet(CT) autorelease]; }
 /* NSFont reference: the largest advance of any of the font's glyphs,

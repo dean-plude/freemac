@@ -538,6 +538,12 @@ module OpenGL [system] {
     link framework "OpenGL"
 }
 
+module PDFKit [system] {
+    header "PDFKit/PDFKit.h"
+    export *
+    link framework "PDFKit"
+}
+
 module Quartz [system] {
     header "Quartz/Quartz.h"
     header "Quartz/QCView.h"

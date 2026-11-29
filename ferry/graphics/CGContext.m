@@ -22,6 +22,10 @@ static void forget_pending(GContext *c);
 {
     if (pending)
         forget_pending(self);   /* its memory goes with it: nothing to write out */
+    if (pdfConsumer) {
+        CGPDFContextClose((CGContextRef)self);   /* the file is written out whole */
+        [pdfConsumer release];
+    }
     if (cr)
         cairo_destroy(cr);
     if (surface)
@@ -1393,24 +1397,127 @@ void CGContextShowGlyphs(CGContextRef c, const CGGlyph glyphs[], size_t count)
 
 /* ---- PDF contexts and pages ---------------------------------------------------------- */
 
-/* Ferry can't draw into a PDF yet, so it makes no PDF context; an app that
- * asks for one prints nothing (Apple's CGPDFContext documentation says it
- * returns NULL when it can't make one). A page begun on any other context
- * is that context (freemac 1.266). */
+/* A PDF context (freemac 1.NEXT, Skim's toolbar and note images) draws on a
+ * Cairo PDF surface whose bytes go to the data consumer as Cairo writes
+ * them. Each page has its media box: the one the context was made with, or
+ * one a page names (kCGPDFContextMediaBox); the base transform puts the
+ * box's origin at the page's bottom left. Before CGPDFContextClose (or the
+ * context's release) the file isn't complete. */
+const CFStringRef kCGPDFContextMediaBox = (CFStringRef)@"MediaBox", kCGPDFContextCropBox = (CFStringRef)@"CropBox",
+                 kCGPDFContextBleedBox = (CFStringRef)@"BleedBox", kCGPDFContextTrimBox = (CFStringRef)@"TrimBox",
+                 kCGPDFContextArtBox = (CFStringRef)@"ArtBox", kCGPDFContextTitle = (CFStringRef)@"kCGPDFContextTitle",
+                 kCGPDFContextAuthor = (CFStringRef)@"kCGPDFContextAuthor",
+                 kCGPDFContextSubject = (CFStringRef)@"kCGPDFContextSubject",
+                 kCGPDFContextKeywords = (CFStringRef)@"kCGPDFContextKeywords",
+                 kCGPDFContextCreator = (CFStringRef)@"kCGPDFContextCreator",
+                 kCGPDFContextOwnerPassword = (CFStringRef)@"kCGPDFContextOwnerPassword",
+                 kCGPDFContextUserPassword = (CFStringRef)@"kCGPDFContextUserPassword",
+                 kCGPDFContextAllowsPrinting = (CFStringRef)@"kCGPDFContextAllowsPrinting",
+                 kCGPDFContextAllowsCopying = (CFStringRef)@"kCGPDFContextAllowsCopying",
+                 kCGPDFContextOutputIntent = (CFStringRef)@"kCGPDFContextOutputIntent",
+                 kCGPDFContextOutputIntents = (CFStringRef)@"kCGPDFContextOutputIntents";
+static cairo_status_t pdf_write(void *closure, const unsigned char *bytes, unsigned int length)
+{
+    GDataConsumerPut((CGDataConsumerRef)closure, bytes, length);
+    return 0;   /* CAIRO_STATUS_SUCCESS */
+}
+static void pdf_set_box(GContext *c, CGRect box)
+{
+    box = CGRectStandardize(box);
+    if (box.size.width <= 0 || box.size.height <= 0)
+        box = CGRectMake(0, 0, 612, 792);
+    c->pdfBox = box;
+    cairo_pdf_surface_set_size(c->surface, box.size.width, box.size.height);
+    cairo_matrix_t base = {1, 0, 0, -1, -box.origin.x, box.size.height + box.origin.y};
+    c->base = base;
+    cairo_set_matrix(c->cr, &base);
+}
+static GContext *pdf_context(CGContextRef ref)
+{
+    GContext *c = (GContext *)ref;
+    return c && c->pdfConsumer ? c : NULL;
+}
 CGContextRef CGPDFContextCreate(CGDataConsumerRef consumer, const CGRect *mediaBox, CFDictionaryRef auxiliaryInfo)
 {
-    GWarnOnce("drawing into a PDF");
-    return NULL;
+    if (!consumer)
+        return NULL;
+    CGRect box = mediaBox ? *mediaBox : CGRectMake(0, 0, 612, 792);
+    if (CGRectIsEmpty(box))
+        box = CGRectMake(0, 0, 612, 792);
+    GContext *c = [[GContext alloc] init];
+    c->pdfConsumer = [(id)consumer retain];
+    c->surface = cairo_pdf_surface_create_for_stream(pdf_write, consumer, box.size.width, box.size.height);
+    if (cairo_surface_status(c->surface)) {
+        [c release];
+        return NULL;
+    }
+    c->cr = cairo_create(c->surface);
+    init_state(c, box.size.height);
+    pdf_set_box(c, box);
+    return (CGContextRef)c;
 }
 CGContextRef CGPDFContextCreateWithURL(CFURLRef url, const CGRect *mediaBox, CFDictionaryRef auxiliaryInfo)
 {
-    return CGPDFContextCreate(NULL, mediaBox, auxiliaryInfo);
+    CGDataConsumerRef consumer = CGDataConsumerCreateWithURL(url);
+    CGContextRef c = CGPDFContextCreate(consumer, mediaBox, auxiliaryInfo);
+    CGDataConsumerRelease(consumer);
+    return c;
 }
-void CGPDFContextClose(CGContextRef c) {}
-void CGPDFContextBeginPage(CGContextRef c, CFDictionaryRef pageInfo) {}
-void CGPDFContextEndPage(CGContextRef c) {}
-void CGContextBeginPage(CGContextRef c, const CGRect *mediaBox) {}
-void CGContextEndPage(CGContextRef c) {}
+void CGPDFContextBeginPage(CGContextRef ref, CFDictionaryRef pageInfo)
+{
+    GContext *c = pdf_context(ref);
+    if (!c || c->pdfClosed)
+        return;
+    if (c->pdfPageOpen)
+        CGPDFContextEndPage(ref);
+    CGRect box = c->pdfBox;
+    CFDataRef named = pageInfo ? CFDictionaryGetValue(pageInfo, kCGPDFContextMediaBox) : NULL;
+    if (named && CFGetTypeID(named) == CFDataGetTypeID() && CFDataGetLength(named) >= (CFIndex)sizeof box)
+        memcpy(&box, CFDataGetBytePtr(named), sizeof box);
+    pdf_set_box(c, box);
+    /* a page starts with the context's first state */
+    while (c->depth > 0)
+        CGContextRestoreGState(ref);
+    c->pdfPageOpen = YES;
+}
+void CGPDFContextEndPage(CGContextRef ref)
+{
+    GContext *c = pdf_context(ref);
+    if (!c || !c->pdfPageOpen)
+        return;
+    cairo_show_page(c->cr);
+    c->pdfPageOpen = NO;
+}
+void CGPDFContextClose(CGContextRef ref)
+{
+    GContext *c = pdf_context(ref);
+    if (!c || c->pdfClosed)
+        return;
+    if (c->pdfPageOpen)
+        CGPDFContextEndPage(ref);
+    cairo_destroy(c->cr);
+    c->cr = cairo_create(c->surface);   /* drawing after closing goes nowhere */
+    cairo_surface_finish(c->surface);
+    c->pdfClosed = YES;
+}
+/* A page begun on any other context is that context (freemac 1.266). */
+void CGContextBeginPage(CGContextRef c, const CGRect *mediaBox)
+{
+    if (!pdf_context(c))
+        return;
+    if (!mediaBox) {
+        CGPDFContextBeginPage(c, NULL);
+        return;
+    }
+    CFDataRef box = CFDataCreate(NULL, (const UInt8 *)mediaBox, sizeof *mediaBox);
+    const void *key = kCGPDFContextMediaBox, *value = box;
+    CFDictionaryRef info = CFDictionaryCreate(NULL, &key, &value, 1, &kCFTypeDictionaryKeyCallBacks,
+                                              &kCFTypeDictionaryValueCallBacks);
+    CGPDFContextBeginPage(c, info);
+    CFRelease(info);
+    CFRelease(box);
+}
+void CGContextEndPage(CGContextRef c) { CGPDFContextEndPage(c); }
 
 void GContextDrawText(GContext *c, CGFloat x, CGFloat y, void (^body)(BOOL path))
 {

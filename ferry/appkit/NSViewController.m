@@ -155,7 +155,11 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
     if (!_window && !_loading && (_nibName || [self windowNibName])) {
         _loading = YES;
         [self windowWillLoad];
-        if ([_document respondsToSelector:@selector(windowControllerWillLoadNib:)])
+        /* the document hears of the nib only when it is the nib's owner,
+         * as when its own -makeWindowControllers made the controller; one
+         * that makes its own controllers tells itself (Skim, freemac 1.NEXT) */
+        BOOL tell = _document && [self owner] == _document;
+        if (tell && [_document respondsToSelector:@selector(windowControllerWillLoadNib:)])
             [_document windowControllerWillLoadNib:self];
         [self loadWindow];
         if (_window) {
@@ -172,7 +176,7 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
                 cascade = [_window cascadeTopLeftFromPoint:cascade];
             [self _showDocumentState];
             [self windowDidLoad];
-            if ([_document respondsToSelector:@selector(windowControllerDidLoadNib:)])
+            if (tell && [_document respondsToSelector:@selector(windowControllerDidLoadNib:)])
                 [_document windowControllerDidLoadNib:self];
         }
         _loading = NO;

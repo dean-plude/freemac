@@ -1079,7 +1079,28 @@ enum {
     NSHashTableWeakMemory = NSPointerFunctionsWeakMemory,
 };
 
+/* what a table or pointer array does with what it holds (freemac 1.NEXT) */
+@interface NSPointerFunctions : NSObject <NSCopying>
+- (instancetype FERRY_SWIFT_NONNULL)initWithOptions:(NSPointerFunctionsOptions)options;
++ (NSPointerFunctions *)pointerFunctionsWithOptions:(NSPointerFunctionsOptions)options;
+@property (nullable) NSUInteger (*hashFunction)(const void *item, NSUInteger (*_Nullable size)(const void *item));
+@property (nullable) BOOL (*isEqualFunction)(const void *item1, const void *item2,
+                                             NSUInteger (*_Nullable size)(const void *item));
+@property (nullable) NSUInteger (*sizeFunction)(const void *item);
+@property (nullable) NSString *_Nullable (*descriptionFunction)(const void *item);
+@property (nullable) void (*relinquishFunction)(const void *item, NSUInteger (*_Nullable size)(const void *item));
+@property (nullable) void *_Nonnull (*acquireFunction)(const void *src, NSUInteger (*_Nullable size)(const void *item),
+                                                      BOOL shouldCopy);
+@property BOOL usesStrongWriteBarrier;
+@property BOOL usesWeakReadAndWriteBarriers;
+@end
+
 @interface NSMapTable<KeyType, ObjectType> : NSObject <NSCopying, NSFastEnumeration>
+- (instancetype FERRY_SWIFT_NONNULL)initWithKeyPointerFunctions:(NSPointerFunctions *)keyFunctions
+                      valuePointerFunctions:(NSPointerFunctions *)valueFunctions
+                                   capacity:(NSUInteger)initialCapacity;
+@property (readonly, copy) NSPointerFunctions *keyPointerFunctions;
+@property (readonly, copy) NSPointerFunctions *valuePointerFunctions;
 - (instancetype FERRY_SWIFT_NONNULL)initWithKeyOptions:(NSPointerFunctionsOptions)keyOptions
                       valueOptions:(NSPointerFunctionsOptions)valueOptions
                           capacity:(NSUInteger)initialCapacity;
@@ -1104,9 +1125,28 @@ enum {
 @end
 NSArray *NSAllMapTableKeys(NSMapTable *table);
 NSArray *NSAllMapTableValues(NSMapTable *table);
+void *NSMapGet(NSMapTable *table, const void *key);
+void NSMapInsert(NSMapTable *table, const void *key, const void *value);
+void NSMapInsertKnownAbsent(NSMapTable *table, const void *key, const void *value);
+void *NSMapInsertIfAbsent(NSMapTable *table, const void *key, const void *value);
+void NSMapRemove(NSMapTable *table, const void *key);
+BOOL NSMapMember(NSMapTable *table, const void *key, void *_Nullable *_Nullable originalKey,
+                 void *_Nullable *_Nullable value);
+NSUInteger NSCountMapTable(NSMapTable *table);
+void NSResetMapTable(NSMapTable *table);
+void NSFreeMapTable(NSMapTable *table);
+@class NSHashTable;
+void *NSHashGet(NSHashTable *table, const void *pointer);
+void NSHashInsert(NSHashTable *table, const void *pointer);
+void NSHashRemove(NSHashTable *table, const void *pointer);
+NSUInteger NSCountHashTable(NSHashTable *table);
+NSArray *NSAllHashTableObjects(NSHashTable *table);
 
 @interface NSHashTable<ObjectType> : NSObject <NSCopying, NSFastEnumeration>
 - (instancetype FERRY_SWIFT_NONNULL)initWithOptions:(NSPointerFunctionsOptions)options capacity:(NSUInteger)initialCapacity;
+- (instancetype FERRY_SWIFT_NONNULL)initWithPointerFunctions:(NSPointerFunctions *)functions
+                                            capacity:(NSUInteger)initialCapacity;
+@property (readonly, copy) NSPointerFunctions *pointerFunctions;
 + (NSHashTable<ObjectType> *)hashTableWithOptions:(NSPointerFunctionsOptions)options;
 + (NSHashTable<ObjectType> *)weakObjectsHashTable;
 + (id)hashTableWithWeakObjects;
@@ -1131,6 +1171,9 @@ NSArray *NSAllMapTableValues(NSMapTable *table);
 @interface NSPointerArray : NSObject <NSCopying, NSFastEnumeration>
 - (instancetype FERRY_SWIFT_NONNULL)initWithOptions:(NSPointerFunctionsOptions)options;
 + (NSPointerArray *)pointerArrayWithOptions:(NSPointerFunctionsOptions)options;
+- (instancetype FERRY_SWIFT_NONNULL)initWithPointerFunctions:(NSPointerFunctions *)functions;
++ (NSPointerArray *)pointerArrayWithPointerFunctions:(NSPointerFunctions *)functions;
+@property (readonly, copy) NSPointerFunctions *pointerFunctions;
 + (NSPointerArray *)strongObjectsPointerArray;
 + (NSPointerArray *)weakObjectsPointerArray;
 + (id)pointerArrayWithStrongObjects;
@@ -2177,6 +2220,9 @@ FOUNDATION_EXPORT NSFileAttributeKey const NSFilePosixPermissions;
 FOUNDATION_EXPORT NSString *const NSFileTypeDirectory;
 FOUNDATION_EXPORT NSString *const NSFileTypeRegular;
 FOUNDATION_EXPORT NSString *const NSFileTypeSymbolicLink;
+FOUNDATION_EXPORT NSString *const NSFileHFSCreatorCode;
+FOUNDATION_EXPORT NSString *const NSFileHFSTypeCode;
+FOUNDATION_EXPORT double NSFoundationVersionNumber;
 
 typedef NS_ENUM(NSUInteger, NSSearchPathDirectory) {
     NSApplicationDirectory = 1,

@@ -191,24 +191,47 @@ CFDataRef CGDataProviderCopyData(CGDataProviderRef p)
 
 /* ---- data consumers (freemac 1.266) --------------------------------------------- */
 
-/* Where a PDF context would write: bytes appended to a CFMutableData, or
- * handed to the app's own callbacks (Apple's CGDataConsumer documentation). */
+/* Where a PDF context writes (freemac 1.NEXT): bytes appended to a
+ * CFMutableData, handed to the app's own callbacks, or written to a file
+ * (Apple's CGDataConsumer documentation). */
 @interface GDataConsumer : NSObject {
 @public
     NSMutableData *data;
     void *info;
     CGDataConsumerCallbacks callbacks;
+    FILE *file;
 }
 @end
 @implementation GDataConsumer
 - (void)dealloc
 {
     [data release];
+    if (file)
+        fclose(file);
     if (callbacks.releaseConsumer)
         callbacks.releaseConsumer(info);
     [super dealloc];
 }
 @end
+
+void GDataConsumerPut(CGDataConsumerRef consumer, const void *bytes, size_t length)
+{
+    GDataConsumer *c = (GDataConsumer *)consumer;
+    if (!c || !length)
+        return;
+    if (c->data)
+        [c->data appendBytes:bytes length:length];
+    else if (c->file)
+        fwrite(bytes, 1, length, c->file);
+    else if (c->callbacks.putBytes)
+        while (length) {
+            size_t n = c->callbacks.putBytes(c->info, bytes, length);
+            if (!n || n > length)
+                break;
+            bytes = (const char *)bytes + n;
+            length -= n;
+        }
+}
 
 CFTypeID CGDataConsumerGetTypeID(void) { return (CFTypeID)[GDataConsumer class]; }
 CGDataConsumerRef CGDataConsumerCreate(void *info, const CGDataConsumerCallbacks *callbacks)
@@ -228,9 +251,16 @@ CGDataConsumerRef CGDataConsumerCreateWithCFData(CFMutableDataRef data)
     c->data = [(NSMutableData *)data retain];
     return (CGDataConsumerRef)c;
 }
-/* Nothing in Ferry writes to a consumer yet (no PDF contexts), so none is
- * made for a file, which is left as it is. */
-CGDataConsumerRef CGDataConsumerCreateWithURL(CFURLRef url) { return NULL; }
+CGDataConsumerRef CGDataConsumerCreateWithURL(CFURLRef url)
+{
+    NSString *path = [(NSURL *)url isFileURL] ? [(NSURL *)url path] : nil;
+    FILE *f = path ? fopen([path fileSystemRepresentation], "wb") : NULL;
+    if (!f)
+        return NULL;
+    GDataConsumer *c = [[GDataConsumer alloc] init];
+    c->file = f;
+    return (CGDataConsumerRef)c;
+}
 CGDataConsumerRef CGDataConsumerRetain(CGDataConsumerRef c) { return (CGDataConsumerRef)[OBJ(c) retain]; }
 void CGDataConsumerRelease(CGDataConsumerRef c) { [OBJ(c) release]; }
 

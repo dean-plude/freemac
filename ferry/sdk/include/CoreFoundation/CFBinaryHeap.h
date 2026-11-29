@@ -32,6 +32,14 @@ typedef struct {
 /* Ferry's memory always comes from malloc; the context is kept and given back */
 CFAllocatorRef CFAllocatorCreate(CFAllocatorRef allocator, CFAllocatorContext *context);
 void CFAllocatorGetContext(CFAllocatorRef allocator, CFAllocatorContext *context);
+/* memory from an allocator (freemac 1.NEXT) */
+void *CFAllocatorAllocate(CFAllocatorRef allocator, CFIndex size, CFOptionFlags hint);
+void *CFAllocatorReallocate(CFAllocatorRef allocator, void *ptr, CFIndex size, CFOptionFlags hint);
+void CFAllocatorDeallocate(CFAllocatorRef allocator, void *ptr);
+CFIndex CFAllocatorGetPreferredSizeForSize(CFAllocatorRef allocator, CFIndex size, CFOptionFlags hint);
+CFAllocatorRef CFAllocatorGetDefault(void);
+void CFAllocatorSetDefault(CFAllocatorRef allocator);
+CFAllocatorRef CFGetAllocator(CFTypeRef cf);
 
 /* ---- binary heaps -------------------------------------------------------------------- */
 typedef struct __CFBinaryHeap *CFBinaryHeapRef;

@@ -84,6 +84,8 @@ static void range_check(id self, SEL _cmd, NSUInteger index, NSUInteger count)
     }
 }
 
+id FCollectionOwnValue(id collection, NSString *key);
+
 @implementation NSArray
 + (instancetype)allocWithZone:(NSZone *)zone
 {
@@ -467,6 +469,8 @@ static void check_range(NSArray *a, NSRange r)
 - (NSString *)descriptionWithLocale:(id)locale { return FDescribe(self, 0); }
 - (id)valueForKey:(NSString *)key
 {
+    if ([key hasPrefix:@"@"] && key.length > 1)
+        return FCollectionOwnValue(self, [key substringFromIndex:1]);  /* NSObject.m */
     NSMutableArray *m = [NSMutableArray array];
     for (id o in self)
         [m addObject:[o valueForKey:key] ?: (id)[NSNull null]];
