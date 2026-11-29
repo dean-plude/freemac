@@ -538,10 +538,11 @@ extension String {
 extension NSRange {
     /// The UTF-16 range in a string of a range of its indices.
     public init<R: RangeExpression, S: StringProtocol>(_ region: R, in target: S) where R.Bound == String.Index {
-        let s = String(target)
-        let r = region.relative(to: s)
-        self.init(location: s.utf16.distance(from: s.startIndex, to: r.lowerBound),
-                  length: s.utf16.distance(from: r.lowerBound, to: r.upperBound))
+        // In the target's own indices, a Substring's being its base's (1.278).
+        let r = region.relative(to: target)
+        let u = target.utf16
+        self.init(location: u.distance(from: u.startIndex, to: r.lowerBound),
+                  length: u.distance(from: r.lowerBound, to: r.upperBound))
     }
 }
 
@@ -554,6 +555,20 @@ extension Range where Bound == String.Index {
               let hi = string.utf16.index(lo, offsetBy: range.length, limitedBy: string.utf16.endIndex),
               let l = lo.samePosition(in: string), let h = hi.samePosition(in: string) else { return nil }
         self = l ..< h
+    }
+
+    /// The same for a Substring or other string type, in its own indices.
+    public init?<S: StringProtocol>(_ range: NSRange, in string: __shared S) {
+        if let s = string as? String { self.init(range, in: s); return }
+        let u = string.utf16
+        guard range.location != NSNotFound, range.location >= 0, range.length >= 0,
+              range.location + range.length <= u.count,
+              let lo = u.index(u.startIndex, offsetBy: range.location, limitedBy: u.endIndex),
+              let hi = u.index(lo, offsetBy: range.length, limitedBy: u.endIndex) else { return nil }
+        if let sub = string as? Substring {
+            guard lo.samePosition(in: sub.base) != nil, hi.samePosition(in: sub.base) != nil else { return nil }
+        }
+        self = lo ..< hi
     }
 }
 

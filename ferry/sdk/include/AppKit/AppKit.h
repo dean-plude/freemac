@@ -185,6 +185,11 @@ NS_SWIFT_UI_ACTOR
 - (BOOL)tryToPerform:(SEL)action with:(id)object;
 - (void)noResponderFor:(SEL)eventSelector;
 - (id)validRequestorForSendType:(NSString *)sendType returnType:(NSString *)returnType;
+/* restoring windows at launch: nothing is saved here (freemac 1.278) */
+- (void)invalidateRestorableState;
+- (void)encodeRestorableStateWithCoder:(NSCoder *)coder;
+- (void)restoreStateWithCoder:(NSCoder *)coder;
+@property (class, readonly, copy) NSArray<NSString *> *restorableStateKeyPaths;
 @end
 
 /* ---- graphics ----------------------------------------------------------------------- */
@@ -885,6 +890,7 @@ typedef NS_ENUM(NSUInteger, NSCellImagePosition) {
     NSImageOverlaps = 6, NSImageLeading = 7, NSImageTrailing = 8,
 };
 @interface NSControl : NSView
+@property BOOL allowsDefaultTighteningForTruncation;
 @property (retain) __kindof NSCell *cell;
 @property (class) Class cellClass;
 @property (assign) id target;
@@ -955,6 +961,7 @@ typedef NS_ENUM(NSInteger, NSBackgroundStyle) {
 @class NSText;
 typedef NS_ENUM(NSUInteger, NSCellType) { NSNullCellType = 0, NSTextCellType = 1, NSImageCellType = 2 };
 @interface NSCell : NSObject <NSCopying, NSCoding>
+@property BOOL allowsDefaultTighteningForTruncation;
 - (instancetype FERRY_SWIFT_NONNULL)initTextCell:(NSString *)string;
 - (instancetype)initImageCell:(NSImage *)image;
 @property (copy) id objectValue;
@@ -1220,6 +1227,7 @@ typedef NS_ENUM(NSInteger, NSWindowAnimationBehavior) {
 @end
 
 @interface NSWindow : NSResponder
+@property (copy) NSUserInterfaceItemIdentifier identifier;
 - (instancetype FERRY_SWIFT_NONNULL)initWithContentRect:(NSRect)rect styleMask:(NSWindowStyleMask)style
                             backing:(NSBackingStoreType)backing defer:(BOOL)defer;
 - (instancetype FERRY_SWIFT_NONNULL)initWithContentRect:(NSRect)rect styleMask:(NSWindowStyleMask)style
@@ -1854,6 +1862,36 @@ typedef id (^NSStoryboardControllerCreator)(NSCoder *coder);
 - (id)instantiateControllerWithIdentifier:(NSStoryboardSceneIdentifier)identifier;
 - (id)instantiateControllerWithIdentifier:(NSStoryboardSceneIdentifier)identifier
                                   creator:(NSStoryboardControllerCreator)block;
+@end
+
+/* A segue between two of a storyboard's controllers (freemac 1.278). */
+typedef NSString *NSStoryboardSegueIdentifier;
+@interface NSStoryboardSegue : NSObject
++ (instancetype)segueWithIdentifier:(NSStoryboardSegueIdentifier)identifier source:(id)source
+                        destination:(id)destination performHandler:(void (^)(void))handler;
+- (instancetype)initWithIdentifier:(NSStoryboardSegueIdentifier)identifier source:(id)source
+                       destination:(id)destination;
+@property (readonly, copy) NSStoryboardSegueIdentifier identifier;
+@property (readonly, retain) id sourceController;
+@property (readonly, retain) id destinationController;
+- (void)perform;
+@end
+
+@protocol NSSeguePerforming <NSObject>
+@optional
+- (void)prepareForSegue:(NSStoryboardSegue *)segue sender:(id)sender;
+- (void)performSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender;
+- (BOOL)shouldPerformSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender;
+@end
+@interface NSViewController (NSSeguePerforming) <NSSeguePerforming>
+- (void)prepareForSegue:(NSStoryboardSegue *)segue sender:(id)sender;
+- (void)performSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender;
+- (BOOL)shouldPerformSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender;
+@end
+@interface NSWindowController (NSSeguePerforming) <NSSeguePerforming>
+- (void)prepareForSegue:(NSStoryboardSegue *)segue sender:(id)sender;
+- (void)performSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender;
+- (BOOL)shouldPerformSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender;
 @end
 
 @interface NSBundle (NSNibLoading)

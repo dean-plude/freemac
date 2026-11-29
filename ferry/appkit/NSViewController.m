@@ -46,7 +46,7 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
     NSArray *_topLevel;
     NSViewController *_contentViewController;
     NSStoryboard *_storyboard;
-    BOOL _cascades, _closesWithDocument, _loading;
+    BOOL _cascades, _closesWithDocument, _loading, _storyboardWindowPending;
 }
 
 - (instancetype)init { return [self initWithWindow:nil]; }
@@ -86,9 +86,13 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
     if (self && [coder containsValueForKey:@"IBWindowTemplate"]) {
         _storyboard = [AStoryboardLoading() retain];
         id w = [coder decodeObjectForKey:@"IBWindowTemplate"];
-        if ([w isKindOfClass:[NSWindow class]])
+        if ([w isKindOfClass:[NSWindow class]]) {
             [self setWindow:w];
+            _storyboardWindowPending = YES;
+        }
     }
+    if (self)
+        AStoryboardKeepSegues(self, coder);
     return self;
 }
 - (void)encodeWithCoder:(NSCoder *)coder { [coder encodeObject:_nibName forKey:@"NSWindowNibName"]; }
@@ -124,6 +128,28 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
 
 - (void)windowWillLoad {}
 - (void)windowDidLoad {}
+
+/* A controller a storyboard made has its window from the start, so it is
+ * never loaded through -window; once its scene is made it hears
+ * windowDidLoad all the same, as on a Mac, where apps size and set up
+ * their windows there (NetNewsWire) (freemac 1.278). */
+- (void)_storyboardSceneDidLoad
+{
+    if (!_storyboardWindowPending || !_window)
+        return;
+    _storyboardWindowPending = NO;
+    AStoryboardPerformTriggered(self, @"IBSegueTriggerWindowDidLoad");
+    [self windowDidLoad];
+}
+/* a storyboard's segues from it (freemac 1.278) */
+- (void)prepareForSegue:(NSStoryboardSegue *)segue sender:(id)sender {}
+- (BOOL)shouldPerformSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender { return YES; }
+- (void)performSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender
+{
+    if (!AStoryboardPerformSegue(self, identifier, sender))
+        [NSException raise:NSInvalidArgumentException
+                    format:@"%@ has no segue with identifier '%@'", self, identifier];
+}
 
 /* The nib connects its window to the owner's "window" outlet. */
 - (void)loadWindow
@@ -175,6 +201,7 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
                   [[NSUserDefaults standardUserDefaults] stringForKey:[@"NSWindow Frame " stringByAppendingString:saved]]))
                 cascade = [_window cascadeTopLeftFromPoint:cascade];
             [self _showDocumentState];
+            AStoryboardPerformTriggered(self, @"IBSegueTriggerWindowDidLoad");
             [self windowDidLoad];
             if (tell && [_document respondsToSelector:@selector(windowControllerDidLoadNib:)])
                 [_document windowControllerDidLoadNib:self];
@@ -364,6 +391,7 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
             _externals = [others copy];
             _selfNames = [names copy];
         }
+        AStoryboardKeepSegues(self, coder);
     }
     return self;
 }
@@ -457,8 +485,12 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
             [self loadView];
         _loaded = YES;
         _loading = NO;
-        if (_view)
+        if (_view) {
+            /* embed segues put their controllers' views in before it
+             * hears that its view loaded (freemac 1.278) */
+            AStoryboardPerformTriggered(self, @"IBSegueTriggerViewDidLoad");
             [self viewDidLoad];
+        }
     }
     return _view;
 }
@@ -480,6 +512,15 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
 - (NSView *)viewIfLoaded { return _loaded ? _view : nil; }
 
 - (void)viewDidLoad {}
+/* a storyboard's segues from it (freemac 1.278) */
+- (void)prepareForSegue:(NSStoryboardSegue *)segue sender:(id)sender {}
+- (BOOL)shouldPerformSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender { return YES; }
+- (void)performSegueWithIdentifier:(NSStoryboardSegueIdentifier)identifier sender:(id)sender
+{
+    if (!AStoryboardPerformSegue(self, identifier, sender))
+        [NSException raise:NSInvalidArgumentException
+                    format:@"%@ has no segue with identifier '%@'", self, identifier];
+}
 - (void)viewWillAppear {}
 - (void)viewDidAppear {}
 - (void)viewWillDisappear {}

@@ -850,6 +850,12 @@ FOUNDATION_EXPORT NSStringTransform const NSStringTransformToXMLHex, NSStringTra
 - (NSSet<ObjectType> *)setByAddingObject:(ObjectType)obj;
 - (NSSet<ObjectType> *)setByAddingObjectsFromSet:(NSSet<ObjectType> *)other;
 - (NSSet<ObjectType> *)setByAddingObjectsFromArray:(NSArray<ObjectType> *)other;
+/* with blocks (freemac 1.278) */
+- (void)enumerateObjectsUsingBlock:(void (^)(ObjectType obj, BOOL *stop))block;
+- (void)enumerateObjectsWithOptions:(NSEnumerationOptions)opts usingBlock:(void (^)(ObjectType obj, BOOL *stop))block;
+- (NSSet<ObjectType> *)objectsPassingTest:(BOOL (^)(ObjectType obj, BOOL *stop))predicate;
+- (NSSet<ObjectType> *)objectsWithOptions:(NSEnumerationOptions)opts
+                              passingTest:(BOOL (^)(ObjectType obj, BOOL *stop))predicate;
 @end
 
 @interface NSMutableSet<ObjectType> : NSSet<ObjectType>
@@ -2312,6 +2318,7 @@ typedef NS_OPTIONS(NSUInteger, NSDirectoryEnumerationOptions) {
 - (BOOL)moveItemAtURL:(NSURL *)src toURL:(NSURL *)dst error:(NSError **)error;
 - (NSDictionary<NSFileAttributeKey, id> *)attributesOfItemAtPath:(NSString *)path error:(NSError **)error;
 - (NSArray<NSURL *> *)URLsForDirectory:(NSSearchPathDirectory)directory inDomains:(NSSearchPathDomainMask)mask;
+- (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)groupIdentifier;
 - (NSString *)stringWithFileSystemRepresentation:(const char *)s length:(NSUInteger)len;
 @end
 

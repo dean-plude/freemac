@@ -63,18 +63,22 @@ extension StringProtocol {
 
     // ---- what a Mac's Foundation adds (freemac 1.262, IINA)
 
+    // Ranges in this string's own indices, which for a Substring are its
+    // base string's (freemac 1.278, NetNewsWire): converting through a
+    // copy made String(self) gave indices of the copy, which RSCore's
+    // range checks then refused.
     private func _nsRange(_ r: Range<String.Index>?) -> NSRange {
-        let s = String(self)
-        guard let r else { return NSRange(location: 0, length: s.utf16.count) }
-        return NSRange(location: s.utf16.distance(from: s.startIndex, to: r.lowerBound),
-                       length: s.utf16.distance(from: r.lowerBound, to: r.upperBound))
+        let u = utf16
+        guard let r else { return NSRange(location: 0, length: u.count) }
+        return NSRange(location: u.distance(from: u.startIndex, to: r.lowerBound),
+                       length: u.distance(from: r.lowerBound, to: r.upperBound))
     }
 
     private func _range(_ r: NSRange) -> Range<String.Index>? {
         guard r.location != NSNotFound else { return nil }
-        let s = String(self)
-        guard let lo = s.utf16.index(s.startIndex, offsetBy: r.location, limitedBy: s.endIndex),
-              let hi = s.utf16.index(lo, offsetBy: r.length, limitedBy: s.endIndex) else { return nil }
+        let u = utf16
+        guard let lo = u.index(u.startIndex, offsetBy: r.location, limitedBy: u.endIndex),
+              let hi = u.index(lo, offsetBy: r.length, limitedBy: u.endIndex) else { return nil }
         return lo..<hi
     }
 

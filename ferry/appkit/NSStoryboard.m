@@ -161,6 +161,8 @@ static NSStoryboard *main_storyboard;
         objc_setAssociatedObject(controller, &scene_objects_key, top, OBJC_ASSOCIATION_RETAIN);
     if (!controller)
         fprintf(stderr, "ferry: the storyboard scene %s made no controller\n", [identifier UTF8String]);
+    if ([controller isKindOfClass:[NSWindowController class]])
+        [controller _storyboardSceneDidLoad];
     return controller;
 }
 
@@ -224,4 +226,245 @@ void ALoadMainStoryboard(void)
     } @catch (NSException *e) {
         fprintf(stderr, "ferry: the app's main storyboard couldn't be loaded: %s\n", [[e reason] UTF8String]);
     }
+}
+
+/* ---- segues (freemac 1.278) ------------------------------------------------------------------
+ * A storyboard controller keeps its segues as templates under
+ * "NSStoryboardSegueTemplates". Each names its destination by storyboard
+ * identifier ("NSDestinationControllerIdentifier"), its own identifier
+ * ("NSIdentifier") and, for one that runs by itself, when ("NSTrigger", such
+ * as "IBSegueTriggerViewDidLoad"). The nib connects its "controller" and
+ * "storyboard" outlets. An embed segue's "containerView" outlet is the view
+ * the destination's view goes in; the nib of the source's view connects it,
+ * reaching the template as one of the outside objects it is handed. */
+
+@implementation NSStoryboardSegue {
+    NSString *_identifier;
+    id _source, _destination;
+    void (^_handler)(void);
+}
++ (instancetype)segueWithIdentifier:(NSStoryboardSegueIdentifier)identifier source:(id)source
+                        destination:(id)destination performHandler:(void (^)(void))handler
+{
+    NSStoryboardSegue *s = [[[self alloc] initWithIdentifier:identifier source:source destination:destination]
+        autorelease];
+    s->_handler = [handler copy];
+    return s;
+}
+- (instancetype)initWithIdentifier:(NSStoryboardSegueIdentifier)identifier source:(id)source
+                       destination:(id)destination
+{
+    if ((self = [super init])) {
+        _identifier = [identifier copy];
+        _source = [source retain];
+        _destination = [destination retain];
+    }
+    return self;
+}
+- (void)dealloc
+{
+    [_identifier release];
+    [_source release];
+    [_destination release];
+    [_handler release];
+    [super dealloc];
+}
+- (NSStoryboardSegueIdentifier)identifier { return _identifier; }
+- (id)sourceController { return _source; }
+- (id)destinationController { return _destination; }
+- (void)perform
+{
+    if (_handler) {
+        _handler();
+        return;
+    }
+    /* a show segue: a window controller's window is shown, a view
+     * controller is shown in a window of its own */
+    if ([_destination isKindOfClass:[NSWindowController class]])
+        [_destination showWindow:_source];
+    else if ([_destination isKindOfClass:[NSViewController class]]) {
+        if ([_source isKindOfClass:[NSViewController class]])
+            [_source presentViewControllerAsModalWindow:_destination];
+        else
+            [[NSWindow windowWithContentViewController:_destination] makeKeyAndOrderFront:nil];
+    }
+}
+@end
+
+@interface NSStoryboardSegueTemplate : NSObject <NSCoding> {
+@public
+    NSString *_identifier, *_destinationIdentifier, *_trigger;
+    id _controller;            /* not retained: it keeps the template */
+    NSStoryboard *_storyboard;
+    NSInteger _kind;           /* how a show segue shows */
+}
+@end
+@implementation NSStoryboardSegueTemplate
+- (instancetype)initWithCoder:(NSCoder *)coder
+{
+    if ((self = [super init])) {
+        id v;
+        if ((v = [coder decodeObjectForKey:@"NSIdentifier"]) && [v isKindOfClass:[NSString class]])
+            _identifier = [v copy];
+        if ((v = [coder decodeObjectForKey:@"NSDestinationControllerIdentifier"]) &&
+            [v isKindOfClass:[NSString class]])
+            _destinationIdentifier = [v copy];
+        if ((v = [coder decodeObjectForKey:@"NSTrigger"]) && [v isKindOfClass:[NSString class]])
+            _trigger = [v copy];
+    }
+    return self;
+}
+- (void)encodeWithCoder:(NSCoder *)coder {}
+- (void)dealloc
+{
+    [_identifier release];
+    [_destinationIdentifier release];
+    [_trigger release];
+    [_storyboard release];
+    [super dealloc];
+}
+- (void)setController:(id)c { _controller = c; }
+- (id)controller { return _controller; }
+- (void)setStoryboard:(NSStoryboard *)s
+{
+    [s retain];
+    [_storyboard release];
+    _storyboard = s;
+}
+- (NSStoryboard *)storyboard { return _storyboard; }
+- (NSString *)identifier { return _identifier; }
+
+- (id)_destination
+{
+    NSStoryboard *sb = _storyboard ?: ([_controller respondsToSelector:@selector(storyboard)]
+                                           ? [_controller storyboard] : nil);
+    if (!sb || !_destinationIdentifier)
+        return nil;
+    @try {
+        return [sb instantiateControllerWithIdentifier:_destinationIdentifier];
+    } @catch (NSException *e) {
+        fprintf(stderr, "ferry: a storyboard segue's destination couldn't be made: %s\n", [[e reason] UTF8String]);
+        return nil;
+    }
+}
+- (NSStoryboardSegue *)_segueTo:(id)destination
+{
+    return [[[NSStoryboardSegue alloc] initWithIdentifier:_identifier source:_controller destination:destination]
+        autorelease];
+}
+- (void)_performWithSender:(id)sender
+{
+    id dest = [self _destination];
+    if (!dest)
+        return;
+    NSStoryboardSegue *segue = [self _segueTo:dest];
+    if ([_controller respondsToSelector:@selector(prepareForSegue:sender:)])
+        [_controller prepareForSegue:segue sender:sender];
+    [segue perform];
+}
+@end
+
+/* The destination is the source's child, its view filling the container. */
+@interface NSStoryboardEmbedSegueTemplate : NSStoryboardSegueTemplate {
+    NSView *_containerView;    /* not retained: in the source's view */
+}
+@end
+@implementation NSStoryboardEmbedSegueTemplate
+- (void)setContainerView:(NSView *)v { _containerView = v; }
+- (NSView *)containerView { return _containerView; }
+- (void)_performWithSender:(id)sender
+{
+    id dest = [self _destination];
+    if (![dest isKindOfClass:[NSViewController class]] || ![_controller isKindOfClass:[NSViewController class]])
+        return;
+    NSViewController *parent = _controller;
+    NSView *container = _containerView ?: [parent view];
+    NSView *view = nil;
+    NSStoryboardSegue *segue =
+        [NSStoryboardSegue segueWithIdentifier:_identifier source:parent destination:dest performHandler:^{
+          [parent addChildViewController:dest];
+        }];
+    if ([parent respondsToSelector:@selector(prepareForSegue:sender:)])
+        [parent prepareForSegue:segue sender:sender];
+    [segue perform];
+    view = [dest view];
+    if (!view)
+        return;
+    [view setFrame:[container bounds]];
+    [view setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+    [view setTranslatesAutoresizingMaskIntoConstraints:YES];
+    [container addSubview:view];
+}
+@end
+
+/* The other kinds a storyboard compiles: each shows its destination. */
+@interface NSStoryboardShowSegueTemplate : NSStoryboardSegueTemplate
+@end
+@implementation NSStoryboardShowSegueTemplate
+@end
+@interface NSStoryboardModalSegueTemplate : NSStoryboardSegueTemplate
+@end
+@implementation NSStoryboardModalSegueTemplate
+@end
+@interface NSStoryboardSheetSegueTemplate : NSStoryboardSegueTemplate
+@end
+@implementation NSStoryboardSheetSegueTemplate
+- (void)_performWithSender:(id)sender
+{
+    id dest = [self _destination];
+    if (!dest)
+        return;
+    NSStoryboardSegue *segue;
+    if ([dest isKindOfClass:[NSViewController class]] && [_controller isKindOfClass:[NSViewController class]]) {
+        id parent = _controller;
+        segue = [NSStoryboardSegue segueWithIdentifier:_identifier source:parent destination:dest performHandler:^{
+          [parent presentViewControllerAsSheet:dest];
+        }];
+    } else
+        segue = [self _segueTo:dest];
+    if ([_controller respondsToSelector:@selector(prepareForSegue:sender:)])
+        [_controller prepareForSegue:segue sender:sender];
+    [segue perform];
+}
+@end
+@interface NSStoryboardPopoverSegueTemplate : NSStoryboardSheetSegueTemplate
+@end
+@implementation NSStoryboardPopoverSegueTemplate
+@end
+
+static const char segues_key = 0;
+
+void AStoryboardKeepSegues(id controller, NSCoder *coder)
+{
+    if (![coder containsValueForKey:@"NSStoryboardSegueTemplates"])
+        return;
+    id list = [coder decodeObjectForKey:@"NSStoryboardSegueTemplates"];
+    if (![list isKindOfClass:[NSArray class]] || ![list count])
+        return;
+    for (id t in list)
+        if ([t isKindOfClass:[NSStoryboardSegueTemplate class]] && !((NSStoryboardSegueTemplate *)t)->_controller)
+            ((NSStoryboardSegueTemplate *)t)->_controller = controller;
+    objc_setAssociatedObject(controller, &segues_key, list, OBJC_ASSOCIATION_RETAIN);
+}
+
+void AStoryboardPerformTriggered(id controller, NSString *trigger)
+{
+    NSArray *list = objc_getAssociatedObject(controller, &segues_key);
+    for (NSStoryboardSegueTemplate *t in [[list copy] autorelease])
+        if ([t isKindOfClass:[NSStoryboardSegueTemplate class]] && [t->_trigger isEqualToString:trigger])
+            [t _performWithSender:controller];
+}
+
+BOOL AStoryboardPerformSegue(id controller, NSString *identifier, id sender)
+{
+    NSArray *list = objc_getAssociatedObject(controller, &segues_key);
+    for (NSStoryboardSegueTemplate *t in list)
+        if ([t isKindOfClass:[NSStoryboardSegueTemplate class]] && [t->_identifier isEqualToString:identifier]) {
+            if ([controller respondsToSelector:@selector(shouldPerformSegueWithIdentifier:sender:)] &&
+                ![controller shouldPerformSegueWithIdentifier:identifier sender:sender])
+                return YES;
+            [t _performWithSender:sender];
+            return YES;
+        }
+    return NO;
 }

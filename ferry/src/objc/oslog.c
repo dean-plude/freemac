@@ -37,12 +37,6 @@ struct os_log_s {
 struct os_log_s _os_log_default = {&oslog_class, NULL, NULL};
 struct os_log_s _os_log_disabled = {&oslog_class, NULL, NULL};
 
-void ferry_oslog_init(void)
-{
-    ferry_objc_make_class(&oslog_class, &oslog_meta, &ferry_class_NSObject, "OS_os_log", sizeof(struct os_log_s),
-                          ferry_static_rr_methods, ferry_static_rr_count, NULL, 0, RT_STATIC_INSTANCES);
-}
-
 static struct os_log_s *mac_os_log_create(const char *subsystem, const char *category)
 {
     struct os_log_s *l = calloc(1, sizeof *l);
@@ -52,6 +46,24 @@ static struct os_log_s *mac_os_log_create(const char *subsystem, const char *cat
     l->subsystem = strdup(subsystem ? subsystem : "");
     l->category = strdup(category ? category : "");
     return l;
+}
+
+/* -[OS_os_log initWithSubsystem:category:]: os_log_create as an
+ * initializer, which Swift's OSLog(subsystem:category:) calls (the os
+ * overlay, swift/overlays/os/Mac.swift; freemac 1.278, NetNewsWire). The
+ * small object alloc made is left, as logs are: they live as long as the
+ * program. */
+static id oslog_init_subsystem(id self, SEL _cmd, const char *subsystem, const char *category)
+{
+    (void)self, (void)_cmd;
+    return (id)mac_os_log_create(subsystem, category);
+}
+
+void ferry_oslog_init(void)
+{
+    ferry_objc_make_class(&oslog_class, &oslog_meta, &ferry_class_NSObject, "OS_os_log", sizeof(struct os_log_s),
+                          ferry_static_rr_methods, ferry_static_rr_count, NULL, 0, RT_STATIC_INSTANCES);
+    class_addMethod(&oslog_class, sel_registerName("initWithSubsystem:category:"), (IMP)oslog_init_subsystem, "@@:**");
 }
 
 enum { TYPE_DEFAULT = 0x00, TYPE_INFO = 0x01, TYPE_DEBUG = 0x02, TYPE_ERROR = 0x10, TYPE_FAULT = 0x11 };

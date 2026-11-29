@@ -672,10 +672,41 @@ static pthread_cond_t init_done = PTHREAD_COND_INITIALIZER;
 
 static uint32_t rt_flags(struct fclass_rt *rt) { return __atomic_load_n(&rt->flags, __ATOMIC_ACQUIRE); }
 
+/* A Swift class whose stored properties' sizes come from other libraries
+ * (an enum holding a Foundation value, say) is laid out by Swift's runtime
+ * the first time it is used: on a Mac the Objective-C runtime calls the
+ * function its description names for this before the class is used, and
+ * the function hands the laid-out class back through
+ * _objc_realizeClassFromSwift. Until then its size is the compiler's
+ * placeholder, too small for its objects (freemac 1.278). */
+typedef Class (*swift_metadata_initializer)(Class cls, void *arg);
+
+static void swift_initialize_class(Class cls)
+{
+    LOCK();
+    struct fclass_rt *rt = class_rt(cls);
+    if (rt->flags & (RT_META | RT_SWIFT_INIT)) {
+        UNLOCK();
+        return;
+    }
+    rt->flags |= RT_SWIFT_INIT;
+    const struct c_class_ro *ro = (const void *)(cls->bits & ~(uintptr_t)7);
+    swift_metadata_initializer init = NULL;
+    if (ro && (ro->flags & RO_HAS_SWIFT_INITIALIZER) && (cls->bits & 3))
+        init = *(swift_metadata_initializer const *)(ro + 1);
+    UNLOCK();
+    if (init) {
+        if (ferry_verbose)
+            fprintf(stderr, "ferry: Swift lays out the class %s\n", rt->name);
+        init(cls, NULL);
+    }
+}
+
 static void initialize_class(Class cls)
 {
     if (cls->superclass)
         initialize_class(cls->superclass);
+    swift_initialize_class(cls);
     LOCK();
     struct fclass_rt *rt = class_rt(cls);
     if (rt->flags & RT_INITIALIZED) {
@@ -900,8 +931,14 @@ static void reslide_ivars(Class cls)
         }
         diff = super_size - start;
         diff = (diff + max_align - 1) & ~(max_align - 1);
-        /* offsets already past the superclass were moved before */
+        /* offsets already past the superclass were moved before. Those
+         * that aren't were laid out again by Swift's runtime, from where it
+         * thought the superclass ended (its description's size, which may
+         * be short of Ferry's), so they move as far as puts the first of
+         * them past it (freemac 1.278). */
         if (lowest != UINT32_MAX && lowest < super_size) {
+            diff = super_size - lowest;
+            diff = (diff + max_align - 1) & ~(max_align - 1);
             for (uint32_t i = 0; i < il->count; i++) {
                 const struct c_ivar *iv = (const void *)((const uint8_t *)(il + 1) + i * il->entsize);
                 if (iv->offset) {

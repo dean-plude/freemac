@@ -19,6 +19,8 @@ typedef struct os_log_s *os_log_t;
  * The C calls keep taking os_log_t. */
 #include <objc/NSObject.h>
 @interface OS_os_log : NSObject
+- (instancetype)initWithSubsystem:(const char *)subsystem category:(const char *)category
+    __attribute__((swift_name("init(__subsystem:category:)")));
 @end
 typedef uint8_t os_log_type_t __attribute__((swift_wrapper(struct)));
 static inline os_log_t _ferry_os_log_ref(OS_os_log *log) { return (__bridge os_log_t)log; }

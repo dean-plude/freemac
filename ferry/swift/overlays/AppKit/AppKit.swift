@@ -249,3 +249,11 @@ extension CGRect {
         NSFrameRectWithWidthUsingOperation(self, width, operation)
     }
 }
+
+// A file's icon among its resource values (freemac 1.278, NetNewsWire):
+// on a Mac an NSImage, which the effectiveIconKey value holds when asked for.
+extension URLResourceValues {
+    public var effectiveIcon: AnyObject? {
+        allValues[URLResourceKey(rawValue: "NSURLEffectiveIconKey")].map { $0 as AnyObject }
+    }
+}

@@ -678,6 +678,10 @@ module os [system] {
         header "os/log.h"
         export *
     }
+    module lock {
+        header "os/lock.h"
+        export *
+    }
 }
 
 module Darwin [system] {

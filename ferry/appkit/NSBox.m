@@ -185,9 +185,11 @@
     NSColor *_fill, *_borderColor;
     CGFloat _borderWidth, _radius;
     NSBorderType _borderType;
+    BOOL _vertical;     /* a separator drawn up and down: taller than wide when made */
 }
 - (void)_setUp
 {
+    _vertical = [self frame].size.height > [self frame].size.width;
     _title = [@"Title" copy];
     _position = NSAtTop;
     _margins = NSMakeSize(5, 5);
@@ -356,6 +358,16 @@
         u = NSUnionRect(u, [v frame]);
     if (_content)
         [self setFrameFromContentFrame:[self convertRect:NSMakeRect(0, 0, NSMaxX(u), NSMaxY(u)) fromView:_content]];
+}
+/* A separator is one point thick and as long as its constraints make it, so
+ * that a line under a header doesn't stretch to fill the space below it
+ * (freemac 1.278, NetNewsWire's timeline). Its direction is the one it was
+ * made in, as the frame may grow either way later. */
+- (NSSize)intrinsicContentSize
+{
+    if (_type == NSBoxSeparator)
+        return _vertical ? NSMakeSize(1, NSViewNoIntrinsicMetric) : NSMakeSize(NSViewNoIntrinsicMetric, 1);
+    return [super intrinsicContentSize];
 }
 - (void)resizeSubviewsWithOldSize:(NSSize)old
 {

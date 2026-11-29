@@ -1,0 +1,9 @@
+set: sum 10, even 2 (a set), stopped after 2
+window identifier: MainWindow
+restorable state: key paths 0
+activity: article-1, prediction 1
+saved activities deleted: 1
+group container: yes
+separators: across -1 x 1, upright 1 x -1
+label: three lines as tall as three short ones 1, all lines taller 1
+exit=0

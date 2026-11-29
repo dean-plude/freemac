@@ -322,6 +322,14 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
  * Mac's title bar does. */
 /* A Mac shows a subtitle (macOS 11) under the title in the title bar; the
  * desktop's title bar has one line, so it follows the title there. */
+/* A window's identifier (NSUserInterfaceItemIdentification), which a
+ * storyboard sets and an app restores its windows by (freemac 1.278). */
+static char identifier_key;
+- (NSUserInterfaceItemIdentifier)identifier { return objc_getAssociatedObject(self, &identifier_key); }
+- (void)setIdentifier:(NSUserInterfaceItemIdentifier)identifier
+{
+    objc_setAssociatedObject(self, &identifier_key, identifier, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
 static char subtitle_key;
 - (NSString *)subtitle { return objc_getAssociatedObject(self, &subtitle_key) ?: @""; }
 - (void)setSubtitle:(NSString *)subtitle
