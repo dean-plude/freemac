@@ -2028,6 +2028,10 @@ enum {
 }
 - (NSRect)frameOfCellAtColumn:(NSInteger)column row:(NSInteger)row
 {
+    if (column == -1) {    /* a full-width cell: the row, less the spacing */
+        NSRect rr = [self rectOfRow:row];
+        return NSIsEmptyRect(rr) ? NSZeroRect : NSInsetRect(rr, floor(_spacing.width / 2), floor(_spacing.height / 2));
+    }
     NSRect rr = [self rectOfRow:row], cr = [self rectOfColumn:column];
     if (NSIsEmptyRect(rr) || cr.size.width <= 0)
         return NSZeroRect;
@@ -2985,6 +2989,41 @@ enum {
         [NSApp sendAction:[cell action] to:[cell target] from:self];
     return YES;
 }
+/* A press on a part of a cell that tracks the mouse itself (a cell's
+ * button, as its -hitTestForEvent:inRect:ofView: says) goes to the cell's
+ * -trackMouse:inRect:ofView:untilMouseUp:, and the selection stays as it
+ * was, as on a Mac (freemac 1.275: Transmission's pause and reveal buttons
+ * inside each torrent's row). Check boxes keep their own handling. */
+- (BOOL)_trackCellWithEvent:(NSEvent *)e row:(NSInteger)row column:(NSInteger)column
+{
+    if ([self _delegateMakesViews] || [e clickCount] != 1 || row < 0)
+        return NO;
+    NSCell *cell = [self _fullWidthCellForRow:row];
+    NSTableColumn *col = nil;
+    NSRect f;
+    if (cell) {
+        cell = [self _preparedFullWidthCell:cell row:row];
+        f = [self frameOfCellAtColumn:-1 row:row];
+    } else {
+        if (column < 0)
+            return NO;
+        cell = [self preparedCellAtColumn:column row:row];
+        if (!cell || [cell isKindOfClass:[NSButtonCell class]])
+            return NO;
+        col = [_columns objectAtIndex:(NSUInteger)column];
+        f = [self frameOfCellAtColumn:column row:row];
+    }
+    if (!([cell hitTestForEvent:e inRect:f ofView:self] & NSCellHitTrackableArea))
+        return NO;
+    if ([_delegate respondsToSelector:@selector(tableView:shouldTrackCell:forTableColumn:row:)] &&
+        ![_delegate tableView:self shouldTrackCell:cell forTableColumn:col row:row])
+        return NO;
+    [cell retain];
+    [cell trackMouse:e inRect:f ofView:self untilMouseUp:[[cell class] prefersTrackingUntilMouseUp]];
+    [cell release];
+    [self setNeedsDisplayInRect:f];
+    return YES;
+}
 - (void)mouseDown:(NSEvent *)e
 {
     NSPoint p = [self convertPoint:[e locationInWindow] fromView:nil];
@@ -2996,6 +3035,8 @@ enum {
         [[self window] makeFirstResponder:self];
     _editedOnClick = NO;
     if ([self _handleMouseDown:e row:row column:column point:p])
+        return;
+    if ([self _trackCellWithEvent:e row:row column:column])
         return;
     /* a double click on an editable cell of a selected row edits it, and
      * sends neither the double action nor the action */
@@ -3636,8 +3677,31 @@ enum {
                                      NSCompositingOperationSourceOver);
         }
 }
+/* A full-width cell: a cell-based table's delegate, asked for the cell of no
+ * column, can give one cell that draws the whole row, as Transmission's
+ * torrent list does (freemac 1.275). Column -1 names it, as on a Mac. */
+- (NSCell *)_fullWidthCellForRow:(NSInteger)row
+{
+    if ([self _delegateMakesViews] || row < 0 || row >= [self numberOfRows])
+        return nil;
+    return [self _delegateCellForColumn:nil row:row];
+}
+- (NSCell *)_preparedFullWidthCell:(NSCell *)cell row:(NSInteger)row
+{
+    [cell setObjectValue:[self _objectValueForColumn:nil row:row]];
+    [cell setControlView:self];
+    [cell setBackgroundStyle:[self isRowSelected:row] && [self _isEmphasized] && _highlight != NSTableViewSelectionHighlightStyleNone
+                                 ? NSBackgroundStyleEmphasized
+                                 : NSBackgroundStyleNormal];
+    [self _willDisplayCell:cell column:nil row:row];
+    return cell;
+}
 - (NSCell *)preparedCellAtColumn:(NSInteger)column row:(NSInteger)row
 {
+    if (column == -1) {
+        NSCell *full = [self _fullWidthCellForRow:row];
+        return full ? [self _preparedFullWidthCell:full row:row] : nil;
+    }
     if (column < 0 || column >= (NSInteger)[_columns count] || row < 0 || row >= [self numberOfRows])
         return nil;
     NSTableColumn *c = [_columns objectAtIndex:(NSUInteger)column];
@@ -3659,6 +3723,14 @@ enum {
 }
 - (void)drawRow:(NSInteger)row clipRect:(NSRect)clip
 {
+    NSCell *full = [self _fullWidthCellForRow:row];
+    if (full) {
+        NSRect f = [self frameOfCellAtColumn:-1 row:row];
+        if (!NSIsEmptyRect(f) && NSIntersectsRect(f, clip))
+            [[self _preparedFullWidthCell:full row:row] drawWithFrame:f inView:self];
+        [self _drawDecorationsForRow:row];
+        return;
+    }
     for (NSUInteger i = 0; i < [_columns count]; i++) {
         if ([[_columns objectAtIndex:i] isHidden])
             continue;

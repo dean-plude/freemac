@@ -56,6 +56,8 @@ int statfs(const char *path, struct statfs *buf) __FERRY_INODE64(statfs);
 int fstatfs(int fd, struct statfs *buf) __FERRY_INODE64(fstatfs);
 /* the mounted volumes; with no buffer, how many */
 int getfsstat(struct statfs *buf, int bufsize, int mode) __FERRY_INODE64(getfsstat);
+/* the same, in a buffer the system keeps (reused by the next call); how many */
+int getmntinfo(struct statfs **mntbufp, int mode) __FERRY_INODE64(getmntinfo);
 
 __FERRY_END
 #endif

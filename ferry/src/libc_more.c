@@ -921,6 +921,29 @@ static int mac_getfsstat64(struct mac_statfs *buf, int bufsize, int mode)
     return buf && count > room ? room : count;
 }
 
+/* getmntinfo: the same list, in a buffer the library keeps and reuses on
+ * the next call, as on a Mac (Transmission looks up the disk a download
+ * goes to with it, freemac 1.275). */
+static int mac_getmntinfo64(struct mac_statfs **out, int mode)
+{
+    static struct mac_statfs *kept;
+    static int room;
+    int n = mac_getfsstat64(NULL, 0, mode);
+    if (n < 0)
+        return 0;
+    if (n > room) {
+        struct mac_statfs *more = realloc(kept, (size_t)(n + 4) * sizeof *kept);
+        if (!more)
+            return 0;
+        kept = more;
+        room = n + 4;
+    }
+    n = mac_getfsstat64(kept, room * (int)sizeof *kept, mode);
+    if (out)
+        *out = kept;
+    return n < 0 ? 0 : n;
+}
+
 /* ---- classifying numbers -------------------------------------------------------------- */
 
 /* What <math.h>'s fpclassify, isfinite, isinf, isnan, isnormal and signbit
@@ -1374,6 +1397,8 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"fstatfs64", mac_fstatfs64},
     {"getfsstat$INODE64", mac_getfsstat64},
     {"getfsstat64", mac_getfsstat64},
+    {"getmntinfo$INODE64", mac_getmntinfo64},
+    {"getmntinfo64", mac_getmntinfo64},
     {"regcomp", mac_regcomp},
     {"regexec", mac_regexec},
     {"regfree", mac_regfree},

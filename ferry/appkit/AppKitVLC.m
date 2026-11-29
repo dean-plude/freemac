@@ -128,6 +128,47 @@ static char direction_key;
 - (void)stopTracking:(NSPoint)lastPoint at:(NSPoint)stopPoint inView:(NSView *)controlView mouseIsUp:(BOOL)flag
 {
 }
++ (BOOL)prefersTrackingUntilMouseUp { return NO; }
+/* As Apple documents it: the cell lights up while the mouse is in it, is
+ * told as the mouse goes down, moves and comes up, and a release inside it
+ * sends its action (freemac 1.275: a table's cells are tracked so). */
+- (BOOL)trackMouse:(NSEvent *)event inRect:(NSRect)cellFrame ofView:(NSView *)controlView untilMouseUp:(BOOL)flag
+{
+    BOOL flipped = [controlView isFlipped];
+    NSPoint start = [controlView convertPoint:[event locationInWindow] fromView:nil], last = start;
+    if (![self startTrackingAt:start inView:controlView])
+        return NO;
+    [self highlight:YES withFrame:cellFrame inView:controlView];
+    NSWindow *w = [controlView window];
+    BOOL up = NO, inside = YES;
+    while (w) {
+        NSEvent *e = [w nextEventMatchingMask:NSEventMaskLeftMouseUp | NSEventMaskLeftMouseDragged];
+        if (!e)
+            break;
+        NSPoint p = [controlView convertPoint:[e locationInWindow] fromView:nil];
+        inside = NSMouseInRect(p, cellFrame, flipped);
+        if ([e type] == NSEventTypeLeftMouseUp) {
+            up = YES;
+            last = p;
+            break;
+        }
+        [self highlight:inside withFrame:cellFrame inView:controlView];
+        if (!inside && !flag) {
+            last = p;
+            break;
+        }
+        if (![self continueTracking:last at:p inView:controlView]) {
+            last = p;
+            break;
+        }
+        last = p;
+    }
+    [self highlight:NO withFrame:cellFrame inView:controlView];
+    [self stopTracking:last at:last inView:controlView mouseIsUp:up];
+    if (up && inside && [self action])
+        [NSApp sendAction:[self action] to:[self target] from:controlView];
+    return up;
+}
 - (NSUserInterfaceLayoutDirection)userInterfaceLayoutDirection
 {
     NSNumber *d = assoc(self, &direction_key);

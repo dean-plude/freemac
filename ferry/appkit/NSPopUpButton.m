@@ -87,15 +87,33 @@ static BOOL choosable(NSMenuItem *item)
     return item && [item isEnabled] && ![item isHidden] && ![item isSeparatorItem] && ![item hasSubmenu];
 }
 
+/* An item the highlight can rest on: one that can be chosen, or one whose
+ * submenu opens from it. */
+static BOOL highlightable(NSMenuItem *item)
+{
+    return item && [item isEnabled] && ![item isHidden] && ![item isSeparatorItem];
+}
+
+enum { MENU_ARROW = 18, MENU_SUB_OVERLAP = 4 };
+
+@interface AMenuView () <AMenuOwner>
+@end
+
 @implementation AMenuView {
     NSMenu *_menu;
     id<AMenuOwner> _owner;
     NSFont *_font;
-    NSRect _menuRect;
+    NSRect _menuRect, _visible;
     NSInteger _first, _highlighted;
-    BOOL _dragged, _pressedInMenu, _done;
+    BOOL _dragged, _pressedInMenu, _done, _scrollable;
     NSMutableArray *_rows;     /* NSValue: each item's row in window coordinates, empty when not shown */
+    NSMutableArray *_heights;  /* NSNumber: each item's height, 0 when not shown */
     NSMutableString *_typed;
+    CGFloat _content, _scroll;  /* the rows' whole height, and how far they are scrolled up */
+    NSTimer *_scrollTimer;
+    NSInteger _scrollDir;
+    AMenuView *_sub;           /* an open submenu, drawn over this one */
+    AMenuView *_parentMenu;    /* the menu this one is a submenu of */
 }
 
 + (AMenuView *)openMenu:(NSMenu *)menu forView:(NSView *)view rect:(NSRect)rect alignItem:(NSInteger)aligned
@@ -120,8 +138,10 @@ static BOOL choosable(NSMenuItem *item)
     m->_highlighted = -1;
     m->_typed = [[NSMutableString alloc] init];
     [m _layoutFor:[view convertRect:rect toView:nil] aligned:aligned window:size];
-    if (aligned >= 0 && choosable([menu itemAtIndex:aligned]))
+    if (aligned >= 0 && choosable([menu itemAtIndex:aligned])) {
         m->_highlighted = aligned;
+        [m _reveal:aligned];
+    }
     [w _setOverlayView:m];
     [[NSNotificationCenter defaultCenter] postNotificationName:NSMenuDidBeginTrackingNotification object:menu];
     return m;
@@ -129,9 +149,13 @@ static BOOL choosable(NSMenuItem *item)
 
 - (void)dealloc
 {
+    [_scrollTimer invalidate];
+    [_scrollTimer release];
+    [_sub release];
     [_menu release];
     [_font release];
     [_rows release];
+    [_heights release];
     [_typed release];
     [super dealloc];
 }
@@ -140,6 +164,9 @@ static BOOL choosable(NSMenuItem *item)
 - (NSInteger)highlightedIndex { return _highlighted; }
 - (NSRect)menuRect { return _menuRect; }
 - (BOOL)isOpaque { return NO; }
+/* every event in the window comes here first: an open submenu is reached
+ * through its parent */
+- (NSView *)hitTest:(NSPoint)p { return self; }
 
 - (NSAttributedString *)_titleOf:(NSMenuItem *)item color:(NSColor *)color
 {
@@ -148,36 +175,48 @@ static BOOL choosable(NSMenuItem *item)
 
 /* The rows, top to bottom, and where the panel goes: with an item lined
  * up over rect (its title where a pop-up button draws its own), or below
- * rect; then moved, if need be, to stay inside the window. */
+ * rect; then moved, if need be, to stay inside the window. A menu taller
+ * than its window gets scroll arrows, as a Mac's does at a screen's edge
+ * (freemac 1.275: Transmission's context menu ran out of its window).
+ * A submenu goes beside its item (rect), or to the left when the right has
+ * no room. */
 - (void)_layoutFor:(NSRect)rect aligned:(NSInteger)aligned window:(NSSize)win
 {
     NSInteger n = [_menu numberOfItems];
     CGFloat width = 0, height = 2 * MENU_PAD, alignedOffset = -1;
-    CGFloat heights[n > 0 ? n : 1];
+    [_heights release];
+    _heights = [[NSMutableArray alloc] init];
     for (NSInteger i = 0; i < n; i++) {
         NSMenuItem *item = [_menu itemAtIndex:i];
-        heights[i] = 0;
-        if (i < _first || [item isHidden])
-            continue;
-        if (i == aligned)
-            alignedOffset = height - MENU_PAD + MENU_ROW / 2.0;
-        if ([item isSeparatorItem]) {
-            heights[i] = MENU_SEPARATOR;
-        } else {
-            heights[i] = MENU_ROW;
-            CGFloat w = ceil(ALineSize([self _titleOf:item color:nil], NULL, NULL).width);
-            if ([item image])
-                w += fmin([[item image] size].width, 16) + 4;
-            w += 10 * [item indentationLevel];
-            if ([item hasSubmenu])
-                w += 14;
-            width = fmax(width, w);
+        CGFloat h = 0;
+        if (i >= _first && ![item isHidden]) {
+            if (i == aligned)
+                alignedOffset = height - MENU_PAD + MENU_ROW / 2.0;
+            if ([item isSeparatorItem]) {
+                h = MENU_SEPARATOR;
+            } else {
+                h = MENU_ROW;
+                CGFloat w = ceil(ALineSize([self _titleOf:item color:nil], NULL, NULL).width);
+                if ([item image])
+                    w += fmin([[item image] size].width, 16) + 4;
+                w += 10 * [item indentationLevel];
+                if ([item hasSubmenu])
+                    w += 14;
+                width = fmax(width, w);
+            }
         }
-        height += heights[i];
+        [_heights addObject:@(h)];
+        height += h;
     }
+    _content = height - 2 * MENU_PAD;
     width += 2 * MENU_PAD + MENU_INDENT + MENU_RIGHT;
     NSRect r;
-    if (aligned >= 0 && alignedOffset >= 0) {
+    if (_parentMenu) {
+        width = fmax(width, 120);
+        r = NSMakeRect(NSMaxX(rect) - MENU_SUB_OVERLAP, NSMaxY(rect) + MENU_PAD - height, width, height);
+        if (NSMaxX(r) > win.width && rect.origin.x - width + MENU_SUB_OVERLAP >= 0)
+            r.origin.x = rect.origin.x - width + MENU_SUB_OVERLAP;
+    } else if (aligned >= 0 && alignedOffset >= 0) {
         /* a pop-up list: the item's title over the button's (8 points in
          * from the bezel), the item's row on the button's middle */
         CGFloat x = rect.origin.x + 8 - MENU_PAD - MENU_INDENT;
@@ -193,23 +232,74 @@ static BOOL choosable(NSMenuItem *item)
         r.origin.x = win.width - r.size.width;
     if (r.origin.x < 0)
         r.origin.x = 0;
+    _scrollable = r.size.height > win.height;
+    if (_scrollable)
+        r = NSMakeRect(r.origin.x, 0, r.size.width, win.height);
     if (NSMaxY(r) > win.height)
         r.origin.y = win.height - r.size.height;
-    if (r.origin.y < 0)     /* taller than the window: its top shows */
-        r.origin.y = r.size.height > win.height ? win.height - r.size.height : 0;
+    if (r.origin.y < 0)
+        r.origin.y = 0;
     r = NSMakeRect(round(r.origin.x), round(r.origin.y), round(r.size.width), round(r.size.height));
     _menuRect = r;
+    _scroll = 0;
+    [self _placeRows];
+}
+
+/* how far the rows scroll: the bottom row above the panel's bottom edge,
+ * with the top arrow showing */
+- (CGFloat)_maxScroll
+{
+    return _scrollable ? fmax(0, _content + MENU_ARROW - (_menuRect.size.height - 2 * MENU_PAD)) : 0;
+}
+
+- (void)_placeRows
+{
+    _scroll = fmax(0, fmin(_scroll, [self _maxScroll]));
+    NSRect r = _menuRect;
+    CGFloat top = NSMaxY(r) - MENU_PAD, bottom = r.origin.y + MENU_PAD;
+    if (_scrollable && _scroll > 0)
+        top -= MENU_ARROW;
+    if (_scrollable && _scroll < [self _maxScroll])
+        bottom += MENU_ARROW;
+    _visible = NSMakeRect(r.origin.x, bottom, r.size.width, top - bottom);
     [_rows release];
     _rows = [[NSMutableArray alloc] init];
-    CGFloat y = NSMaxY(r) - MENU_PAD;
-    for (NSInteger i = 0; i < n; i++) {
-        if (heights[i] <= 0) {
+    CGFloat y = NSMaxY(r) - MENU_PAD + _scroll;
+    for (NSNumber *h in _heights) {
+        CGFloat height = [h doubleValue];
+        if (height <= 0) {
             [_rows addObject:[NSValue valueWithRect:NSZeroRect]];
             continue;
         }
-        y -= heights[i];
-        [_rows addObject:[NSValue valueWithRect:NSMakeRect(r.origin.x + MENU_PAD, y, r.size.width - 2 * MENU_PAD,
-                                                           heights[i])]];
+        y -= height;
+        [_rows addObject:[NSValue valueWithRect:NSMakeRect(r.origin.x + MENU_PAD, y, r.size.width - 2 * MENU_PAD, height)]];
+    }
+}
+
+- (void)_scrollBy:(CGFloat)dy
+{
+    CGFloat old = _scroll;
+    _scroll += dy;
+    [self _placeRows];
+    if (_scroll != old) {
+        [_sub _closeQuietly];
+        [self setNeedsDisplay:YES];
+    }
+}
+
+/* scrolls so the item's row is wholly in view */
+- (void)_reveal:(NSInteger)index
+{
+    if (!_scrollable || index < 0 || index >= (NSInteger)[_rows count])
+        return;
+    for (int pass = 0; pass < 2; pass++) {   /* the arrows come and go as it scrolls */
+        NSRect row = [_rows[index] rectValue];
+        if (row.size.height <= 0)
+            return;
+        if (NSMaxY(row) > NSMaxY(_visible))
+            [self _scrollBy:-(NSMaxY(row) - NSMaxY(_visible))];
+        else if (row.origin.y < _visible.origin.y)
+            [self _scrollBy:_visible.origin.y - row.origin.y];
     }
 }
 
@@ -220,6 +310,8 @@ static BOOL choosable(NSMenuItem *item)
 
 - (NSInteger)_itemAt:(NSPoint)p
 {
+    if (!NSPointInRect(p, _visible))
+        return -1;
     for (NSInteger i = 0; i < (NSInteger)[_rows count]; i++) {
         NSRect r = [_rows[i] rectValue];
         if (r.size.height > 0 && NSPointInRect(p, r))
@@ -230,11 +322,84 @@ static BOOL choosable(NSMenuItem *item)
 
 - (void)highlightItemAtIndex:(NSInteger)index
 {
-    if (index >= 0 && !choosable([_menu itemAtIndex:index]))
+    if (index >= 0 && !highlightable([_menu itemAtIndex:index]))
         index = -1;
     if (index == _highlighted)
         return;
     _highlighted = index;
+    if (_sub && (index < 0 || [[_menu itemAtIndex:index] submenu] != [_sub menu]))
+        [_sub _closeQuietly];
+    [self _reveal:index];
+    [self setNeedsDisplay:YES];
+}
+
+/* ---- submenus ---- */
+
+/* The point is in this menu's panel, or in an open submenu's. */
+- (BOOL)_containsPoint:(NSPoint)p
+{
+    return NSPointInRect(p, _menuRect) || (_sub && [_sub _containsPoint:p]);
+}
+
+- (void)_openSubmenuAt:(NSInteger)index
+{
+    NSMenuItem *item = index >= 0 && index < [_menu numberOfItems] ? [_menu itemAtIndex:index] : nil;
+    NSMenu *submenu = [item submenu];
+    if (!submenu || ![item isEnabled] || (_sub && [_sub menu] == submenu))
+        return;
+    [_sub _closeQuietly];
+    prepare_menu(submenu);
+    id delegate = [submenu delegate];
+    if ([delegate respondsToSelector:@selector(menuWillOpen:)])
+        [delegate menuWillOpen:submenu];
+    AMenuView *m = [[AMenuView alloc] initWithFrame:[self bounds]];
+    m->_menu = [submenu retain];
+    m->_owner = self;
+    m->_parentMenu = self;
+    m->_font = [_font retain];
+    m->_highlighted = -1;
+    m->_typed = [[NSMutableString alloc] init];
+    [m _layoutFor:[self rectOfItemAtIndex:index] aligned:-1 window:[self bounds].size];
+    _sub = m;
+    [self addSubview:m];
+    [m setNeedsDisplay:YES];
+}
+
+/* The submenu closes without a choice (the highlight moved off its item,
+ * or Left Arrow). */
+- (void)_closeQuietly
+{
+    if (_done)
+        return;
+    _done = YES;
+    [self retain];
+    [_sub _closeQuietly];
+    [self _stopScrolling];
+    id delegate = [_menu delegate];
+    if ([delegate respondsToSelector:@selector(menuDidClose:)])
+        [delegate menuDidClose:_menu];
+    AMenuView *parent = _parentMenu;
+    [[parent retain] autorelease];
+    [self removeFromSuperview];
+    if (parent && parent->_sub == self) {
+        parent->_sub = nil;
+        [self release];
+        [parent setNeedsDisplay:YES];
+    }
+    [self release];
+}
+
+- (AMenuView *)_rootMenu { return _parentMenu ? [_parentMenu _rootMenu] : self; }
+
+/* a submenu's choice closes the whole menu with it */
+- (void)_menuView:(AMenuView *)menu didChooseItem:(NSMenuItem *)item
+{
+    if (menu == _sub) {
+        _sub = nil;
+        [menu autorelease];
+    }
+    if (item)
+        [self _closeWith:item];
     [self setNeedsDisplay:YES];
 }
 
@@ -246,6 +411,8 @@ static BOOL choosable(NSMenuItem *item)
         return;
     _done = YES;
     [self retain];
+    [_sub _closeQuietly];
+    [self _stopScrolling];
     NSWindow *w = [self window];
     if ([w _overlayView] == self) {
         [w _setOverlayView:nil];
@@ -255,58 +422,167 @@ static BOOL choosable(NSMenuItem *item)
     id delegate = [_menu delegate];
     if ([delegate respondsToSelector:@selector(menuDidClose:)])
         [delegate menuDidClose:_menu];
-    [[NSNotificationCenter defaultCenter] postNotificationName:NSMenuDidEndTrackingNotification object:_menu];
+    if (_parentMenu)
+        [self removeFromSuperview];
+    else
+        [[NSNotificationCenter defaultCenter] postNotificationName:NSMenuDidEndTrackingNotification object:_menu];
     [_owner _menuView:self didChooseItem:item];
     [self release];
 }
 - (void)chooseHighlightedItem
 {
-    NSMenuItem *item = [_menu itemAtIndex:_highlighted];
-    if (choosable(item))
+    NSMenuItem *item = _highlighted >= 0 && _highlighted < [_menu numberOfItems] ? [_menu itemAtIndex:_highlighted] : nil;
+    if ([item hasSubmenu]) {
+        [self _openSubmenuAt:_highlighted];
+        [_sub _step:1];
+    } else if (choosable(item)) {
         [self _closeWith:item];
+    }
 }
-- (void)dismiss { [self _closeWith:nil]; }
+- (void)dismiss
+{
+    if (_parentMenu)
+        [[self _rootMenu] dismiss];
+    else
+        [self _closeWith:nil];
+}
+
+/* ---- scrolling ---- */
+
+- (void)_stopScrolling
+{
+    [_scrollTimer invalidate];
+    [_scrollTimer release];
+    _scrollTimer = nil;
+    _scrollDir = 0;
+}
+- (void)_scrollTick:(NSTimer *)t
+{
+    [self _scrollBy:_scrollDir * 6];
+    if (_scroll <= 0 || _scroll >= [self _maxScroll])
+        [self _stopScrolling];
+}
+/* Resting the mouse on an arrow scrolls that way. */
+- (void)_scrollForPoint:(NSPoint)p
+{
+    NSInteger dir = 0;
+    if (_scrollable && NSPointInRect(p, _menuRect)) {
+        if (p.y >= NSMaxY(_visible) && _scroll > 0)
+            dir = -1;
+        else if (p.y < _visible.origin.y && _scroll < [self _maxScroll])
+            dir = 1;
+    }
+    if (dir == _scrollDir)
+        return;
+    [self _stopScrolling];
+    if (!dir)
+        return;
+    _scrollDir = dir;
+    _scrollTimer = [[NSTimer timerWithTimeInterval:0.03 target:self selector:@selector(_scrollTick:) userInfo:nil
+                                           repeats:YES] retain];
+    [[NSRunLoop currentRunLoop] addTimer:_scrollTimer forMode:NSRunLoopCommonModes];
+    [[NSRunLoop currentRunLoop] addTimer:_scrollTimer forMode:NSEventTrackingRunLoopMode];
+}
 
 /* ---- the mouse ---- */
 
 - (NSPoint)_point:(NSEvent *)e { return [self convertPoint:[e locationInWindow] fromView:nil]; }
 
+/* the open submenu the point is in, if any */
+- (AMenuView *)_subFor:(NSPoint)p { return _sub && [_sub _containsPoint:p] ? _sub : nil; }
+
+/* the mouse is on an item: it is highlighted, and its submenu opens */
+- (void)_track:(NSPoint)p
+{
+    [self _scrollForPoint:p];
+    NSInteger i = [self _itemAt:p];
+    if (i < 0 && _sub)
+        return;             /* on the way to the open submenu */
+    [self highlightItemAtIndex:i];
+    if (i >= 0 && i == _highlighted && [[_menu itemAtIndex:i] hasSubmenu])
+        [self _openSubmenuAt:i];
+}
+
 - (void)mouseDown:(NSEvent *)e
 {
     NSPoint p = [self _point:e];
+    AMenuView *sub = [self _subFor:p];
+    if (sub) {
+        [sub mouseDown:e];
+        return;
+    }
     if (!NSPointInRect(p, _menuRect)) {
         [self dismiss];
         return;
     }
     _pressedInMenu = YES;
-    [self highlightItemAtIndex:[self _itemAt:p]];
+    [self _track:p];
 }
 - (void)rightMouseDown:(NSEvent *)e { [self mouseDown:e]; }
 - (void)mouseDragged:(NSEvent *)e
 {
     _dragged = YES;
-    [self highlightItemAtIndex:[self _itemAt:[self _point:e]]];
+    NSPoint p = [self _point:e];
+    AMenuView *sub = [self _subFor:p];
+    if (sub) {
+        sub->_dragged = YES;
+        [sub mouseDragged:e];
+        return;
+    }
+    [self _track:p];
 }
-- (void)mouseMoved:(NSEvent *)e { [self highlightItemAtIndex:[self _itemAt:[self _point:e]]]; }
+- (void)rightMouseDragged:(NSEvent *)e { [self mouseDragged:e]; }
+- (void)mouseMoved:(NSEvent *)e
+{
+    NSPoint p = [self _point:e];
+    AMenuView *sub = [self _subFor:p];
+    if (sub)
+        [sub mouseMoved:e];
+    else
+        [self _track:p];
+}
 /* Releasing on an item chooses it, after a drag or a press in the menu.
  * The release of the click that opened the menu, with no drag, leaves it
- * open; after a drag, a release outside it closes it. */
+ * open; after a drag, a release outside it closes it. A release on an
+ * item with a submenu leaves the submenu open. */
 - (void)mouseUp:(NSEvent *)e
 {
     NSPoint p = [self _point:e];
+    AMenuView *sub = [self _subFor:p];
+    if (sub) {
+        if (_dragged || _pressedInMenu)
+            sub->_dragged = YES;
+        [sub mouseUp:e];
+        return;
+    }
     NSInteger i = [self _itemAt:p];
     if (i >= 0 && (_dragged || _pressedInMenu)) {
         [self highlightItemAtIndex:i];
-        if (_highlighted == i) {
+        if (_highlighted == i && ![[_menu itemAtIndex:i] hasSubmenu]) {
             [self chooseHighlightedItem];
             return;
         }
     }
-    if (_dragged && !NSPointInRect(p, _menuRect))
-        [self dismiss];
+    if (_dragged && ![self _containsPoint:p])
+        [[self _rootMenu] dismiss];
     _dragged = _pressedInMenu = NO;
 }
-- (void)scrollWheel:(NSEvent *)e {}
+- (void)rightMouseUp:(NSEvent *)e { [self mouseUp:e]; }
+- (void)scrollWheel:(NSEvent *)e
+{
+    NSPoint p = [self _point:e];
+    AMenuView *sub = [self _subFor:p];
+    if (sub) {
+        [sub scrollWheel:e];
+        return;
+    }
+    if (!_scrollable)
+        return;
+    CGFloat dy = [e scrollingDeltaY];
+    if (![e hasPreciseScrollingDeltas])
+        dy *= MENU_ROW;
+    [self _scrollBy:-dy];
+}
 
 /* ---- the keyboard ---- */
 
@@ -322,7 +598,7 @@ static BOOL choosable(NSMenuItem *item)
         i = i < 0 ? (dir > 0 ? _first : n - 1) : i + dir;
         if (i < _first || i >= n)
             return;          /* stops at the ends, as a Mac's menus do */
-        if (choosable([_menu itemAtIndex:i])) {
+        if (highlightable([_menu itemAtIndex:i])) {
             [self highlightItemAtIndex:i];
             return;
         }
@@ -340,7 +616,7 @@ static BOOL choosable(NSMenuItem *item)
             if (i < _first)
                 continue;
             NSMenuItem *item = [_menu itemAtIndex:i];
-            if (choosable(item) && [[[item title] lowercaseString] hasPrefix:_typed]) {
+            if (highlightable(item) && [[[item title] lowercaseString] hasPrefix:_typed]) {
                 [self highlightItemAtIndex:i];
                 return;
             }
@@ -352,6 +628,10 @@ static BOOL choosable(NSMenuItem *item)
 
 - (void)keyDown:(NSEvent *)e
 {
+    if (_sub && _sub->_highlighted >= 0) {   /* the keys go to the submenu being used */
+        [_sub keyDown:e];
+        return;
+    }
     NSString *c = [e charactersIgnoringModifiers];
     unichar k = [c length] ? [c characterAtIndex:0] : 0;
     switch (k) {
@@ -360,6 +640,16 @@ static BOOL choosable(NSMenuItem *item)
         break;
     case NSDownArrowFunctionKey:
         [self _step:1];
+        break;
+    case NSRightArrowFunctionKey:
+        if (_highlighted >= 0 && [[_menu itemAtIndex:_highlighted] hasSubmenu]) {
+            [self _openSubmenuAt:_highlighted];
+            [_sub _step:1];
+        }
+        break;
+    case NSLeftArrowFunctionKey:
+        if (_parentMenu)
+            [self _closeQuietly];
         break;
     case '\r':
     case 3:
@@ -392,9 +682,16 @@ static BOOL choosable(NSMenuItem *item)
     CGContextRestoreGState(cg);
     AFillRoundedRect(_menuRect, MENU_RADIUS, nil, [NSColor colorWithWhite:0 alpha:0.14]);
 
+    NSColor *arrow = [NSColor colorWithWhite:0 alpha:0.6];
+    if (_scrollable && NSMaxY(_visible) < NSMaxY(_menuRect) - MENU_PAD)
+        chevron(NSMakeRect(NSMidX(_menuRect) - 5, NSMaxY(_visible) + 6, 10, 5), YES, arrow, 1.5);
+    if (_scrollable && _visible.origin.y > _menuRect.origin.y + MENU_PAD)
+        chevron(NSMakeRect(NSMidX(_menuRect) - 5, _visible.origin.y - 11, 10, 5), NO, arrow, 1.5);
+    CGContextSaveGState(cg);
+    CGContextClipToRect(cg, _visible);
     for (NSInteger i = 0; i < (NSInteger)[_rows count]; i++) {
         NSRect row = [_rows[i] rectValue];
-        if (row.size.height <= 0)
+        if (row.size.height <= 0 || !NSIntersectsRect(row, _visible))
             continue;
         NSMenuItem *item = [_menu itemAtIndex:i];
         if ([item isSeparatorItem]) {
@@ -440,6 +737,7 @@ static BOOL choosable(NSMenuItem *item)
             [p stroke];
         }
     }
+    CGContextRestoreGState(cg);
 }
 @end
 

@@ -1020,6 +1020,12 @@ run_one appkit_control_sizes "$here/appkit/control_sizes.m" "$here/appkit/contro
 # paragraph style's extras, flattened paths, text markers, the desktop picture
 run_one appkit_hammerspoon_calls "$here/appkit/hammerspoon_calls.m" "$here/appkit/hammerspoon_calls.out" -fobjc-arc \
     -framework Cocoa -framework ApplicationServices
+# What Transmission asks for (freemac 1.275): symbols, standard images, a
+# toolbar item's image on its button, NSNotificationQueue, full-width table
+# cells and their tracking, secure coding, Time Machine's exclusions,
+# getmntinfo, and menus taller than their window, with submenus
+run_one appkit_transmission_calls "$here/appkit/transmission_calls.m" "$here/appkit/transmission_calls.out" \
+    -fobjc-arc -framework Cocoa -framework CoreServices
 # NSAccessibility: the names, the protocol's methods and the older API
 run_one appkit_nsaccessibility "$here/appkit/nsaccessibility.m" "$here/appkit/nsaccessibility.out" -fobjc-arc \
     -framework Cocoa -framework ApplicationServices

@@ -1,0 +1,30 @@
+symbols drawn: 19 of 19 (an unknown name gets a stand-in)
+NSShareTemplate: an image
+NSQuickLookTemplate: an image
+NSMultipleDocuments: an image
+NSTrashFull: an image
+NSHomeTemplate: an image
+image set after the view: the button's is it, title shown 0
+view set after the image: the button's is it
+default queue: the same each time 1
+before the run loop: Now
+after it (three coalesced into one): UpdateQueue
+dequeued before posting: 
+full-width cell: the delegate's, "torrent 1", frame 298 wide, rows' height 42
+drawn: torrent 1, torrent 0, torrent 1, torrent 2
+a click in row 2: tracked torrent 2 in 298x40 until up 1
+selection after it: 0 (unchanged)
+secure coding: colour 1, font 1, image 1, shadow 1, paragraph style 1
+a colour back from a secure archive: yes
+excluded from backups: set 0, is 0
+getmntinfo: some volumes 1, the root among them 1
+open: AMenuView, as tall as the window 1
+last item shown 0
+down to 21: its row inside the menu 1
+back up to 1, the submenu's item
+right arrow: a submenu open 1, its menu "Group", highlighted 0
+left arrow: submenu open 0, still on 1
+mouse on Group: submenu open 1, beside the menu 1
+after a click on Red: open 0
+sent: chose Red
+exit=0

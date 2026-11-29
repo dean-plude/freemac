@@ -266,11 +266,24 @@ static BOOL is_space(NSString *ident)
     id image = [(id)_view image];
     return [image isKindOfClass:[NSImage class]] ? image : nil;
 }
+/* An item whose view is a plain button hands it the image, and the button
+ * shows that image alone, as a toolbar's buttons do on a Mac: Transmission
+ * makes its toolbar this way, from buttons that still carry the title
+ * "Button" that a new button starts with (freemac 1.275). */
+static void give_button_image(NSView *view, NSImage *image)
+{
+    if (!image || ![view isKindOfClass:[NSButton class]] || [view isKindOfClass:[NSPopUpButton class]])
+        return;
+    NSButton *b = (NSButton *)view;
+    [b setImage:image];
+    [b setImagePosition:NSImageOnly];
+}
 - (void)setImage:(NSImage *)image
 {
     [image retain];
     [_image release];
     _image = image;
+    give_button_image(_view, image);
     [self _changed];
 }
 - (NSView *)view { return _view; }
@@ -282,6 +295,7 @@ static BOOL is_space(NSString *ident)
     [_view removeFromSuperview];
     [_view release];
     _view = view;
+    give_button_image(view, _image);
     [self _changed];
 }
 - (NSSize)minSize { return _minSize; }
