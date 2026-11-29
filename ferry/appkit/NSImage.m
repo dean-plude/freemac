@@ -178,6 +178,24 @@ static BOOL is_pdf(NSData *data) { return data.length >= 5 && !memcmp(data.bytes
 }
 @end
 
+/* A representation drawn on its own, part of it or with an operation
+ * (freemac 1.NEXT, for Double Commander): drawn as an image holding only
+ * this representation, so it is clipped, flipped and blended as an image is. */
+@implementation NSImageRep (FerryDrawingParts)
+- (BOOL)drawInRect:(NSRect)rect fromRect:(NSRect)from operation:(NSCompositingOperation)op fraction:(CGFloat)f
+    respectFlipped:(BOOL)respect hints:(NSDictionary *)hints
+{
+    NSSize size = [self size];
+    if (size.width <= 0 || size.height <= 0)
+        return NO;
+    NSImage *im = [[NSImage alloc] initWithSize:size];
+    [im addRepresentation:self];
+    [im drawInRect:rect fromRect:from operation:op fraction:f respectFlipped:respect hints:hints];
+    [im release];
+    return YES;
+}
+@end
+
 @implementation NSPDFImageRep {
     NSData *_pdf;
     CGPDFDocumentRef _doc;

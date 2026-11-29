@@ -513,9 +513,63 @@ static int font_stat(const char *path, struct stat *s, int follow)
     const char *p = ferry_font_path(path, font, sizeof font);
     return p != path ? stat(p, s) : follow ? stat(path, s) : lstat(path, s);
 }
+/* The older struct stat, of a program built for Intel without 64-bit
+ * inodes (plain stat, lstat and fstat, as Free Pascal's Darwin library
+ * calls them, freemac 1.NEXT, Double Commander): a 32-bit inode number
+ * after the device, 120 bytes in all, as Mac OS X 10.4's <sys/stat.h>
+ * laid it out. Answering the newer, longer one there overwrites what the
+ * program keeps after its buffer. */
+struct mac_stat_old {
+    int32_t dev;
+    uint32_t ino;
+    uint16_t mode, nlink;
+    uint32_t uid, gid;
+    int32_t rdev;
+    struct mac_timespec atime, mtime, ctime;
+    int64_t size, blocks;
+    int32_t blksize;
+    uint32_t flags, gen;
+    int32_t lspare;
+    int64_t qspare[2];
+};
+_Static_assert(sizeof(struct mac_stat_old) == 120, "the older Mac struct stat is 120 bytes");
+_Static_assert(__builtin_offsetof(struct mac_stat_old, mtime) == 40, "st_mtimespec offset");
+
+static void to_mac_stat_old(const struct stat *s, struct mac_stat_old *o)
+{
+    struct mac_stat m;
+    to_mac_stat(s, &m);
+    memset(o, 0, sizeof *o);
+    o->dev = m.dev;
+    o->ino = (uint32_t)m.ino;
+    o->mode = m.mode;
+    o->nlink = m.nlink;
+    o->uid = m.uid;
+    o->gid = m.gid;
+    o->rdev = m.rdev;
+    o->atime = m.atime;
+    o->mtime = m.mtime;
+    o->ctime = m.ctime;
+    o->size = m.size;
+    o->blocks = m.blocks;
+    o->blksize = m.blksize;
+}
+
+#define STAT_WRAPPER_OLD(name, call)                               \
+    static int name                                                \
+    {                                                              \
+        struct stat s;                                             \
+        int rc = call;                                             \
+        if (rc == 0)                                               \
+            to_mac_stat_old(&s, out);                              \
+        return rc;                                                 \
+    }
 STAT_WRAPPER(mac_stat64(const char *path, struct mac_stat *out), VIRTUAL_OR(path, font_stat(path, &s, 1)))
 STAT_WRAPPER(mac_lstat64(const char *path, struct mac_stat *out), VIRTUAL_OR(path, font_stat(path, &s, 0)))
 STAT_WRAPPER(mac_fstat64(int fd, struct mac_stat *out), fstat(fd, &s))
+STAT_WRAPPER_OLD(mac_stat_plain(const char *path, struct mac_stat_old *out), VIRTUAL_OR(path, font_stat(path, &s, 1)))
+STAT_WRAPPER_OLD(mac_lstat_plain(const char *path, struct mac_stat_old *out), VIRTUAL_OR(path, font_stat(path, &s, 0)))
+STAT_WRAPPER_OLD(mac_fstat_plain(int fd, struct mac_stat_old *out), fstat(fd, &s))
 STAT_WRAPPER(mac_fstatat64(int fd, const char *path, struct mac_stat *out, int flags),
              VIRTUAL_OR(path, path && path[0] == '/' ? font_stat(path, &s, !(flags & MAC_AT_SYMLINK_NOFOLLOW))
                                   : fstatat(at_fd(fd), path, &s, (flags & MAC_AT_SYMLINK_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0)))
@@ -585,6 +639,34 @@ static struct mac_dirent *mac_readdir(struct mac_DIR *m)
     memcpy(m->entry.name, e->d_name, len);
     m->entry.name[len] = 0;
     return &m->entry;
+}
+
+/* The older struct dirent, of a program built for Intel without 64-bit
+ * inodes (the calls without "$INODE64", as Free Pascal's Darwin library
+ * makes them, freemac 1.NEXT, Double Commander): a 32-bit inode number and
+ * a name of at most 255 bytes, as Mac OS X 10.4's <sys/dirent.h> has it. */
+struct mac_dirent_old {
+    uint32_t ino;
+    uint16_t reclen;
+    uint8_t type, namlen;
+    char name[256];
+};
+_Static_assert(sizeof(struct mac_dirent_old) == 264, "the older Mac struct dirent is 264 bytes");
+
+static struct mac_dirent_old *mac_readdir_old(struct mac_DIR *m)
+{
+    static __thread struct mac_dirent_old entry;
+    struct mac_dirent *e = mac_readdir(m);
+    if (!e)
+        return NULL;
+    size_t len = e->namlen > 255 ? 255 : e->namlen;
+    memset(&entry, 0, sizeof entry);
+    entry.ino = (uint32_t)e->ino;
+    entry.type = e->type;
+    entry.namlen = (uint8_t)len;
+    entry.reclen = (uint16_t)((__builtin_offsetof(struct mac_dirent_old, name) + len + 1 + 3) & ~3u);
+    memcpy(entry.name, e->name, len);
+    return &entry;
 }
 
 /* readdir_r(3): the next entry copied into the caller's Mac dirent, or
@@ -1731,6 +1813,15 @@ const struct ferry_symbol ferry_posix_symbols[] = {
     {"fstat$INODE64", mac_fstat64},
     {"fstatat$INODE64", mac_fstatat64},
     {"stat64", mac_stat64},
+    {"stat", mac_stat_plain},
+    {"lstat", mac_lstat_plain},
+    {"fstat", mac_fstat_plain},
+    {"opendir", mac_opendir},
+    {"fdopendir", mac_fdopendir},
+    {"readdir", mac_readdir_old},
+    {"rewinddir", mac_rewinddir},
+    {"telldir", mac_telldir},
+    {"seekdir", mac_seekdir},
     {"lstat64", mac_lstat64},
     {"fstat64", mac_fstat64},
     {"opendir$INODE64", mac_opendir},

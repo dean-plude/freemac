@@ -527,8 +527,10 @@ static void *resolve_as(struct image *im, const char *raw, int weak, int ordinal
 {
     void *addr = lookup_symbol(im, raw, ordinal);
     if (!addr) {
-        if (weak)
+        if (weak) {
+            note("  missing %s (weak, so left NULL, in %s)", raw, short_name(im->path));
             return NULL;
+        }
         if (!is_function && looks_like_string_constant(raw) && (addr = missing_string_constant(im, raw)))
             return addr;
         if (!strncmp(raw, "_OBJC_EHTYPE_$_", 15)) {

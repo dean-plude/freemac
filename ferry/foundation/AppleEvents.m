@@ -1124,6 +1124,19 @@ OSStatus LSOpenCFURLRef(CFURLRef url, CFURLRef *launched)
     return kLSApplicationNotFoundErr;
 }
 
+/* An item given as an FSRef, opened as its file URL is (freemac 1.NEXT). */
+OSStatus LSOpenFSRef(const FSRef *ref, FSRef *launched)
+{
+    if (!ref)
+        return paramErr;
+    CFURLRef url = CFURLCreateFromFSRef(NULL, ref);
+    if (!url)
+        return fnfErr;
+    OSStatus r = LSOpenCFURLRef(url, NULL);
+    CFRelease(url);
+    return r;
+}
+
 OSStatus LSOpenURLsWithRole(CFArrayRef urls, LSRolesMask role, const void *event, const LSApplicationParameters *app,
                             void *psns, CFIndex maxPSNs)
 {

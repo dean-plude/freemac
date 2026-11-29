@@ -196,6 +196,101 @@ static NSArray *filter_names(void) { return @[ @"CIAffineTransform", @"CIQRCodeG
 }
 @end
 
+/* ---- colours (freemac 1.NEXT, Double Commander) --------------------------------------- */
+
+@implementation CIColor {
+    CGFloat _c[4];
+}
++ (BOOL)supportsSecureCoding { return YES; }
++ (CIColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a
+{
+    return [[[self alloc] initWithRed:r green:g blue:b alpha:a] autorelease];
+}
++ (CIColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b { return [self colorWithRed:r green:g blue:b alpha:1]; }
++ (CIColor *)colorWithCGColor:(CGColorRef)color { return [[[self alloc] initWithCGColor:color] autorelease]; }
+/* "r g b a" or "[r g b a]", as stringRepresentation writes it */
++ (CIColor *)colorWithString:(NSString *)representation
+{
+    NSString *s = [representation stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"[] "]];
+    double v[4] = {0, 0, 0, 1};
+    int n = sscanf(s.UTF8String ?: "", "%lf %lf %lf %lf", &v[0], &v[1], &v[2], &v[3]);
+    if (n < 3)
+        return [self blackColor];
+    return [self colorWithRed:v[0] green:v[1] blue:v[2] alpha:v[3]];
+}
++ (CIColor *)blackColor { return [self colorWithRed:0 green:0 blue:0 alpha:1]; }
++ (CIColor *)whiteColor { return [self colorWithRed:1 green:1 blue:1 alpha:1]; }
++ (CIColor *)clearColor { return [self colorWithRed:0 green:0 blue:0 alpha:0]; }
+- (instancetype)initWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a
+{
+    if ((self = [super init])) {
+        _c[0] = r;
+        _c[1] = g;
+        _c[2] = b;
+        _c[3] = a;
+    }
+    return self;
+}
+- (instancetype)initWithCGColor:(CGColorRef)color
+{
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    size_t n = color ? CGColorGetNumberOfComponents(color) : 0;
+    const CGFloat *c = color ? CGColorGetComponents(color) : NULL;
+    if (c && n >= 4)
+        r = c[0], g = c[1], b = c[2], a = c[3];
+    else if (c && n == 2)
+        r = g = b = c[0], a = c[1];
+    else if (c && n == 1)
+        r = g = b = c[0];
+    return [self initWithRed:r green:g blue:b alpha:a];
+}
+- (instancetype)initWithColor:(NSColor *)color
+{
+    NSColor *rgb = [color colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    if (!rgb)
+        return [self initWithRed:0 green:0 blue:0 alpha:1];
+    return [self initWithRed:rgb.redComponent green:rgb.greenComponent blue:rgb.blueComponent alpha:rgb.alphaComponent];
+}
+- (instancetype)initWithCoder:(NSCoder *)coder
+{
+    return [self initWithRed:[coder decodeDoubleForKey:@"red"] green:[coder decodeDoubleForKey:@"green"]
+                        blue:[coder decodeDoubleForKey:@"blue"] alpha:[coder decodeDoubleForKey:@"alpha"]];
+}
+- (void)encodeWithCoder:(NSCoder *)coder
+{
+    [coder encodeDouble:_c[0] forKey:@"red"];
+    [coder encodeDouble:_c[1] forKey:@"green"];
+    [coder encodeDouble:_c[2] forKey:@"blue"];
+    [coder encodeDouble:_c[3] forKey:@"alpha"];
+}
+- (id)copyWithZone:(NSZone *)zone { return [self retain]; }
+- (size_t)numberOfComponents { return 4; }
+- (const CGFloat *)components { return _c; }
+- (CGFloat)red { return _c[0]; }
+- (CGFloat)green { return _c[1]; }
+- (CGFloat)blue { return _c[2]; }
+- (CGFloat)alpha { return _c[3]; }
+- (CGColorSpaceRef)colorSpace
+{
+    static CGColorSpaceRef space;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+      space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    });
+    return space;
+}
+- (NSString *)stringRepresentation { return [NSString stringWithFormat:@"%g %g %g %g", _c[0], _c[1], _c[2], _c[3]]; }
+- (BOOL)isEqual:(id)other
+{
+    if (![other isKindOfClass:[CIColor class]])
+        return NO;
+    const CGFloat *o = [other components];
+    return o[0] == _c[0] && o[1] == _c[1] && o[2] == _c[2] && o[3] == _c[3];
+}
+- (NSUInteger)hash { return (NSUInteger)(_c[0] * 255) << 16 ^ (NSUInteger)(_c[1] * 255) << 8 ^ (NSUInteger)(_c[2] * 255); }
+- (NSString *)description { return [NSString stringWithFormat:@"<CIColor %p (%@)>", self, self.stringRepresentation]; }
+@end
+
 @implementation CIContext
 + (CIContext *)context { return [[[self alloc] init] autorelease]; }
 + (CIContext *)contextWithOptions:(NSDictionary *)options { return [self context]; }

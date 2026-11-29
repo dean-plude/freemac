@@ -544,6 +544,22 @@ static void cell_changed(NSCell *cell, NSView *view)
     _alternateImage = [coder_value(coder, @"NSAlternateImage") retain];
     return self;
 }
+/* A number given as a button cell's value is its state, as on a Mac, and
+ * leaves its title as it was: Lazarus's Cocoa buttons set it so, and their
+ * buttons showed a "0" (freemac 1.NEXT, for Double Commander). */
+- (void)setObjectValue:(id)value
+{
+    if ([value isKindOfClass:[NSNumber class]]) {
+        [self setState:[value integerValue]];
+        return;
+    }
+    [super setObjectValue:value];
+}
+- (int)intValue { return (int)[self state]; }
+- (NSInteger)integerValue { return [self state]; }
+- (double)doubleValue { return (double)[self state]; }
+- (float)floatValue { return (float)[self state]; }
+
 /* The button's own image, not its title (the cell's value) */
 - (NSImage *)image { return _image; }
 - (void)setImage:(NSImage *)image
@@ -739,4 +755,81 @@ static void cell_changed(NSCell *cell, NSView *view)
 @end
 
 @implementation NSSecureTextFieldCell
+@end
+
+/* ---- a cell's attributes by number (freemac 1.NEXT, for Double Commander) ----
+ * The old way of setting a cell's flags, from Apple's documentation of
+ * NSCellAttribute: each number names a property, and a button cell's
+ * highlight and state ones name bits of its masks. */
+@implementation NSCell (FerryCellAttributes)
+static NSCellStyleMask attribute_mask(NSCellAttribute a, BOOL *highlight)
+{
+    *highlight = YES;
+    switch (a) {
+    case NSPushInCell: return NSPushInCellMask;
+    case NSCellLightsByContents: return NSContentsCellMask;
+    case NSCellLightsByGray: return NSChangeGrayCellMask;
+    case NSCellLightsByBackground: return NSChangeBackgroundCellMask;
+    default: break;
+    }
+    *highlight = NO;
+    switch (a) {
+    case NSChangeGrayCell: return NSChangeGrayCellMask;
+    case NSChangeBackgroundCell: return NSChangeBackgroundCellMask;
+    case NSCellChangesContents: return NSContentsCellMask;
+    default: return 0;
+    }
+}
+static char other_attributes_key;
+- (NSMutableDictionary *)_ferryOtherAttributes
+{
+    NSMutableDictionary *d = objc_getAssociatedObject(self, &other_attributes_key);
+    if (!d) {
+        d = [NSMutableDictionary dictionary];
+        objc_setAssociatedObject(self, &other_attributes_key, d, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return d;
+}
+- (void)setCellAttribute:(NSCellAttribute)a to:(NSInteger)value
+{
+    BOOL highlight;
+    NSCellStyleMask m = attribute_mask(a, &highlight);
+    if (m && [self respondsToSelector:@selector(setHighlightsBy:)]) {
+        id b = self;
+        NSCellStyleMask now = highlight ? [b highlightsBy] : [b showsStateBy];
+        now = value ? now | m : now & ~m;
+        if (highlight)
+            [b setHighlightsBy:now];
+        else
+            [b setShowsStateBy:now];
+        return;
+    }
+    switch (a) {
+    case NSCellDisabled: [self setEnabled:!value]; return;
+    case NSCellState: [self setState:value ? NSControlStateValueOn : NSControlStateValueOff]; return;
+    case NSCellEditable: [self setEditable:value != 0]; return;
+    case NSCellHighlighted: [self setHighlighted:value != 0]; return;
+    case NSCellIsBordered: [self setBordered:value != 0]; return;
+    case NSCellAllowsMixedState: [self setAllowsMixedState:value != 0]; return;
+    default: [self _ferryOtherAttributes][@(a)] = @(value); return;
+    }
+}
+- (NSInteger)cellAttribute:(NSCellAttribute)a
+{
+    BOOL highlight;
+    NSCellStyleMask m = attribute_mask(a, &highlight);
+    if (m && [self respondsToSelector:@selector(highlightsBy)]) {
+        id b = self;
+        return ((highlight ? [b highlightsBy] : [b showsStateBy]) & m) != 0;
+    }
+    switch (a) {
+    case NSCellDisabled: return ![self isEnabled];
+    case NSCellState: return [self state] != NSControlStateValueOff;
+    case NSCellEditable: return [self isEditable];
+    case NSCellHighlighted: return [self isHighlighted];
+    case NSCellIsBordered: return [self isBordered];
+    case NSCellAllowsMixedState: return [self allowsMixedState];
+    default: return [[self _ferryOtherAttributes][@(a)] integerValue];
+    }
+}
 @end

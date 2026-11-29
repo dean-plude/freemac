@@ -43,6 +43,8 @@ CFIndex CFCalendarGetFirstWeekday(CFCalendarRef calendar);
 CFIndex CFCalendarGetMinimumDaysInFirstWeek(CFCalendarRef calendar);
 void CFTimeZoneResetSystem(void);
 CFTimeZoneRef CFTimeZoneCopySystem(void);
+CFAbsoluteTime CFGregorianDateGetAbsoluteTime(CFGregorianDate gdate, CFTimeZoneRef tz);
+CFGregorianDate CFAbsoluteTimeGetGregorianDate(CFAbsoluteTime at, CFTimeZoneRef tz);
 CFTimeZoneRef CFTimeZoneCopyDefault(void);
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef tz);
 /* (freemac 1.NEXT: Java's time zones) */

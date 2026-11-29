@@ -15,6 +15,23 @@ CFDateRef CFDateCreate(CFAllocatorRef allocator, CFAbsoluteTime at);
 CFAbsoluteTime CFDateGetAbsoluteTime(CFDateRef theDate);
 CFTimeInterval CFDateGetTimeIntervalSinceDate(CFDateRef theDate, CFDateRef otherDate);
 CFComparisonResult CFDateCompare(CFDateRef theDate, CFDateRef otherDate, void *context);
+typedef struct {
+    SInt32 year;
+    SInt8 month, day, hour, minute;
+    double second;
+} CFGregorianDate;
+typedef CF_OPTIONS(CFOptionFlags, CFGregorianUnitFlags) {
+    kCFGregorianUnitsYears = 1 << 0,
+    kCFGregorianUnitsMonths = 1 << 1,
+    kCFGregorianUnitsDays = 1 << 2,
+    kCFGregorianUnitsHours = 1 << 3,
+    kCFGregorianUnitsMinutes = 1 << 4,
+    kCFGregorianUnitsSeconds = 1 << 5,
+    kCFGregorianAllUnits = 0x00FFFFFF,
+};
+Boolean CFGregorianDateIsValid(CFGregorianDate gdate, CFOptionFlags unitFlags);
+/* (CFGregorianDateGetAbsoluteTime and CFAbsoluteTimeGetGregorianDate, which
+ * take a time zone: CFPropertyList.h) */
 
 typedef struct __CFDateFormatter *CFDateFormatterRef;
 typedef CF_ENUM(CFIndex, CFDateFormatterStyle) {

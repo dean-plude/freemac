@@ -9,6 +9,8 @@
 /* Only addresses are needed here, so nothing is declared with its real type. */
 struct fobjc_class;
 extern char _objc_empty_cache_storage[];
+/* What older linkers put in a class's second cache word; Ferry never reads it */
+static void *objc_empty_vtable_storage[16];
 
 #define OBJC_FUNCTIONS(X) \
     X(objc_msgSend, ferry_objc_msgSend) \
@@ -221,6 +223,7 @@ const struct ferry_symbol ferry_objc_symbols[] = {
     {"OBJC_CLASS_$_Protocol", &ferry_class_Protocol},
     {"OBJC_METACLASS_$_Protocol", &ferry_meta_Protocol},
     {"_objc_empty_cache", _objc_empty_cache_storage},
+    {"_objc_empty_vtable", objc_empty_vtable_storage},
     {"objc_ehtype_vtable", (void *)objc_ehtype_vtable},
     {"OBJC_EHTYPE_id", (void *)&OBJC_EHTYPE_id},
     {NULL, NULL},
