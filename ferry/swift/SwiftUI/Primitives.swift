@@ -607,13 +607,33 @@ public struct Label<Title: View, Icon: View>: View, _PrimitiveView, _TitleView {
     }
     var _title: String { titleOf(title) }
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.horizontal, 4, alignment: 0), children: [cx.resolve(icon, at: 0), cx.resolve(title, at: 1)])
+        if let custom = cx.environment[_CustomLabelStyleKey.self] {
+            let config = LabelStyleConfiguration(title: .init(AnyView(title)), icon: .init(AnyView(icon)))
+            return cx.child("style").resolve(custom(config))
+        }
+        switch cx.environment[_LabelStyleKey.self] {
+        case "iconOnly": return cx.resolve(icon, at: 0)
+        case "titleOnly": return cx.resolve(title, at: 1)
+        default:
+            return RNode(.stack(.horizontal, 4, alignment: 0), children: [cx.resolve(icon, at: 0), cx.resolve(title, at: 1)])
+        }
     }
 }
 
 extension Label where Title == Text, Icon == Image {
-    public init(_ title: String, systemImage: String) {
+    public init(_ titleKey: LocalizedStringKey, systemImage: String) {
+        self.init(title: { Text(titleKey) }, icon: { Image(systemName: systemImage) })
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, systemImage: String) {
         self.init(title: { Text(title) }, icon: { Image(systemName: systemImage) })
+    }
+    public init(_ titleKey: LocalizedStringKey, image name: String) {
+        self.init(title: { Text(titleKey) }, icon: { Image(name) })
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, image name: String) {
+        self.init(title: { Text(title) }, icon: { Image(name) })
     }
 }
 
@@ -624,11 +644,27 @@ public struct Button<Label: View>: View, _PrimitiveView {
     public typealias Body = Never
     let label: Label
     let action: () -> Void
+    let role: ButtonRole?
     public init(action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.action = action
         self.label = label()
+        role = nil
+    }
+    public init(role: ButtonRole?, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.action = action
+        self.label = label()
+        self.role = role
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
+        if let custom = cx.environment[_CustomButtonStyleKey.self] {
+            // the app's own style draws the button; a click anywhere on it presses it
+            let config = ButtonStyleConfiguration(role: role, label: .init(AnyView(label)), isPressed: false)
+            let body = cx.child("style").resolve(custom(config))
+            let area = RNode(.clickArea((label as? _TitleView)?._title ?? body.allText, action))
+            area.path = cx.path + "/click"
+            area.enabled = cx.environment.isEnabled
+            return RNode(.layered(primary: 0, alignment: .center), children: [body, area])
+        }
         var labelNode = cx.child("label").resolve(label)
         let title = (label as? _TitleView)?._title ?? labelNode.allText
         // a label of several views lays them out side by side, as a Mac's does
@@ -653,11 +689,29 @@ public struct Button<Label: View>: View, _PrimitiveView {
 }
 
 extension Button where Label == Text {
-    public init(_ title: String, action: @escaping () -> Void) {
-        self.init(action: action) { Text(title) }
+    public init(_ titleKey: LocalizedStringKey, action: @escaping () -> Void) {
+        self.init(action: action) { Text(titleKey) }
     }
+    @_disfavoredOverload
     public init<S: StringProtocol>(_ title: S, action: @escaping () -> Void) {
         self.init(action: action) { Text(title) }
+    }
+    public init(_ titleKey: LocalizedStringKey, role: ButtonRole?, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { Text(titleKey) }
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, role: ButtonRole?, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { Text(title) }
+    }
+}
+
+extension Button where Label == SwiftUI.Label<Text, Image> {
+    public init(_ titleKey: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) {
+        self.init(action: action) { SwiftUI.Label(titleKey, systemImage: systemImage) }
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, systemImage: String, action: @escaping () -> Void) {
+        self.init(action: action) { SwiftUI.Label(title, systemImage: systemImage) }
     }
 }
 
@@ -667,11 +721,6 @@ public struct ButtonRole: Hashable, Sendable {
     public static let cancel = ButtonRole(name: "cancel")
 }
 
-extension Button where Label == Text {
-    public init(_ title: String, role: ButtonRole?, action: @escaping () -> Void) {
-        self.init(action: action) { Text(title) }
-    }
-}
 
 /// A checkbox, on or off.
 public struct Toggle<Label: View>: View, _PrimitiveView {
@@ -683,6 +732,10 @@ public struct Toggle<Label: View>: View, _PrimitiveView {
         self.label = label()
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
+        if let custom = cx.environment[_CustomToggleStyleKey.self] {
+            let config = ToggleStyleConfiguration(label: .init(AnyView(label)), isOn: isOn)
+            return cx.child("style").resolve(custom(config))
+        }
         guard cx.environment[_ToggleStyleKey.self] == "switch" else { return RNode(.toggle(titleOf(label, in: cx), isOn)) }
         // the switch style: the label's views, and a switch after them (freemac 1.231)
         let labelNode = cx.child("label").resolve(label)
@@ -693,8 +746,19 @@ public struct Toggle<Label: View>: View, _PrimitiveView {
 }
 
 extension Toggle where Label == Text {
-    public init(_ title: String, isOn: Binding<Bool>) {
+    public init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.init(isOn: isOn) { Text(titleKey) }
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, isOn: Binding<Bool>) {
         self.init(isOn: isOn) { Text(title) }
+    }
+}
+
+extension Toggle {
+    /// A toggle as a style draws it from its configuration.
+    public init(_ configuration: ToggleStyleConfiguration) where Label == ToggleStyleConfiguration.Label {
+        self.init(isOn: configuration.$isOn) { configuration.label }
     }
 }
 
@@ -865,6 +929,17 @@ extension Optional: _OptionalHashable where Wrapped: Hashable {
     var _wrappedHashable: AnyHashable? { map { AnyHashable($0) } }
 }
 
+extension Picker {
+    public init(selection: Binding<SelectionValue>, label: Label, @ViewBuilder content: () -> Content) {
+        self.title = titleOf(label)
+        self.selection = selection
+        self.content = content()
+    }
+    public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.init(selection: selection, label: label(), content: content)
+    }
+}
+
 extension Picker where Label == Text {
     public init<S: StringProtocol>(_ title: S, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {
         self.title = String(title)
@@ -882,17 +957,38 @@ extension Picker where Label == Text {
 public struct ProgressView<Label: View, CurrentValueLabel: View>: View, _PrimitiveView {
     public typealias Body = Never
     let value: Double?
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.progress(value)) }
+    init(_value value: Double?) { self.value = value }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        let n = RNode(.progress(value))
+        if cx.environment[_ProgressViewStyleKey.self] == "circular" { n.controlSize = .small }
+        return n
+    }
+    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label,
+                                        @ViewBuilder currentValueLabel: () -> CurrentValueLabel) {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0) where Label == EmptyView, CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label) where CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<S: StringProtocol, V: BinaryFloatingPoint>(_ title: S, value: V?, total: V = 1.0)
+        where Label == Text, CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<V: BinaryFloatingPoint>(_ titleKey: LocalizedStringKey, value: V?, total: V = 1.0)
+        where Label == Text, CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
 }
 
-extension ProgressView where Label == EmptyView, CurrentValueLabel == EmptyView {
-    public init() { value = nil }
-    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1) {
-        self.value = value.map { Double($0) / Double(total) }
-    }
-    public init<V: BinaryFloatingPoint>(_ title: String, value: V?, total: V = 1) {
-        self.value = value.map { Double($0) / Double(total) }
-    }
+extension ProgressView where CurrentValueLabel == EmptyView {
+    public init() where Label == EmptyView { self.init(_value: nil) }
+    public init(@ViewBuilder label: () -> Label) { self.init(_value: nil) }
+    public init(_ titleKey: LocalizedStringKey) where Label == Text { self.init(_value: nil) }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S) where Label == Text { self.init(_value: nil) }
 }
 
 /// Room that grows along its stack.

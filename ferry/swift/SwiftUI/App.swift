@@ -536,13 +536,35 @@ public struct Menu<Label: View, Content: View>: View, _PrimitiveView {
     public typealias Body = Never
     let title: String
     let content: Content
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.menu(title), children: [cx.resolve(content, at: 0)]) }
-}
-
-extension Menu where Label == Text {
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
+    let primaryAction: (() -> Void)?
+    init(_title title: String, content: Content, primaryAction: (() -> Void)?) {
         self.title = title
-        self.content = content()
+        self.content = content
+        self.primaryAction = primaryAction
+    }
+    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.menu(title), children: [cx.resolve(content, at: 0)]) }
+
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.init(_title: titleOf(label()), content: content(), primaryAction: nil)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label, primaryAction: @escaping () -> Void) {
+        self.init(_title: titleOf(label()), content: content(), primaryAction: primaryAction)
+    }
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) where Label == Text {
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), content: content(), primaryAction: nil)
+    }
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content,
+                primaryAction: @escaping () -> Void) where Label == Text {
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), content: content(), primaryAction: primaryAction)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) where Label == Text {
+        self.init(_title: String(title), content: content(), primaryAction: nil)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content,
+                                   primaryAction: @escaping () -> Void) where Label == Text {
+        self.init(_title: String(title), content: content(), primaryAction: primaryAction)
     }
 }
 

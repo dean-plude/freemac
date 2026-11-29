@@ -368,17 +368,30 @@ extension View {
     /// The switch style shows a switch after the label (freemac 1.231);
     /// the others a checkbox.
     public func toggleStyle<S: ToggleStyle>(_ style: S) -> some View {
-        _environment { $0[_ToggleStyleKey.self] = style is SwitchToggleStyle ? "switch" : "" }
+        _environment {
+            if style is _BuiltinToggleStyle {
+                $0[_ToggleStyleKey.self] = style is SwitchToggleStyle ? "switch" : ""
+                $0[_CustomToggleStyleKey.self] = nil
+            } else {
+                $0[_CustomToggleStyleKey.self] = { AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomToggleStyleKey.self] = nil }) }
+            }
+        }
     }
     /// Plain, borderless and link buttons show their label's views with no
     /// bezel (freemac 1.231); the others are push buttons.
     public func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> some View {
         let name = style is PlainButtonStyle ? "plain" : style is BorderlessButtonStyle ? "borderless"
             : style is LinkButtonStyle ? "link" : style is BorderedProminentButtonStyle ? "prominent" : ""
-        return _environment { $0[_ButtonStyleKey.self] = name }
+        return _environment { $0[_ButtonStyleKey.self] = name; $0[_CustomButtonStyleKey.self] = nil }
     }
-    /// (A style of the app's own is not drawn yet; its buttons stay push buttons.)
-    public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View { self }
+    /// A style of the app's own draws its buttons from their labels (freemac 1.280).
+    public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View {
+        _environment {
+            $0[_CustomButtonStyleKey.self] = {
+                AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomButtonStyleKey.self] = nil })
+            }
+        }
+    }
     /// The segmented style shows a picker as a segmented control; the
     /// others as a pop-up button.
     public func pickerStyle<S: PickerStyle>(_ style: S) -> some View {
@@ -489,17 +502,15 @@ extension EventModifiers {
 
 // The styles Ferry accepts by name, and draws one way.
 
-public protocol ToggleStyle {}
-public struct DefaultToggleStyle: ToggleStyle { public init() {} }
+public struct DefaultToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == DefaultToggleStyle { public static var automatic: DefaultToggleStyle { .init() } }
-public struct SwitchToggleStyle: ToggleStyle { public init() {} }
+public struct SwitchToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == SwitchToggleStyle { public static var `switch`: SwitchToggleStyle { .init() } }
-public struct CheckboxToggleStyle: ToggleStyle { public init() {} }
+public struct CheckboxToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == CheckboxToggleStyle { public static var checkbox: CheckboxToggleStyle { .init() } }
-public struct ButtonToggleStyle: ToggleStyle { public init() {} }
+public struct ButtonToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == ButtonToggleStyle { public static var button: ButtonToggleStyle { .init() } }
 
-public protocol ButtonStyle {}
 /// A style that makes a button whole, as Apple's built-in styles do; on a
 /// Mac the built-in styles are these (freemac 1.279).
 public protocol PrimitiveButtonStyle {}
