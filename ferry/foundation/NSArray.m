@@ -136,6 +136,13 @@ static void range_check(id self, SEL _cmd, NSUInteger index, NSUInteger count)
 {
     if (!count)
         return self;   /* a subclass of its own that calls [super init] */
+    if ([self isKindOfClass:[NSMutableArray class]]) {
+        /* an app's own mutable subclass: build it through its own primitives (freemac 1.NEXT) */
+        self = [self init];
+        for (NSUInteger i = 0; i < count; i++)
+            [(NSMutableArray *)self insertObject:objects[i] atIndex:i];
+        return self;
+    }
     [self release];
     FRaise(NSInvalidArgumentException, @"*** -[NSArray initWithObjects:count:]: method only defined for abstract class");
 }
@@ -827,4 +834,25 @@ __attribute__((constructor)) static void empty_array_init(void)
 - (id)autorelease { return self; }
 - (id)copyWithZone:(NSZone *)zone { return self; }
 - (NSString *)description { return @"<null>"; }
+@end
+
+/* Path helpers on arrays of strings (freemac 1.NEXT; Quicksilver filters its plug-in folders with them). */
+@implementation NSArray (NSArrayPathExtensions)
+- (NSArray *)pathsMatchingExtensions:(NSArray *)filterTypes
+{
+    NSMutableArray *r = [NSMutableArray array];
+    for (id p in self)
+        if ([p isKindOfClass:[NSString class]] && [filterTypes containsObject:[p pathExtension]])
+            [r addObject:p];
+    return r;
+}
+@end
+@implementation NSString (NSStringPathArrays)
+- (NSArray *)stringsByAppendingPaths:(NSArray *)paths
+{
+    NSMutableArray *r = [NSMutableArray arrayWithCapacity:[paths count]];
+    for (NSString *p in paths)
+        [r addObject:[self stringByAppendingPathComponent:p]];
+    return r;
+}
 @end
