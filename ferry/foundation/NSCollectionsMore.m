@@ -14,6 +14,13 @@ static struct _NSZone {
 } default_zone;
 NSZone *NSDefaultMallocZone(void) { return &default_zone; }
 NSZone *NSZoneFromPointer(void *ptr) { return ptr ? &default_zone : NULL; }
+void *NSZoneMalloc(NSZone *zone, NSUInteger size) { return malloc(size ? size : 1); }
+void *NSZoneCalloc(NSZone *zone, NSUInteger n, NSUInteger size) { return calloc(n ? n : 1, size ? size : 1); }
+void *NSZoneRealloc(NSZone *zone, void *ptr, NSUInteger size) { return realloc(ptr, size ? size : 1); }
+void NSZoneFree(NSZone *zone, void *ptr) { free(ptr); }
+NSString *NSOpenStepRootDirectory(void) { return @"/"; }
+NSString *const NSURLFileScheme = @"file";
+NSString *const NSFailedAuthenticationException = @"NSFailedAuthenticationException";
 
 @implementation NSArray (FerrySearching)
 - (id)firstObjectCommonWithArray:(NSArray *)other

@@ -2255,16 +2255,17 @@ enum {
 }
 - (BOOL)_isEditingField:(NSTextField *)f { return f && f == _editor; }
 
-/* Edits a cell: the row must be selected, as Apple documents. It doesn't
- * ask the column or the delegate (a double click does), but the cell has
- * to be one that takes text. */
+/* Edits a cell. Apple documents that the row must be selected; a row that
+ * isn't is selected first, as apps rely on (freemac 1.NEXT: BibDesk's
+ * editor moves to the next field by editing its row). It doesn't ask the
+ * column or the delegate (a double click does), but the cell has to be one
+ * that takes text. */
 - (void)editColumn:(NSInteger)column row:(NSInteger)row withEvent:(NSEvent *)e select:(BOOL)select
 {
     if (row < 0 || row >= [self numberOfRows] || column < 0 || column >= (NSInteger)[_columns count])
         return;
     if (![self isRowSelected:row])
-        [NSException raise:NSInternalInconsistencyException
-                    format:@"-[NSTableView editColumn:row:withEvent:select:]: row %ld isn't selected", (long)row];
+        [self selectRowIndexes:[NSIndexSet indexSetWithIndex:(NSUInteger)row] byExtendingSelection:NO];
     if (_editor) {
         [self _endEditingWithMovement:NSTextMovementOther];
         if (_editor)

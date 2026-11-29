@@ -1699,3 +1699,73 @@ void CGContextSetStrokePattern(CGContextRef c, CGPatternRef pattern, const CGFlo
         set_pattern(GSTATE(CTX)->stroke, pattern, components,
                     GSTATE(CTX)->strokeSpace ? GSTATE(CTX)->strokeSpace->ncomp : 0);
 }
+
+/* ---- layers (freemac 1.NEXT, BibDesk) ------------------------------------------------
+ * A layer is a premultiplied RGBA bitmap context, at the scale its reference
+ * context draws at so it stays sharp there; drawing it makes an image of the
+ * bitmap and draws that. An Objective-C object, so CFRetain and CFRelease
+ * work on it as on any other Core Graphics type. */
+
+@interface GLayer : NSObject {
+  @public
+    CGContextRef ctx;
+    CGSize size;
+}
+@end
+@implementation GLayer
+- (void)dealloc
+{
+    CGContextRelease(ctx);
+    [super dealloc];
+}
+- (NSString *)description { return [NSString stringWithFormat:@"<CGLayer %p %gx%g>", self, size.width, size.height]; }
+@end
+
+CFTypeID CGLayerGetTypeID(void) { return (CFTypeID)[GLayer class]; }
+
+CGLayerRef CGLayerCreateWithContext(CGContextRef context, CGSize size, CFDictionaryRef auxiliaryInfo)
+{
+    (void)auxiliaryInfo;
+    if (size.width <= 0 || size.height <= 0 || size.width > 32768 || size.height > 32768)
+        return NULL;
+    double scale = 1;
+    if (context) {
+        CGAffineTransform t = CGContextGetCTM(context);
+        scale = fmin(4, fmax(1, round(hypot(t.a, t.b))));
+    }
+    size_t w = (size_t)ceil(size.width * scale), h = (size_t)ceil(size.height * scale);
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef g = CGBitmapContextCreate(NULL, w, h, 8, 0, rgb,
+                                           kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(rgb);
+    if (!g)
+        return NULL;
+    if (scale != 1)
+        CGContextScaleCTM(g, scale, scale);
+    GLayer *l = [[GLayer alloc] init];
+    l->ctx = g;
+    l->size = size;
+    return (CGLayerRef)l;
+}
+
+CGLayerRef CGLayerRetain(CGLayerRef layer) { return (CGLayerRef)[OBJ(layer) retain]; }
+void CGLayerRelease(CGLayerRef layer) { [OBJ(layer) release]; }
+CGSize CGLayerGetSize(CGLayerRef layer) { return layer ? ((GLayer *)layer)->size : CGSizeZero; }
+CGContextRef CGLayerGetContext(CGLayerRef layer) { return layer ? ((GLayer *)layer)->ctx : NULL; }
+
+void CGContextDrawLayerInRect(CGContextRef context, CGRect rect, CGLayerRef layer)
+{
+    if (!context || !layer)
+        return;
+    CGImageRef im = CGBitmapContextCreateImage(((GLayer *)layer)->ctx);
+    if (!im)
+        return;
+    CGContextDrawImage(context, rect, im);
+    CGImageRelease(im);
+}
+
+void CGContextDrawLayerAtPoint(CGContextRef context, CGPoint point, CGLayerRef layer)
+{
+    if (layer)
+        CGContextDrawLayerInRect(context, (CGRect){point, ((GLayer *)layer)->size}, layer);
+}

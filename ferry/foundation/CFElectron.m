@@ -565,6 +565,13 @@ SCDynamicStoreRef SCDynamicStoreCreateWithOptions(CFAllocatorRef allocator, CFSt
     return SCDynamicStoreCreate(allocator, name, callout, context);
 }
 
+/* the key a program watches for the computer's name (freemac 1.NEXT, BibDesk) */
+CFStringRef SCDynamicStoreKeyCreateComputerName(CFAllocatorRef allocator)
+{
+    (void)allocator;
+    return (CFStringRef)[[NSString alloc] initWithFormat:@"%@/System", kSCDynamicStoreDomainSetup];
+}
+
 CFStringRef SCDynamicStoreKeyCreateNetworkGlobalEntity(CFAllocatorRef allocator, CFStringRef domain, CFStringRef entity)
 {
     (void)allocator;

@@ -617,6 +617,14 @@ run_one foundation_kvo_auto "$here/foundation/kvo_auto.m" "$here/foundation/kvo_
 # registered, and predicates (Ferry 0.18.0).
 run_one foundation_kvc_collections "$here/foundation/kvc_collections.m" "$here/foundation/kvc_collections.out" \
     -fobjc-arc -fblocks -framework Foundation
+# NSURLProtocol: registered and per-session classes loading a scheme of
+# their own, failures, redirects and request properties (freemac 1.NEXT, BibDesk).
+run_one foundation_nsurlprotocol "$here/foundation/url_protocol.m" "$here/foundation/url_protocol.out" \
+    -fobjc-arc -fblocks -framework Foundation
+# SearchKit: indexes in mutable data, ranked searches with AND, OR, NOT,
+# wildcards and phrases, written out and opened again (freemac 1.NEXT, BibDesk).
+run_one foundation_searchkit "$here/foundation/searchkit.m" "$here/foundation/searchkit.out" \
+    -fobjc-arc -fblocks -framework Foundation -framework CoreServices
 # NSInvocation, NSMethodSignature, NSProxy and forwarding, and undo through
 # prepareWithInvocationTarget: (Ferry 0.14.0), also unoptimized and with
 # chained fixups. The program ends on a message nothing implements.
@@ -1491,6 +1499,9 @@ run_one graphics_shadows "$here/graphics/shadows.m" "$here/graphics/shadows.out"
 # Functions and shadings (freemac 1.221, Ferry 0.45.0), as Sequel Pro's tab bar
 # draws its tabs, in a bitmap.
 run_one graphics_shadings "$here/graphics/shadings.c" "$here/graphics/shadings.out" -framework CoreGraphics
+# CGLayer, C-callback map tables, NSZone and mergesort (freemac 1.NEXT), as
+# BibDesk uses them.
+run_one graphics_layers "$here/graphics/layers.m" "$here/graphics/layers.out" -framework CoreGraphics
 # Tracking areas, tracking rectangles, cursor rectangles and cursors
 # (freemac 1.213, Ferry 0.39.0), by mouse events sent to a window.
 run_one appkit_tracking "$here/appkit/tracking.m" "$here/appkit/tracking.out" -fobjc-arc -fblocks -framework Cocoa

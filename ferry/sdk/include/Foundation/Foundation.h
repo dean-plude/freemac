@@ -1123,6 +1123,41 @@ enum {
 - (void)removeAllObjects;
 - (NSDictionary<KeyType, ObjectType> *)dictionaryRepresentation;
 @end
+/* tables made with callbacks (freemac 1.NEXT, BibDesk) */
+typedef struct {
+    NSUInteger (*_Nullable hash)(NSMapTable *table, const void *item);
+    BOOL (*_Nullable isEqual)(NSMapTable *table, const void *item1, const void *item2);
+    void (*_Nullable retain)(NSMapTable *table, const void *item);
+    void (*_Nullable release)(NSMapTable *table, void *item);
+    NSString *_Nullable (*_Nullable describe)(NSMapTable *table, const void *item);
+    const void *_Nullable notAKeyMarker;
+} NSMapTableKeyCallBacks;
+typedef struct {
+    void (*_Nullable retain)(NSMapTable *table, const void *item);
+    void (*_Nullable release)(NSMapTable *table, void *item);
+    NSString *_Nullable (*_Nullable describe)(NSMapTable *table, const void *item);
+} NSMapTableValueCallBacks;
+typedef struct {
+    NSUInteger _pi;
+    NSUInteger _si;
+    void *_Nullable _bs;
+} NSMapEnumerator;
+#define NSNotAnIntMapKey ((const void *)0x80000000)
+#define NSNotAnIntegerMapKey ((const void *)0x8000000000000000)
+FOUNDATION_EXPORT const NSMapTableKeyCallBacks NSIntegerMapKeyCallBacks, NSIntMapKeyCallBacks,
+    NSNonOwnedPointerMapKeyCallBacks, NSNonOwnedPointerOrNullMapKeyCallBacks, NSNonRetainedObjectMapKeyCallBacks,
+    NSObjectMapKeyCallBacks, NSOwnedPointerMapKeyCallBacks;
+FOUNDATION_EXPORT const NSMapTableValueCallBacks NSIntegerMapValueCallBacks, NSIntMapValueCallBacks,
+    NSNonOwnedPointerMapValueCallBacks, NSNonRetainedObjectMapValueCallBacks, NSObjectMapValueCallBacks,
+    NSOwnedPointerMapValueCallBacks;
+NSMapTable *NSCreateMapTable(NSMapTableKeyCallBacks keyCallBacks, NSMapTableValueCallBacks valueCallBacks,
+                             NSUInteger capacity);
+NSMapTable *NSCreateMapTableWithZone(NSMapTableKeyCallBacks keyCallBacks, NSMapTableValueCallBacks valueCallBacks,
+                                     NSUInteger capacity, NSZone *_Nullable zone);
+NSMapTable *NSCopyMapTableWithZone(NSMapTable *table, NSZone *_Nullable zone);
+NSMapEnumerator NSEnumerateMapTable(NSMapTable *table);
+BOOL NSNextMapEnumeratorPair(NSMapEnumerator *enumerator, void *_Nullable *_Nullable key, void *_Nullable *_Nullable value);
+void NSEndMapTableEnumeration(NSMapEnumerator *enumerator);
 NSArray *NSAllMapTableKeys(NSMapTable *table);
 NSArray *NSAllMapTableValues(NSMapTable *table);
 void *NSMapGet(NSMapTable *table, const void *key);
@@ -2324,6 +2359,14 @@ typedef NS_OPTIONS(NSUInteger, NSDirectoryEnumerationOptions) {
 /* the one zone there is (NSCollectionsMore.m, freemac 1.225) */
 FOUNDATION_EXPORT NSZone *NSDefaultMallocZone(void);
 FOUNDATION_EXPORT NSZone *NSZoneFromPointer(void *ptr);
+/* memory from a zone, which is the C library's (freemac 1.NEXT, BibDesk) */
+FOUNDATION_EXPORT void *NSZoneMalloc(NSZone *_Nullable zone, NSUInteger size);
+FOUNDATION_EXPORT void *NSZoneCalloc(NSZone *_Nullable zone, NSUInteger numElems, NSUInteger byteSize);
+FOUNDATION_EXPORT void *NSZoneRealloc(NSZone *_Nullable zone, void *_Nullable ptr, NSUInteger size);
+FOUNDATION_EXPORT void NSZoneFree(NSZone *_Nullable zone, void *ptr);
+FOUNDATION_EXPORT NSString *NSOpenStepRootDirectory(void);
+FOUNDATION_EXPORT NSString *const NSURLFileScheme;
+FOUNDATION_EXPORT NSExceptionName const NSFailedAuthenticationException;
 @interface NSDictionary (NSFileAttributes)
 - (unsigned long long)fileSize;
 - (NSString *)fileType;

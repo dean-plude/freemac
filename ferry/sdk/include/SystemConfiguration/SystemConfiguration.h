@@ -56,6 +56,7 @@ Boolean SCNetworkReachabilityUnscheduleFromRunLoop(SCNetworkReachabilityRef targ
                                                    CFStringRef runLoopMode);
 Boolean SCNetworkReachabilitySetDispatchQueue(SCNetworkReachabilityRef target, void *queue);
 CFStringRef SCDynamicStoreCopyComputerName(SCDynamicStoreRef store, CFStringEncoding *nameEncoding);
+CFStringRef SCDynamicStoreKeyCreateComputerName(CFAllocatorRef allocator); /* freemac 1.NEXT */
 CFStringRef SCDynamicStoreCopyLocalHostName(SCDynamicStoreRef store);
 /* the user at the console, which here is the user this program runs as (freemac 1.224) */
 CFStringRef SCDynamicStoreCopyConsoleUser(SCDynamicStoreRef store, uid_t *uid, gid_t *gid);

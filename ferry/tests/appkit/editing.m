@@ -313,7 +313,8 @@ int main(void)
         /* by code */
         @try {
             [tv editColumn:1 row:3 withEvent:nil select:YES];
-            printf("editing a row that isn't selected: no exception\n");
+            printf("editing a row that isn't selected: no exception; selected row %ld, edited row %ld\n",
+                   (long)[tv selectedRow], (long)[tv editedRow]);
         } @catch (NSException *e) {
             printf("editing a row that isn't selected: %s\n", [[e name] UTF8String]);
         }

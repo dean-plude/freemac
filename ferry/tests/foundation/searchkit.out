@@ -1,0 +1,21 @@
+made: yes, type 1, 0 documents
+file added: 1
+documents: 5, file state 1
+sorting: cormen.tex,knuth.tex,notes.txt
+SORTING: cormen.tex,knuth.tex,notes.txt
+sorting searching: knuth.tex
+sorting searching, OR: knuth.tex,cormen.tex,notes.txt
+sorting | latex: cormen.tex,lamport.tex,knuth.tex,notes.txt
+sorting !graphs: knuth.tex,notes.txt
+sort*: cormen.tex,knuth.tex,notes.txt
+*sort: notes.txt
+these (no accents): curie.tex
+phrase: knuth.tex
+too short (of): -
+(latex OR graphs) AND system: lamport.tex
+after removing the file: 4 documents, state 0, sorting: cormen.tex,knuth.tex
+its URL: notes.txt
+written: yes
+reopened: 4 documents, sorting: cormen.tex,knuth.tex, max id 5
+junk opens: no
+exit=0
