@@ -534,6 +534,9 @@ void CTFontDrawGlyphs(CTFontRef font, const CGGlyph glyphs[], const CGPoint posi
 }
 
 CFTypeID CTFontGetTypeID(void) { return (CFTypeID)[GFont class]; }
+/* Core Text's version: one past macOS 13's kCTVersionNumber13_0, as a newer
+ * Mac's is (freemac 1.NEXT: Skia checks it before using newer calls) */
+uint32_t CTGetCoreTextVersion(void) { return 0x00100000; }
 
 /* ---- paragraph styles ---------------------------------------------------------------- */
 

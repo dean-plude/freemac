@@ -97,6 +97,7 @@ long fpathconf(int, int);
 void swab(const void *, void *, ssize_t);
 int getpagesize(void);
 int gethostname(char *, size_t);
+int getdomainname(char *, int);
 int chown(const char *, uid_t, gid_t);
 int fchown(int, uid_t, gid_t);
 int lchown(const char *, uid_t, gid_t);

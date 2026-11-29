@@ -184,7 +184,10 @@ static int is_libsystem(const char *path)
         "/usr/lib/libdl.dylib", "/usr/lib/libpthread.dylib", "/usr/lib/libinfo.dylib", "/usr/lib/libdyld.dylib",
         "/usr/lib/libobjc.A.dylib", "/usr/lib/libobjc.dylib", "/usr/lib/libdispatch.dylib",
         /* GNU libiconv, served from Ferry's own calls (libc_vlc.c) */
-        "/usr/lib/libiconv.2.dylib", "/usr/lib/libiconv.dylib", NULL,
+        "/usr/lib/libiconv.2.dylib", "/usr/lib/libiconv.dylib",
+        /* the process calls (proc_pidinfo, proc_pidpath...), a part of
+         * libSystem that .NET opens by this name (freemac 1.NEXT) */
+        "/usr/lib/libproc.dylib", NULL,
     };
     if (!strncmp(path, "/usr/lib/system/", 16))
         return 1;

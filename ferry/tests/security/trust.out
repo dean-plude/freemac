@@ -16,6 +16,11 @@ trust
   policies 1, chain 1, its first the certificate yes
   asynchronously: 0, trusted
   no certificates: -50
+a chain as .NET builds one
+  revocation policy made, fetching allowed 1
+  after turning it off 0, a result before evaluating no
+  after: result 4, the same as SecTrustGetTrustResult 1, dated 1
+  a certificate made in memory is in no keychain: -25294, none
 a server's trust, through NSURLSession
   challenge: NSURLAuthenticationMethodServerTrust
   the server's certificates: 1, the file's yes

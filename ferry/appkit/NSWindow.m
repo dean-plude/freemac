@@ -1315,8 +1315,10 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
             [self _occlusionChanged];
     }
     [self _makeGtk];
-    if (_gtk && _alpha > 0)
+    if (_gtk && _alpha > 0) {
         gtk_window_present(_gtk);
+        [self _raiseWhatStaysAbove];
+    }
     /* the children put away with it come back, above it */
     for (NSWindow *c in [[_children copy] autorelease])
         if (c->_hiddenWithParent || !was) {
@@ -1332,6 +1334,33 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
         gtk_window_present(modal->_gtk);
     if (!was)
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOnScreenNotification object:self];
+}
+/* On a Mac a window brought forward stays under its own child windows and
+ * under the app's windows at a higher level: Avalonia orders its main window
+ * front again just after opening a menu, which is a window of its own (freemac
+ * 1.NEXT, for UVtools). Those are raised again here, without the keys. */
+static void raise_gtk(NSWindow *w)
+{
+    GdkWindow *g = w->_gtk ? gtk_widget_get_window(w->_gtk) : NULL;
+    if (g)
+        gdk_window_raise(g);
+}
+- (void)_raiseChildren
+{
+    for (NSWindow *c in [[_children copy] autorelease])
+        if (c->_visible && c->_alpha > 0) {
+            raise_gtk(c);
+            [c _raiseChildren];
+        }
+}
+- (void)_raiseWhatStaysAbove
+{
+    [self _raiseChildren];
+    for (NSWindow *w in [NSApp windows])
+        if (w != self && w->_visible && w->_alpha > 0 && w->_level > _level && ![self _isChildOf:w]) {
+            raise_gtk(w);
+            [w _raiseChildren];
+        }
 }
 - (BOOL)_isChildOf:(NSWindow *)w
 {

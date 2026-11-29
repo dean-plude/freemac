@@ -286,6 +286,7 @@ typedef struct SecKeychainAttributeList {
 
 /* The user's one keychain; a keychain argument may be NULL for it. */
 OSStatus SecKeychainCopyDefault(SecKeychainRef *keychain);
+OSStatus SecKeychainItemCopyKeychain(SecKeychainItemRef item, SecKeychainRef *keychain);
 OSStatus SecKeychainSetUserInteractionAllowed(Boolean state);
 OSStatus SecKeychainGetUserInteractionAllowed(Boolean *state);
 
@@ -520,6 +521,17 @@ bool SecTrustEvaluateWithError(SecTrustRef trust, CFErrorRef *error);
 OSStatus SecTrustEvaluate(SecTrustRef trust, SecTrustResultType *result);
 OSStatus SecTrustEvaluateAsyncWithError(SecTrustRef trust, dispatch_queue_t queue,
                                         void (^result)(SecTrustRef trust, bool trusted, CFErrorRef error));
+/* (freemac 1.NEXT, .NET) */
+SecPolicyRef SecPolicyCreateRevocation(CFOptionFlags revocationFlags);
+enum {
+    kSecRevocationOCSPMethod = 1 << 0, kSecRevocationCRLMethod = 1 << 1, kSecRevocationPreferCRL = 1 << 2,
+    kSecRevocationRequirePositiveResponse = 1 << 3, kSecRevocationNetworkAccessDisabled = 1 << 4,
+    kSecRevocationUseAnyAvailableMethod = kSecRevocationOCSPMethod | kSecRevocationCRLMethod,
+};
+OSStatus SecTrustSetNetworkFetchAllowed(SecTrustRef trust, Boolean allowFetch);
+OSStatus SecTrustGetNetworkFetchAllowed(SecTrustRef trust, Boolean *allowFetch);
+extern const CFStringRef kSecTrustResultValue, kSecTrustEvaluationDate;
+CFDictionaryRef SecTrustCopyResult(SecTrustRef trust);
 OSStatus SecTrustGetTrustResult(SecTrustRef trust, SecTrustResultType *result);
 /* The chain after evaluation (evaluated first if need be), the server's own first. */
 CFIndex SecTrustGetCertificateCount(SecTrustRef trust);
