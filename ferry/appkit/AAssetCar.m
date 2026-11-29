@@ -354,6 +354,11 @@ static uint8_t *inflate_lz(const uint8_t *src, size_t n, size_t cap, size_t lzvn
             got = compression_decode_buffer(dst, cap, wrapped, n + 16, NULL, COMPRESSION_LZFSE);
             free(wrapped);
         }
+    } else {
+        /* a bare LZVN stream of a size not known ahead: Ferry's own
+         * libcompression takes 0x900 for that (freemac 1.277: LocalSend's
+         * menu bar icon, a grey deepmap2 picture) */
+        got = compression_decode_buffer(dst, cap, src, n, NULL, (compression_algorithm)0x900);
     }
     if (!got) {
         free(dst);

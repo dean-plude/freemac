@@ -13,6 +13,8 @@
 #       Foundation     String, Array, Dictionary and Set to and from their
 #                      NS classes, Error and NSError, and the rest
 #       AppKit         what AppKit's Swift side adds
+#       Network        the path monitor's Swift side (NWPathMonitor)
+#       UniformTypeIdentifiers  UTType as a Swift value
 #   SwiftUI           Ferry's own SwiftUI, drawn with AppKit (swift/SwiftUI)
 #
 # Each goes into the "swift" folder of Ferry's frameworks, as Swift's own
@@ -98,6 +100,8 @@ if [ -d "$o/AppKit" ] && [ -n "$(ls "$o/AppKit")" ]; then
 fi
 module os "-lswiftCore -lswiftFoundation -framework Foundation" "$o"/os/*.swift
 module IOKit "-lswiftCore -framework IOKit" "$o"/IOKit/*.swift
+module Network "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -framework Foundation -framework Network" "$o"/Network/*.swift
+module UniformTypeIdentifiers "-lswiftCore -lswiftObjectiveC -lswiftFoundation -framework Foundation -framework UniformTypeIdentifiers" "$o"/UniformTypeIdentifiers/*.swift
 if [ -d "$here/Combine" ]; then
     module Combine "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -lswiftDarwin -framework Foundation" "$here"/Combine/*.swift
 fi

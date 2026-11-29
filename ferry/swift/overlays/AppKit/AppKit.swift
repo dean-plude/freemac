@@ -8,6 +8,19 @@
 @_exported import AppKit
 import Foundation
 
+// MARK: - the program's start
+
+/// `NSApplicationMain` as Swift's AppKit declares it, with `argv` as
+/// `CommandLine.unsafeArgv` gives it. An app whose delegate is marked
+/// `@NSApplicationMain` (Flutter's apps, Xcode's older templates) starts
+/// here (freemac 1.277, LocalSend).
+public func NSApplicationMain(_ argc: Int32,
+                              _ argv: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32 {
+    argv.withMemoryRebound(to: UnsafePointer<CChar>?.self, capacity: Int(argc) + 1) {
+        AppKit.NSApplicationMain(argc, $0)
+    }
+}
+
 // MARK: - modal responses
 
 extension NSApplication.ModalResponse {

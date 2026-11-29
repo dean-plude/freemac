@@ -45,6 +45,7 @@ FerryMTLDevice *FerryMTLDeviceIfOn(void);
     MTLResourceOptions _options;
     BOOL _framebufferOnly;
     void *_iosurface;
+    BOOL _ownsSurface;   /* _iosurface retained: the texture uses its memory */
     NSUInteger _plane;
     id _heap;
 }

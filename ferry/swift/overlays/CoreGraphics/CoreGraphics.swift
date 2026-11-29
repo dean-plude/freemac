@@ -213,3 +213,30 @@ extension CGContext {
         for r in rects { CGContextAddRect(self, r) }
     }
 }
+
+// ---- freemac 1.277, for LocalSend's window: building a path in Swift, as
+// Apple's documentation of CGMutablePath gives it
+extension CGMutablePath {
+    public func move(to point: CGPoint, transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathMoveToPoint(self, &t, point.x, point.y)
+    }
+    public func addLine(to point: CGPoint, transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddLineToPoint(self, &t, point.x, point.y)
+    }
+    public func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint,
+                         transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddCurveToPoint(self, &t, control1.x, control1.y, control2.x, control2.y, end.x, end.y)
+    }
+    public func addQuadCurve(to end: CGPoint, control: CGPoint, transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddQuadCurveToPoint(self, &t, control.x, control.y, end.x, end.y)
+    }
+    public func addRect(_ rect: CGRect, transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddRect(self, &t, rect)
+    }
+    public func closeSubpath() { CGPathCloseSubpath(self) }
+}

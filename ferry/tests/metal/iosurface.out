@@ -1,0 +1,4 @@
+texture on the surface: 1, its surface: 1
+the surface has what was drawn: 0000ffff
+the texture reads what is in the surface: ff00ff00
+exit=0

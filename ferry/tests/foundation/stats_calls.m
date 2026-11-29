@@ -97,6 +97,11 @@ int main(void)
         n = compression_decode_buffer(out, sizeof out, lzvn, sizeof lzvn, NULL, COMPRESSION_LZFSE);
         printf("LZVN block: %zu \"%.*s\"\n", n, (int)n, out);
         printf("too small: %zu\n", compression_decode_buffer(out, 2, lzvn, sizeof lzvn, NULL, COMPRESSION_LZFSE));
+        /* the same LZVN with no block header, as an asset catalog keeps a
+         * picture, through the LZVN number (freemac 1.277, LocalSend) */
+        memset(out, 0, sizeof out);
+        n = compression_decode_buffer(out, sizeof out, lzvn + 12, 12, NULL, (compression_algorithm)0x900);
+        printf("bare LZVN: %zu \"%.*s\"\n", n, (int)n, out);
     }
     return 0;
 }

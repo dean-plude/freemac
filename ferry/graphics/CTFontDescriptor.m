@@ -314,7 +314,7 @@ static NSDictionary *families(void)
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     PangoFontFamily **list = NULL;
     int count = 0;
-    PangoFontMap *map = pango_cairo_font_map_get_default();
+    PangoFontMap *map = GPangoFontMap();
     g_object_ref(map);
     pango_font_map_list_families(map, &list, &count);
     for (int i = 0; i < count; i++) {
@@ -853,9 +853,17 @@ static BOOL register_font_file(NSString *path)
     if (!done)
         done = [[NSMutableSet alloc] init];
     BOOL ok = [done containsObject:path];
-    if (!ok && FcConfigAppFontAddFile(NULL, (const unsigned char *)path.fileSystemRepresentation)) {
+    /* into the font map fonts are loaded from, which is the map of the thread
+     * that first loaded a font: Pango's default map is per thread (freemac
+     * 1.277: Flutter adds its icon font on another thread, and the main
+     * map never saw it), and into the configuration that map reads */
+    PangoFontMap *map = GPangoFontMap();
+    FcConfig *config = pango_fc_font_map_get_config(map);
+    if (!ok && FcConfigAppFontAddFile(config, (const unsigned char *)path.fileSystemRepresentation)) {
+        if (config && config != FcConfigGetCurrent())
+            FcConfigAppFontAddFile(NULL, (const unsigned char *)path.fileSystemRepresentation);
         [done addObject:path];
-        pango_fc_font_map_config_changed(pango_cairo_font_map_get_default());
+        pango_fc_font_map_config_changed(map);
         pthread_mutex_lock(&families_lock);
         [all_families release];
         all_families = nil;

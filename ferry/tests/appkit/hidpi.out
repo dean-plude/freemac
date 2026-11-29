@@ -1,7 +1,8 @@
 joining the window told the view: yes
 scale: screen 2, window 2
-view rect in pixels: 20,20 20x20
+view rect in pixels: 0,0 20x20
 and back: 0,0 10x10
+flipped view point in pixels: 10,-14, and back 5,7
 size: 6x8
 aligned outward: 0.00 0.00 10.50 10.50
 aligned inward: 0.50 0.50 9.50 9.50

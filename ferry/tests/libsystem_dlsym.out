@@ -36,6 +36,7 @@ a bundle, RTLD_LOCAL
   dlopen: ok
   bundle_value(), through the program's main_helper: 42
   hidden from RTLD_DEFAULT: yes
+  a relative path through @rpath: ok
 libSystem and the frameworks
   /usr/lib/libSystem.B.dylib: ok, printf: yes
   libSystem.dylib by leaf name is the same: yes

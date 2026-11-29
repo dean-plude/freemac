@@ -562,6 +562,99 @@ static int get_vendor(struct value *v)
     return set_string(v, s);
 }
 
+/* machdep.cpu.features and its kin: the processor's CPUID feature bits as the
+ * Mac spells them, upper-case names with spaces between (freemac 1.NEXT:
+ * Flutter's Dart VM reads them when it starts, and stops if they're missing). */
+struct cpu_bit { unsigned bit; const char *name; };
+
+static void bits_to_names(unsigned reg, const struct cpu_bit *bits, char *out, size_t size, size_t *used)
+{
+    for (; bits->name; bits++) {
+        if (!(reg & (1u << bits->bit)))
+            continue;
+        int n = snprintf(out + *used, size - *used, "%s%s", *used ? " " : "", bits->name);
+        if (n > 0 && (size_t)n < size - *used)
+            *used += n;
+    }
+}
+
+static const struct cpu_bit leaf1_edx[] = {
+    {0, "FPU"}, {1, "VME"}, {2, "DE"}, {3, "PSE"}, {4, "TSC"}, {5, "MSR"}, {6, "PAE"}, {7, "MCE"},
+    {8, "CX8"}, {9, "APIC"}, {11, "SEP"}, {12, "MTRR"}, {13, "PGE"}, {14, "MCA"}, {15, "CMOV"},
+    {16, "PAT"}, {17, "PSE36"}, {19, "CLFSH"}, {21, "DS"}, {22, "ACPI"}, {23, "MMX"}, {24, "FXSR"},
+    {25, "SSE"}, {26, "SSE2"}, {27, "SS"}, {28, "HTT"}, {29, "TM"}, {31, "PBE"}, {0, NULL}};
+static const struct cpu_bit leaf1_ecx[] = {
+    {0, "SSE3"}, {1, "PCLMULQDQ"}, {2, "DTES64"}, {3, "MON"}, {4, "DSCPL"}, {5, "VMX"}, {6, "SMX"},
+    {7, "EST"}, {8, "TM2"}, {9, "SSSE3"}, {12, "FMA"}, {13, "CX16"}, {14, "TPR"}, {15, "PDCM"},
+    {19, "SSE4.1"}, {20, "SSE4.2"}, {21, "x2APIC"}, {22, "MOVBE"}, {23, "POPCNT"}, {25, "AES"},
+    {17, "PCID"}, {26, "XSAVE"}, {27, "OSXSAVE"}, {28, "AVX1.0"}, {29, "F16C"}, {30, "RDRAND"},
+    {31, "VMM"}, {0, NULL}};
+static const struct cpu_bit ext_edx[] = {
+    {11, "SYSCALL"}, {20, "XD"}, {26, "1GBPAGE"}, {27, "RDTSCP"}, {29, "EM64T"}, {0, NULL}};
+static const struct cpu_bit ext_ecx[] = {{0, "LAHF"}, {5, "LZCNT"}, {8, "PREFETCHW"}, {0, NULL}};
+static const struct cpu_bit leaf7_ebx[] = {
+    {0, "RDWRFSGS"}, {1, "TSC_THREAD_OFFSET"}, {3, "BMI1"}, {4, "HLE"}, {5, "AVX2"}, {7, "SMEP"},
+    {8, "BMI2"}, {9, "ERMS"}, {10, "INVPCID"}, {11, "RTM"}, {14, "MPX"}, {16, "AVX512F"},
+    {17, "AVX512DQ"}, {18, "RDSEED"}, {19, "ADX"}, {20, "SMAP"}, {21, "AVX512IFMA"},
+    {23, "CLFSOPT"}, {24, "CLWB"}, {28, "AVX512CD"}, {29, "SHA"}, {30, "AVX512BW"},
+    {31, "AVX512VL"}, {0, NULL}};
+static const struct cpu_bit leaf7_ecx[] = {
+    {1, "AVX512VBMI"}, {2, "UMIP"}, {4, "PKU"}, {5, "OSPKE"}, {6, "AVX512VBMI2"}, {8, "GFNI"},
+    {9, "VAES"}, {10, "VPCLMULQDQ"}, {11, "AVX512VNNI"}, {12, "AVX512BITALG"},
+    {14, "AVX512VPOPCNTDQ"}, {22, "RDPID"}, {0, NULL}};
+
+static int get_cpu_features(struct value *v)
+{
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    char s[1024] = "";
+    size_t used = 0;
+    __get_cpuid(1, &a, &b, &c, &d);
+    bits_to_names(d, leaf1_edx, s, sizeof s, &used);
+    bits_to_names(c, leaf1_ecx, s, sizeof s, &used);
+    return set_string(v, s);
+}
+static int get_cpu_extfeatures(struct value *v)
+{
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    char s[512] = "";
+    size_t used = 0;
+    if (__get_cpuid(0x80000001, &a, &b, &c, &d)) {
+        bits_to_names(d, ext_edx, s, sizeof s, &used);
+        bits_to_names(c, ext_ecx, s, sizeof s, &used);
+    }
+    return set_string(v, s);
+}
+static int get_cpu_leaf7_features(struct value *v)
+{
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    char s[1024] = "";
+    size_t used = 0;
+    if (__get_cpuid_max(0, NULL) >= 7) {
+        __cpuid_count(7, 0, a, b, c, d);
+        bits_to_names(b, leaf7_ebx, s, sizeof s, &used);
+        bits_to_names(c, leaf7_ecx, s, sizeof s, &used);
+    }
+    return set_string(v, s);
+}
+/* family, model and stepping, with the extended parts folded in as CPUID's
+ * documentation says */
+static void cpu_signature(int *family, int *model, int *stepping)
+{
+    unsigned a = 0, b, c, d;
+    __get_cpuid(1, &a, &b, &c, &d);
+    int fam = (a >> 8) & 0xf, mod = (a >> 4) & 0xf;
+    if (fam == 0xf)
+        fam += (a >> 20) & 0xff;
+    if (fam == 0x6 || fam >= 0xf)
+        mod += ((a >> 16) & 0xf) << 4;
+    *family = fam;
+    *model = mod;
+    *stepping = a & 0xf;
+}
+static int get_cpu_family(struct value *v) { int f, m, s; cpu_signature(&f, &m, &s); return set_int(v, f); }
+static int get_cpu_model(struct value *v) { int f, m, s; cpu_signature(&f, &m, &s); return set_int(v, m); }
+static int get_cpu_stepping(struct value *v) { int f, m, s; cpu_signature(&f, &m, &s); return set_int(v, s); }
+
 #define FEATURE(name, flag)                                         \
     static int get_##name(struct value *v) { return set_int(v, has_feature(flag)); }
 FEATURE(mmx, F_MMX)
@@ -663,6 +756,12 @@ static const struct entry entries[] = {
     {"machdep.cpu.vendor", {CTL_MACHDEP, AUTO, 2}, 3, get_vendor},
     {"machdep.cpu.core_count", {CTL_MACHDEP, AUTO, 3}, 3, get_physicalcpu},
     {"machdep.cpu.thread_count", {CTL_MACHDEP, AUTO, 4}, 3, get_ncpu},
+    {"machdep.cpu.features", {CTL_MACHDEP, AUTO, 5}, 3, get_cpu_features},
+    {"machdep.cpu.extfeatures", {CTL_MACHDEP, AUTO, 6}, 3, get_cpu_extfeatures},
+    {"machdep.cpu.leaf7_features", {CTL_MACHDEP, AUTO, 7}, 3, get_cpu_leaf7_features},
+    {"machdep.cpu.family", {CTL_MACHDEP, AUTO, 8}, 3, get_cpu_family},
+    {"machdep.cpu.model", {CTL_MACHDEP, AUTO, 9}, 3, get_cpu_model},
+    {"machdep.cpu.stepping", {CTL_MACHDEP, AUTO, 10}, 3, get_cpu_stepping},
     {NULL, {0}, 0, NULL},
 };
 

@@ -149,6 +149,18 @@ static void names(void)
     vendor[12] = 0;
     string_by_name("machdep.cpu.vendor", buf, sizeof buf);
     printf("machdep.cpu.vendor matches cpuid: %s\n", yes(!strcmp(buf, vendor)));
+    /* the feature lists and the signature Dart reads (freemac 1.277, LocalSend) */
+    string_by_name("machdep.cpu.features", buf, sizeof buf);
+    printf("machdep.cpu.features names SSE2: %s\n", yes(strstr(buf, "SSE2") != NULL));
+    len = sizeof buf;
+    printf("machdep.cpu.extfeatures and leaf7_features: %s, %s\n",
+           yes(sysctlbyname("machdep.cpu.extfeatures", buf, &len, NULL, 0) == 0),
+           yes((len = sizeof buf, sysctlbyname("machdep.cpu.leaf7_features", buf, &len, NULL, 0) == 0)));
+    cpuid(1, r);
+    unsigned family = (r[0] >> 8) & 0xf;
+    if (family == 0xf)
+        family += (r[0] >> 20) & 0xff;
+    printf("machdep.cpu.family matches cpuid: %s\n", yes(number_by_name("machdep.cpu.family") == family));
 
     struct timeval boot, now;
     len = sizeof boot;

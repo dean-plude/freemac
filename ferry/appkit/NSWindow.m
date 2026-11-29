@@ -411,6 +411,14 @@ static char subtitle_key;
 - (void)_occlusionChanged
 {
     [self _post:NSWindowDidChangeOcclusionStateNotification selector:@selector(windowDidChangeOcclusionState:)];
+    /* and the app's, when that changes with it */
+    static NSUInteger app_state;
+    NSUInteger now = [NSApp occlusionState];
+    if (now != app_state) {
+        app_state = now;
+        [[NSNotificationCenter defaultCenter] postNotificationName:NSApplicationDidChangeOcclusionStateNotification
+                                                            object:NSApp];
+    }
 }
 - (BOOL)isKeyWindow { return key_window == self; }
 - (BOOL)isMainWindow { return main_window == self; }
@@ -502,6 +510,8 @@ NSColor *ADarkText(NSColor *c)
  * this way). */
 - (void)setAlphaValue:(CGFloat)alpha
 {
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p setAlphaValue: %g\n", (void *)self, alpha);
     CGFloat was = _alpha;
     _alpha = alpha;
     if (!_gtk)
@@ -812,12 +822,16 @@ static BOOL places_own_windows(void)
         return;
     int x = (int)floor(_frame.origin.x), y = (int)floor(AScreenFrame(NO).size.height - NSMaxY(_frame));
     _gtkMoveX = x, _gtkMoveY = y, _gtkMovesPending = 5;
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p placed at %d,%d\n", self, x, y);
     gtk_window_move(_gtk, x, y);
 }
 /* X11 says where the window is: a place it wasn't asked for is the user's
  * move (or the window manager's), which the frame takes. */
 - (void)_gtkMovedTo:(int)x y:(int)y
 {
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p X11 says %d,%d (pending %d)\n", self, x, y, _gtkMovesPending);
     if (_gtkMovesPending) {
         if (x == _gtkMoveX && y == _gtkMoveY)
             _gtkMovesPending = 0;
@@ -901,7 +915,15 @@ static BOOL places_own_windows(void)
         [self displayIfNeeded];
 }
 - (void)setFrame:(NSRect)frame display:(BOOL)display animate:(BOOL)animate { [self setFrame:frame display:display]; }
-- (void)setFrameOrigin:(NSPoint)origin { [self setFrame:(NSRect){origin, _frame.size} display:NO]; }
+/* only a move: a window centered or placed before its frame is set (as a
+ * Mac's is, with no resize) still hears of the first frame it is given */
+- (void)setFrameOrigin:(NSPoint)origin
+{
+    BOOL unsettled = _frameUnsettled;
+    _frameUnsettled = NO;
+    [self setFrame:(NSRect){origin, _frame.size} display:NO];
+    _frameUnsettled = unsettled;
+}
 - (void)setFrameTopLeftPoint:(NSPoint)p { [self setFrameOrigin:NSMakePoint(p.x, p.y - _frame.size.height)]; }
 - (NSPoint)cascadeTopLeftFromPoint:(NSPoint)p
 {
@@ -1291,9 +1313,40 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     gtk_widget_grab_focus(_area);
 }
 
+/* On a Mac, orderFront: and orderOut: go through -orderWindow:relativeTo:
+ * (Swift's order(_:relativeTo:)), so a subclass that overrides it sees every
+ * ordering: Flutter's window_manager hides the window there while the app
+ * starts (freemac 1.277, LocalSend). The window being ordered that way now. */
+static NSWindow *ordering_window;
+static BOOL overrides_ordering(NSWindow *w)
+{
+    static IMP mine;
+    if (!mine)
+        mine = class_getMethodImplementation([NSWindow class], @selector(orderWindow:relativeTo:));
+    return class_getMethodImplementation(object_getClass(w), @selector(orderWindow:relativeTo:)) != mine;
+}
+/* -setIsVisible: orders the window without going through
+ * orderWindow:relativeTo:, as a Mac's does: window_manager hides the window
+ * with it from inside its own override, which would otherwise call itself
+ * again and again. */
+void AWindowOrderDirectly(NSWindow *w, BOOL front)
+{
+    NSWindow *outer = ordering_window;
+    ordering_window = w;
+    if (front)
+        [w orderFront:nil];
+    else
+        [w orderOut:nil];
+    ordering_window = outer;
+}
+
 - (void)orderFront:(id)sender
 {
     AMainThreadOnly("-[NSWindow orderFront:]");
+    if (ordering_window != self && overrides_ordering(self)) {
+        [self orderWindow:NSWindowAbove relativeTo:0];
+        return;
+    }
     if (getenv("FERRY_WINDOW_TRACE"))
         fprintf(stderr, "window %p orderFront: %s frame (%g,%g %gx%g) alpha %g closing %d\n", (void *)self,
                 [NSStringFromClass([self class]) UTF8String], _frame.origin.x, _frame.origin.y, _frame.size.width,
@@ -1305,6 +1358,8 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillOrderOnScreenNotification object:self];
     if (!was && !_gtk)
         [self _constrainToScreen];   /* as a Mac puts it on screen, display or not */
+    if (!was)
+        [_contentViewController viewWillAppear];
     _visible = YES;
     if (!was) {
         if (!_first && _initialFirst)
@@ -1314,9 +1369,16 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
         if (!_miniaturized)
             [self _occlusionChanged];
     }
+    BOOL had = _gtk != NULL;
     [self _makeGtk];
     if (_gtk && _alpha > 0) {
         gtk_window_present(_gtk);
+        /* a window shown again goes where its frame now says: X11 keeps a
+         * hidden window where it was, and GTK forgets a move made while it
+         * was hidden (freemac 1.277: LocalSend hides its window, sets its
+         * frame, then shows it) */
+        if (had && !was)
+            [self _placeGtk];
         [self _raiseWhatStaysAbove];
     }
     /* the children put away with it come back, above it */
@@ -1332,8 +1394,10 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     if (modal && modal != self && modal->_visible && modal->_gtk && modal->_alpha > 0 &&
         ![self _isChildOf:modal])
         gtk_window_present(modal->_gtk);
-    if (!was)
+    if (!was) {
+        [_contentViewController viewDidAppear];
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOnScreenNotification object:self];
+    }
 }
 /* On a Mac a window brought forward stays under its own child windows and
  * under the app's windows at a higher level: Avalonia orders its main window
@@ -1373,22 +1437,33 @@ static void raise_gtk(NSWindow *w)
 - (void)orderBack:(id)sender { [self orderFront:sender]; }
 - (void)orderWindow:(NSWindowOrderingMode)place relativeTo:(NSInteger)other
 {
+    NSWindow *outer = ordering_window;
+    ordering_window = self;
     if (place == NSWindowOut)
         [self orderOut:nil];
     else
         [self orderFront:nil];
+    ordering_window = outer;
 }
 - (void)orderOut:(id)sender
 {
+    if (ordering_window != self && overrides_ordering(self)) {
+        [self orderWindow:NSWindowOut relativeTo:0];
+        return;
+    }
     if (_sheetParent && !_endingSheet) {
         /* a sheet put away without endSheet: it leaves its window, with no
          * handler called */
         [_sheetParent _detachSheet:self];
         return;
     }
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p orderOut: %s visible %d\n", (void *)self, [NSStringFromClass([self class]) UTF8String],
+                _visible);
     if (!_visible)
         return;
     [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillOrderOffScreenNotification object:self];
+    [_contentViewController viewWillDisappear];
     _visible = NO;
     if (_gtk)
         gtk_widget_hide(_gtk);
@@ -1403,6 +1478,7 @@ static void raise_gtk(NSWindow *w)
         [self resignKeyWindow];
     if (main_window == self)
         [self resignMainWindow];
+    [_contentViewController viewDidDisappear];
     [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOffScreenNotification object:self];
 }
 
