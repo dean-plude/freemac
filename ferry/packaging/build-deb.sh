@@ -53,9 +53,11 @@ POSTINST
 cat > "$root/DEBIAN/postrm" <<'POSTRM'
 #!/bin/sh
 set -e
-if [ -e /proc/sys/fs/binfmt_misc/ferry ]; then
-    echo -1 > /proc/sys/fs/binfmt_misc/ferry 2>/dev/null || true
-fi
+for f in ferry ferry-fat; do
+    if [ -e /proc/sys/fs/binfmt_misc/$f ]; then
+        echo -1 > /proc/sys/fs/binfmt_misc/$f 2>/dev/null || true
+    fi
+done
 POSTRM
 chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/postrm"
 mkdir -p "$out"

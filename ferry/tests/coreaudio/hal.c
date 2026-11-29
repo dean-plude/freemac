@@ -275,6 +275,12 @@ int main(void)
     usleep(50000);
     printf("still after stop: %d, running: %u\n", cycles == c,
            (unsigned)get_u32(out, kAudioDevicePropertyDeviceIsRunning, kAudioObjectPropertyScopeGlobal));
+    /* named by the function itself, as SuperCollider's sound server names it */
+    c = cycles;
+    printf("start by its function: %d\n", (int)AudioDeviceStart(out, (AudioDeviceIOProcID)ioproc));
+    usleep(60000);
+    OSStatus stopped = AudioDeviceStop(out, (AudioDeviceIOProcID)ioproc);
+    printf("ran: %d, stop by its function: %d\n", cycles > c, (int)stopped);
     printf("destroy: %d\n", (int)AudioDeviceDestroyIOProcID(out, pid));
 
     /* the older calls */

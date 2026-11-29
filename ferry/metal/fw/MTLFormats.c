@@ -11,12 +11,18 @@
 #include <stdlib.h>
 
 int mtl_verbose = -1;
+/* Read before any call site tests it (freemac 1.NEXT): the -1 it starts at
+ * counted as on, so the first message behind `if (mtl_verbose)` printed
+ * whether or not FERRY_METAL_VERBOSE was set. */
+__attribute__((constructor)) static void mtl_verbose_init(void)
+{
+    const char *v = getenv("FERRY_METAL_VERBOSE");
+    mtl_verbose = v && *v && *v != '0';
+}
 void mtl_log(const char *fmt, ...)
 {
-    if (mtl_verbose < 0) {
-        const char *v = getenv("FERRY_METAL_VERBOSE");
-        mtl_verbose = v && *v && *v != '0';
-    }
+    if (mtl_verbose < 0)
+        mtl_verbose_init();
     va_list ap;
     va_start(ap, fmt);
     fputs("Metal: ", stderr);
@@ -534,6 +540,14 @@ static int tex_dims(const struct __ferry_tex *t)
     case 7: return 3;
     default: return 2;
     }
+}
+
+int __ferry_tex_lod_matters(const struct __ferry_tex *t, const void *sampler)
+{
+    const struct ferry_sampler *s = sampler;
+    if (!t || !s) return 0;
+    if (!s->normalized && t->type != 5 && t->type != 6) return 0; /* sampled at level 0 */
+    return (s->mip_filter != 0 && t->levels > 1) || s->min_filter != s->mag_filter;
 }
 
 void __ferry_tex_sample(const struct __ferry_tex *t, const void *sampler, const float *coord, int ncoord, int layer,

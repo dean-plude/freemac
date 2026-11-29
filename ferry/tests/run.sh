@@ -260,6 +260,10 @@ run_one libsystem_webkit "$here/libsystem_webkit.c" "$here/libsystem_webkit.out"
 # linking from memory refused cleanly, universal tables, named pipes, err(3) and
 # posix_spawn replacing the process, as Tcl and Python's launchers use them (freemac 1.NEXT, Thonny)
 run_one libsystem_tk "$here/libsystem_tk.c" "$here/libsystem_tk.out"
+# CFNetService under CFNetwork's Mac name: a service record, and a
+# registration that reports there is no Bonjour responder (SuperCollider)
+run_one foundation_netservices "$here/foundation/netservices.c" "$here/foundation/netservices.out" \
+    -framework CoreFoundation -framework CFNetwork
 # A program's own malloc zone, first, serves malloc itself (Firefox), but not PartitionAlloc (1.273).
 run_one malloc_program_zone "$here/malloc_program_zone.c" "$here/malloc_program_zone.out"
 # Mach ports and messages in one process, with kevent's EVFILT_MACHPORT and
@@ -1872,6 +1876,10 @@ run_one mac_thread_block "$here/mac_thread_block.c" "$here/mac_thread_block.out"
 run_one media_frameworks "$here/media/frameworks.m" "$here/media/frameworks.out" -fobjc-arc -fblocks \
     -framework Foundation -framework IOSurface -framework Accelerate -framework Metal -framework DiskArbitration \
     -framework Network
+# a program linking both Metal and OpenGL, as SuperCollider's Qt 6 does, gets
+# Metal when there is no OpenGL (freemac 1.NEXT)
+run_one metal_both "$here/metal/both.m" "$here/metal/both.out" -fobjc-arc -framework Foundation -framework Metal \
+    -framework OpenGL
 # what Itsycal and Gas Mask need (freemac 1.232): layout, the predicate
 # editor, in code and from a nib the tool compiled (it says nothing of it),
 # older cell calls, Core Audio through AudioToolbox, newer names
