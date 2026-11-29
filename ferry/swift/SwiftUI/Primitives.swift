@@ -787,7 +787,10 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
             for c in n.children { walk(c) }
         }
         walk(tree)
-        let selected = tags.firstIndex(of: AnyHashable(selection.wrappedValue)) ?? -1
+        // (an app built for a Mac tags each choice as itself and as an
+        // optional, for a selection of either type; they match either way)
+        let current = _unwrapped(AnyHashable(selection.wrappedValue))
+        let selected = tags.firstIndex { _unwrapped($0) == current } ?? -1
         let sel = selection
         let node = RNode(.picker(title, titles, selected, { i in
             if i >= 0 && i < tags.count, let v = tags[i].base as? SelectionValue { sel.wrappedValue = v }
@@ -796,6 +799,16 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
         node.path = cx.path + "/control"
         return RNode(.stack(.horizontal, 6, alignment: 0), children: [cx.child("label").resolve(Text(title)), node])
     }
+}
+
+/// A tag or selection with any optional taken off, so that .some(x) and x match.
+func _unwrapped(_ h: AnyHashable) -> AnyHashable {
+    if let o = h.base as? _OptionalHashable, let w = o._wrappedHashable { return _unwrapped(w) }
+    return h
+}
+protocol _OptionalHashable { var _wrappedHashable: AnyHashable? { get } }
+extension Optional: _OptionalHashable where Wrapped: Hashable {
+    var _wrappedHashable: AnyHashable? { map { AnyHashable($0) } }
 }
 
 extension Picker where Label == Text {

@@ -246,7 +246,8 @@ public struct TagValueTraitKey<V: Hashable>: _ViewTraitKey {
     @inlinable public init(value: Trait.Value) { self.value = value }
     func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
         let n = cx.resolve(content, at: 0)
-        if let tag = (value as? _TagValue)?._tag { n.tag = tag }
+        // the innermost tag is the choice's own; one round it adds its optional
+        if n.tag == nil, let tag = (value as? _TagValue)?._tag { n.tag = tag }
         return n
     }
 }
