@@ -4890,5 +4890,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 /* ---- what GTK 4's macOS backend calls besides (AppKitGTK.m), for Pinta */
 #import <AppKit/AppKitGTK.h>
 
+/* ---- what Avalonia's Mac backend calls besides (AppKitAvalonia.m), for UVtools */
+#import <AppKit/AppKitAvalonia.h>
+
 __FERRY_END
 #endif

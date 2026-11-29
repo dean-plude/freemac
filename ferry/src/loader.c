@@ -427,6 +427,15 @@ static void *lookup_symbol(struct image *im, const char *raw, int ordinal)
     strip_symbol(raw, name, sizeof name);
     if ((addr = ferry_lookup(name)))
         return addr;
+    /* "$NOCANCEL" names the same call without its thread-cancellation point,
+     * which a cancellation that never comes doesn't tell apart (freemac
+     * 1.NEXT: .NET's System.Native reads with preadv$NOCANCEL) */
+    size_t n = strlen(name);
+    if (n > 9 && !strcmp(name + n - 9, "$NOCANCEL")) {
+        name[n - 9] = 0;
+        if ((addr = ferry_lookup(name)))
+            return addr;
+    }
     for (int i = 0; i < nimages && !addr; i++)
         if (images[i] != im || ordinal != 0)
             addr = trie_lookup(images[i], raw, 0);

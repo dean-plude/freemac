@@ -64,6 +64,7 @@ int ferry_server_certificates(const char *host, int port, int timeout_ms,
     NSString *fetchHost;       /* a server's, read when first needed */
     NSInteger fetchPort;
     BOOL fetched, evaluated, trusted;
+    BOOL noNetworkFetch;       /* SecTrustSetNetworkFetchAllowed(NO): kept and answered back */
     SecTrustResultType result;
     NSArray *chain;
     NSError *error;

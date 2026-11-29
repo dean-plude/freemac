@@ -95,6 +95,12 @@ CGPathRef CTFontCreatePathForGlyph(CTFontRef font, CGGlyph glyph, const CGAffine
 void CTFontDrawGlyphs(CTFontRef font, const CGGlyph glyphs[], const CGPoint positions[], size_t count,
                       CGContextRef context);
 CFTypeID CTFontGetTypeID(void);
+/* Core Text's version, kCTVersionNumber10_15 to kCTVersionNumber13_0 */
+#define kCTVersionNumber10_15 0x000C0000
+#define kCTVersionNumber11_0 0x000D0000
+#define kCTVersionNumber12_0 0x000E0000
+#define kCTVersionNumber13_0 0x000F0000
+uint32_t CTGetCoreTextVersion(void);
 
 /* ---- font descriptors, traits, names and tables (for Qt's font database) ---- */
 

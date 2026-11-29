@@ -124,6 +124,32 @@ int main(void)
     CFRelease(t);
     printf("  no certificates: %d\n", (int)SecTrustCreateWithCertificates((CFArrayRef)[NSArray array], NULL, &t));
 
+    /* what .NET asks as it builds a chain (freemac 1.NEXT, UVtools) */
+    printf("a chain as .NET builds one\n");
+    SecPolicyRef revocation = SecPolicyCreateRevocation(kSecRevocationUseAnyAvailableMethod);
+    t = make(NULL, YES);
+    SecTrustSetPolicies(t, revocation);
+    Boolean fetch = 0;
+    SecTrustGetNetworkFetchAllowed(t, &fetch);
+    printf("  revocation policy %s, fetching allowed %d\n", revocation ? "made" : "missing", fetch);
+    SecTrustSetNetworkFetchAllowed(t, false);
+    SecTrustGetNetworkFetchAllowed(t, &fetch);
+    printf("  after turning it off %d, a result before evaluating %s\n", fetch, SecTrustCopyResult(t) ? "yes" : "no");
+    SecTrustEvaluateWithError(t, NULL);
+    CFDictionaryRef result = SecTrustCopyResult(t);
+    SecTrustResultType value = 0;
+    SecTrustGetTrustResult(t, &value);
+    printf("  after: result %d, the same as SecTrustGetTrustResult %d, dated %d\n",
+           [[(NSDictionary *)result objectForKey:(NSString *)kSecTrustResultValue] intValue],
+           [[(NSDictionary *)result objectForKey:(NSString *)kSecTrustResultValue] intValue] == (int)value,
+           [[(NSDictionary *)result objectForKey:(NSString *)kSecTrustEvaluationDate] isKindOfClass:[NSDate class]]);
+    CFRelease(result);
+    CFRelease(t);
+    CFRelease(revocation);
+    SecKeychainRef kc = (SecKeychainRef)1;
+    printf("  a certificate made in memory is in no keychain: %d, %s\n",
+           (int)SecKeychainItemCopyKeychain((SecKeychainItemRef)cert, &kc), kc ? "one" : "none");
+
     printf("a server's trust, through NSURLSession\n");
     Judge *judge = [[Judge alloc] init];
     NSURLSession *session = [NSURLSession sessionWithConfiguration:[NSURLSessionConfiguration ephemeralSessionConfiguration]

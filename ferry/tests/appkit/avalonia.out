@@ -1,0 +1,9 @@
+backing type 2
+after setting it 2
+the delegate is the one set 1
+once it is gone the delegate is nil 1
+one kept elsewhere stays 1
+Core Text version at least 10.15's 1, 13's 1
+UTC 0, +5:30 19800
+Berlin in winter 3600, in summer 7200
+exit=0

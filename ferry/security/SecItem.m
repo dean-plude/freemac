@@ -868,6 +868,20 @@ S_EXPORT OSStatus SecKeychainCopyDefault(SecKeychainRef *keychain)
     return errSecSuccess;
 }
 
+/* The keychain an item is kept in: the one keychain for a stored item, and
+ * none for a certificate, key or identity that was only made in memory
+ * (freemac 1.NEXT: .NET asks of each certificate it loads). */
+S_EXPORT OSStatus SecKeychainItemCopyKeychain(SecKeychainItemRef item, SecKeychainRef *keychain)
+{
+    if (keychain)
+        *keychain = NULL;
+    if (!item || !keychain)
+        return errSecParam;
+    if (![(id)item isKindOfClass:[SItem class]])
+        return errSecNoSuchKeychain;
+    return SecKeychainCopyDefault(keychain);
+}
+
 /* Remembered and answered back; Ferry never asks the user anything here. */
 S_EXPORT OSStatus SecKeychainSetUserInteractionAllowed(Boolean state)
 {

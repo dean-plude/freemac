@@ -18,6 +18,7 @@ module AddressBook [system] {
 module AppKit [system] {
     header "AppKit/AppKit.h"
     header "AppKit/AppKitApps.h"
+    header "AppKit/AppKitAvalonia.h"
     header "AppKit/AppKitDocumentApps.h"
     header "AppKit/AppKitElectron.h"
     header "AppKit/AppKitGTK.h"

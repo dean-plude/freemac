@@ -143,6 +143,11 @@ CFTimeZoneRef CFTimeZoneCopySystem(void) { return (CFTimeZoneRef)[[NSTimeZone sy
 void CFTimeZoneResetSystem(void) { [NSTimeZone resetSystemTimeZone]; }
 CFTimeZoneRef CFTimeZoneCopyDefault(void) { return (CFTimeZoneRef)[[NSTimeZone defaultTimeZone] retain]; }
 CFStringRef CFTimeZoneGetName(CFTimeZoneRef tz) { return tz ? (CFStringRef)[OBJ(tz) name] : NULL; }
+/* how far a zone is ahead of GMT at a moment (freemac 1.NEXT: Skia's PDF dates) */
+CFTimeInterval CFTimeZoneGetSecondsFromGMT(CFTimeZoneRef tz, CFAbsoluteTime at)
+{
+    return tz ? (CFTimeInterval)[OBJ(tz) secondsFromGMTForDate:[NSDate dateWithTimeIntervalSinceReferenceDate:at]] : 0;
+}
 /* a zone by its name, or, when asked, its abbreviation (freemac 1.NEXT: Java) */
 CFTimeZoneRef CFTimeZoneCreateWithName(CFAllocatorRef allocator, CFStringRef name, Boolean tryAbbrev)
 {
