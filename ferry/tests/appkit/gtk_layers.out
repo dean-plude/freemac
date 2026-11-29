@@ -1,0 +1,11 @@
+Cairo's tiles: top blue, bottom red
+OpenGL's tiles: top blue, bottom red
+contentsOpaque at first: no
+contentsOpaque kept: yes
+a window keeps its contents while resized: yes
+set to no: yes; a view at first: no
+preventWindowOrdering answers: yes
+a colour through the pasteboard: red
+data on the bytes given: yes
+deallocator called with them when the data goes: yes
+exit=0

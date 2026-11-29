@@ -131,6 +131,8 @@ static const struct twin {
     /* ICU's C calls (regular expressions, collation, breaking), which
      * Linux builds name with the version, as uregex_open_74 */
     {"/usr/lib/libicucore.A.dylib", "icu"},
+    /* the same, by the name .NET's globalization library opens it */
+    {"/usr/lib/libicucore.dylib", "icu"},
     /* ncurses (Vim's terminal calls, MacVim): the termcap calls and their
      * data (BC, PC, UP, ospeed) have the same types on both; this system's
      * libncurses, or the terminal-info library it is built on */

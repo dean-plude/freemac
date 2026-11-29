@@ -125,8 +125,12 @@ static sem_t *mac_sem_open(const char *name, int mac_flags, ...)
         flags |= O_CREAT;
     if (mac_flags & 0x0800)
         flags |= O_EXCL;
-    if (!(flags & O_CREAT))
-        return sem_open(name, flags);
+    if (!(flags & O_CREAT)) {
+        /* A Mac's SEM_FAILED is -1, not NULL: .NET's runtime opens its
+         * debugger's semaphore this way and goes on only if it's there. */
+        sem_t *s = sem_open(name, flags);
+        return s == SEM_FAILED ? (sem_t *)-1 : s;
+    }
     va_list ap;
     va_start(ap, mac_flags);
     unsigned mode = va_arg(ap, unsigned);

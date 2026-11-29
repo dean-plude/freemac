@@ -10,6 +10,7 @@
     unsigned char *_bytes;
     NSUInteger _len, _cap;
     BOOL _mutable, _free;
+    void (^_deallocator)(void *bytes, NSUInteger length); /* given the bytes when done */
 }
 @end
 
@@ -57,6 +58,22 @@
 - (instancetype)init { return [self initWithBytes:NULL length:0]; }
 - (instancetype)initWithBytes:(const void *)bytes length:(NSUInteger)length { return self; }
 - (instancetype)initWithBytesNoCopy:(void *)bytes length:(NSUInteger)length freeWhenDone:(BOOL)b { return self; }
+/* The bytes, and a block to give them to when the data is done with them
+ * (GTK 4's clipboard, Pinta). */
+- (instancetype)initWithBytesNoCopy:(void *)bytes
+                             length:(NSUInteger)length
+                        deallocator:(void (^)(void *bytes, NSUInteger length))deallocator
+{
+    self = [self initWithBytesNoCopy:bytes length:length freeWhenDone:NO];
+    if ([self isKindOfClass:[FData class]] && deallocator) {
+        FData *d = (FData *)self;
+        if (d->_mutable) {
+            deallocator(bytes, length); /* a mutable one keeps its own copy */
+        } else
+            d->_deallocator = [deallocator copy];
+    }
+    return self;
+}
 - (instancetype)initWithBytesNoCopy:(void *)bytes length:(NSUInteger)length
 {
     return [self initWithBytesNoCopy:bytes length:length freeWhenDone:YES];
@@ -354,7 +371,10 @@ fail:;
 }
 - (void)dealloc
 {
-    if (_free)
+    if (_deallocator) {
+        _deallocator(_bytes, _len);
+        [_deallocator release];
+    } else if (_free)
         free(_bytes);
     [super dealloc];
 }

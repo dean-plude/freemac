@@ -288,8 +288,11 @@ struct suspended {
     int want;              /* 1 while the thread should stay stopped */
     int stopped;           /* 1 while it waits in the handler, registers kept */
     uint64_t regs[21];     /* as x86_thread_state64_t orders them */
-    unsigned char fx[512]; /* the FXSAVE image of its floating-point state */
+    unsigned char fx[512] __attribute__((aligned(16))); /* the FXSAVE image of its floating-point state */
     int have_fx;
+    uint64_t set_regs[21]; /* registers thread_set_state gave it, to go on with */
+    int have_set;
+    sigset_t mask;         /* its signal mask when it was stopped */
 };
 static struct suspended suspend_slots[SUSPEND_SLOTS];
 static pthread_mutex_t suspend_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -310,6 +313,43 @@ static struct suspended *suspend_find(int tid)
     return NULL;
 }
 
+/* Goes on as regs (in x86_thread_state64_t order) say, without returning
+ * from the signal: the frame the kernel put the signal on lies just below
+ * the thread's stack pointer, where the program that set the registers may
+ * have written (.NET's runtime puts a context there for the code it points
+ * the thread at). The flags and the new instruction pointer go just below
+ * the new stack pointer, which the new code finds as it would after an
+ * interrupt. */
+__attribute__((noreturn)) void ferry_thread_go_on(const uint64_t *regs);
+__asm__(".text\n"
+        ".globl ferry_thread_go_on\n"
+        "ferry_thread_go_on:\n"
+        "    movq %rdi, %rax\n"
+        "    movq 56(%rax), %rcx\n"   /* rsp */
+        "    subq $16, %rcx\n"
+        "    movq 128(%rax), %rdx\n"  /* rip */
+        "    movq %rdx, 8(%rcx)\n"
+        "    movq 136(%rax), %rdx\n"  /* rflags */
+        "    movq %rdx, (%rcx)\n"
+        "    movq %rcx, %rsp\n"
+        "    movq 8(%rax), %rbx\n"
+        "    movq 16(%rax), %rcx\n"
+        "    movq 24(%rax), %rdx\n"
+        "    movq 32(%rax), %rdi\n"
+        "    movq 40(%rax), %rsi\n"
+        "    movq 48(%rax), %rbp\n"
+        "    movq 64(%rax), %r8\n"
+        "    movq 72(%rax), %r9\n"
+        "    movq 80(%rax), %r10\n"
+        "    movq 88(%rax), %r11\n"
+        "    movq 96(%rax), %r12\n"
+        "    movq 104(%rax), %r13\n"
+        "    movq 112(%rax), %r14\n"
+        "    movq 120(%rax), %r15\n"
+        "    movq 0(%rax), %rax\n"
+        "    popfq\n"
+        "    ret\n");
+
 static void suspend_handler(int sig, siginfo_t *info, void *context)
 {
     (void)sig;
@@ -327,12 +367,30 @@ static void suspend_handler(int sig, siginfo_t *info, void *context)
         e->have_fx = uc->uc_mcontext.fpregs != NULL;
         if (e->have_fx)
             memcpy(e->fx, uc->uc_mcontext.fpregs, sizeof e->fx);
+        e->mask = uc->uc_sigmask;
+        e->have_set = 0;
         __atomic_store_n(&e->stopped, 1, __ATOMIC_RELEASE);
         futex(&e->stopped, FUTEX_WAKE_PRIVATE, 1 << 30, NULL);
         while (__atomic_load_n(&e->want, __ATOMIC_ACQUIRE))
             futex(&e->want, FUTEX_WAIT_PRIVATE, 1, NULL);
+        /* From here on the kernel's frame (uc) may have been written over. */
+        uint64_t go[21];
+        unsigned char fx[512] __attribute__((aligned(16)));
+        sigset_t mask = e->mask;
+        int set = e->have_set, have_fx = e->have_fx;
+        if (set) {
+            memcpy(go, e->set_regs, sizeof go);
+            memcpy(fx, e->fx, sizeof fx);
+        }
         __atomic_store_n(&e->stopped, 0, __ATOMIC_RELEASE);
         futex(&e->stopped, FUTEX_WAKE_PRIVATE, 1 << 30, NULL);
+        if (set) {
+            if (have_fx)
+                __asm__ volatile("fxrstor64 %0" ::"m"(fx));
+            errno = saved_errno;
+            syscall(SYS_rt_sigprocmask, SIG_SETMASK, &mask, NULL, _NSIG / 8);
+            ferry_thread_go_on(go);
+        }
     }
     errno = saved_errno;
 }
@@ -469,6 +527,77 @@ static int mac_thread_get_state(unsigned thread, int flavor, void *state, unsign
     }
     pthread_mutex_unlock(&suspend_lock);
     return rc;
+}
+
+/* New registers for a stopped thread, which it goes on with when resumed
+ * (.NET's runtime points a thread at code of its own this way, to stop it
+ * for the garbage collector). Only the general registers can be set. */
+static int mac_thread_set_state(unsigned thread, int flavor, const void *state, unsigned count)
+{
+    if (!state)
+        return KERN_INVALID_ARGUMENT;
+    const uint64_t *regs = NULL;
+    if (flavor == MAC_x86_THREAD_STATE64 && count >= STATE64_COUNT)
+        regs = state;
+    else if (flavor == MAC_x86_THREAD_STATE && count >= 2 + STATE64_COUNT &&
+             ((const int32_t *)state)[0] == MAC_x86_THREAD_STATE64)
+        regs = (const uint64_t *)((const char *)state + 8);
+    else if (flavor == MAC_x86_FLOAT_STATE64)
+        return KERN_SUCCESS; /* the program restores its own floating point */
+    if (!regs)
+        return KERN_INVALID_ARGUMENT;
+    pthread_mutex_lock(&suspend_lock);
+    struct suspended *e = suspend_find((int)thread);
+    int rc = KERN_FAILURE; /* only a stopped thread's registers can be set here */
+    if (e && __atomic_load_n(&e->stopped, __ATOMIC_ACQUIRE)) {
+        memcpy(e->set_regs, regs, sizeof e->set_regs);
+        e->have_set = 1;
+        rc = KERN_SUCCESS;
+    }
+    pthread_mutex_unlock(&suspend_lock);
+    return rc;
+}
+
+/* Undoes what a thread was waiting for in the kernel, so new registers take;
+ * a thread stopped here waits in Ferry's own handler, which needs nothing. */
+static int mac_thread_abort_safely(unsigned thread)
+{
+    (void)thread;
+    return KERN_SUCCESS;
+}
+
+/* A thread's stack pointer and the registers that may hold pointers, asked
+ * of every thread so that each one passes a memory barrier (.NET's
+ * FlushProcessWriteBuffers). Linux's membarrier does that for all of them
+ * at once; no values are given. */
+#include <linux/membarrier.h>
+static int membarrier_ready;
+static int mac_thread_get_register_pointer_values(unsigned thread, uintptr_t *sp, size_t *length, uintptr_t *values)
+{
+    (void)thread;
+    (void)values;
+    if (!membarrier_ready)
+        membarrier_ready = syscall(SYS_membarrier, MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED, 0, 0) == 0 ? 1 : -1;
+    if (membarrier_ready > 0)
+        syscall(SYS_membarrier, MEMBARRIER_CMD_PRIVATE_EXPEDITED, 0, 0);
+    else
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    if (sp)
+        *sp = 0;
+    if (length)
+        *length = 0;
+    return KERN_SUCCESS;
+}
+
+/* Another process's task: Ferry hands out only this one's. */
+static int mac_task_for_pid(unsigned self, int pid, unsigned *task)
+{
+    (void)self;
+    if (pid == getpid() && task) {
+        *task = mac_task_self_trap();
+        return KERN_SUCCESS;
+    }
+    return KERN_FAILURE;
 }
 
 /* The frame pointer chain: the caller's frame and its return address. */
@@ -673,6 +802,10 @@ const struct ferry_symbol ferry_libc_electron_symbols[] = {
     {"thread_suspend", mac_thread_suspend},
     {"thread_resume", mac_thread_resume},
     {"thread_get_state", mac_thread_get_state},
+    {"thread_set_state", mac_thread_set_state},
+    {"thread_abort_safely", mac_thread_abort_safely},
+    {"thread_get_register_pointer_values", mac_thread_get_register_pointer_values},
+    {"task_for_pid", mac_task_for_pid},
     {"pthread_stack_frame_decode_np", mac_pthread_stack_frame_decode_np},
     {"host_processor_info", mac_host_processor_info},
     {"os_signpost_enabled", mac_os_signpost_enabled},

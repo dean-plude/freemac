@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later  (Ferry SDK)
  * A task's memory (freemac 1.232, Ferry 0.56.0), from the Mach reference
  * pages for vm_allocate, vm_deallocate and vm_remap. Only the calling task
- * is served, and vm_remap only as a copy, as Qt's resources use it.
+ * is served. vm_remap copies (Qt's resources) or, with copy false, gives a
+ * second view of the same pages, as .NET's code allocator uses (freemac 1.276).
  * vm_region_64 and mach_vm_region report a region's basic information
  * (freemac 1.264), as Apple's developer documentation of
  * vm_region_basic_info_64 lays it out. */

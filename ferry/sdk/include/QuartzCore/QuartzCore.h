@@ -236,6 +236,7 @@ typedef NS_OPTIONS(unsigned int, CAEdgeAntialiasingMask) {
 @property CGFloat contentsScale;
 @property CGRect contentsCenter;
 @property (copy) CALayerContentsFormat contentsFormat;
+@property BOOL contentsOpaque;
 @property (copy) CALayerContentsFilter minificationFilter;
 @property (copy) CALayerContentsFilter magnificationFilter;
 @property float minificationFilterBias;

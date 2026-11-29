@@ -257,6 +257,7 @@ run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electro
 # a thread stopped and its registers read, dyld's record, the cheap clock and a
 # 128 GB reservation, as JavaScriptCore in JavaFX's web view asks (freemac 1.NEXT, JabRef)
 run_one libsystem_webkit "$here/libsystem_webkit.c" "$here/libsystem_webkit.out"
+run_one libsystem_dotnet "$here/libsystem_dotnet.c" "$here/libsystem_dotnet.out"
 # linking from memory refused cleanly, universal tables, named pipes, err(3) and
 # posix_spawn replacing the process, as Tcl and Python's launchers use them (freemac 1.NEXT, Thonny)
 run_one libsystem_tk "$here/libsystem_tk.c" "$here/libsystem_tk.out"
@@ -2040,6 +2041,9 @@ fi
 run_one appkit_darktable_calls "$here/appkit/darktable_calls.m" "$here/appkit/darktable_calls.out" -fobjc-arc \
     -framework Cocoa -framework CoreVideo -framework CoreServices
 run_one appkit_qt_layers "$here/appkit/qt_layers.m" "$here/appkit/qt_layers.out" -fobjc-arc -framework Cocoa \
+    -framework QuartzCore -framework IOSurface
+# GTK 4's macOS backend, as Pinta draws (freemac 1.276).
+run_one appkit_gtk_layers "$here/appkit/gtk_layers.m" "$here/appkit/gtk_layers.out" -fobjc-arc -framework Cocoa \
     -framework QuartzCore -framework IOSurface
 # Buttons drawn through their cells, as Qt 6's Mac style draws them (OBS).
 # what JavaFX's Glass toolkit calls on windows and views (freemac 1.NEXT, JabRef)

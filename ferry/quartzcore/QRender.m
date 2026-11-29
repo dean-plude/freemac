@@ -248,9 +248,18 @@ static void draw_contents(CALayer *l, NSDictionary *v, CGContextRef ctx, BOOL fl
         CGContextRestoreGState(ctx);
         return;
     }
-    CGImageRef img = image_of(v[@"contents"]);
+    id contents = v[@"contents"];
+    CGImageRef img = image_of(contents);
     if (!img)
         return;
+    /* An IOSurface is a texture: its first row is at the edge where the
+     * layer's own y is least, and unit y = 0 is that row, whichever way up
+     * the space is. A flipped space shows it upright (Qt's backing store);
+     * GTK 4's GL-drawn surfaces are bottom row first, and its tiles turn
+     * themselves over with a transform to match. */
+    Class surface = objc_getClass("IOSurface");
+    if (surface && [contents isKindOfClass:surface])
+        flipped = YES;
     double scale = QNum(v, @"contentsScale");
     if (scale <= 0)
         scale = 1;
