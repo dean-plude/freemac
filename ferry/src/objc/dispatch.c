@@ -235,6 +235,55 @@ void os_release(void *o)
  * addresses mean anything, since an activity only groups log messages. */
 static char ferry_os_activity_current[16], ferry_os_activity_none[16];
 
+/* What a Mac program's os_activity calls become (freemac 1.NEXT, for
+ * TextMate): there are no activities, so none is made, a block or function
+ * is simply run, and entering or leaving a scope does nothing. */
+static void *mac_os_activity_create(void *dso, const char *description, void *parent, uint32_t flags)
+{
+    (void)dso, (void)description, (void)parent, (void)flags;
+    return NULL;
+}
+static void mac_os_activity_initiate(void *dso, const char *description, uint32_t flags, struct block_header *b)
+{
+    (void)dso, (void)description, (void)flags;
+    if (b)
+        ((void (*)(void *))b->invoke)(b);
+}
+static void mac_os_activity_initiate_f(void *dso, const char *description, uint32_t flags, void *ctx,
+                                       void (*fn)(void *))
+{
+    (void)dso, (void)description, (void)flags;
+    if (fn)
+        fn(ctx);
+}
+static void mac_os_activity_apply(void *activity, struct block_header *b)
+{
+    (void)activity;
+    if (b)
+        ((void (*)(void *))b->invoke)(b);
+}
+static void mac_os_activity_apply_f(void *activity, void *ctx, void (*fn)(void *))
+{
+    (void)activity;
+    if (fn)
+        fn(ctx);
+}
+static void mac_os_activity_scope_enter(void *activity, uint64_t *state)
+{
+    (void)activity;
+    if (state)
+        state[0] = state[1] = 0;
+}
+static void mac_os_activity_scope_leave(uint64_t *state) { (void)state; }
+static uint64_t mac_os_activity_get_identifier(void *activity, uint64_t *parent)
+{
+    (void)activity;
+    if (parent)
+        *parent = 0;
+    return 0;
+}
+static void mac_os_activity_label_useraction(void *dso, const char *name) { (void)dso, (void)name; }
+
 /* Vouchers (freemac 1.230), which carry a Mac's activity and importance
  * across queues, and which Swift's concurrency runtime passes along with its
  * tasks. Ferry has none: there is never a voucher to copy, and adopting one
@@ -1905,6 +1954,15 @@ const struct ferry_symbol ferry_dispatch_symbols[] = {
     {"_dispatch_source_type_memorypressure", ferry_dispatch_source_type_memorypressure},
     {"_os_activity_current", ferry_os_activity_current},
     {"_os_activity_none", ferry_os_activity_none},
+    {"_os_activity_create", mac_os_activity_create},
+    {"_os_activity_initiate", mac_os_activity_initiate},
+    {"_os_activity_initiate_f", mac_os_activity_initiate_f},
+    {"os_activity_apply", mac_os_activity_apply},
+    {"os_activity_apply_f", mac_os_activity_apply_f},
+    {"os_activity_scope_enter", mac_os_activity_scope_enter},
+    {"os_activity_scope_leave", mac_os_activity_scope_leave},
+    {"os_activity_get_identifier", mac_os_activity_get_identifier},
+    {"_os_activity_label_useraction", mac_os_activity_label_useraction},
     F(dispatch_retain), F(dispatch_release), F(os_retain), F(os_release), F(voucher_copy), F(voucher_adopt), F(dispatch_get_context), F(dispatch_set_context),
     F(dispatch_set_finalizer_f), F(dispatch_time), F(dispatch_walltime), F(dispatch_get_global_queue),
     F(dispatch_queue_attr_make_with_qos_class), F(dispatch_queue_attr_make_initially_inactive),

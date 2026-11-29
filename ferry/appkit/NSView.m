@@ -624,8 +624,10 @@ static int layers_drawing;   /* changes made while a view draws its layer don't 
      * set it to 0 while the view had no window (freemac 1.NEXT, Shotcut). */
     if (window && [window backingScaleFactor] != oldScale)
         [self viewDidChangeBackingProperties];
-    if (window)
+    if (window) {
+        AConstraintsViewJoinedWindow(self);
         [self setNeedsDisplay:YES];
+    }
 }
 
 - (void)addSubview:(NSView *)view positioned:(NSInteger)place relativeTo:(NSView *)other

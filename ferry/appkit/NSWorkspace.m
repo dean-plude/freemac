@@ -317,10 +317,17 @@ static NSString *uti_for_extension(NSString *ext)
     return _center;
 }
 
+BOOL FerryOpenAccessibilitySettings(void);   /* Carbon.m */
+
 - (BOOL)openURL:(NSURL *)url
 {
     if (![[url scheme] length])
         return NO;
+    /* System Settings' Accessibility pane, where an app sends the user to
+     * allow it to control the computer (freemac 1.NEXT) */
+    if ([[url scheme] caseInsensitiveCompare:@"x-apple.systempreferences"] == NSOrderedSame &&
+        [[url absoluteString] rangeOfString:@"Privacy_Accessibility"].location != NSNotFound)
+        return FerryOpenAccessibilitySettings();
     return launch([url absoluteString]);
 }
 
@@ -346,6 +353,25 @@ static NSString *uti_for_extension(NSString *ext)
     return eject([url isFileURL] ? [url path] : nil, error);
 }
 - (BOOL)unmountAndEjectDeviceAtPath:(NSString *)path { return eject(path, NULL); }
+/* The paths of the mounted volumes, the system disk first, from before
+ * NSFileManager listed them as URLs; removable media are the disks and
+ * cards mounted where freemac puts them (freemac 1.NEXT). */
+- (NSArray *)mountedLocalVolumePaths
+{
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSURL *u in [[NSFileManager defaultManager] mountedVolumeURLsIncludingResourceValuesForKeys:nil
+                                                                                             options:NSVolumeEnumerationSkipHiddenVolumes])
+        [out addObject:[u path]];
+    return out;
+}
+- (NSArray *)mountedRemovableMedia
+{
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSString *p in [self mountedLocalVolumePaths])
+        if ([p hasPrefix:@"/media/"] || [p hasPrefix:@"/run/media/"])
+            [out addObject:p];
+    return out;
+}
 
 - (BOOL)openFile:(NSString *)path
 {

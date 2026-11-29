@@ -244,6 +244,15 @@ extern struct ferry_constant_dictionary __NSDictionary0__struct;
 - (instancetype)init { return [self initWithObjects:NULL forKeys:NULL count:0]; }
 - (instancetype)initWithObjects:(const id[])objects forKeys:(const id<NSCopying>[])keys count:(NSUInteger)count
 {
+    if (!count)
+        return self;   /* a subclass of its own that calls [super init], like Quicksilver's (freemac 1.NEXT) */
+    if ([self isKindOfClass:[NSMutableDictionary class]]) {
+        /* an app's own mutable subclass: build it through its own primitives (freemac 1.NEXT) */
+        self = [self init];
+        for (NSUInteger i = 0; i < count; i++)
+            [(NSMutableDictionary *)self setObject:objects[i] forKey:keys[i]];
+        return self;
+    }
     [self release];
     FRaise(NSInvalidArgumentException, @"*** -[NSDictionary initWithObjects:forKeys:count:]: method only defined for "
                                         @"abstract class");
@@ -805,6 +814,13 @@ __attribute__((constructor)) static void empty_dictionary_init(void)
 {
     if (!count)
         return self;   /* a subclass of its own that calls [super init] (freemac 1.225) */
+    if ([self isKindOfClass:[NSMutableSet class]]) {
+        /* an app's own mutable subclass: build it through its own primitives (freemac 1.NEXT) */
+        self = [self init];
+        for (NSUInteger i = 0; i < count; i++)
+            [(NSMutableSet *)self addObject:objects[i]];
+        return self;
+    }
     [self release];
     FRaise(NSInvalidArgumentException, @"*** -[NSSet initWithObjects:count:]: method only defined for abstract class");
 }

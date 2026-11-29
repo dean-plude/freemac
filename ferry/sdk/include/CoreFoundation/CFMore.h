@@ -146,6 +146,12 @@ Boolean CFStringFindWithOptions(CFStringRef theString, CFStringRef stringToFind,
                                 CFStringCompareFlags searchOptions, CFRange *result);
 CFComparisonResult CFStringCompareWithOptions(CFStringRef theString1, CFStringRef theString2, CFRange rangeToCompare,
                                               CFStringCompareFlags compareOptions);
+struct __CFLocale;
+Boolean CFStringFindWithOptionsAndLocale(CFStringRef theString, CFStringRef stringToFind, CFRange rangeToSearch,
+                                         CFStringCompareFlags searchOptions, const struct __CFLocale *locale, CFRange *result);
+CFComparisonResult CFStringCompareWithOptionsAndLocale(CFStringRef theString1, CFStringRef theString2,
+                                                       CFRange rangeToCompare, CFStringCompareFlags compareOptions,
+                                                       const struct __CFLocale *locale);
 void CFStringUppercase(CFMutableStringRef theString, const void *locale);
 void CFStringLowercase(CFMutableStringRef theString, const void *locale);
 void CFStringCapitalize(CFMutableStringRef theString, const void *locale);

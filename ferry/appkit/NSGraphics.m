@@ -1037,6 +1037,10 @@ static void set_extra(NSParagraphStyle *p, NSString *key, id value)
 }
 - (BOOL)allowsDefaultTighteningForTruncation { return [extra(self, @"allowsDefaultTighteningForTruncation") boolValue]; }
 - (NSInteger)headerLevel { return [extra(self, @"headerLevel") integerValue]; }
+/* the table cells and lists the paragraph is in, outermost first (freemac
+ * 1.NEXT, for TextMate); kept, but text is laid out as if outside them */
+- (NSArray *)textBlocks { return extra(self, @"textBlocks") ?: @[]; }
+- (NSArray *)textLists { return extra(self, @"textLists") ?: @[]; }
 @end
 
 @implementation NSMutableParagraphStyle
@@ -1096,6 +1100,8 @@ static void set_extra(NSParagraphStyle *p, NSString *key, id value)
     set_extra(self, @"allowsDefaultTighteningForTruncation", b ? @YES : nil);
 }
 - (void)setHeaderLevel:(NSInteger)l { set_extra(self, @"headerLevel", l ? @(l) : nil); }
+- (void)setTextBlocks:(NSArray *)blocks { set_extra(self, @"textBlocks", [blocks count] ? [[blocks copy] autorelease] : nil); }
+- (void)setTextLists:(NSArray *)lists { set_extra(self, @"textLists", [lists count] ? [[lists copy] autorelease] : nil); }
 @end
 
 /* ---- tab stops (freemac 1.224) ---- */

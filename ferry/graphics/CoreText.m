@@ -9,6 +9,7 @@
  * one unit of user space, as on a Mac. */
 #import "GInternal.h"
 #include <objc/message.h>
+#include <objc/runtime.h>
 #include <pthread.h>
 
 const CFStringRef kCTFontAttributeName = (CFStringRef)@"NSFont";
@@ -554,6 +555,66 @@ uint32_t CTGetCoreTextVersion(void) { return 0x00100000; }
 - (CFTypeID)_ferryCFTypeID { return (CFTypeID)[GParagraphStyle class]; }
 @end
 
+/* A tab stop: where it is, how text lines up on it, and its options
+ * (freemac 1.NEXT, for TextMate). */
+@interface GTextTab : NSObject <NSCopying> {
+  @public
+    CTTextAlignment alignment;
+    double location;
+    NSDictionary *options;
+}
+@end
+@implementation GTextTab
+- (id)copyWithZone:(NSZone *)zone { return [self retain]; }
+- (void)dealloc
+{
+    [options release];
+    [super dealloc];
+}
+- (BOOL)isEqual:(id)o
+{
+    if (![o isKindOfClass:[GTextTab class]])
+        return NO;
+    GTextTab *t = o;
+    return t->alignment == alignment && t->location == location &&
+           (t->options == options || [t->options isEqual:options]);
+}
+- (NSUInteger)hash { return (NSUInteger)location * 31 + alignment; }
+- (CFTypeID)_ferryCFTypeID { return (CFTypeID)[GTextTab class]; }
+@end
+const CFStringRef kCTTabColumnTerminatorsAttributeName = CFSTR("NSTabColumnTerminatorsAttributeName");
+CFTypeID CTTextTabGetTypeID(void) { return (CFTypeID)[GTextTab class]; }
+CTTextTabRef CTTextTabCreate(CTTextAlignment alignment, double location, CFDictionaryRef options)
+{
+    GTextTab *t = [[GTextTab alloc] init];
+    t->alignment = alignment;
+    t->location = location;
+    t->options = [(NSDictionary *)options copy];
+    return (CTTextTabRef)t;
+}
+CTTextAlignment CTTextTabGetAlignment(CTTextTabRef tab) { return tab ? ((GTextTab *)tab)->alignment : 0; }
+double CTTextTabGetLocation(CTTextTabRef tab) { return tab ? ((GTextTab *)tab)->location : 0; }
+CFDictionaryRef CTTextTabGetOptions(CTTextTabRef tab) { return tab ? (CFDictionaryRef)((GTextTab *)tab)->options : NULL; }
+
+/* a paragraph style's tab stops, kept beside its numbers */
+static char ct_tab_stops_key;
+CFTypeID CTParagraphStyleGetTypeID(void) { return (CFTypeID)[GParagraphStyle class]; }
+CTParagraphStyleRef CTParagraphStyleCreateCopy(CTParagraphStyleRef style)
+{
+    GParagraphStyle *s = (GParagraphStyle *)style, *p = [[GParagraphStyle alloc] init];
+    if (s) {
+        p->alignment = s->alignment;
+        p->lineBreakMode = s->lineBreakMode;
+        p->writingDirection = s->writingDirection;
+        memcpy(p->values, s->values, sizeof p->values);
+        objc_setAssociatedObject(p, &ct_tab_stops_key, objc_getAssociatedObject(s, &ct_tab_stops_key),
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else {
+        p->alignment = kCTTextAlignmentNatural;
+    }
+    return (CTParagraphStyleRef)p;
+}
+
 CTParagraphStyleRef CTParagraphStyleCreate(const CTParagraphStyleSetting *settings, size_t count)
 {
     GParagraphStyle *p = [[GParagraphStyle alloc] init];
@@ -568,6 +629,9 @@ CTParagraphStyleRef CTParagraphStyleCreate(const CTParagraphStyleSetting *settin
             p->lineBreakMode = *(const uint8_t *)s->value;
         else if (s->spec == kCTParagraphStyleSpecifierBaseWritingDirection && s->valueSize >= 1)
             p->writingDirection = *(const uint8_t *)s->value;
+        else if (s->spec == kCTParagraphStyleSpecifierTabStops && s->valueSize == sizeof(CFArrayRef))
+            objc_setAssociatedObject(p, &ct_tab_stops_key, [[*(NSArray *const *)s->value copy] autorelease],
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         else if ((unsigned)s->spec < 17 && s->valueSize == sizeof(CGFloat))
             p->values[s->spec] = *(const CGFloat *)s->value;
     }
@@ -589,6 +653,26 @@ bool CTParagraphStyleGetValueForSpecifier(CTParagraphStyleRef style, CTParagraph
         if (size < 1)
             return false;
         *(uint8_t *)buffer = byte;
+        return true;
+    }
+    if (spec == kCTParagraphStyleSpecifierTabStops) {
+        if (size < sizeof(CFArrayRef))
+            return false;
+        /* the style's own stops, or a Mac's default of twelve left stops 28 points apart */
+        NSArray *tabs = p ? objc_getAssociatedObject(p, &ct_tab_stops_key) : nil;
+        if (!tabs) {
+            static NSArray *standard;
+            @synchronized([GTextTab class]) {
+                if (!standard) {
+                    NSMutableArray *a = [NSMutableArray array];
+                    for (int i = 1; i <= 12; i++)
+                        [a addObject:[(id)CTTextTabCreate(kCTTextAlignmentLeft, 28.0 * i, NULL) autorelease]];
+                    standard = [a copy];
+                }
+            }
+            tabs = standard;
+        }
+        *(CFArrayRef *)buffer = (CFArrayRef)tabs;
         return true;
     }
     if ((unsigned)spec >= 17 || size < sizeof(CGFloat))

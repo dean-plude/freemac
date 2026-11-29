@@ -1510,6 +1510,8 @@ static void raise_gtk(NSWindow *w)
     [_children removeObjectIdenticalTo:child];
 }
 - (NSArray *)childWindows { return _children ? [[_children copy] autorelease] : nil; }
+/* No window has drawers here; Quicksilver asks before it closes them (freemac 1.NEXT). */
+- (NSArray *)drawers { return nil; }
 - (NSWindow *)parentWindow { return _parent; }
 - (void)setParentWindow:(NSWindow *)parent
 {

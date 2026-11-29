@@ -6,6 +6,8 @@
  * Mac's standard folders become their usual Linux places. */
 #import "FInternal.h"
 #include <dirent.h>
+#include <errno.h>
+#include <limits.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -280,6 +282,10 @@ static NSBundle *bundle_of_image(const char *image)
 + (NSBundle *)bundleForClass:(Class)cls
 {
     NSBundle *main = [self mainBundle];
+    /* an object passed in place of its class means its class's bundle
+     * (freemac 1.NEXT, for TextMate) */
+    if (cls && !object_isClass((id)cls))
+        cls = object_getClass((id)cls);
     const char *image = cls ? class_getImageName(cls) : NULL;
     if (!image)
         return main;
@@ -477,7 +483,11 @@ static NSBundle *system_framework_bundle(NSString *identifier)
                        : framework ? [_path stringByAppendingPathComponent:@"Resources"]
                                    : _path) copy];
         _plugins = [[(app ? contents : _path) stringByAppendingPathComponent:@"PlugIns"] copy];
-        _info = [[NSDictionary dictionaryWithContentsOfFile:infoPath] retain];
+        /* Like CFBundle, read Info.plist with mutable containers: Quicksilver edits the
+           dictionaries inside a plug-in's info in place (freemac 1.NEXT). */
+        NSData *infoData = [NSData dataWithContentsOfFile:infoPath];
+        id info = infoData ? FParsePlist(infoData, NSPropertyListMutableContainers, NULL) : nil;
+        _info = [info isKindOfClass:[NSDictionary class]] ? [info retain] : nil;
         NSString *exeName = [_info objectForKey:@"CFBundleExecutable"];
         NSString *exeDir = app ? [contents stringByAppendingPathComponent:@"MacOS"] : _path;
         if (exeName)
@@ -603,6 +613,34 @@ static NSBundle *system_framework_bundle(NSString *identifier)
 - (NSString *)bundlePath { return _path; }
 - (NSString *)resourcePath { return _resources; }
 - (NSString *)executablePath { return _executable; }
+/* The CPU types its Mach-O executable holds (fat or thin), as NSNumbers (freemac 1.NEXT).
+   Quicksilver checks each plug-in with this before loading it. */
+- (NSArray *)executableArchitectures
+{
+    NSMutableArray *r = [NSMutableArray array];
+    int fd = _executable ? open([_executable fileSystemRepresentation], O_RDONLY) : -1;
+    if (fd < 0)
+        return nil;
+    unsigned char h[8];
+    if (read(fd, h, 8) == 8) {
+        uint32_t be = (uint32_t)h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3];
+        uint32_t le = (uint32_t)h[3] << 24 | h[2] << 16 | h[1] << 8 | h[0];
+        uint32_t n = (uint32_t)h[4] << 24 | h[5] << 16 | h[6] << 8 | h[7];
+        if ((be == 0xcafebabe || be == 0xcafebabf) && n && n < 32) {
+            size_t each = be == 0xcafebabf ? 32 : 20;
+            for (uint32_t i = 0; i < n; i++) {
+                unsigned char a[4];
+                if (pread(fd, a, 4, 8 + i * each) != 4)
+                    break;
+                [r addObject:@((uint32_t)a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3])];
+            }
+        } else if (le == 0xfeedface || le == 0xfeedfacf) {
+            [r addObject:@((uint32_t)h[7] << 24 | h[6] << 16 | h[5] << 8 | h[4])];
+        }
+    }
+    close(fd);
+    return [r count] ? r : nil;
+}
 - (NSURL *)bundleURL { return [NSURL fileURLWithPath:_path isDirectory:YES]; }
 - (NSURL *)resourceURL { return [NSURL fileURLWithPath:_resources isDirectory:YES]; }
 - (NSString *)bundleIdentifier { return [_info objectForKey:@"CFBundleIdentifier"]; }
@@ -1013,6 +1051,46 @@ static BOOL delegate_allows(NSFileManager *fm, SEL pathSel, SEL urlSel, NSString
     return YES;
 }
 
+
+/* NSItemReplacementDirectory: a new, empty folder on the same disk as the
+ * file at url, for writing a new version of it there and then swapping
+ * it in by renaming, as Apple's NSFileManager reference describes it (a
+ * rename can't cross disks). It is in the temporary folder when that is
+ * on the same disk, else a hidden folder beside the file; the app removes
+ * it when done (freemac 1.NEXT, TextMate saves this way). */
+static NSURL *replacement_directory(NSURL *url, NSError **error)
+{
+    NSString *path = [url isFileURL] ? [[url path] stringByStandardizingPath] : nil;
+    struct stat target, tmp;
+    NSString *dir = nil;
+    if (path) {
+        dir = stat([path fileSystemRepresentation], &target) == 0 && S_ISDIR(target.st_mode)
+                  ? path
+                  : [path stringByDeletingLastPathComponent];
+        if (stat([dir fileSystemRepresentation], &target) != 0)
+            dir = nil;
+    }
+    if (!dir) {
+        if (error)
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileNoSuchFileError
+                                     userInfo:url ? @{NSURLErrorKey : url} : nil];
+        return nil;
+    }
+    NSString *app = [[NSProcessInfo processInfo] processName] ?: @"Ferry";
+    NSString *name = [NSString stringWithFormat:@"(A Document Being Saved By %@)", app];
+    NSString *base = NSTemporaryDirectory();
+    if (stat([base fileSystemRepresentation], &tmp) != 0 || tmp.st_dev != target.st_dev || access([base fileSystemRepresentation], W_OK) != 0)
+        base = dir, name = [@"." stringByAppendingString:name];
+    char templ[PATH_MAX];
+    snprintf(templ, sizeof templ, "%s/%s.XXXXXX", [base fileSystemRepresentation], [name fileSystemRepresentation]);
+    if (!mkdtemp(templ)) {
+        if (error)
+            *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:@{NSURLErrorKey : url}];
+        return nil;
+    }
+    return [NSURL fileURLWithPath:[NSString stringWithUTF8String:templ] isDirectory:YES];
+}
+
 @implementation NSFileManager {
     id _delegate;
 }
@@ -1295,6 +1373,8 @@ static BOOL delegate_allows(NSFileManager *fm, SEL pathSel, SEL urlSel, NSString
 - (NSURL *)URLForDirectory:(NSSearchPathDirectory)directory inDomain:(NSSearchPathDomainMask)domain
          appropriateForURL:(NSURL *)url create:(BOOL)create error:(NSError **)error
 {
+    if (directory == NSItemReplacementDirectory)
+        return replacement_directory(url, error);
     NSURL *u = [[self URLsForDirectory:directory inDomains:domain] firstObject];
     if (u && create && ![self createDirectoryAtURL:u withIntermediateDirectories:YES attributes:nil error:error])
         return nil;

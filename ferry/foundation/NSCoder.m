@@ -9,6 +9,7 @@
  * and NSUnarchiver (freemac 1.221, Ferry 0.45.0) write and read archives
  * of that form; see below. */
 #import "FInternal.h"
+#import "FTypedStream.h"
 
 NSString *const NSKeyedArchiveRootObjectKey = @"root";
 NSString *const NSInvalidArchiveOperationException = @"NSInvalidArchiveOperationException";
@@ -1598,6 +1599,7 @@ static NSString *sequential_name(BOOL decoding, NSString *from)
 @implementation NSUnarchiver {
     NSKeyedUnarchiver *_reader;
     NSMutableDictionary *_names;
+    FTypedStream *_typed; /* an archive from a Mac's NSArchiver (freemac 1.NEXT) */
 }
 
 /* A Mac's NSArchiver begins its archives with this header. */
@@ -1613,6 +1615,10 @@ static BOOL is_typedstream(NSData *data)
         return nil;
     NSUnarchiver *u = [[self alloc] initForReadingWithData:data];
     id root = [[u decodeObject] retain];
+    if (u && u->_typed && [u->_typed failed]) {
+        [root release];   /* a Mac's archive cut short or malformed: nil, as on a Mac */
+        root = nil;
+    }
     [u release];
     return [root autorelease];
 }
@@ -1629,6 +1635,11 @@ static BOOL is_typedstream(NSData *data)
     if (!(self = [super init]))
         return nil;
     _names = [[NSMutableDictionary alloc] init];
+    if ([FTypedStream isTypedStream:data]) {
+        _typed = [[FTypedStream alloc] initWithData:data coder:self];
+        if (_typed)
+            return self;
+    }
     _reader = [[NSKeyedUnarchiver alloc] initForReadingFromData:data error:NULL];
     if (!_reader) {
         static BOOL told;
@@ -1657,12 +1668,13 @@ static BOOL is_typedstream(NSData *data)
 {
     [_reader _ferrySetFacade:nil];
     [_reader release];
+    [_typed release];
     [_names release];
     [super dealloc];
 }
 
 - (BOOL)allowsKeyedCoding { return NO; }
-- (BOOL)isAtEnd { return [_reader _ferryAtEnd]; }
+- (BOOL)isAtEnd { return _typed ? [_typed atEnd] : [_reader _ferryAtEnd]; }
 - (NSError *)error { return [_reader error]; }
 
 + (void)decodeClassName:(NSString *)inArchiveName asClassName:(NSString *)trueName
@@ -1688,7 +1700,15 @@ static BOOL is_typedstream(NSData *data)
 
 - (void)decodeValueOfObjCType:(const char *)type at:(void *)data size:(NSUInteger)size
 {
-    [_reader decodeValueOfObjCType:type at:data size:size];
+    if (_typed)
+        [_typed decode:type at:data];
+    else
+        [_reader decodeValueOfObjCType:type at:data size:size];
+}
+- (NSInteger)versionForClassName:(NSString *)className
+{
+    NSInteger v = _typed ? [_typed versionForClassName:className] : NSNotFound;
+    return v != NSNotFound ? v : [super versionForClassName:className];
 }
 
 - (BOOL)containsValueForKey:(NSString *)key { return [_reader containsValueForKey:key]; }

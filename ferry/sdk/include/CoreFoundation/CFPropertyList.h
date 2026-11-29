@@ -29,6 +29,9 @@ struct __CFReadStream; /* CFReadStreamRef, from CFStream.h */
 CFPropertyListRef CFPropertyListCreateWithStream(CFAllocatorRef allocator, struct __CFReadStream *stream,
                                                  CFIndex streamLength, CFOptionFlags options,
                                                  CFPropertyListFormat *format, CFErrorRef *error);
+struct __CFWriteStream; /* CFWriteStreamRef, from CFStream.h */
+CFIndex CFPropertyListWrite(CFPropertyListRef propertyList, struct __CFWriteStream *stream, CFPropertyListFormat format,
+                            CFOptionFlags options, CFErrorRef *error);
 CFPropertyListRef CFPropertyListCreateWithData(CFAllocatorRef allocator, CFDataRef data, CFOptionFlags options,
                                                CFPropertyListFormat *format, CFErrorRef *error);
 Boolean CFPropertyListIsValid(CFPropertyListRef plist, CFPropertyListFormat format);

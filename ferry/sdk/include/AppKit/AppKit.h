@@ -1340,6 +1340,7 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidOrderOffScreenNotification;
 - (void)addChildWindow:(NSWindow *)childWin ordered:(NSWindowOrderingMode)place;
 - (void)removeChildWindow:(NSWindow *)childWin;
 @property (readonly, copy) NSArray<NSWindow *> *childWindows;
+@property (readonly, copy) NSArray *drawers;
 @property (assign) NSWindow *parentWindow;
 @property BOOL ignoresMouseEvents;
 @property BOOL hidesOnDeactivate;
@@ -1526,6 +1527,8 @@ enum { NSModalResponseStop = -1000, NSModalResponseAbort = -1001, NSModalRespons
 - (void)run;
 - (void)stop:(id)sender;
 - (void)terminate:(id)sender;
+- (void)disableRelaunchOnLogin;
+- (void)enableRelaunchOnLogin;
 - (void)replyToApplicationShouldTerminate:(BOOL)shouldTerminate;
 - (NSEvent *)nextEventMatchingMask:(NSEventMask)mask untilDate:(NSDate *)date inMode:(NSRunLoopMode)mode
                            dequeue:(BOOL)dequeue;
@@ -4137,6 +4140,8 @@ APPKIT_EXTERN NSString *const NSWorkspaceApplicationKey;
 @property (class, readonly) NSWorkspace * FERRY_SWIFT_NONNULL sharedWorkspace;
 @property (readonly) NSNotificationCenter *notificationCenter;
 - (BOOL)openURL:(NSURL *)url;
+- (NSArray *)mountedLocalVolumePaths;
+- (NSArray *)mountedRemovableMedia;
 - (void)openURL:(NSURL *)url configuration:(NSWorkspaceOpenConfiguration *)configuration
     completionHandler:(void (^)(NSRunningApplication *app, NSError *error))handler;
 - (BOOL)openFile:(NSString *)path;
@@ -4892,6 +4897,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 
 /* ---- what Avalonia's Mac backend calls besides (AppKitAvalonia.m), for UVtools */
 #import <AppKit/AppKitAvalonia.h>
+/* freemac 1.NEXT: what TextMate calls */
+#import <AppKit/AppKitTextMate.h>
 
 __FERRY_END
 #endif

@@ -1419,6 +1419,9 @@ static void post_wakeup(void)
 /* Quitting: documents with unsaved changes are reviewed first, then the
  * delegate is asked; NSTerminateLater waits for
  * replyToApplicationShouldTerminate:. */
+/* Whether the app is reopened at the next login: freemac restores no session apps, so nothing to change (freemac 1.NEXT). */
+- (void)disableRelaunchOnLogin {}
+- (void)enableRelaunchOnLogin {}
 - (void)terminate:(id)sender
 {
     if (_waitingToTerminate)

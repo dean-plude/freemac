@@ -168,9 +168,34 @@ static NSString *percent_encode_path(NSString *s)
 + (NSURL *)fileURLWithPath:(NSString *)path { return [[[self alloc] initFileURLWithPath:path] autorelease]; }
 + (NSURL *)fileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir
 {
-    if (isDir && ![path hasSuffix:@"/"])
+    return [[[self alloc] initFileURLWithPath:path isDirectory:isDir] autorelease];
+}
+/* a relative path is taken against the base URL's directory (freemac 1.NEXT, for TextMate) */
++ (NSURL *)fileURLWithPath:(NSString *)path relativeToURL:(NSURL *)base
+{
+    return [[[self alloc] initFileURLWithPath:path relativeToURL:base] autorelease];
+}
++ (NSURL *)fileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir relativeToURL:(NSURL *)base
+{
+    return [[[self alloc] initFileURLWithPath:path isDirectory:isDir relativeToURL:base] autorelease];
+}
+- (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir
+{
+    if (isDir && path && ![path hasSuffix:@"/"])
         path = [path stringByAppendingString:@"/"];
-    return [self fileURLWithPath:path];
+    return [self initFileURLWithPath:path];
+}
+- (instancetype)initFileURLWithPath:(NSString *)path relativeToURL:(NSURL *)base
+{
+    if (path && ![path isAbsolutePath] && [base isFileURL])
+        path = [[base path] stringByAppendingPathComponent:path];
+    return [self initFileURLWithPath:path];
+}
+- (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir relativeToURL:(NSURL *)base
+{
+    if (path && ![path isAbsolutePath] && [base isFileURL])
+        path = [[base path] stringByAppendingPathComponent:path];
+    return [self initFileURLWithPath:path isDirectory:isDir];
 }
 - (instancetype)initFileURLWithPath:(NSString *)path
 {

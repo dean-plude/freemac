@@ -378,6 +378,43 @@ static void wrapper_argv_free(char **av)
     free(av);
 }
 
+/* A Mac's tar is bsdtar, which takes options GNU tar refuses: TextMate
+ * unpacks its bundles with "/usr/bin/tar -jxmkC DEST --strip-components 1
+ * --disable-copyfile --exclude ._*" (its source, network/tbz.cc), and GNU
+ * tar stops at --disable-copyfile without unpacking anything. Those
+ * options only say how Mac metadata (AppleDouble "._" files and extended
+ * attributes) is kept, as bsdtar's man page describes them, so when this
+ * system's tar is started they are left out (freemac 1.NEXT, TextMate).
+ * The returned argv is the caller's to free, NULL when nothing changed. */
+static char **mac_tar_argv(const char *path, char *const argv[])
+{
+    if (!path || !argv || !argv[0])
+        return NULL;
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    if (strcmp(base, "tar") && strcmp(base, "gnutar"))
+        return NULL;
+    static const char *const mac_only[] = {"--disable-copyfile", "--mac-metadata", "--no-mac-metadata", NULL};
+    int argc = 0, drop = 0;
+    for (; argv[argc]; argc++)
+        for (int k = 0; mac_only[k]; k++)
+            drop += !strcmp(argv[argc], mac_only[k]);
+    if (!drop)
+        return NULL;
+    char **av = calloc((size_t)argc + 1, sizeof *av);
+    if (!av)
+        return NULL;
+    int n = 0;
+    for (int i = 0; i < argc; i++) {
+        int skip = 0;
+        for (int k = 0; mac_only[k] && !skip; k++)
+            skip = !strcmp(argv[i], mac_only[k]);
+        if (!skip)
+            av[n++] = argv[i];
+    }
+    return av;
+}
+
 /* ---- terminfo for this system's programs ------------------------------------------
  * A Mac's terminfo database files its entries under two hex digits, the
  * first letter's code ("78/xterm-kitty"), where this system's ncurses
@@ -651,13 +688,15 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
     posix_spawnattr_setflags(&attr, flags);
     if (rc == 0) {
         char **wrapped = mac_argv ? NULL : wrapper_argv(path, argv);
-        char *const *av = mac_argv ? mac_argv : wrapped ? wrapped : argv;
+        char **tar = mac_argv || wrapped ? NULL : mac_tar_argv(path, argv);
+        char *const *av = mac_argv ? mac_argv : wrapped ? wrapped : tar ? tar : argv;
         fflush(NULL); /* what the program printed but hasn't written yet isn't the child's */
         char **fixed = mac_argv ? NULL : terminfo_env(envp);
         char *const *ev = fixed ? fixed : envp;
         rc = search ? posix_spawnp(pid, exe, &fa, &attr, av, ev) : posix_spawn(pid, exe, &fa, &attr, av, ev);
         terminfo_env_free(fixed);
         wrapper_argv_free(wrapped);
+        free(tar);
     }
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
@@ -773,10 +812,12 @@ static int mac_execve(const char *path, char *const argv[], char *const envp[])
     fflush(NULL);
     char **fixed = terminfo_env(envp);
     char **wrapped = wrapper_argv(path, argv);
-    int rc = execve(path, wrapped ? wrapped : argv, fixed ? fixed : envp);
+    char **tar = wrapped ? NULL : mac_tar_argv(path, argv);
+    int rc = execve(path, wrapped ? wrapped : tar ? tar : argv, fixed ? fixed : envp);
     int e = errno;
     terminfo_env_free(fixed);
     wrapper_argv_free(wrapped);
+    free(tar);
     errno = e;
     return rc;
 }

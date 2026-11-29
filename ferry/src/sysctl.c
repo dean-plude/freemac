@@ -469,11 +469,16 @@ static size_t process_arguments(unsigned char *out, size_t size)
 #define CTL_KERN 1
 #define CTL_HW 6
 #define CTL_MACHDEP 7
+#define CTL_USER 8
 #define KERN_PROC 14
 #define KERN_PROC_PID 1
 #define KERN_PROCARGS2 49
 #define AUTO 100 /* names with no fixed number get one from here up */
 
+/* user.cs_path: the PATH that finds every standard program, a Mac's
+ * _PATH_STDPATH (confstr's _CS_PATH answers the same); TextMate gives it
+ * to the programs it starts, tar among them (freemac 1.NEXT) */
+static int get_cs_path(struct value *v) { return set_string(v, "/usr/bin:/bin:/usr/sbin:/sbin"); }
 static int get_ostype(struct value *v) { return set_string(v, "Darwin"); }
 static int get_osrelease(struct value *v) { return set_string(v, FERRY_DARWIN_RELEASE); }
 static int get_osversion(struct value *v) { return set_string(v, FERRY_MACOS_BUILD); }
@@ -743,6 +748,8 @@ static const struct entry entries[] = {
     {"hw.optional.avx512dq", {CTL_HW, AUTO + 7, 20}, 3, get_avx512dq},
     {"hw.optional.avx512bw", {CTL_HW, AUTO + 7, 21}, 3, get_avx512bw},
     {"hw.optional.avx512vl", {CTL_HW, AUTO + 7, 22}, 3, get_avx512vl},
+    {"user", {CTL_USER}, 1, NULL},
+    {"user.cs_path", {CTL_USER, 1}, 2, get_cs_path},
     {"machdep", {CTL_MACHDEP}, 1, NULL},
     {"machdep.cpu", {CTL_MACHDEP, AUTO}, 2, NULL},
     {"machdep.cpu.brand_string", {CTL_MACHDEP, AUTO, 1}, 3, get_brand},

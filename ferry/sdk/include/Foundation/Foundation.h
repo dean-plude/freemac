@@ -928,6 +928,12 @@ NSRange NSUnionRange(NSRange a, NSRange b);
 - (void)removeAllIndexes;
 - (void)shiftIndexesStartingAtIndex:(NSUInteger)index by:(NSInteger)delta;
 @end
+@interface NSArray (NSArrayPathExtensions)
+- (NSArray<NSString *> *)pathsMatchingExtensions:(NSArray<NSString *> *)filterTypes;
+@end
+@interface NSString (NSStringPathArrays)
+- (NSArray<NSString *> *)stringsByAppendingPaths:(NSArray<NSString *> *)paths;
+@end
 @interface NSArray<ObjectType> (NSIndexSetAccess)
 - (NSArray<ObjectType> *)objectsAtIndexes:(NSIndexSet *)indexes;
 - (NSIndexSet *)indexesOfObjectsPassingTest:(BOOL (^)(ObjectType obj, NSUInteger idx, BOOL *stop))predicate;
@@ -1810,6 +1816,11 @@ typedef NS_OPTIONS(NSUInteger, NSDateComponentsFormatterZeroFormattingBehavior) 
 - (instancetype)initWithString:(NSString *)s;
 - (instancetype)initWithString:(NSString *)s relativeToURL:(NSURL *)base;
 - (instancetype)initFileURLWithPath:(NSString *)path;
++ (NSURL *)fileURLWithPath:(NSString *)path relativeToURL:(NSURL *)base;
++ (NSURL *)fileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir relativeToURL:(NSURL *)base;
+- (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir;
+- (instancetype)initFileURLWithPath:(NSString *)path relativeToURL:(NSURL *)base;
+- (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir relativeToURL:(NSURL *)base;
 @property (readonly, copy) NSURL *absoluteURL;
 @property (readonly, copy) NSURL *baseURL;
 @property (readonly, copy) NSString *relativeString;
@@ -2030,6 +2041,13 @@ typedef NS_ENUM(NSInteger, NSProcessInfoThermalState) {
 @property (readonly, copy) NSString *fullUserName;
 @end
 
+enum {
+    NSBundleExecutableArchitectureI386 = 0x00000007,
+    NSBundleExecutableArchitecturePPC = 0x00000012,
+    NSBundleExecutableArchitectureX86_64 = 0x01000007,
+    NSBundleExecutableArchitecturePPC64 = 0x01000012,
+    NSBundleExecutableArchitectureARM64 = 0x0100000c,
+};
 @interface NSBundle : NSObject
 @property (class, readonly, strong) NSBundle * FERRY_SWIFT_NONNULL mainBundle;
 + (NSBundle *)bundleWithPath:(NSString *)path;
@@ -2038,6 +2056,7 @@ typedef NS_ENUM(NSInteger, NSProcessInfoThermalState) {
 @property (readonly, copy) NSString *bundlePath;
 @property (readonly, copy) NSString *resourcePath;
 @property (readonly, copy) NSString *executablePath;
+@property (readonly, copy) NSArray<NSNumber *> *executableArchitectures;
 @property (readonly, copy) NSURL *bundleURL;
 @property (readonly, copy) NSURL *resourceURL;
 @property (readonly, copy) NSString *bundleIdentifier;
@@ -2590,8 +2609,9 @@ typedef NS_OPTIONS(NSUInteger, NSJSONWritingOptions) {
 
 /* The sequential archivers (freemac 1.221, Ferry 0.45.0). Ferry writes
  * their archives in a form of its own, a property list like a keyed
- * archive's, which this NSUnarchiver reads back; an archive written by a
- * Mac's NSArchiver isn't read (unarchiveObjectWithData: gives nil). */
+ * archive's, which this NSUnarchiver reads back. It also reads an archive
+ * a Mac's NSArchiver wrote (a typedstream), like the colours apps keep in
+ * their defaults (freemac 1.NEXT). */
 @interface NSArchiver : NSCoder
 + (NSData *)archivedDataWithRootObject:(id)rootObject;
 + (BOOL)archiveRootObject:(id)rootObject toFile:(NSString *)path;

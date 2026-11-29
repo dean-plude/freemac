@@ -209,7 +209,7 @@ int main(void)
         k = k ?: [NSKeyedUnarchiver unarchiveTopLevelObjectWithData:keyed error:NULL];
         printf("keyed archive with unkeyed values: %s, friend %s\n", [k.name UTF8String], [[k.friend name] UTF8String]);
 
-        /* files, a Mac's archive, and things that aren't archives */
+        /* files, a Mac's archive cut short, and things that aren't archives */
         NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"shape.archive"];
         printf("to a file %d, back %s\n", [NSArchiver archiveRootObject:@[ @"in", @"a", @"file" ] toFile:path],
                [[[NSUnarchiver unarchiveObjectWithFile:path] componentsJoinedByString:@" "] UTF8String]);

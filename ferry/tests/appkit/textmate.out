@@ -1,0 +1,26 @@
+folder URL ends in a slash 1
+relative: /tmp/docs/notes/todo.txt
+relative folder: /tmp/docs/sub, directory 1
+absolute stays: /etc/hosts
+table 2 columns, block in column 1, border 2, width 50% 1
+list markers: 3 XIV
+paragraph keeps 1 block, 1 list; a plain one has 0
+no intrinsic metric -1
+knob style 2, the scroller's 2
+bundle from an object is the main bundle 1
+updateConstraints when it joined a window 1
+visible part of a small document 300x200
+gutter 30 wide, its scroll view 30, the rest 370
+tab stops 2, the second at 120, right aligned 1, its type 1
+default tab stops 12, every 28 points
+replaced: "hello there", new part bold 1, old part plain 1
+property list written: all bytes 1, reads back 1
+activity block ran 1
+user.cs_path 0: /usr/bin:/bin:/usr/sbin:/sbin
+tar with --disable-copyfile: exit 0, archive made 1
+replacement folder: made 1, empty 1, same disk 1, new each time 1
+with no file: nil 1, an error 1
+made under ~/Library, found by NSSearchPath 1
+Caches leads to .cache
+hidden: Library
+exit=0
