@@ -44,4 +44,6 @@ assert [b['index'] for b in f['fs_main']['buffers']] == [2], f['fs_main']['buffe
 # Qt-style shader code (Shotcut) builds: simd type names, braced matrix
 # columns, a sampler set one coordinate and one direction at a time
 "$here/../ferry-mslc" build "$here/qt-style.metal" -o "$tmp/qt.dylib"
+# naga-style shader code (wgpu, as Lapce draws) builds: Metal's type names in namespace metal
+"$here/../ferry-mslc" build "$here/naga-style.metal" -o "$tmp/naga.dylib"
 echo "ferry-mslc: all tests passed"
