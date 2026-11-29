@@ -533,6 +533,17 @@ CGColorSpaceRef CGColorSpaceCreatePattern(CGColorSpaceRef baseSpace);
 void CGContextSetFillPattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[]);
 void CGContextSetStrokePattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[]);
 void CGContextClipToMask(CGContextRef c, CGRect rect, CGImageRef mask);
+/* layers (freemac 1.NEXT, BibDesk): an offscreen bitmap drawn once and
+ * stamped into a context as often as wanted */
+typedef struct CGLayer *CGLayerRef;
+CFTypeID CGLayerGetTypeID(void);
+CGLayerRef CGLayerCreateWithContext(CGContextRef context, CGSize size, CFDictionaryRef auxiliaryInfo);
+CGLayerRef CGLayerRetain(CGLayerRef layer);
+void CGLayerRelease(CGLayerRef layer);
+CGSize CGLayerGetSize(CGLayerRef layer);
+CGContextRef CGLayerGetContext(CGLayerRef layer);
+void CGContextDrawLayerInRect(CGContextRef context, CGRect rect, CGLayerRef layer);
+void CGContextDrawLayerAtPoint(CGContextRef context, CGPoint point, CGLayerRef layer);
 void CGContextSetShouldSubpixelQuantizeFonts(CGContextRef c, bool should);
 void CGContextSetAllowsFontSubpixelQuantization(CGContextRef c, bool allows);
 typedef struct CGDataConsumer *CGDataConsumerRef;

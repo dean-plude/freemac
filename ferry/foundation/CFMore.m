@@ -812,6 +812,58 @@ Boolean CFStringFindWithOptionsAndLocale(CFStringRef s, CFStringRef find, CFRang
     (void)locale;
     return CFStringFindWithOptions(s, find, r, opts, result);
 }
+
+/* freemac 1.NEXT (BibDesk): finding characters of a set, every match, and
+ * the composed character at an index */
+Boolean CFStringFindCharacterFromSet(CFStringRef s, const struct __CFCharacterSet *set, CFRange r, CFStringCompareFlags opts,
+                                     CFRange *result)
+{
+    if (!s || !set)
+        return false;
+    NSRange f = [OBJ(s) rangeOfCharacterFromSet:(NSCharacterSet *)set options:ns_options(opts) range:ns_range(r)];
+    if (f.location == NSNotFound)
+        return false;
+    if (result)
+        *result = cf_range(f);
+    return true;
+}
+CFArrayRef CFStringCreateArrayWithFindResults(CFAllocatorRef alloc, CFStringRef s, CFStringRef find, CFRange r,
+                                              CFStringCompareFlags opts)
+{
+    (void)alloc;
+    NSMutableArray *found = [[NSMutableArray alloc] init];
+    NSUInteger end = (NSUInteger)(r.location + r.length);
+    NSRange left = ns_range(r);
+    BOOL backwards = (opts & kCFCompareBackwards) != 0;
+    while (left.length) {
+        NSRange f = [OBJ(s) rangeOfString:OBJ(find) options:ns_options(opts) range:left];
+        if (f.location == NSNotFound || !f.length)
+            break;
+        CFRange cr = cf_range(f);
+        [found addObject:[NSValue valueWithBytes:&cr objCType:@encode(CFRange)]];
+        if (backwards)
+            left.length = f.location - left.location;
+        else
+            left = NSMakeRange(NSMaxRange(f), end - NSMaxRange(f));
+    }
+    if (!found.count) {
+        [found release];
+        return NULL;
+    }
+    /* an array of CFRange pointers, as CF's is: each points into its value */
+    CFMutableArrayRef out = CFArrayCreateMutable(NULL, (CFIndex)found.count, NULL);
+    for (NSValue *v in found) {
+        CFRange *p = malloc(sizeof *p);
+        [v getValue:p];
+        CFArrayAppendValue(out, p);
+    }
+    [found release];
+    return out;
+}
+CFRange CFStringGetRangeOfComposedCharactersAtIndex(CFStringRef s, CFIndex i)
+{
+    return cf_range([OBJ(s) rangeOfComposedCharacterSequenceAtIndex:(NSUInteger)i]);
+}
 CFComparisonResult CFStringCompareWithOptionsAndLocale(CFStringRef a, CFStringRef b, CFRange r,
                                                        CFStringCompareFlags opts, const struct __CFLocale *locale)
 {

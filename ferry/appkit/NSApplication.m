@@ -1290,10 +1290,24 @@ static void listen_for_open_requests(void)
     if ([files count]) {
         opened = YES;
         if ([_delegate respondsToSelector:@selector(application:openURLs:)]) {
+            /* A document-based app's documents go to its document controller
+             * even then; the delegate gets the rest (freemac 1.NEXT: BibDesk
+             * shows any other file URL it is given as a web page). */
             NSMutableArray *urls = [NSMutableArray array];
-            for (NSString *f in files)
-                [urls addObject:[NSURL fileURLWithPath:f]];
-            [_delegate application:self openURLs:urls];
+            for (NSString *f in files) {
+                NSURL *u = [NSURL fileURLWithPath:f];
+                NSString *type = documents ? [documents typeForContentsOfURL:u error:NULL] : nil;
+                if (type && [documents documentClassForType:type])
+                    [documents openDocumentWithContentsOfURL:u display:YES
+                                           completionHandler:^(NSDocument *d, BOOL already, NSError *error) {
+                                               if (!d && error)
+                                                   [documents presentError:error];
+                                           }];
+                else
+                    [urls addObject:u];
+            }
+            if ([urls count])
+                [_delegate application:self openURLs:urls];
         } else if ([_delegate respondsToSelector:@selector(application:openFiles:)]) {
             [_delegate application:self openFiles:files];
         } else if ([_delegate respondsToSelector:@selector(application:openFile:)]) {

@@ -146,6 +146,65 @@ static void mac_qsort_r(void *base, size_t n, size_t size, void *thunk, int (*cm
     qsort_r(base, n, size, mac_qsort_cmp, &c);
 }
 
+/* mergesort(3) and heapsort(3) of the BSDs, which the C library here
+ * doesn't have (freemac 1.NEXT, BibDesk): a merge sort keeps equal items in
+ * order, which is why a program asks for it; heapsort needn't. */
+static void merge_run(char *base, char *tmp, size_t n, size_t size, int (*cmp)(const void *, const void *))
+{
+    if (n < 2)
+        return;
+    size_t h = n / 2;
+    merge_run(base, tmp, h, size, cmp);
+    merge_run(base + h * size, tmp, n - h, size, cmp);
+    if (cmp(base + (h - 1) * size, base + h * size) <= 0)
+        return;   /* already in order */
+    size_t i = 0, j = h, k = 0;
+    while (i < h && j < n) {
+        if (cmp(base + j * size, base + i * size) < 0)
+            memcpy(tmp + k++ * size, base + j++ * size, size);
+        else
+            memcpy(tmp + k++ * size, base + i++ * size, size);
+    }
+    while (i < h)
+        memcpy(tmp + k++ * size, base + i++ * size, size);
+    memcpy(base, tmp, k * size);   /* what is left of the right half is in place */
+}
+static int mac_mergesort(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *))
+{
+    if (!size) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (n < 2)
+        return 0;
+    char *tmp = malloc(n * size);
+    if (!tmp)
+        return -1;
+    merge_run(base, tmp, n, size, cmp);
+    free(tmp);
+    return 0;
+}
+static int mac_heapsort(void *base, size_t n, size_t size, int (*cmp)(const void *, const void *))
+{
+    if (!size) {
+        errno = EINVAL;
+        return -1;
+    }
+    qsort(base, n, size, cmp);
+    return 0;
+}
+/* fls(3): the place of the highest bit set, counting from 1; 0 for none */
+static int mac_fls(int x) { return x ? 32 - __builtin_clz((unsigned)x) : 0; }
+static int mac_flsl(long x) { return x ? 64 - __builtin_clzl((unsigned long)x) : 0; }
+/* the allocator's own messages: to the error output */
+static void mac_malloc_printf(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+}
+
 /* POSIX shared memory (shm_open(2)): a Mac's open flags, and the mode only
  * when it creates (freemac 1.267; FreeCAD's Qt shares a memory segment). */
 static int mac_shm_open(const char *name, int flags, ...)
@@ -1786,6 +1845,12 @@ const struct ferry_symbol ferry_posix_symbols[] = {
     {"open", mac_open},
     {"shm_open", mac_shm_open},
     {"qsort_r", mac_qsort_r},
+    {"mergesort", mac_mergesort},
+    {"heapsort", mac_heapsort},
+    {"fls", mac_fls},
+    {"flsl", mac_flsl},
+    {"flsll", mac_flsl},
+    {"malloc_printf", mac_malloc_printf},
     {"shm_unlink", shm_unlink},
     {"openat", mac_openat},
     {"renamex_np", mac_renamex_np},

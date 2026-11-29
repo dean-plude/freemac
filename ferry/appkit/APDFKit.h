@@ -6,6 +6,7 @@
 #import "AInternal.h"
 #import <PDFKit/PDFKit.h>
 #include "APoppler.h"
+#include <CoreServices/SearchKit.h>
 
 @interface PDFDocument (FerryPDFKit)
 - (PopplerDocument *)ferryPoppler;

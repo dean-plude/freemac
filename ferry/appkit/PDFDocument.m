@@ -1183,6 +1183,26 @@ static BOOL is_word_char(unichar c)
 
 /* ---- documents --------------------------------------------------------------------- */
 
+/* SearchKit's way into PDFs (freemac 1.NEXT, BibDesk): SKIndexAddDocument
+ * asks this for a file's text, which for a PDF is every page's. */
+static CFStringRef ferry_pdf_text_for_search(CFURLRef url, CFStringRef mime)
+{
+    NSURL *u = (NSURL *)url;
+    NSString *ext = [[u pathExtension] lowercaseString];
+    if (![u isFileURL] || !([ext isEqual:@"pdf"] || [(NSString *)mime isEqual:@"application/pdf"]))
+        return NULL;
+    @autoreleasepool {
+        PDFDocument *doc = [[PDFDocument alloc] initWithURL:u];
+        NSString *text = [[doc string] copy];
+        [doc release];
+        return (CFStringRef)text;
+    }
+}
+__attribute__((constructor)) static void ferry_pdf_offer_text_to_search(void)
+{
+    FerrySearchKitSetTextExtractor(ferry_pdf_text_for_search);
+}
+
 @implementation PDFDocument {
     NSData *_data;            /* Poppler reads from it for as long as the document lives */
     PopplerDocument *_poppler;

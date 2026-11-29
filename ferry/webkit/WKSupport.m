@@ -120,6 +120,19 @@ id WKObjectFromJSC(JSCValue *value, BOOL *unsupported)
 }
 
 static NSString *const WebKitErrorDomainName = @"WebKitErrorDomain";
+/* the error domain and the keys of an element's description (freemac 1.NEXT, BibDesk) */
+NSString *const WebKitErrorDomain = @"WebKitErrorDomain";
+NSString *const WebElementDOMNodeKey = @"WebElementDOMNode";
+NSString *const WebElementFrameKey = @"WebElementFrame";
+NSString *const WebElementImageAltStringKey = @"WebElementImageAltString";
+NSString *const WebElementImageKey = @"WebElementImage";
+NSString *const WebElementImageRectKey = @"WebElementImageRect";
+NSString *const WebElementImageURLKey = @"WebElementImageURL";
+NSString *const WebElementIsSelectedKey = @"WebElementIsSelected";
+NSString *const WebElementLinkURLKey = @"WebElementLinkURL";
+NSString *const WebElementLinkTargetFrameKey = @"WebElementTargetFrame";
+NSString *const WebElementLinkTitleKey = @"WebElementLinkTitle";
+NSString *const WebElementLinkLabelKey = @"WebElementLinkLabel";
 
 NSError *WKLoadError(GError *error, const char *failingURI)
 {
