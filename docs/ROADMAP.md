@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.275 "Transmission" (done)
+
+Ferry 0.98.0: Transmission 4.0.6, the BitTorrent app, from its official download, opens a torrent file, lists it with its progress, pauses and resumes it, checks the data already on disk and seeds it. Its toolbar, status bar and inspector use SF Symbols and the standard image names, its torrent list draws each row as one full-width cell with buttons inside it, and its menus are long, so it tested how Ferry draws symbols, tracks cells and fits a menu into a small window.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Stand-ins for the symbols Transmission asks for (pause and resume circles, globe, network, lock, people, speedometer, antenna, tag, key, display, cloud and others), and a dashed square for a symbol Ferry doesn't draw, where it used to give no image | Ferry AppKit | done |
+| 2 | The rest of the standard image names (share, Quick Look, trash, home, the Touch Bar's), and a toolbar item's image shown on the button that is its view | Ferry AppKit | done |
+| 3 | Small icons in an asset catalog's packed sheets are cut from the right place (their y counts from the sheet's bottom) | Ferry AppKit | done |
+| 4 | Table views: full-width cells from the delegate, drawn across the row, and a press on a cell's button tracked by the cell without changing the selection | Ferry AppKit | done |
+| 5 | Menus taller than their window scroll, with arrows, the wheel and the keys, and submenus open beside their item, by the mouse or the arrow keys | Ferry AppKit | done |
+| 6 | NSNotificationQueue (posting now, as soon as possible or when idle, coalescing on name and sender), secure coding of colours, fonts, images and the other AppKit values, getmntinfo, and Time Machine's exclusion calls | Ferry Foundation / AppKit | done |
+| 7 | Transmission opens a torrent, verifies its data on disk and seeds it | Ferry / Transmission | done |
+
 ## 1.274 "Hammerspoon" (done)
 
 Ferry 0.97.0: Hammerspoon 1.0.0, the Mac automation app, from its official download, loads its Lua config and runs it: hotkeys move and tile other apps' windows, window filters hear windows open, move and minimise, and it can list, switch to and hide other apps. Hammerspoon drives the whole desktop through accessibility and the window server's private calls, so it tested how much of another app Ferry can see and change. DBeaver, the database tool, also runs from its official download.

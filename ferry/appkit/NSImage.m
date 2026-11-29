@@ -46,6 +46,110 @@ NSImageName const NSImageNameTouchBarShareTemplate = @"NSTouchBarShareTemplate";
 NSImageName const NSImageNameTouchBarHistoryTemplate = @"NSTouchBarHistoryTemplate";
 NSImageName const NSImageNameTouchBarComposeTemplate = @"NSTouchBarComposeTemplate";
 
+/* the rest of AppKit's image names (freemac 1.275: Transmission's toolbar asks for Quick Look's
+ * and Share's), so an app's lookup of one finds a name rather than nothing */
+NSImageName const NSImageNameQuickLookTemplate = @"NSQuickLookTemplate";
+NSImageName const NSImageNameBluetoothTemplate = @"NSBluetoothTemplate";
+NSImageName const NSImageNameIChatTheaterTemplate = @"NSIChatTheaterTemplate";
+NSImageName const NSImageNameSlideshowTemplate = @"NSSlideshowTemplate";
+NSImageName const NSImageNameSmartBadgeTemplate = @"NSSmartBadgeTemplate";
+NSImageName const NSImageNameIconViewTemplate = @"NSIconViewTemplate";
+NSImageName const NSImageNameListViewTemplate = @"NSListViewTemplate";
+NSImageName const NSImageNameColumnViewTemplate = @"NSColumnViewTemplate";
+NSImageName const NSImageNameFlowViewTemplate = @"NSFlowViewTemplate";
+NSImageName const NSImageNamePathTemplate = @"NSPathTemplate";
+NSImageName const NSImageNameInvalidDataFreestandingTemplate = @"NSInvalidDataFreestandingTemplate";
+NSImageName const NSImageNameRightFacingTriangleTemplate = @"NSRightFacingTriangleTemplate";
+NSImageName const NSImageNameLeftFacingTriangleTemplate = @"NSLeftFacingTriangleTemplate";
+NSImageName const NSImageNameRevealFreestandingTemplate = @"NSRevealFreestandingTemplate";
+NSImageName const NSImageNameFollowLinkFreestandingTemplate = @"NSFollowLinkFreestandingTemplate";
+NSImageName const NSImageNameEnterFullScreenTemplate = @"NSEnterFullScreenTemplate";
+NSImageName const NSImageNameExitFullScreenTemplate = @"NSExitFullScreenTemplate";
+NSImageName const NSImageNameStopProgressFreestandingTemplate = @"NSStopProgressFreestandingTemplate";
+NSImageName const NSImageNameRefreshFreestandingTemplate = @"NSRefreshFreestandingTemplate";
+NSImageName const NSImageNameBonjour = @"NSBonjour";
+NSImageName const NSImageNameFolderBurnable = @"NSFolderBurnable";
+NSImageName const NSImageNameFolderSmart = @"NSFolderSmart";
+NSImageName const NSImageNameMobileMe = @"NSMobileMe";
+NSImageName const NSImageNameDotMac = @"NSDotMac";
+NSImageName const NSImageNameMultipleDocuments = @"NSMultipleDocuments";
+NSImageName const NSImageNameUserAccounts = @"NSUserAccounts";
+NSImageName const NSImageNameUserGuest = @"NSUserGuest";
+NSImageName const NSImageNameTrashEmpty = @"NSTrashEmpty";
+NSImageName const NSImageNameTrashFull = @"NSTrashFull";
+NSImageName const NSImageNameHomeTemplate = @"NSHomeTemplate";
+NSImageName const NSImageNameBookmarksTemplate = @"NSBookmarksTemplate";
+NSImageName const NSImageNameShareTemplate = @"NSShareTemplate";
+NSImageName const NSImageNameTouchBarAddDetailTemplate = @"NSTouchBarAddDetailTemplate";
+NSImageName const NSImageNameTouchBarAlarmTemplate = @"NSTouchBarAlarmTemplate";
+NSImageName const NSImageNameTouchBarAudioInputMuteTemplate = @"NSTouchBarAudioInputMuteTemplate";
+NSImageName const NSImageNameTouchBarAudioInputTemplate = @"NSTouchBarAudioInputTemplate";
+NSImageName const NSImageNameTouchBarAudioOutputMuteTemplate = @"NSTouchBarAudioOutputMuteTemplate";
+NSImageName const NSImageNameTouchBarAudioOutputVolumeHighTemplate = @"NSTouchBarAudioOutputVolumeHighTemplate";
+NSImageName const NSImageNameTouchBarAudioOutputVolumeLowTemplate = @"NSTouchBarAudioOutputVolumeLowTemplate";
+NSImageName const NSImageNameTouchBarAudioOutputVolumeMediumTemplate = @"NSTouchBarAudioOutputVolumeMediumTemplate";
+NSImageName const NSImageNameTouchBarAudioOutputVolumeOffTemplate = @"NSTouchBarAudioOutputVolumeOffTemplate";
+NSImageName const NSImageNameTouchBarBookmarksTemplate = @"NSTouchBarBookmarksTemplate";
+NSImageName const NSImageNameTouchBarColorPickerFill = @"NSTouchBarColorPickerFill";
+NSImageName const NSImageNameTouchBarColorPickerFont = @"NSTouchBarColorPickerFont";
+NSImageName const NSImageNameTouchBarColorPickerStroke = @"NSTouchBarColorPickerStroke";
+NSImageName const NSImageNameTouchBarCommunicationAudioTemplate = @"NSTouchBarCommunicationAudioTemplate";
+NSImageName const NSImageNameTouchBarCommunicationVideoTemplate = @"NSTouchBarCommunicationVideoTemplate";
+NSImageName const NSImageNameTouchBarDocumentTemplate = @"NSTouchBarDocumentTemplate";
+NSImageName const NSImageNameTouchBarDownloadTemplate = @"NSTouchBarDownloadTemplate";
+NSImageName const NSImageNameTouchBarEnterFullScreenTemplate = @"NSTouchBarEnterFullScreenTemplate";
+NSImageName const NSImageNameTouchBarExitFullScreenTemplate = @"NSTouchBarExitFullScreenTemplate";
+NSImageName const NSImageNameTouchBarFastForwardTemplate = @"NSTouchBarFastForwardTemplate";
+NSImageName const NSImageNameTouchBarFolderCopyToTemplate = @"NSTouchBarFolderCopyToTemplate";
+NSImageName const NSImageNameTouchBarFolderMoveToTemplate = @"NSTouchBarFolderMoveToTemplate";
+NSImageName const NSImageNameTouchBarGoBackTemplate = @"NSTouchBarGoBackTemplate";
+NSImageName const NSImageNameTouchBarGoDownTemplate = @"NSTouchBarGoDownTemplate";
+NSImageName const NSImageNameTouchBarGoForwardTemplate = @"NSTouchBarGoForwardTemplate";
+NSImageName const NSImageNameTouchBarGoUpTemplate = @"NSTouchBarGoUpTemplate";
+NSImageName const NSImageNameTouchBarIconViewTemplate = @"NSTouchBarIconViewTemplate";
+NSImageName const NSImageNameTouchBarListViewTemplate = @"NSTouchBarListViewTemplate";
+NSImageName const NSImageNameTouchBarMailTemplate = @"NSTouchBarMailTemplate";
+NSImageName const NSImageNameTouchBarNewFolderTemplate = @"NSTouchBarNewFolderTemplate";
+NSImageName const NSImageNameTouchBarNewMessageTemplate = @"NSTouchBarNewMessageTemplate";
+NSImageName const NSImageNameTouchBarOpenInBrowserTemplate = @"NSTouchBarOpenInBrowserTemplate";
+NSImageName const NSImageNameTouchBarPauseTemplate = @"NSTouchBarPauseTemplate";
+NSImageName const NSImageNameTouchBarPlayPauseTemplate = @"NSTouchBarPlayPauseTemplate";
+NSImageName const NSImageNameTouchBarPlayTemplate = @"NSTouchBarPlayTemplate";
+NSImageName const NSImageNameTouchBarRecordStartTemplate = @"NSTouchBarRecordStartTemplate";
+NSImageName const NSImageNameTouchBarRecordStopTemplate = @"NSTouchBarRecordStopTemplate";
+NSImageName const NSImageNameTouchBarRefreshTemplate = @"NSTouchBarRefreshTemplate";
+NSImageName const NSImageNameTouchBarRemoveTemplate = @"NSTouchBarRemoveTemplate";
+NSImageName const NSImageNameTouchBarRewindTemplate = @"NSTouchBarRewindTemplate";
+NSImageName const NSImageNameTouchBarRotateLeftTemplate = @"NSTouchBarRotateLeftTemplate";
+NSImageName const NSImageNameTouchBarRotateRightTemplate = @"NSTouchBarRotateRightTemplate";
+NSImageName const NSImageNameTouchBarSidebarTemplate = @"NSTouchBarSidebarTemplate";
+NSImageName const NSImageNameTouchBarSkipAhead15SecondsTemplate = @"NSTouchBarSkipAhead15SecondsTemplate";
+NSImageName const NSImageNameTouchBarSkipAhead30SecondsTemplate = @"NSTouchBarSkipAhead30SecondsTemplate";
+NSImageName const NSImageNameTouchBarSkipAheadTemplate = @"NSTouchBarSkipAheadTemplate";
+NSImageName const NSImageNameTouchBarSkipBack15SecondsTemplate = @"NSTouchBarSkipBack15SecondsTemplate";
+NSImageName const NSImageNameTouchBarSkipBack30SecondsTemplate = @"NSTouchBarSkipBack30SecondsTemplate";
+NSImageName const NSImageNameTouchBarSkipBackTemplate = @"NSTouchBarSkipBackTemplate";
+NSImageName const NSImageNameTouchBarSkipToEndTemplate = @"NSTouchBarSkipToEndTemplate";
+NSImageName const NSImageNameTouchBarSkipToStartTemplate = @"NSTouchBarSkipToStartTemplate";
+NSImageName const NSImageNameTouchBarSlideshowTemplate = @"NSTouchBarSlideshowTemplate";
+NSImageName const NSImageNameTouchBarTagIconTemplate = @"NSTouchBarTagIconTemplate";
+NSImageName const NSImageNameTouchBarTextBoldTemplate = @"NSTouchBarTextBoldTemplate";
+NSImageName const NSImageNameTouchBarTextBoxTemplate = @"NSTouchBarTextBoxTemplate";
+NSImageName const NSImageNameTouchBarTextCenterAlignTemplate = @"NSTouchBarTextCenterAlignTemplate";
+NSImageName const NSImageNameTouchBarTextItalicTemplate = @"NSTouchBarTextItalicTemplate";
+NSImageName const NSImageNameTouchBarTextJustifiedAlignTemplate = @"NSTouchBarTextJustifiedAlignTemplate";
+NSImageName const NSImageNameTouchBarTextLeftAlignTemplate = @"NSTouchBarTextLeftAlignTemplate";
+NSImageName const NSImageNameTouchBarTextListTemplate = @"NSTouchBarTextListTemplate";
+NSImageName const NSImageNameTouchBarTextRightAlignTemplate = @"NSTouchBarTextRightAlignTemplate";
+NSImageName const NSImageNameTouchBarTextStrikethroughTemplate = @"NSTouchBarTextStrikethroughTemplate";
+NSImageName const NSImageNameTouchBarTextUnderlineTemplate = @"NSTouchBarTextUnderlineTemplate";
+NSImageName const NSImageNameTouchBarUserAddTemplate = @"NSTouchBarUserAddTemplate";
+NSImageName const NSImageNameTouchBarUserGroupTemplate = @"NSTouchBarUserGroupTemplate";
+NSImageName const NSImageNameTouchBarUserTemplate = @"NSTouchBarUserTemplate";
+NSImageName const NSImageNameTouchBarVolumeDownTemplate = @"NSTouchBarVolumeDownTemplate";
+NSImageName const NSImageNameTouchBarVolumeUpTemplate = @"NSTouchBarVolumeUpTemplate";
+NSImageName const NSImageNameTouchBarPlayheadTemplate = @"NSTouchBarPlayheadTemplate";
+
 static CGContextRef current_cg(void) { return [[NSGraphicsContext currentContext] CGContext]; }
 
 /* ---- representations from files --------------------------------------------------- */
@@ -240,6 +344,43 @@ static NSImage *app_icon(void)
 
 static NSImage *standard_image(NSString *name)
 {
+    /* names drawn from the symbol stand-ins, at a toolbar's size (freemac 1.275) */
+    static NSDictionary *as_symbol;
+    if (!as_symbol)
+        as_symbol = [@{
+            @"NSShareTemplate" : @"square.and.arrow.up",
+            @"NSMultipleDocuments" : @"doc.on.doc",
+            @"NSTrashEmpty" : @"trash",
+            @"NSTrashFull" : @"trash",
+            @"NSHomeTemplate" : @"house",
+            @"NSListViewTemplate" : @"list.bullet",
+            @"NSIconViewTemplate" : @"square.grid.2x2",
+            @"NSSlideshowTemplate" : @"play.fill",
+            @"NSRightFacingTriangleTemplate" : @"play.fill",
+            @"NSTouchBarPlayTemplate" : @"play.fill",
+            @"NSTouchBarPauseTemplate" : @"pause.fill",
+            @"NSTouchBarPlayPauseTemplate" : @"playpause.fill",
+            @"NSTouchBarSidebarTemplate" : @"sidebar.left",
+            @"NSTouchBarRefreshTemplate" : @"arrow.clockwise",
+            @"NSTouchBarRemoveTemplate" : @"minus",
+            @"NSTouchBarDocumentTemplate" : @"doc",
+            @"NSTouchBarUserTemplate" : @"person",
+            @"NSTouchBarUserGroupTemplate" : @"person.2",
+            @"NSTouchBarNewMessageTemplate" : @"square.and.pencil",
+            @"NSTouchBarRecordStopTemplate" : @"stop.fill",
+            @"NSTouchBarTagIconTemplate" : @"tag",
+            @"NSTouchBarGoBackTemplate" : @"chevron.left",
+            @"NSTouchBarGoForwardTemplate" : @"chevron.right",
+            @"NSTouchBarGoUpTemplate" : @"chevron.up",
+            @"NSTouchBarGoDownTemplate" : @"chevron.down",
+        } retain];
+    NSString *symbol = [as_symbol objectForKey:name];
+    if (symbol) {
+        NSImageSymbolConfiguration *c = [NSImageSymbolConfiguration configurationWithPointSize:15 weight:NSFontWeightRegular];
+        NSImage *image = [[NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil] imageWithSymbolConfiguration:c];
+        [image setTemplate:YES];
+        return image;
+    }
     /* a padlock, shut or open (freemac 1.225) */
     if ([name isEqualToString:NSImageNameLockLockedTemplate] || [name isEqualToString:NSImageNameLockUnlockedTemplate]) {
         BOOL shut = [name isEqualToString:NSImageNameLockLockedTemplate];

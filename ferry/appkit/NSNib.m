@@ -1094,3 +1094,31 @@ id ANibCopyItemPrototype(id item)
     return ok;
 }
 @end
+
+/* AppKit's value classes adopt NSSecureCoding on a Mac, so an app can put
+ * them in a secure archive (freemac 1.275: Transmission archives its group
+ * colours with +archivedDataWithRootObject:requiringSecureCoding:YES). */
+@implementation NSColor (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end
+@implementation NSFont (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end
+@implementation NSImage (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end
+@implementation NSGradient (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end
+@implementation NSShadow (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end
+@implementation NSParagraphStyle (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end
+@implementation NSTextTab (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end
+@implementation NSCursor (FerrySecureCoding)
++ (BOOL)supportsSecureCoding { return YES; }
+@end

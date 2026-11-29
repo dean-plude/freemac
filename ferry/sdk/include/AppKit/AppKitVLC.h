@@ -70,6 +70,11 @@ APPKIT_EXTERN const CGFloat NSBlack, NSDarkGray, NSLightGray, NSWhite;
 - (BOOL)startTrackingAt:(NSPoint)startPoint inView:(NSView *)controlView;
 - (BOOL)continueTracking:(NSPoint)lastPoint at:(NSPoint)currentPoint inView:(NSView *)controlView;
 - (void)stopTracking:(NSPoint)lastPoint at:(NSPoint)stopPoint inView:(NSView *)controlView mouseIsUp:(BOOL)flag;
+/* Follows a press until the mouse comes up (or, unless untilMouseUp, leaves
+ * the cell's frame); YES when it came up. A table view's cells are tracked
+ * so (freemac 1.275, Transmission). */
+- (BOOL)trackMouse:(NSEvent *)event inRect:(NSRect)cellFrame ofView:(NSView *)controlView untilMouseUp:(BOOL)flag;
++ (BOOL)prefersTrackingUntilMouseUp;
 /* the control's, or left to right */
 @property NSUserInterfaceLayoutDirection userInterfaceLayoutDirection;
 @end

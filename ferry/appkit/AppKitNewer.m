@@ -721,6 +721,208 @@ static void draw_paperplane(NSRect r, CGFloat line)
     [p stroke];
 }
 
+/* freemac 1.275: the symbols Transmission's toolbar, status bar and inspector ask for */
+static NSBezierPath *disc(NSRect r)
+{
+    NSBezierPath *p = [NSBezierPath bezierPathWithOvalInRect:NSInsetRect(r, NSWidth(r) * 0.06, NSWidth(r) * 0.06)];
+    p.windingRule = NSWindingRuleEvenOdd;
+    return p;
+}
+static void draw_pause_circle_fill(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = disc(r);
+    [p appendBezierPathWithRect:part(r, 0.33, 0.3, 0.12, 0.4)];
+    [p appendBezierPathWithRect:part(r, 0.55, 0.3, 0.12, 0.4)];
+    [p fill];
+}
+static void draw_arrow_clockwise_circle_fill(NSRect r, CGFloat line)
+{
+    [disc(r) fill];
+    [[NSColor whiteColor] set];
+    NSRect in = NSInsetRect(r, NSWidth(r) * 0.24, NSWidth(r) * 0.24);
+    draw_arrow_clockwise(in, fmax(1, line * 0.9));
+}
+static void draw_arrow_up_arrow_down(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.3, 0.92)];
+    [p lineToPoint:at(r, 0.3, 0.08)];
+    [p moveToPoint:at(r, 0.12, 0.26)];
+    [p lineToPoint:at(r, 0.3, 0.08)];
+    [p lineToPoint:at(r, 0.48, 0.26)];
+    [p moveToPoint:at(r, 0.7, 0.08)];
+    [p lineToPoint:at(r, 0.7, 0.92)];
+    [p moveToPoint:at(r, 0.52, 0.74)];
+    [p lineToPoint:at(r, 0.7, 0.92)];
+    [p lineToPoint:at(r, 0.88, 0.74)];
+    [p stroke];
+}
+static void draw_doc_badge_plus(NSRect r, CGFloat line)
+{
+    draw_doc(part(r, 0.0, 0.0, 0.84, 0.92), line);
+    NSBezierPath *b = [NSBezierPath bezierPathWithOvalInRect:part(r, 0.5, 0.5, 0.5, 0.5)];
+    [b fill];
+    [[NSColor whiteColor] set];
+    NSBezierPath *p = stroke_path(fmax(1, line * 0.9));
+    [p moveToPoint:at(r, 0.75, 0.6)];
+    [p lineToPoint:at(r, 0.75, 0.9)];
+    [p moveToPoint:at(r, 0.6, 0.75)];
+    [p lineToPoint:at(r, 0.9, 0.75)];
+    [p stroke];
+}
+static void draw_doc_on_doc(NSRect r, CGFloat line)
+{
+    stroke_rounded(part(r, 0.06, 0.06, 0.58, 0.68), NSWidth(r) * 0.08, line);
+    stroke_rounded(part(r, 0.36, 0.26, 0.58, 0.68), NSWidth(r) * 0.08, line);
+}
+static void draw_globe(NSRect r, CGFloat line)
+{
+    draw_circle(r, line);
+    NSRect in = NSInsetRect(r, NSWidth(r) * 0.06, NSWidth(r) * 0.06);
+    NSBezierPath *p = [NSBezierPath bezierPathWithOvalInRect:NSInsetRect(in, NSWidth(in) * 0.27, 0)];
+    [p setLineWidth:line];
+    [p moveToPoint:at(r, 0.08, 0.5)];
+    [p lineToPoint:at(r, 0.92, 0.5)];
+    [p moveToPoint:at(r, 0.5, 0.06)];
+    [p lineToPoint:at(r, 0.5, 0.94)];
+    [p stroke];
+}
+static void draw_network(NSRect r, CGFloat line)
+{
+    /* three nodes joined to one */
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.5, 0.22)];
+    [p lineToPoint:at(r, 0.5, 0.5)];
+    [p moveToPoint:at(r, 0.18, 0.78)];
+    [p lineToPoint:at(r, 0.18, 0.62)];
+    [p lineToPoint:at(r, 0.82, 0.62)];
+    [p lineToPoint:at(r, 0.82, 0.78)];
+    [p moveToPoint:at(r, 0.5, 0.5)];
+    [p lineToPoint:at(r, 0.5, 0.78)];
+    [p stroke];
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.38, 0.04, 0.24, 0.24)] fill];
+    for (int i = 0; i < 3; i++)
+        [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.06 + i * 0.32, 0.72, 0.24, 0.24)] fill];
+}
+static void lock_body(NSRect r, CGFloat line, BOOL fill)
+{
+    NSBezierPath *shackle = stroke_path(line);
+    [shackle moveToPoint:at(r, 0.3, 0.46)];
+    [shackle lineToPoint:at(r, 0.3, 0.3)];
+    [shackle curveToPoint:at(r, 0.7, 0.3) controlPoint1:at(r, 0.3, 0.02) controlPoint2:at(r, 0.7, 0.02)];
+    [shackle lineToPoint:at(r, 0.7, 0.46)];
+    [shackle stroke];
+    NSRect body = part(r, 0.16, 0.44, 0.68, 0.52);
+    if (fill)
+        [[NSBezierPath bezierPathWithRoundedRect:body xRadius:NSWidth(r) * 0.08 yRadius:NSWidth(r) * 0.08] fill];
+    else
+        stroke_rounded(body, NSWidth(r) * 0.08, line);
+}
+static void draw_lock(NSRect r, CGFloat line) { lock_body(r, line, NO); }
+static void draw_lock_fill(NSRect r, CGFloat line) { lock_body(r, line, YES); }
+static void draw_person_2(NSRect r, CGFloat line)
+{
+    draw_person(part(r, 0.3, 0.06, 0.7, 0.88), line);
+    draw_person(part(r, 0.0, 0.12, 0.56, 0.74), fmax(1, line * 0.85));
+}
+static void draw_speedometer(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = stroke_path(line);
+    [p appendBezierPathWithArcWithCenter:at(r, 0.5, 0.62) radius:NSWidth(r) * 0.42 startAngle:200 endAngle:340 clockwise:NO];
+    [p moveToPoint:at(r, 0.5, 0.62)];
+    [p lineToPoint:at(r, 0.72, 0.36)];
+    [p stroke];
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.42, 0.54, 0.16, 0.16)] fill];
+}
+static void draw_antenna(NSRect r, CGFloat line)
+{
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.42, 0.42, 0.16, 0.16)] fill];
+    NSBezierPath *p = stroke_path(line);
+    [p appendBezierPathWithArcWithCenter:at(r, 0.5, 0.5) radius:NSWidth(r) * 0.22 startAngle:130 endAngle:230 clockwise:NO];
+    [p stroke];
+    p = stroke_path(line);
+    [p appendBezierPathWithArcWithCenter:at(r, 0.5, 0.5) radius:NSWidth(r) * 0.4 startAngle:130 endAngle:230 clockwise:NO];
+    [p stroke];
+    p = stroke_path(line);
+    [p appendBezierPathWithArcWithCenter:at(r, 0.5, 0.5) radius:NSWidth(r) * 0.22 startAngle:-50 endAngle:50 clockwise:NO];
+    [p stroke];
+    p = stroke_path(line);
+    [p appendBezierPathWithArcWithCenter:at(r, 0.5, 0.5) radius:NSWidth(r) * 0.4 startAngle:-50 endAngle:50 clockwise:NO];
+    [p stroke];
+}
+static void draw_tag(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.08, 0.1)];
+    [p lineToPoint:at(r, 0.5, 0.1)];
+    [p lineToPoint:at(r, 0.92, 0.52)];
+    [p lineToPoint:at(r, 0.52, 0.92)];
+    [p lineToPoint:at(r, 0.08, 0.5)];
+    [p closePath];
+    [p stroke];
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.22, 0.24, 0.14, 0.14)] fill];
+}
+static void draw_key(NSRect r, CGFloat line)
+{
+    NSBezierPath *ring = [NSBezierPath bezierPathWithOvalInRect:part(r, 0.06, 0.3, 0.4, 0.4)];
+    [ring setLineWidth:line];
+    [ring stroke];
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.46, 0.5)];
+    [p lineToPoint:at(r, 0.94, 0.5)];
+    [p moveToPoint:at(r, 0.8, 0.5)];
+    [p lineToPoint:at(r, 0.8, 0.7)];
+    [p moveToPoint:at(r, 0.66, 0.5)];
+    [p lineToPoint:at(r, 0.66, 0.66)];
+    [p stroke];
+}
+static void draw_display(NSRect r, CGFloat line)
+{
+    stroke_rounded(part(r, 0.04, 0.1, 0.92, 0.62), NSWidth(r) * 0.06, line);
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.5, 0.72)];
+    [p lineToPoint:at(r, 0.5, 0.88)];
+    [p moveToPoint:at(r, 0.3, 0.9)];
+    [p lineToPoint:at(r, 0.7, 0.9)];
+    [p stroke];
+}
+static void draw_cloud(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.24, 0.8)];
+    [p curveToPoint:at(r, 0.26, 0.46) controlPoint1:at(r, 0.0, 0.8) controlPoint2:at(r, 0.02, 0.48)];
+    [p curveToPoint:at(r, 0.7, 0.4) controlPoint1:at(r, 0.32, 0.12) controlPoint2:at(r, 0.66, 0.12)];
+    [p curveToPoint:at(r, 0.76, 0.8) controlPoint1:at(r, 1.0, 0.4) controlPoint2:at(r, 1.0, 0.8)];
+    [p closePath];
+    [p stroke];
+}
+static void draw_square_grid_3x3_fill_square(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:part(r, 0.04, 0.04, 0.92, 0.92) xRadius:NSWidth(r) * 0.14 yRadius:NSWidth(r) * 0.14];
+    p.windingRule = NSWindingRuleEvenOdd;
+    for (int i = 0; i < 9; i++)
+        [p appendBezierPathWithRect:part(r, 0.2 + (i % 3) * 0.22, 0.2 + (i / 3) * 0.22, 0.16, 0.16)];
+    [p fill];
+}
+static void draw_nosign(NSRect r, CGFloat line)
+{
+    draw_circle(r, line);
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.24, 0.24)];
+    [p lineToPoint:at(r, 0.76, 0.76)];
+    [p stroke];
+}
+/* a name Ferry has no drawing for: a dashed rounded square, as a stand-in, rather than no image
+   at all, since every name a real app asks for has a picture on a Mac */
+static void draw_unknown_symbol(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:part(r, 0.1, 0.1, 0.8, 0.8) xRadius:NSWidth(r) * 0.14 yRadius:NSWidth(r) * 0.14];
+    [p setLineWidth:line];
+    const CGFloat dash[] = {line * 1.6, line * 1.4};
+    [p setLineDash:dash count:2 phase:0];
+    [p stroke];
+}
+
 static symbol_drawer symbol_drawer_for(NSString *name)
 {
     static NSDictionary *names;
@@ -782,6 +984,24 @@ static symbol_drawer symbol_drawer_for(NSString *name)
             @"pencil" : [NSValue valueWithPointer:(void *)draw_pencil],
             @"square.and.pencil" : [NSValue valueWithPointer:(void *)draw_pencil],
             @"paperplane" : [NSValue valueWithPointer:(void *)draw_paperplane],
+            @"pause.circle.fill" : [NSValue valueWithPointer:(void *)draw_pause_circle_fill],
+            @"arrow.clockwise.circle.fill" : [NSValue valueWithPointer:(void *)draw_arrow_clockwise_circle_fill],
+            @"arrow.up.arrow.down" : [NSValue valueWithPointer:(void *)draw_arrow_up_arrow_down],
+            @"doc.badge.plus" : [NSValue valueWithPointer:(void *)draw_doc_badge_plus],
+            @"doc.on.doc" : [NSValue valueWithPointer:(void *)draw_doc_on_doc],
+            @"globe" : [NSValue valueWithPointer:(void *)draw_globe],
+            @"network" : [NSValue valueWithPointer:(void *)draw_network],
+            @"lock" : [NSValue valueWithPointer:(void *)draw_lock],
+            @"lock.fill" : [NSValue valueWithPointer:(void *)draw_lock_fill],
+            @"person.2" : [NSValue valueWithPointer:(void *)draw_person_2],
+            @"speedometer" : [NSValue valueWithPointer:(void *)draw_speedometer],
+            @"antenna.radiowaves.left.and.right" : [NSValue valueWithPointer:(void *)draw_antenna],
+            @"tag" : [NSValue valueWithPointer:(void *)draw_tag],
+            @"nosign" : [NSValue valueWithPointer:(void *)draw_nosign],
+            @"key" : [NSValue valueWithPointer:(void *)draw_key],
+            @"display" : [NSValue valueWithPointer:(void *)draw_display],
+            @"cloud" : [NSValue valueWithPointer:(void *)draw_cloud],
+            @"square.grid.3x3.fill.square" : [NSValue valueWithPointer:(void *)draw_square_grid_3x3_fill_square],
         } retain];
     return (symbol_drawer)[[names objectForKey:name] pointerValue];
 }
@@ -789,8 +1009,10 @@ static symbol_drawer symbol_drawer_for(NSString *name)
 static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
 {
     symbol_drawer draw = symbol_drawer_for(name);
-    if (!draw)
+    if (!draw && ![name length])
         return nil;
+    if (!draw)
+        draw = draw_unknown_symbol;
     CGFloat size = [config _ferryPointSize] > 0 ? [config _ferryPointSize] : 13;
     NSImageSymbolScale scale = [config _ferryScale];
     size *= scale == NSImageSymbolScaleSmall ? 0.8 : scale == NSImageSymbolScaleLarge ? 1.25 : 1;

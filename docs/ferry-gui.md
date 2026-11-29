@@ -3396,6 +3396,19 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Transmission shares files (freemac 1.275, Ferry 0.98.0)
+
+Transmission 4.0.6, the BitTorrent app, installs from its official disk image. Opening a .torrent file shows the Add Torrent window with the torrent's files and where they go; adding it lists it in the main window with its progress and peers. Its pause and resume buttons work, and Verify Local Data checks a file that is already on disk, after which the torrent seeds. What it needed:
+
+- **Symbols.** Transmission's toolbar, status bar and inspector ask for SF Symbols by name. Ferry draws its own stand-ins for each (pause and resume circles, the up and down arrows, a globe, a network, a lock, two people, a speedometer, an antenna, a tag, a key, a display, a cloud and others), and a name it doesn't know now gets a dashed square rather than no image, so a toolbar button never falls back to the word "Button". A toolbar item's image is also given to the button that is its view.
+- **Standard images.** The rest of the NSImageName constants (share, Quick Look, multiple documents, trash, home, bookmarks and the Touch Bar's) exist, and the common ones draw as symbols.
+- **Asset catalogs.** A small icon packed into a shared sheet of a compiled asset catalog is cut out counting from the sheet's bottom edge, as its offset is written. Transmission's and HandBrake's small icons came out as other parts of their sheets before.
+- **Full-width table cells.** Transmission draws each torrent as one cell across the whole row, which a table view's delegate gives for no column. Ferry asks for it, fills it in and draws it in place of the row's columns. A press on a button inside a cell (the pause and reveal buttons) goes to the cell's own tracking when the cell says that part is trackable, and the selection stays as it was. NSCell now has the standard tracking loop for cells that don't track themselves.
+- **Long menus and submenus.** Ferry draws an open menu inside its window, as Wayland doesn't let a program place a window of its own over another. A menu taller than its window now fits it and scrolls, as a Mac's does at a screen's edge: resting on the arrow at either end, the scroll wheel and the arrow keys move it. An item with a submenu opens it beside the item, on the left when the right has no room, by the mouse or by Right Arrow; Left Arrow closes it, and an item chosen in it closes the whole menu.
+- **The rest.** NSNotificationQueue (post now, as soon as possible or when idle, coalescing notifications with the same name or sender, as Transmission does to update its list), secure coding for colours, fonts, images, gradients, shadows, paragraph styles, tab stops and cursors (Transmission's settings archive colours securely), `getmntinfo`, and Time Machine's `CSBackupSetItemExcluded`, which succeeds since nothing is backed up.
+
+Not there yet: the Add Torrent window's labels wrap and its Verify Local Data check box overlaps its neighbour, the share menu is empty (there are no sharing services), and the test machine can't reach a tracker or peers, so only seeding a local file has been tried.
+
 ## Hammerspoon automates the desktop (freemac 1.274, Ferry 0.97.0)
 
 Hammerspoon 1.0.0 installs from its official zip and runs the Lua config in `~/.hammerspoon/init.lua`. Alerts, timers, the clipboard, its menu bar item, drawing with `hs.canvas` and its console all work; hotkeys move and tile other apps' windows; `hs.window.filter` hears windows open, move and minimise; and `hs.application` lists running apps, brings one to the front and hides one. Hammerspoon works almost entirely on other apps, through accessibility, Carbon's process calls and the window server's private calls, so it needed Ferry to see past its own process:

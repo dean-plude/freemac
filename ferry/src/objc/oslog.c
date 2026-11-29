@@ -336,6 +336,24 @@ static void mac_ferry_os_log_message(struct os_log_s *log, uint8_t type, const c
         write_message(log, type, message);
 }
 
+/* The first os_log calls (macOS 10.12's own SDK), which older builds of
+ * Sparkle still make: os_log_create and the log macro passed the caller's
+ * image first and the values as ordinary arguments (freemac 1.275,
+ * Transmission). */
+static struct os_log_s *mac_os_log_create_dso(void *dso, const char *subsystem, const char *category)
+{
+    (void)dso;
+    return mac_os_log_create(subsystem, category);
+}
+static void mac_os_log_internal(void *dso, struct os_log_s *log, uint8_t type, const char *format, ...)
+{
+    (void)dso;
+    va_list ap;
+    va_start(ap, format);
+    mac_ferry_os_logv(log, type, format, ap);
+    va_end(ap);
+}
+
 const struct ferry_symbol ferry_oslog_symbols[] = {
     {"os_log_create", mac_os_log_create},
     {"os_log_type_enabled", mac_os_log_type_enabled},
@@ -343,6 +361,8 @@ const struct ferry_symbol ferry_oslog_symbols[] = {
     {"ferry_os_logv", mac_ferry_os_logv},
     {"ferry_os_log_message", mac_ferry_os_log_message},
     {"_os_log_impl", mac_os_log_impl},
+    {"_os_log_create", mac_os_log_create_dso},
+    {"_os_log_internal", mac_os_log_internal},
     {"_os_log_error_impl", mac_os_log_impl},
     {"_os_log_fault_impl", mac_os_log_impl},
     {"_os_log_debug_impl", mac_os_log_impl},
