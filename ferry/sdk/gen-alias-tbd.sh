@@ -49,6 +49,8 @@ case $framework in
     AddressBook) pattern='^_(OBJC_(METACLASS|CLASS)_\$_AB|kAB)' ;;
     UserNotifications) pattern='^_(OBJC_(METACLASS|CLASS)_\$_UN|UN)' ;;
     QuickLook) pattern='^_(QL|kQL)' ;;
+    QuickLookUI) pattern='^_OBJC_(METACLASS|CLASS)_\$_QLPreview(Panel|View)$' ;;
+    ExtensionKit) pattern='^_OBJC_(METACLASS|CLASS)_\$_EX' ;;
     ScriptingBridge) pattern='^_OBJC_(METACLASS|CLASS)_\$_SB(Object|Application|ElementArray)$' ;;
     CoreImage) pattern='^_(OBJC_(METACLASS|CLASS)_\$_CI[A-Z][A-Za-z]*$|kCI|CI(Detector|Feature)[A-Z])' ;;
     Quartz) pattern='^_(OBJC_(METACLASS|CLASS)_\$_(QL|QC|PDF[A-Z])|QL|kQL|QC|PDF[A-Z]|kPDF)' ;;
