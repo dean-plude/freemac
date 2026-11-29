@@ -1,0 +1,8 @@
+file reference URL: made, a reference: no
+back as a path URL: /tmp
+for a missing file: NULL, an error: yes
+for a web URL: NULL
+waiting before it runs: no
+waiting while it slept: yes
+waiting after: no
+exit=0

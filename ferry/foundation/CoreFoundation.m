@@ -191,6 +191,7 @@ CFAbsoluteTime CFAbsoluteTimeGetCurrent(void) { return [NSDate timeIntervalSince
 @interface NSRunLoop (Ferry)
 - (void)stop;
 - (void)_wakeUp;
+- (BOOL)_isWaiting;
 - (SInt32)runFor:(CFTimeInterval)seconds returnAfterSource:(BOOL)once;
 @end
 
@@ -223,6 +224,7 @@ CFRunLoopMode CFRunLoopCopyCurrentMode(CFRunLoopRef rl)
 }
 void CFRunLoopStop(CFRunLoopRef rl) { [OBJ(rl) stop]; }
 void CFRunLoopWakeUp(CFRunLoopRef rl) { [OBJ(rl) _wakeUp]; }
+Boolean CFRunLoopIsWaiting(CFRunLoopRef rl) { return [OBJ(rl) _isWaiting]; }
 void CFRunLoopPerformBlock(CFRunLoopRef rl, CFTypeRef mode, void (^block)(void)) { [OBJ(rl) performBlock:block]; }
 
 CFBundleRef CFBundleGetMainBundle(void) { return (CFBundleRef)[NSBundle mainBundle]; }

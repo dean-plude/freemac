@@ -139,7 +139,7 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env env FERRY_TEST_TLS_CERT="$build/tls.der" timeout 60 "$top/ferry" "$exe" > "$build/$name.got" \
                 2> "$build/$name.err" ;;
-        security_trust)
+        security_trust|security_securetransport)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env env FERRY_TEST_TLS_CERT="$build/tls.der" "$top/ferry" "$exe" > "$build/$name.got" \
                 2> "$build/$name.err" ;;
@@ -156,7 +156,7 @@ run_one() {
         # threads: a hang is a failure, not a stuck run
         tlv_*|cxx_thread_local) timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         pthreads|dispatch_concurrent|foundation_threads|foundation_locks|cxx_threads|libsystem_sockets|libsystem_kqueue|\
-        dispatch_sources|corefoundation_socket|foundation_netservice)
+        dispatch_sources|corefoundation_socket|foundation_netservice|foundation_lapce_calls)
             timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # Core Data (freemac 1.209, Ferry 0.35.0): stores in a home of the
         # test's own, no display, and threads, so a hang is a failure
@@ -670,12 +670,15 @@ if command -v python3 > /dev/null 2>&1; then
         openssl x509 -in "$build/tls.crt" -outform DER -out "$build/tls.der"
         run_one security_trust "$here/security/trust.m" "$here/security/trust.out" -framework Foundation \
             -framework Security
+        # Secure Transport over a program's own socket functions, blocking and not (freemac 1.NEXT, for Lapce)
+        run_one security_securetransport "$here/security/securetransport.m" "$here/security/securetransport.out" \
+            -framework Foundation -framework Security
         # NSStream and CFStream: memory, files, a bound pair, TCP to an echo server on 127.0.0.1,
         # and TLS to the test server (CFNetwork's names, linked under CFNetwork's own Mac name)
         run_one foundation_streams "$here/foundation/streams.m" "$here/foundation/streams.out" -framework Foundation \
             -framework CFNetwork -framework Security
     else
-        echo "skip foundation_urltrust, security_trust and foundation_streams (need openssl, to make the test server a certificate)"
+        echo "skip foundation_urltrust, security_trust, security_securetransport and foundation_streams (need openssl, to make the test server a certificate)"
     fi
     kill "$http_pid" 2> /dev/null; wait "$http_pid" 2> /dev/null
 else
@@ -1851,6 +1854,9 @@ run_one appkit_macvim "$here/appkit/macvim.m" "$here/appkit/macvim.out" -framewo
 # (1.272) Alacritty: winit's waker timer stopped by a BeforeWaiting observer, its zsh shell,
 # and Menlo's faces as crossfont finds them
 run_one foundation_alacritty_calls "$here/foundation/alacritty_calls.m" "$here/foundation/alacritty_calls.out" \
+    -framework Foundation
+# (1.NEXT) Lapce: its bundle as a file reference URL, and the main run loop asked whether it waits
+run_one foundation_lapce_calls "$here/foundation/lapce_calls.m" "$here/foundation/lapce_calls.out" -fobjc-arc \
     -framework Foundation
 run_one graphics_alacritty_fonts "$here/graphics/alacritty_fonts.m" "$here/graphics/alacritty_fonts.out" -fobjc-arc \
     -framework CoreText -framework Foundation

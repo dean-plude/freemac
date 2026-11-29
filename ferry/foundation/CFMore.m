@@ -991,6 +991,36 @@ Boolean CFURLResourceIsReachable(CFURLRef u, CFErrorRef *error)
 {
     return [OBJ(u) checkResourceIsReachableAndReturnError:(NSError **)error];
 }
+/* A file reference URL names a file however it moves; Ferry's are its
+ * absolute path URLs, so both calls give that URL for a file that is there
+ * (freemac 1.NEXT, Lapce, which asks for its own bundle's this way). */
+static CFURLRef file_url_if_there(CFURLRef u, CFErrorRef *error)
+{
+    NSURL *abs = [OBJ(u) absoluteURL];
+    NSError *e = nil;
+    if (![abs isFileURL] || ![abs checkResourceIsReachableAndReturnError:&e]) {
+        if (error)
+            *error = (CFErrorRef)[(e ?: [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileNoSuchFileError
+                                                        userInfo:nil]) retain];
+        return NULL;
+    }
+    return (CFURLRef)[abs retain];
+}
+CFURLRef CFURLCreateFileReferenceURL(CFAllocatorRef alloc, CFURLRef u, CFErrorRef *error)
+{
+    (void)alloc;
+    return file_url_if_there(u, error);
+}
+CFURLRef CFURLCreateFilePathURL(CFAllocatorRef alloc, CFURLRef u, CFErrorRef *error)
+{
+    (void)alloc;
+    return file_url_if_there(u, error);
+}
+Boolean CFURLIsFileReferenceURL(CFURLRef u)
+{
+    (void)u;
+    return false;
+}
 Boolean CFURLCopyResourcePropertyForKey(CFURLRef u, CFStringRef key, void *valuePtr, CFErrorRef *error)
 {
     id value = nil;
