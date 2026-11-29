@@ -1176,6 +1176,9 @@ typedef NS_OPTIONS(NSUInteger, NSDataBase64DecodingOptions) {
 + (instancetype)dataWithData:(NSData *)data;
 - (instancetype)initWithBytes:(const void *)bytes length:(NSUInteger)length;
 - (instancetype)initWithBytesNoCopy:(void *)bytes length:(NSUInteger)length freeWhenDone:(BOOL)b;
+- (instancetype)initWithBytesNoCopy:(void *)bytes
+                             length:(NSUInteger)length
+                        deallocator:(void (^)(void *bytes, NSUInteger length))deallocator;
 - (instancetype)initWithContentsOfFile:(NSString *)path;
 - (instancetype)initWithData:(NSData *)data;
 - (void)getBytes:(void *)buffer length:(NSUInteger)length;

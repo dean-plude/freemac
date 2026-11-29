@@ -200,8 +200,14 @@ int ferry_cxx_library(const char *install_name)
  * unwind description of one function), as LLVM's libunwind's do; a
  * WebAssembly compiler (wasmtime, in Zed) registers each function it makes
  * so its errors can unwind through them (freemac 1.268). */
+/* And libunwind's own interface (unw_getcontext, unw_init_local, unw_step
+ * and the rest), which a Mac's libSystem has too: .NET's runtime walks its
+ * native frames with it. LLVM's libunwind has the same cursor, context and
+ * register numbers on both systems (freemac 1.276, Pinta). */
 static int is_unwind_name(const char *name)
 {
+    if (!strncmp(name, "unw_", 4))
+        return 1;
     if (!strncmp(name, "_Unwind_", 8))
         return strcmp(name, "_Unwind_Resume") != 0;
     return !strcmp(name, "__register_frame") || !strcmp(name, "__deregister_frame") ||

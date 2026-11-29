@@ -1044,7 +1044,23 @@ static void add_dirty(NSRect r, NSRect *rects, int *n, int max)
     if (updates && update && !(AGLViewCount > 0 && AGLViewTakeFrameOnly(self)))
         [self updateLayer];
     NSRect b = _bounds;
-    FerryCALayerRender(_layer, ctx, YES, [self isFlipped], ^(CGContextRef c) {
+    /* A layer the view hosts keeps its own geometry: on a Mac a view's being
+     * flipped turns only the layer AppKit makes for it, and a program that
+     * hosts its own layer in a flipped view flips the layer itself
+     * (geometryFlipped), as GTK 4 does (freemac 1.276, Pinta). */
+    BOOL layer_flipped = [self isFlipped], unflipped = NO;
+    if (_hostsLayer && layer_flipped && [_layer isGeometryFlipped]) {
+        unflipped = YES;
+        CGContextSaveGState(ctx);
+        CGContextTranslateCTM(ctx, 0, 2 * NSMinY(b) + NSHeight(b));
+        CGContextScaleCTM(ctx, 1, -1);
+        layer_flipped = NO;
+    }
+    FerryCALayerRender(_layer, ctx, YES, layer_flipped, ^(CGContextRef c) {
+      if (unflipped) { /* the view's own drawing, the view's way up */
+          CGContextTranslateCTM(c, 0, 2 * NSMinY(b) + NSHeight(b));
+          CGContextScaleCTM(c, 1, -1);
+      }
       CGContextClipToRect(c, b);
       NSGraphicsContext *saved = [[NSGraphicsContext currentContext] retain];
       NSGraphicsContext *gc = [NSGraphicsContext graphicsContextWithCGContext:c flipped:[self isFlipped]];
@@ -1070,6 +1086,8 @@ static void add_dirty(NSRect r, NSRect *rects, int *n, int max)
       [NSGraphicsContext setCurrentContext:saved];
       [saved release];
     });
+    if (unflipped)
+        CGContextRestoreGState(ctx);
     layers_drawing--;
 }
 

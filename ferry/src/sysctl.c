@@ -34,6 +34,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/types.h>
 #include <time.h>
@@ -1522,18 +1523,181 @@ static int mac_vm_copy(mac_port_t task, uintptr_t src, uintptr_t size, uintptr_t
     return 0;
 }
 
-/* Only a copy, into fresh memory anywhere: the new pages hold what the old
- * ones held and may be read and written. */
+/* ---- vm_remap: a copy, or a second view of the same pages ----------------------
+ * With copy set, the new pages hold what the old ones held. Without it the
+ * new pages are the old ones, seen at a second address: .NET's runtime
+ * writes the code it compiles through one view and runs it from the other.
+ * Linux can only show the same pages twice when they belong to a file, so
+ * the first time a range is asked for this way, Ferry moves its pages into
+ * a memory file of their own (same contents, same protection, same
+ * address) and maps that file again. Ranges already moved are found by
+ * their file in /proc/self/maps. */
+static pthread_mutex_t alias_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct alias_file {
+    unsigned long inode;
+    int fd;
+} *alias_files;
+static size_t alias_count, alias_cap;
+
+struct map_seg {
+    uintptr_t lo, hi, off;
+    int prot;
+    unsigned long inode;
+    int ours;
+};
+
+/* The mappings overlapping [start, end), clipped to it, in order. */
+static size_t segments(uintptr_t start, uintptr_t end, struct map_seg *out, size_t max)
+{
+    FILE *f = fopen("/proc/self/maps", "re");
+    if (!f)
+        return 0;
+    char line[600];
+    size_t n = 0;
+    while (n < max && fgets(line, sizeof line, f)) {
+        unsigned long long lo, hi, off;
+        unsigned long inode;
+        char perms[8];
+        int path = 0;
+        if (sscanf(line, "%llx-%llx %7s %llx %*s %lu %n", &lo, &hi, perms, &off, &inode, &path) < 5)
+            continue;
+        if (hi <= start || lo >= end)
+            continue;
+        struct map_seg *g = &out[n++];
+        g->lo = lo < start ? start : lo;
+        g->hi = hi > end ? end : hi;
+        g->off = off + (g->lo - lo);
+        g->prot = (perms[0] == 'r' ? PROT_READ : 0) | (perms[1] == 'w' ? PROT_WRITE : 0) |
+                  (perms[2] == 'x' ? PROT_EXEC : 0);
+        g->inode = inode;
+        g->ours = path && strncmp(line + path, "/memfd:ferry-alias", 18) == 0;
+    }
+    fclose(f);
+    return n;
+}
+
+static int alias_fd(unsigned long inode)
+{
+    for (size_t i = 0; i < alias_count; i++)
+        if (alias_files[i].inode == inode)
+            return alias_files[i].fd;
+    return -1;
+}
+
+/* Moves [lo, hi) into a memory file of its own, keeping what it holds. */
+static int alias_move(uintptr_t lo, uintptr_t hi, int prot)
+{
+    size_t len = hi - lo;
+    int fd = memfd_create("ferry-alias", MFD_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    if (ftruncate(fd, (off_t)len) != 0) {
+        close(fd);
+        return -1;
+    }
+    /* Pages that can't be read (reserved, not yet in use) hold nothing yet. */
+    if (prot & PROT_READ) {
+        void *tmp = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (tmp == MAP_FAILED) {
+            close(fd);
+            return -1;
+        }
+        memcpy(tmp, (void *)lo, len);
+        munmap(tmp, len);
+    }
+    if (mmap((void *)lo, len, prot, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED) {
+        close(fd);
+        return -1;
+    }
+    struct stat st;
+    if (fstat(fd, &st) != 0)
+        return -1;
+    if (alias_count == alias_cap) {
+        size_t cap = alias_cap ? alias_cap * 2 : 16;
+        struct alias_file *a = realloc(alias_files, cap * sizeof *a);
+        if (!a)
+            return -1;
+        alias_files = a;
+        alias_cap = cap;
+    }
+    alias_files[alias_count].inode = (unsigned long)st.st_ino;
+    alias_files[alias_count++].fd = fd;
+    return 0;
+}
+
+static int remap_shared(uintptr_t *addr, uintptr_t start, uintptr_t len, int anywhere, int *cur)
+{
+    enum { MAX_SEGS = 64 };
+    struct map_seg seg[MAX_SEGS];
+    uintptr_t end = start + len;
+    pthread_mutex_lock(&alias_lock);
+    size_t n = segments(start, end, seg, MAX_SEGS);
+    for (size_t i = 0; i < n; i++)
+        if (!seg[i].ours || alias_fd(seg[i].inode) < 0) {
+            if (alias_move(seg[i].lo, seg[i].hi, seg[i].prot) != 0) {
+                pthread_mutex_unlock(&alias_lock);
+                return MAC_KERN_NO_SPACE;
+            }
+        }
+    n = segments(start, end, seg, MAX_SEGS);
+    uintptr_t covered = start;
+    for (size_t i = 0; i < n; i++) {
+        if (seg[i].lo != covered || !seg[i].ours || alias_fd(seg[i].inode) < 0) {
+            pthread_mutex_unlock(&alias_lock);
+            return MAC_KERN_INVALID_ARGUMENT; /* a hole, or more than one mapping kind */
+        }
+        covered = seg[i].hi;
+    }
+    if (covered != end) {
+        pthread_mutex_unlock(&alias_lock);
+        return MAC_KERN_INVALID_ARGUMENT;
+    }
+    void *view = mmap(anywhere ? NULL : (void *)*addr, len, PROT_NONE,
+                      MAP_PRIVATE | MAP_ANONYMOUS | (anywhere ? 0 : MAP_FIXED), -1, 0);
+    if (view == MAP_FAILED) {
+        pthread_mutex_unlock(&alias_lock);
+        return MAC_KERN_NO_SPACE;
+    }
+    int prot = PROT_READ | PROT_WRITE | PROT_EXEC;
+    for (size_t i = 0; i < n; i++) {
+        void *at = (char *)view + (seg[i].lo - start);
+        if (mmap(at, seg[i].hi - seg[i].lo, seg[i].prot, MAP_SHARED | MAP_FIXED, alias_fd(seg[i].inode),
+                 (off_t)seg[i].off) == MAP_FAILED) {
+            munmap(view, len);
+            pthread_mutex_unlock(&alias_lock);
+            return MAC_KERN_NO_SPACE;
+        }
+        prot &= seg[i].prot;
+    }
+    pthread_mutex_unlock(&alias_lock);
+    *addr = (uintptr_t)view;
+    if (cur)
+        *cur = (prot & PROT_READ ? MAC_VM_PROT_READ : 0) | (prot & PROT_WRITE ? MAC_VM_PROT_WRITE : 0) |
+               (prot & PROT_EXEC ? MAC_VM_PROT_EXECUTE : 0);
+    return 0;
+}
+
 static int mac_vm_remap(mac_port_t task, uintptr_t *addr, uintptr_t size, uintptr_t mask, int flags,
                         mac_port_t src_task, uintptr_t src, unsigned int copy, int *cur, int *max,
                         unsigned int inherit)
 {
     (void)mask;
     (void)inherit;
-    if (task != MAC_TASK_PORT || src_task != MAC_TASK_PORT || !addr || !copy || !(flags & MAC_VM_FLAGS_ANYWHERE))
+    if (task != MAC_TASK_PORT || src_task != MAC_TASK_PORT || !addr)
         return MAC_KERN_INVALID_ARGUMENT;
     uintptr_t page = (uintptr_t)getpagesize();
     uintptr_t start = src & ~(page - 1), len = ((src + size + page - 1) & ~(page - 1)) - start;
+    if (max)
+        *max = MAC_VM_PROT_READ | MAC_VM_PROT_WRITE | MAC_VM_PROT_EXECUTE;
+    if (!copy) {
+        uintptr_t at = *addr & ~(page - 1);
+        int r = remap_shared(&at, start, len, flags & MAC_VM_FLAGS_ANYWHERE, cur);
+        if (r == 0)
+            *addr = at + (src - start);
+        return r;
+    }
+    if (!(flags & MAC_VM_FLAGS_ANYWHERE))
+        return MAC_KERN_INVALID_ARGUMENT;
     void *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (p == MAP_FAILED)
         return MAC_KERN_NO_SPACE;
@@ -1541,8 +1705,6 @@ static int mac_vm_remap(mac_port_t task, uintptr_t *addr, uintptr_t size, uintpt
     *addr = (uintptr_t)p + (src - start);
     if (cur)
         *cur = MAC_VM_PROT_READ | MAC_VM_PROT_WRITE;
-    if (max)
-        *max = MAC_VM_PROT_READ | MAC_VM_PROT_WRITE | MAC_VM_PROT_EXECUTE;
     return 0;
 }
 

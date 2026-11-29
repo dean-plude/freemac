@@ -20,6 +20,7 @@ module AppKit [system] {
     header "AppKit/AppKitApps.h"
     header "AppKit/AppKitDocumentApps.h"
     header "AppKit/AppKitElectron.h"
+    header "AppKit/AppKitGTK.h"
     header "AppKit/AppKitGodot.h"
     header "AppKit/AppKitHammerspoon.h"
     header "AppKit/AppKitIINA.h"

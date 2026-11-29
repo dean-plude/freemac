@@ -73,6 +73,9 @@ static IOSurfaceRef surface(int w, int h)
 @property (strong) CALayer *content;
 @end
 @implementation QtLike
+/* as QNSView is: its IOSurface, top row first, then shows upright (an
+ * IOSurface's first row is at its layer's lowest y, freemac 1.276) */
+- (BOOL)isFlipped { return YES; }
 - (CALayer *)makeBackingLayer { return [CALayer layer]; }
 - (void)setLayer:(CALayer *)layer
 {

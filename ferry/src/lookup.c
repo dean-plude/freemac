@@ -496,6 +496,9 @@ void *ferry_lookup_libsystem(const char *name)
         if ((addr = find_own(base)))
             return addr;
     }
+    /* the unwinder's calls, which a Mac's libSystem has too (cxx.c) */
+    if ((addr = ferry_unwind_lookup(base)))
+        return addr;
     if ((addr = find_passthrough(base)))
         return addr;
     return ferry_twin_lookup(base);

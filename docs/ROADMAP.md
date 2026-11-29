@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.276 "Pinta" (done)
+
+Ferry 0.99.0: Pinta 3.1.2, the paint program, from its official Intel Mac download, opens its window and paints: brush strokes, colours from the palette, rectangles and ellipses, text typed with the text tool, layers and history. Pinta is written in C# on .NET 8 and draws with GTK 4 and libadwaita, so it is the first .NET app and the first GTK 4 app under Ferry, and it tested how much of a Mac's low-level runtime services Ferry gives: .NET's just-in-time compiler, garbage collector and debugger startup all reach far below AppKit.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | vm_remap without a copy gives a second view of the same memory, which .NET's code allocator writes through while the first view runs | Ferry libSystem | done |
+| 2 | A stopped thread can be sent elsewhere (thread_set_state), as .NET's garbage collector does to reach a safe point; thread_abort_safely, thread_get_register_pointer_values, task_for_pid for the process itself, and a thread's exception ports swapped | Ferry Mach | done |
+| 3 | A named semaphore that isn't there gives SEM_FAILED as a Mac writes it (-1); libunwind's own calls (unw_getcontext and the rest) served from LLVM's libunwind, by name too; the ICU library under the name .NET's globalization opens | Ferry libSystem | done |
+| 4 | A layer-hosting view that is flipped draws its geometry-flipped layer the Mac's way up; an IOSurface as contents is a texture, first row at the layer's lowest y, so GTK 4's OpenGL tiles and Qt's backing store are both upright | Ferry AppKit / Core Animation | done |
+| 5 | The calls GTK 4's macOS backend makes besides: preservesContentDuringLiveResize, preventWindowOrdering, colours on the pasteboard, contentsOpaque, NSData with a deallocator block | Ferry AppKit / Foundation / Core Animation | done |
+| 6 | Pinta paints: brushes, colours, shapes, text, layers and history | Ferry / Pinta | done |
+
 ## 1.275 "Transmission" (done)
 
 Ferry 0.98.0: Transmission 4.0.6, the BitTorrent app, from its official download, opens a torrent file, lists it with its progress, pauses and resumes it, checks the data already on disk and seeds it. Its toolbar, status bar and inspector use SF Symbols and the standard image names, its torrent list draws each row as one full-width cell with buttons inside it, and its menus are long, so it tested how Ferry draws symbols, tracks cells and fits a menu into a small window.

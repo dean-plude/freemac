@@ -252,7 +252,7 @@ static BOOL add_dynamic_accessor(Class cls, SEL sel)
 
 @dynamic bounds, position, zPosition, anchorPoint, anchorPointZ, transform, hidden, doubleSided, geometryFlipped,
     sublayerTransform, masksToBounds, contents, contentsRect, contentsGravity, contentsScale, contentsCenter,
-    contentsFormat, minificationFilter, magnificationFilter, minificationFilterBias, opaque,
+    contentsFormat, contentsOpaque, minificationFilter, magnificationFilter, minificationFilterBias, opaque,
     needsDisplayOnBoundsChange, drawsAsynchronously, edgeAntialiasingMask, allowsEdgeAntialiasing, backgroundColor,
     cornerRadius, maskedCorners, cornerCurve, borderWidth, borderColor, opacity, allowsGroupOpacity, compositingFilter, filters,
     backgroundFilters, shouldRasterize, rasterizationScale, shadowColor, shadowOpacity, shadowOffset, shadowRadius,
@@ -276,7 +276,7 @@ static BOOL add_dynamic_accessor(Class cls, SEL sel)
         keys = [[NSSet setWithArray:@[
             @"bounds", @"position", @"zPosition", @"anchorPoint", @"anchorPointZ", @"transform", @"hidden",
             @"doubleSided", @"geometryFlipped", @"sublayerTransform", @"masksToBounds", @"contents",
-            @"contentsRect", @"contentsGravity", @"contentsScale", @"contentsCenter", @"contentsFormat",
+            @"contentsRect", @"contentsGravity", @"contentsScale", @"contentsCenter", @"contentsFormat", @"contentsOpaque",
             @"minificationFilter", @"magnificationFilter", @"minificationFilterBias", @"opaque",
             @"needsDisplayOnBoundsChange", @"drawsAsynchronously", @"edgeAntialiasingMask",
             @"allowsEdgeAntialiasing", @"backgroundColor", @"cornerRadius", @"maskedCorners", @"cornerCurve",
@@ -328,6 +328,7 @@ static BOOL add_dynamic_accessor(Class cls, SEL sel)
             @"magnificationFilter" : kCAFilterLinear,
             @"minificationFilterBias" : @0.0f,
             @"opaque" : @NO,
+            @"contentsOpaque" : @NO,
             @"needsDisplayOnBoundsChange" : @NO,
             @"drawsAsynchronously" : @NO,
             @"edgeAntialiasingMask" : @15u,

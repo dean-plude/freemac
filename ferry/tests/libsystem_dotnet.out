@@ -1,0 +1,16 @@
+remap 0, a new address: yes, same contents: yes
+seen in the first: through the second
+seen in the second: and back
+first writable while second read-only: still writable
+a copy stays apart: yes
+swap exception ports 0, old ones 0
+suspend 0
+abort safely 0
+register pointer values 0
+set_state 0
+resume 0
+landed where sent: yes
+task_for_pid of itself 0, is its task: yes
+open a missing semaphore: -1, errno ENOENT: yes
+unwinder walks: yes
+exit=0

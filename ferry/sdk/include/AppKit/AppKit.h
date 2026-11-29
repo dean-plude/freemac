@@ -4864,5 +4864,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 #import <AppKit/AppKitJavaFX.h>
 #import <AppKit/AppKitTk.h>
 
+/* ---- what GTK 4's macOS backend calls besides (AppKitGTK.m), for Pinta */
+#import <AppKit/AppKitGTK.h>
+
 __FERRY_END
 #endif

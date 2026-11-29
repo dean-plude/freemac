@@ -77,6 +77,17 @@ static kern_return_t mac_swap_exception_ports(mac_port_t target, unsigned mask, 
     return port ? KERN_FAILURE : KERN_SUCCESS;
 }
 
+/* The same for a thread's swap: .NET's runtime swaps in a port of its own
+ * on every thread it runs managed code on, and won't start without it. */
+static kern_return_t mac_thread_swap_exception_ports(mac_port_t target, unsigned mask, mac_port_t port, int behavior,
+                                                     int flavor, unsigned *masks, unsigned *count, mac_port_t *ports,
+                                                     int *behaviors, int *flavors)
+{
+    if (count)
+        *count = 0;
+    return KERN_SUCCESS;
+}
+
 /* ---- threads and processes -------------------------------------------------------------- */
 
 static kern_return_t mac_thread_policy_set(mac_port_t thread, int flavor, int *info, unsigned count)
@@ -275,7 +286,7 @@ const struct ferry_symbol ferry_libc_audacity_symbols[] = {
     {"thread_set_exception_ports", mac_thread_set_exception_ports},
     {"host_set_exception_ports", mac_set_exception_ports},
     {"task_swap_exception_ports", mac_swap_exception_ports},
-    {"thread_swap_exception_ports", mac_swap_exception_ports},
+    {"thread_swap_exception_ports", mac_thread_swap_exception_ports},
     {"host_swap_exception_ports", mac_swap_exception_ports},
     {"thread_policy_set", mac_thread_policy_set},
     {"thread_policy_get", mac_thread_policy_get},
