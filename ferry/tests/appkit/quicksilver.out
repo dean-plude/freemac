@@ -1,0 +1,22 @@
+colour: read, 0.50 0.25 1.00 0.75
+through the transformer: a colour
+dictionary: 2 pairs, name Ferry, kind launcher
+other data: nil
+own dictionary: OwnDictionary, 2, b=2
+from a dictionary: 1, x=y
+own array: 2, 1 2
+own set: 2, has 2 1
+thin: 16777223
+fat: 16777228,16777223 (arm64 1, x86_64 1)
+info dictionary changed in place: 1
+all apps: status 0, lists Thin 1, only apps 1
+matching: /a/x.qsplugin /a/w.qspkg
+appended: /opt/bin /opt/lib/x
+drawers: 0
+relaunch on login: no-op
+volumes: first /, removable under /media 1
+found in a locale: 1 at 5, compare 0
+trusted before 0
+opened the pane 1
+asked: asked
+exit=0

@@ -803,6 +803,21 @@ CFComparisonResult CFStringCompareWithOptions(CFStringRef a, CFStringRef b, CFRa
 {
     return (CFComparisonResult)[[OBJ(a) substringWithRange:ns_range(r)] compare:OBJ(b) options:ns_options(opts)];
 }
+/* The same, in a given locale: the comparisons here are the same in every
+ * locale, so the search or comparison is the one above (freemac 1.NEXT,
+ * for Quicksilver's search). */
+Boolean CFStringFindWithOptionsAndLocale(CFStringRef s, CFStringRef find, CFRange r, CFStringCompareFlags opts,
+                                         const struct __CFLocale *locale, CFRange *result)
+{
+    (void)locale;
+    return CFStringFindWithOptions(s, find, r, opts, result);
+}
+CFComparisonResult CFStringCompareWithOptionsAndLocale(CFStringRef a, CFStringRef b, CFRange r,
+                                                       CFStringCompareFlags opts, const struct __CFLocale *locale)
+{
+    (void)locale;
+    return CFStringCompareWithOptions(a, b, r, opts);
+}
 void CFStringUppercase(CFMutableStringRef s, const void *locale) { [OBJ(s) setString:[OBJ(s) uppercaseString]]; }
 void CFStringLowercase(CFMutableStringRef s, const void *locale) { [OBJ(s) setString:[OBJ(s) lowercaseString]]; }
 void CFStringCapitalize(CFMutableStringRef s, const void *locale) { [OBJ(s) setString:[OBJ(s) capitalizedString]]; }

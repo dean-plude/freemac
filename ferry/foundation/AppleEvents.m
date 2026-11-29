@@ -1181,6 +1181,39 @@ CFArrayRef LSCopyApplicationURLsForBundleIdentifier(CFStringRef bundleID, CFErro
 
 CFArrayRef LSCopyApplicationURLsForURL(CFURLRef url, LSRolesMask roles) { return NULL; }
 
+/* LaunchServices' list of every app it knows, which launchers like
+ * Quicksilver read: here, this app and the Mac apps in ~/Applications and
+ * /Applications, the ones Ferry can open (freemac 1.NEXT). */
+OSStatus _LSCopyAllApplicationURLs(CFArrayRef *outURLs)
+{
+    if (!outURLs)
+        return paramErr;
+    NSMutableArray *urls = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    NSString *mainPath = [[[NSBundle mainBundle] bundlePath] stringByStandardizingPath];
+    if ([[[mainPath pathExtension] lowercaseString] isEqualToString:@"app"]) {
+        [urls addObject:[NSURL fileURLWithPath:mainPath]];
+        [seen addObject:mainPath];
+    }
+    NSMutableArray *dirs = [NSMutableArray array];
+    NSString *home = NSHomeDirectory();
+    if (home)
+        [dirs addObject:[home stringByAppendingPathComponent:@"Applications"]];
+    [dirs addObject:@"/Applications"];
+    for (NSString *dir in dirs)
+        for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]) {
+            if (![[[name pathExtension] lowercaseString] isEqualToString:@"app"])
+                continue;
+            NSString *path = [[dir stringByAppendingPathComponent:name] stringByStandardizingPath];
+            if ([seen containsObject:path])
+                continue;
+            [seen addObject:path];
+            [urls addObject:[NSURL fileURLWithPath:path isDirectory:YES]];
+        }
+    *outURLs = (CFArrayRef)[urls copy];
+    return noErr;
+}
+
 CFURLRef LSCopyDefaultApplicationURLForURL(CFURLRef url, LSRolesMask roles, CFErrorRef *error)
 {
     if (error)

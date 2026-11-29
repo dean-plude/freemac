@@ -59,7 +59,7 @@ FOUNDATION_HEADERS = foundation/FInternal.h sdk/include/Foundation/Foundation.h 
                      sdk/include/CoreFoundation/CFError.h \
                      sdk/include/CFNetwork/CFNetwork.h $(wildcard sdk/include/CoreServices/*.h) foundation/UTCoreTypes.inc \
                      sdk/include/IOKit/IOKitLib.h sdk/include/IOKit/IOReturn.h sdk/include/IOKit/pwr_mgt/IOPMLib.h \
-                     foundation/FCurl.h foundation/FURLInternal.h foundation/FExpression.h
+                     foundation/FCurl.h foundation/FURLInternal.h foundation/FExpression.h foundation/FTypedStream.h
 OBJCFLAGS = -O2 -g -Wall -Wno-unused-parameter -fno-modules
 
 # Core Graphics and Core Text (M3), one Mac library that draws with this

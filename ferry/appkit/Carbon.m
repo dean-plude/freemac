@@ -1216,12 +1216,8 @@ static int stored_answer(void)
 /* Asks the user, once, with freemac's own dialog (freemac-allow-control,
  * which keeps the answer). The app is told it isn't trusted meanwhile, as
  * on a Mac, and finds out by asking again. */
-static void ask_user(void)
+static void ask_user_now(void)
 {
-    static BOOL asked;
-    if (asked)
-        return;
-    asked = YES;
     const char *forced = getenv("FERRY_ACCESS_ASKER");
     const char *wl = getenv("WAYLAND_DISPLAY"), *x = getenv("DISPLAY");
     if (!(forced && *forced) && !(wl && *wl) && !(x && *x))
@@ -1242,6 +1238,26 @@ static void ask_user(void)
     g_spawn_async(NULL, argv, NULL, G_SPAWN_STDOUT_TO_DEV_NULL, NULL, NULL, NULL, &error);
     if (error)
         g_error_free(error);
+}
+
+static void ask_user(void)
+{
+    static BOOL asked;
+    if (asked)
+        return;
+    asked = YES;
+    ask_user_now();
+}
+
+/* An app opening System Settings at Privacy > Accessibility so the user can
+ * allow it, like Quicksilver's setup: freemac asks there and then, with the
+ * same dialog, which also lets the user change an earlier answer
+ * (freemac 1.NEXT). */
+BOOL FerryOpenAccessibilitySettings(void)
+{
+    if (stored_answer() != 1)
+        ask_user_now();
+    return YES;
 }
 
 Boolean AXIsProcessTrusted(void) { return stored_answer() == 1; }

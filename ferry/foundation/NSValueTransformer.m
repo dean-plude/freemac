@@ -4,6 +4,7 @@
  * transformers Foundation provides. Written from Apple's public
  * documentation; no Apple code was used. */
 #import "FInternal.h"
+#import "FTypedStream.h"
 
 NSString *const NSNegateBooleanTransformerName = @"NSNegateBoolean";
 NSString *const NSIsNilTransformerName = @"NSIsNil";
@@ -122,6 +123,9 @@ static void setup_named(void)
 {
     if (![value isKindOfClass:[NSData class]])
         return nil;
+    /* Data from a Mac's NSArchiver, as NSUnarchiveFromData bindings keep colours (freemac 1.NEXT). */
+    if ([FTypedStream isTypedStream:value])
+        return [NSUnarchiver unarchiveObjectWithData:value];
     NSKeyedUnarchiver *u = [[NSKeyedUnarchiver alloc] initForReadingFromData:value error:NULL];
     [u setRequiresSecureCoding:NO];
     id obj = [[u decodeObjectForKey:NSKeyedArchiveRootObjectKey] retain]; /* the unarchiver holds what it made */
