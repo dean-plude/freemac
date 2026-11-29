@@ -40,6 +40,10 @@ struct fobjc_class {
 #define RO_META             0x1
 #define RO_ROOT             0x2
 #define RO_HAS_CXX_STRUCTORS 0x4
+/* the description is followed by a function of Swift's that lays out the
+ * class, which its stored properties' sizes are only known for once the
+ * program runs (freemac 1.278) */
+#define RO_HAS_SWIFT_INITIALIZER 0x40
 
 struct c_class_ro {
     uint32_t flags, instance_start, instance_size, reserved;
@@ -121,6 +125,7 @@ enum {
     RT_LOADED = 1 << 9,             /* +load has run */
     RT_FUTURE = 1 << 10,
     RT_ZOMBIE = 1 << 11,            /* _NSZombie_: the class of a freed object (NSZombieEnabled) */
+    RT_SWIFT_INIT = 1 << 12,        /* Swift's metadata initializer has run (freemac 1.278) */
 };
 
 Class ferry_objc_zombie_class(Class cls);

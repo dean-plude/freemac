@@ -3396,6 +3396,20 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## NetNewsWire reads feeds (freemac 1.278, Ferry 0.101.0)
+
+NetNewsWire 6.1.10, the RSS reader, installs from its official download and opens its window with its sidebar: the smart feeds, and the feeds it starts with, each with its icon. Its + button opens the New Feed sheet, which takes a feed's address; the feed it adds shows its unread count, its articles are listed in the timeline, and a click on one shows it in the article view, which is a web view. NetNewsWire is written almost all in Swift, with its windows in storyboards, so it leant on Ferry's Swift overlays more than any app before it. What it needed:
+
+- **CryptoKit.** NetNewsWire names the files it keeps by their MD5, through Apple's CryptoKit, which is a Swift framework through and through. Ferry now builds its own CryptoKit library with the hash functions (MD5 and SHA-1 under `Insecure`, SHA-256, SHA-384 and SHA-512, on CommonCrypto) and serves it for `CryptoKit.framework`.
+- **Storyboard windows.** A window controller made from a storyboard never heard `windowDidLoad` or performed its window's segues, so its content was never set and the window opened at the storyboard's small size. Both now happen when the controller is made, as on a Mac.
+- **Swift strings.** NetNewsWire's code finds text inside Substrings and turns the ranges into NSRanges and back. Ferry's overlay measured them in a copy of the string, whose indices were another string's, and Swift stopped the app. The ranges now keep the Substring's own indices. Its feed parser also hands an NSArray where it says it gives an NSSet, which a Set now bridges from, and it calls NSSet's block methods.
+- **More of Swift's Mac overlays.** PropertyListEncoder and Decoder, Scanner, OSAllocatedUnfairLock, a file's dispatch source, OSLog by subsystem and category, and Swift classes whose metadata is set up when they are first used.
+- **Its pictures and sheets.** The app's own feed icon is a picture in its asset catalogue kept whole, without the bands Ferry expected, and the New Feed sheet was drawn under the web view beside it. Both now show.
+- **The timeline.** The line under the timeline's header is a separator box, which grew to fill the pane until it was given a point's thickness, as on a Mac. NetNewsWire sizes its article rows by a label of three lines, and the label's fitting size now stops at its maximum number of lines, so each row is its proper height.
+- **The rest.** NSUserActivity's persistent identifier and the deletion of saved activities, a responder's restorable state (which Ferry doesn't keep), a window's identifier and an app group's container.
+
+Not there yet: the toolbar's buttons show placeholder symbols, as Ferry has no SF Symbols; the article view's feed icon is a question mark; feeds on the open web weren't tried, as the test machine can't reach them (the feed added was served from the machine itself); and its Spotlight, Share and AppleScript parts carry on without those frameworks.
+
 ## LocalSend, the first Flutter app (freemac 1.277, Ferry 0.100.0)
 
 LocalSend 1.17.0, the app for sending files to devices on the same network, installs from its official Mac download and opens its window. It finds the network and announces itself, its Receive, Send and Settings pages open with their icons, and its Text button opens a box that takes typing. LocalSend is written in Dart with Flutter, so it is the first Flutter app under Ferry. Flutter draws its whole window itself, with Metal, into IOSurfaces it shows as a layer's contents; its Dart runtime checks the processor before anything else; and its icons come from a font it carries as data. What it needed:

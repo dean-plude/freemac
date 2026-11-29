@@ -183,8 +183,12 @@ extension Set: _ObjectiveCBridgeable {
     }
 
     public static func _conditionallyBridgeFromObjectiveC(_ source: NSSet, result: inout Set?) -> Bool {
+        // Through the object's enumerator, as a Mac's Set reads it: an
+        // NSArray handed over where an NSSet was declared reads the same
+        // (RSParser gives NetNewsWire its articles so) (freemac 1.278).
         var out = Set<Element>()
-        for e in source.allObjects ?? [] {
+        guard let en = source.objectEnumerator() else { result = out; return true }
+        while let e = en.nextObject() {
             guard let x = e as? Element else { return false }
             out.insert(x)
         }

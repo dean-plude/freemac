@@ -6,9 +6,10 @@
 #include <Foundation/Foundation.h>
 
 @interface NSScanner : NSObject <NSCopying>
-+ (instancetype)scannerWithString:(NSString *)string;
+/* never nil, so that Swift's Scanner(string:) is no optional (1.278) */
++ (nonnull instancetype)scannerWithString:(nonnull NSString *)string;
 + (id)localizedScannerWithString:(NSString *)string;
-- (instancetype)initWithString:(NSString *)string;
+- (nonnull instancetype)initWithString:(nonnull NSString *)string;
 @property (readonly, copy) NSString *string;
 @property NSUInteger scanLocation;
 @property (copy) NSCharacterSet *charactersToBeSkipped;

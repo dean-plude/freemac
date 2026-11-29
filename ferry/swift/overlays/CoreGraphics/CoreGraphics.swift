@@ -212,6 +212,10 @@ extension CGContext {
     public func addRects(_ rects: [CGRect]) {
         for r in rects { CGContextAddRect(self, r) }
     }
+    /// An image drawn into a rectangle, or tiled across the clip from it (freemac 1.278, NetNewsWire)
+    public func draw(_ image: CGImage, in rect: CGRect, byTiling: Bool = false) {
+        if byTiling { CGContextDrawTiledImage(self, rect, image) } else { CGContextDrawImage(self, rect, image) }
+    }
 }
 
 // ---- freemac 1.277, for LocalSend's window: building a path in Swift, as

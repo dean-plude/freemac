@@ -847,6 +847,40 @@ __attribute__((constructor)) static void empty_dictionary_init(void)
 {
     [[self allObjects] makeObjectsPerformSelector:sel withObject:arg];
 }
+/* With blocks, as a Mac's NSSet has them (freemac 1.278, NetNewsWire);
+ * the objects are taken one at a time, on the calling thread, whatever
+ * the options. */
+- (void)enumerateObjectsUsingBlock:(void (^)(id, BOOL *))block
+{
+    BOOL stop = NO;
+    for (id o in [self allObjects]) {
+        block(o, &stop);
+        if (stop)
+            break;
+    }
+}
+- (void)enumerateObjectsWithOptions:(NSEnumerationOptions)opts usingBlock:(void (^)(id, BOOL *))block
+{
+    (void)opts;
+    [self enumerateObjectsUsingBlock:block];
+}
+- (NSSet *)objectsPassingTest:(BOOL (^)(id, BOOL *))predicate
+{
+    NSMutableSet *out = [NSMutableSet set];
+    BOOL stop = NO;
+    for (id o in [self allObjects]) {
+        if (predicate(o, &stop))
+            [out addObject:o];
+        if (stop)
+            break;
+    }
+    return [[out copy] autorelease];
+}
+- (NSSet *)objectsWithOptions:(NSEnumerationOptions)opts passingTest:(BOOL (^)(id, BOOL *))predicate
+{
+    (void)opts;
+    return [self objectsPassingTest:predicate];
+}
 - (BOOL)isEqualToSet:(NSSet *)other { return [self isEqual:other]; }
 - (BOOL)intersectsSet:(NSSet *)other
 {

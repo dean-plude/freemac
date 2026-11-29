@@ -412,6 +412,15 @@ static void cell_changed(NSCell *cell, NSView *view)
 - (BOOL)acceptsFirstResponder { return _enabled && !_refusesFirstResponder; }
 - (BOOL)allowsUndo { return _allowsUndo; }
 - (void)setAllowsUndo:(BOOL)f { _allowsUndo = f; }
+/* Whether text that doesn't fit is squeezed a little before it is cut
+ * short (macOS 10.11); kept, as the desktop's text doesn't squeeze
+ * (freemac 1.278). */
+static char tightening_key;
+- (BOOL)allowsDefaultTighteningForTruncation { return [objc_getAssociatedObject(self, &tightening_key) boolValue]; }
+- (void)setAllowsDefaultTighteningForTruncation:(BOOL)b
+{
+    objc_setAssociatedObject(self, &tightening_key, b ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 - (BOOL)usesSingleLineMode { return _singleLine; }
 - (void)setUsesSingleLineMode:(BOOL)f { _singleLine = f; }
 - (NSFocusRingType)focusRingType { return _focusRing; }

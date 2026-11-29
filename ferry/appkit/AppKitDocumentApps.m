@@ -33,6 +33,16 @@ static char menu_key;
 - (void)setMenu:(NSMenu *)menu { set_assoc(self, &menu_key, menu); }
 @end
 
+/* Restoring windows at launch: Ferry keeps no saved state, so a responder
+ * has nothing to write or read back (freemac 1.278, NetNewsWire's window
+ * controller marks its state changed when a feed is picked). */
+@implementation NSResponder (NSRestorableState)
+- (void)invalidateRestorableState {}
+- (void)encodeRestorableStateWithCoder:(NSCoder *)coder {}
+- (void)restoreStateWithCoder:(NSCoder *)coder {}
++ (NSArray<NSString *> *)restorableStateKeyPaths { return @[]; }
+@end
+
 /* Waits for a pop-up menu to close, then sends the chosen item's action. */
 @interface AContextMenuOwner : NSObject <AMenuOwner> {
 @public

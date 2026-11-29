@@ -55,7 +55,10 @@ typedef NSObject *dispatch_io_t;
 @end
 @protocol OS_dispatch_source_memorypressure <OS_dispatch_source>
 @end
-@interface OS_dispatch_source : OS_dispatch_object <OS_dispatch_source_timer, OS_dispatch_source_memorypressure>
+@protocol OS_dispatch_source_vnode <OS_dispatch_source>   /* a file's changes (freemac 1.278) */
+@end
+@interface OS_dispatch_source : OS_dispatch_object <OS_dispatch_source_timer, OS_dispatch_source_memorypressure,
+    OS_dispatch_source_vnode>
 @end
 #elif defined(__OBJC__)
 /* As a Mac's os/object.h does: dispatch objects are NSObjects, so anything

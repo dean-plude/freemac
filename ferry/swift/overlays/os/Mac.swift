@@ -20,6 +20,10 @@ extension OS_os_log {
     public static var `default`: OS_os_log { _ferry_os_log_default() }
     public static var disabled: OS_os_log { _ferry_os_log_disabled() }
     public func isEnabled(type: os_log_type_t) -> Bool { os_log_type_enabled(_ferry_os_log_ref(self), type) }
+    /// A log of a subsystem's messages in one category (freemac 1.278, NetNewsWire)
+    public convenience init(subsystem: String, category: String) {
+        self.init(__subsystem: subsystem, category: category)
+    }
 }
 
 @_disfavoredOverload
@@ -33,7 +37,8 @@ public func os_log(_ message: StaticString, dso: UnsafeRawPointer? = nil, log: O
 }
 
 @_disfavoredOverload
-public func os_log(_ type: os_log_type_t, dso: UnsafeRawPointer? = nil, log: OS_os_log = .default,
+// (the level first: dso is not optional here, as on a Mac (freemac 1.278, NetNewsWire))
+public func os_log(_ type: os_log_type_t, dso: UnsafeRawPointer = #dsohandle, log: OS_os_log = .default,
                    _ message: StaticString, _ args: CVarArg...) {
     message.withUTF8Buffer { buf in
         let format = String(decoding: buf, as: UTF8.self)

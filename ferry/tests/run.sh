@@ -57,7 +57,7 @@ run_one() {
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         appkit_document_presenter|appkit_quicklook|appkit_apps_more|appkit_keycastr|appkit_textmate|\
-        appkit_quicksilver)
+        appkit_quicksilver|appkit_netnewswire)
             # its files in a home of its own
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \
@@ -2094,6 +2094,9 @@ run_one appkit_textmate "$here/appkit/textmate.m" "$here/appkit/textmate.out" -f
 # what Quicksilver asks of Foundation, AppKit and LaunchServices besides (freemac 1.NEXT)
 run_one appkit_quicksilver "$here/appkit/quicksilver.m" "$here/appkit/quicksilver.out" -fobjc-arc -framework Cocoa \
     -framework ApplicationServices
+# what NetNewsWire asks of Foundation and AppKit besides (freemac 1.278)
+run_one appkit_netnewswire "$here/appkit/netnewswire.m" "$here/appkit/netnewswire.out" -fobjc-arc -fblocks \
+    -framework Cocoa
 # what Avalonia's Mac backend asks of AppKit and friends besides (freemac 1.NEXT, UVtools)
 run_one appkit_avalonia "$here/appkit/avalonia.m" "$here/appkit/avalonia.out" -fobjc-arc -framework Cocoa \
     -framework CoreText
