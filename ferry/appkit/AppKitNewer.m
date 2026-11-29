@@ -1192,6 +1192,28 @@ static char refuses_key, expansion_key, destructive_key, prominence_key, identif
 }
 @end
 
+/* What kind of thing a text view or field is for (NSTextContent, macOS 11),
+ * which a Mac offers saved passwords and codes by: kept (freemac 1.277:
+ * Flutter sets it on its text input view). */
+NSTextContentType const NSTextContentTypeUsername = @"username";
+NSTextContentType const NSTextContentTypePassword = @"password";
+NSTextContentType const NSTextContentTypeOneTimeCode = @"one-time-code";
+static char content_type_key;
+@implementation NSTextView (FerryTextContent)
+- (NSTextContentType)contentType { return objc_getAssociatedObject(self, &content_type_key); }
+- (void)setContentType:(NSTextContentType)t
+{
+    objc_setAssociatedObject(self, &content_type_key, t, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+@end
+@implementation NSTextField (FerryTextContent)
+- (NSTextContentType)contentType { return objc_getAssociatedObject(self, &content_type_key); }
+- (void)setContentType:(NSTextContentType)t
+{
+    objc_setAssociatedObject(self, &content_type_key, t, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+@end
+
 @implementation NSTextView (FerryTextLayoutManager)
 - (instancetype)initUsingTextLayoutManager:(BOOL)usingTextLayoutManager
 {

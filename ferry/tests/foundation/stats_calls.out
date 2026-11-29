@@ -15,4 +15,5 @@ LZMA round trip: same
 LZ4 block: 12 "abcdabcdabcd"
 LZVN block: 3 "PC!"
 too small: 2
+bare LZVN: 3 "PC!"
 exit=0

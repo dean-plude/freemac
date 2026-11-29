@@ -293,6 +293,20 @@ static void *open_path(const char *path, int mode, struct image *caller)
     else {
         snprintf(full, sizeof full, "%s", path);
         found = is_file(full);
+        /* A relative path that isn't there from the working folder goes
+         * through the run paths too, the caller's and then the app's, as
+         * dyld does (freemac 1.277: Flutter apps open their Rust libraries
+         * as "rhttp.framework/rhttp"). */
+        if (!found && path[0] != '/') {
+            char rp[PATH_MAX], at[PATH_MAX];
+            snprintf(at, sizeof at, "@rpath/%s", path);
+            struct image *tries[2] = {caller, ferry_main_image()};
+            for (int i = 0; i < 2 && !found; i++)
+                if (tries[i] && ferry_image_resolve(tries[i], at, rp, sizeof rp) && is_file(rp)) {
+                    snprintf(full, sizeof full, "%s", rp);
+                    found = 1;
+                }
+        }
     }
     if (!found) {
         if ((!strncmp(path, "/System/Library/", 16) || !strncmp(path, "/usr/lib/", 9)) && strstr(path, ".framework/"))

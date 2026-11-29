@@ -209,6 +209,9 @@ void GContextDrawText(GContext *c, CGFloat x, CGFloat y, void (^body)(BOOL path)
  * the shared ones, from any thread, holds this (recursive) lock. Firefox
  * draws text from several threads at once (freemac 1.273). */
 void GPangoLock(void);
+/* The font map every font is loaded from: the one Core Text's Pango context
+ * was made with (Pango's default map is per thread). */
+PangoFontMap *GPangoFontMap(void);
 void GPangoUnlock(void);
 
 @interface GFont : NSObject <NSCopying> {

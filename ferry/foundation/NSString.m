@@ -243,6 +243,26 @@ NSString *FStringFromUTF8(const char *s, NSUInteger len)
 {
     return [self initWithBytes:s length:s ? strlen(s) : 0 encoding:enc];
 }
+/* The C-string calls of older code, which take the default C string
+ * encoding; Ferry's is UTF-8, read leniently as -initWithUTF8String: does.
+ * Flutter's engine names its threads' run loops this way (freemac 1.277,
+ * LocalSend). */
+- (instancetype)initWithCString:(const char *)s
+{
+    return [self initWithUTF8String:s ? s : ""];
+}
+- (instancetype)initWithCString:(const char *)s length:(NSUInteger)length
+{
+    return [self initWithBytes:s length:length encoding:NSUTF8StringEncoding];
+}
++ (instancetype)stringWithCString:(const char *)s
+{
+    return [[[self alloc] initWithCString:s] autorelease];
+}
++ (instancetype)stringWithCString:(const char *)s length:(NSUInteger)length
+{
+    return [[[self alloc] initWithCString:s length:length] autorelease];
+}
 - (instancetype)initWithData:(NSData *)data encoding:(NSStringEncoding)enc
 {
     return [self initWithBytes:[data bytes] length:[data length] encoding:enc];

@@ -6,6 +6,7 @@
  * when FERRY_METAL=1, or when the program itself links Metal.framework and
  * not OpenGL.framework (a program with an OpenGL path keeps using it).
  * FERRY_METAL=0 hides it. Built without ARC. */
+#import <objc/message.h>
 #import "MTLObjC.h"
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>
@@ -185,8 +186,12 @@ static FerryMTLDevice *device_for(const void *caller)
     }
     if (metal_on == -1 && caller) {
         Dl_info info;
+        /* Flutter's engine for the Mac (FlutterMacOS.framework) still links
+         * OpenGL, but draws only with Metal: without a device a Flutter app
+         * opens no window (freemac 1.277, LocalSend) */
         if (dladdr(caller, &info) && image_links(info.dli_fbase, "/Metal.framework/") &&
-            (!image_links(info.dli_fbase, "/OpenGL.framework/") || !system_has_opengl())) {
+            (!image_links(info.dli_fbase, "/OpenGL.framework/") || !system_has_opengl() ||
+             strstr(info.dli_fname, "/FlutterMacOS.framework/"))) {
             metal_on = 1;
             if (mtl_verbose) mtl_log("the Ferry Software Renderer is on, for %s", info.dli_fname);
         }
@@ -371,8 +376,28 @@ static FerryMTLBuffer *new_buffer(NSUInteger length, MTLResourceOptions options)
 - (id<MTLTexture>)newTextureWithDescriptor:(MTLTextureDescriptor *)d { return FerryMTLNewTexture(d, NULL, 0); }
 - (id<MTLTexture>)newTextureWithDescriptor:(MTLTextureDescriptor *)d iosurface:(void *)iosurface plane:(NSUInteger)plane
 {
-    FerryMTLTexture *t = FerryMTLNewTexture(d, NULL, 0);
-    if (t) { t->_iosurface = iosurface; t->_plane = plane; }
+    /* The texture draws into the surface's own memory, as on a Mac, so
+     * whoever shows the surface sees what was drawn (freemac 1.277: Flutter
+     * draws each frame into an IOSurface its layer shows). */
+    id s = (id)iosurface;
+    char *mem = NULL;
+    NSUInteger row = 0;
+    if (s && [s respondsToSelector:@selector(baseAddressOfPlaneAtIndex:)]) {
+        NSUInteger planes = ((NSUInteger(*)(id, SEL))objc_msgSend)(s, @selector(planeCount));
+        if (planes == 0 && plane == 0) {
+            mem = ((char *(*)(id, SEL))objc_msgSend)(s, @selector(baseAddress));
+            row = ((NSUInteger(*)(id, SEL))objc_msgSend)(s, @selector(bytesPerRow));
+        } else if (plane < planes) {
+            mem = ((char *(*)(id, SEL, NSUInteger))objc_msgSend)(s, @selector(baseAddressOfPlaneAtIndex:), plane);
+            row = ((NSUInteger(*)(id, SEL, NSUInteger))objc_msgSend)(s, @selector(bytesPerRowOfPlaneAtIndex:), plane);
+        }
+    }
+    FerryMTLTexture *t = FerryMTLNewTexture(d, mem, row);
+    if (t) {
+        t->_iosurface = mem ? [s retain] : iosurface;
+        t->_ownsSurface = mem != NULL;
+        t->_plane = plane;
+    }
     return t;
 }
 - (id<MTLTexture>)newSharedTextureWithDescriptor:(MTLTextureDescriptor *)d { return FerryMTLNewTexture(d, NULL, 0); }
@@ -677,6 +702,8 @@ FerryMTLTexture *FerryMTLNewTexture(MTLTextureDescriptor *d, char *mem, NSUInteg
 - (void)dealloc
 {
     free(_mem);
+    if (_ownsSurface)
+        [(id)_iosurface release];
     [_parent release];
     [_buffer release];
     [_heap release];

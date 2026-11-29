@@ -381,6 +381,7 @@ if "$top/sdk/ferry-cc" -O1 -dynamiclib -install_name @rpath/libplug.dylib -o "$b
         "$here/dlfcn/plug.c" 2> "$build/dlfcn_lib.cc.log" &&
     "$top/sdk/ferry-cc" -O1 -bundle -undefined dynamic_lookup -o "$build/dlfcn_lib/extra.bundle" \
         "$here/dlfcn/extra.c" 2>> "$build/dlfcn_lib.cc.log"; then
+    mkdir -p "$build/dlfcn_lib/Extra.framework" && cp "$build/dlfcn_lib/extra.bundle" "$build/dlfcn_lib/Extra.framework/Extra"
     run_one libsystem_dlsym "$here/libsystem_dlsym.c" "$here/libsystem_dlsym.out" \
         -Wl,-rpath,@executable_path/dlfcn_lib
 else
@@ -695,6 +696,9 @@ run_one graphics_text "$here/graphics/text.m" "$here/graphics/text.out" \
 # database uses them on a Mac (for OBS), and a font from data that isn't
 # installed (Neovide).
 run_one graphics_fontdesc "$here/graphics/fontdesc.m" "$here/graphics/fontdesc.out" -fobjc-arc \
+    -framework CoreText -framework CoreGraphics -framework Foundation
+# (1.277) a font from data added on one thread, found on another, as Flutter's icon font
+run_one graphics_fontthread "$here/graphics/fontthread.m" "$here/graphics/fontthread.out" -fobjc-arc \
     -framework CoreText -framework CoreGraphics -framework Foundation
 # (1.238) font descriptors, collections and font files, as VLC's subtitle text finds fonts
 run_one graphics_fonts "$here/graphics/fonts.c" "$here/graphics/fonts.out" \
@@ -2085,6 +2089,9 @@ run_one appkit_avalonia "$here/appkit/avalonia.m" "$here/appkit/avalonia.out" -f
 # what Tk's Aqua port asks of AppKit, HITheme, Core Text and Core Graphics (freemac 1.NEXT, Thonny)
 run_one appkit_tk "$here/appkit/tk.m" "$here/appkit/tk.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa
+# (1.277) a window as Flutter's window_manager orders it, the app's occlusion state, a text view's content type
+run_one appkit_flutter_window "$here/appkit/flutter_window.m" "$here/appkit/flutter_window.out" -fobjc-arc -fblocks \
+    -framework Cocoa
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
     -framework Foundation -framework CoreVideo -framework IOSurface
 run_one corevideo_displaylink "$here/corevideo/displaylink.m" "$here/corevideo/displaylink.out" -fblocks \
@@ -2115,6 +2122,9 @@ webkit_message opengl_missing "^ferry: this program draws with OpenGL, and this 
 # (freemac 1.NEXT, Logisim-evolution); no shaders, so no compiler needed
 run_one metal_queues "$here/metal/queues.m" "$here/metal/queues.out" -fobjc-arc -fblocks -framework Foundation \
     -framework Metal
+# (1.277) a texture on an IOSurface is the surface's memory, as Flutter shows what it draws
+run_one metal_iosurface "$here/metal/iosurface.m" "$here/metal/iosurface.out" -fobjc-arc -framework Foundation \
+    -framework Metal -framework IOSurface
 # Metal: the shader compiler (metal/tests), then a device,
 # shaders compiled from source, drawing (a depth test, indexed drawing, a
 # sampled texture), a compute kernel and blits, read back; and a

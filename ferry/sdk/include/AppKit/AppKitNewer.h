@@ -42,6 +42,15 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidChangeOcclusionStateNotificati
 @interface NSWindow (NSWindowOcclusion)
 @property (readonly) NSWindowOcclusionState occlusionState;
 @end
+/* The app's: visible while any of its windows is (freemac 1.277: Flutter
+ * draws only while the app is visible). */
+typedef NS_OPTIONS(NSUInteger, NSApplicationOcclusionState) {
+    NSApplicationOcclusionStateVisible = 1UL << 1,
+};
+APPKIT_EXTERN NSNotificationName const NSApplicationDidChangeOcclusionStateNotification;
+@interface NSApplication (NSApplicationOcclusion)
+@property (readonly) NSApplicationOcclusionState occlusionState;
+@end
 
 /* ---- symbol images ------------------------------------------------------------------------
  * Kept with the image and its button or image view; Ferry draws symbol
@@ -151,6 +160,18 @@ typedef NS_OPTIONS(NSUInteger, NSEventSwipeTrackingOptions) {
 @end
 @interface NSTextField (FerryNewer)
 @property BOOL allowsExpansionToolTips;    /* kept */
+@end
+/* What a text view or field is for (NSTextContent); kept. */
+typedef NSString *NSTextContentType;
+APPKIT_EXTERN NSTextContentType const NSTextContentTypeUsername;
+APPKIT_EXTERN NSTextContentType const NSTextContentTypePassword;
+APPKIT_EXTERN NSTextContentType const NSTextContentTypeOneTimeCode;
+@protocol NSTextContent
+@property (copy) NSTextContentType contentType;
+@end
+@interface NSTextView (FerryTextContent) <NSTextContent>
+@end
+@interface NSTextField (FerryTextContent) <NSTextContent>
 @end
 @interface NSTextView (FerryTextLayoutManager)
 /* TextKit 2 or 1: Ferry has one text system, so both make the same view. */

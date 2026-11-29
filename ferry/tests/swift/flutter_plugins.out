@@ -1,0 +1,8 @@
+UTType png: public.png, extension png
+by extension txt: true
+NSDictionary literal: 2 two, NSArray literal: 3
+path bounds: 10.0 x 5.0
+a logger's log: yes
+path monitor told: yes, loopback-only or online: true
+group notified on the main queue: true
+exit=0

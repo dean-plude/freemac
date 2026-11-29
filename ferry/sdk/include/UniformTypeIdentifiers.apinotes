@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Ferry SDK: API notes for UniformTypeIdentifiers (freemac 1.277). Swift
+# code sees a type as the UTType structure of Ferry's overlay
+# (swift/overlays/UniformTypeIdentifiers), as Apple's documentation shows,
+# and the Objective-C class under the name UTTypeReference.
+---
+Name: UniformTypeIdentifiers
+Classes:
+- Name: UTType
+  SwiftName: UTTypeReference
+  SwiftBridge: UTType

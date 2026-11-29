@@ -678,6 +678,8 @@ size_t ferry_compression_decode(uint8_t *dst, size_t cap, const uint8_t *src, si
         return zlib_code(0, dst, cap, src, n);
     case COMPRESSION_LZMA:
         return lzma_code(0, dst, cap, src, n);
+    case 0x900:    /* bare LZVN, of unknown size (Ferry's AppKit, for asset catalogues) */
+        return ferry_lzvn_decode(dst, cap, src, n);
     }
     return 0;
 }

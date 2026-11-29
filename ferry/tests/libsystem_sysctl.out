@@ -20,6 +20,9 @@ hw.cpu64bit_capable: 1, hw.optional.x86_64: 1, hw.optional.sse2: 1
 sysctl.proc_translated: 0
 machdep.cpu.brand_string matches cpuid: yes
 machdep.cpu.vendor matches cpuid: yes
+machdep.cpu.features names SSE2: yes
+machdep.cpu.extfeatures and leaf7_features: yes, yes
+machdep.cpu.family matches cpuid: yes
 kern.boottime: 16 bytes, in the past: yes
 NULL buffer gives the size: yes
 buffer too small: ENOMEM, the start copied: yes

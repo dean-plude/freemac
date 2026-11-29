@@ -217,3 +217,39 @@ extension NSPredicate {
         self.init(format: predicateFormat, arguments: getVaList(args))
     }
 }
+
+// ---- freemac 1.277, for LocalSend's Flutter plugins -------------------------------
+
+extension NSDictionary {
+    /// A dictionary written as a literal, its keys copied as NSDictionary's are.
+    public convenience init(dictionaryLiteral elements: (Any, Any)...) {
+        let d = NSMutableDictionary()
+        for (k, v) in elements {
+            d.setObject(v as AnyObject, forKey: k as AnyObject as! NSCopying)
+        }
+        self.init(dictionary: d as! [AnyHashable: Any])
+    }
+}
+
+extension NSArray {
+    /// An array written as a literal.
+    public convenience init(arrayLiteral elements: Any...) {
+        self.init(array: elements.map { $0 as AnyObject })
+    }
+}
+
+extension URL {
+    /// Ferry's apps have no sandbox, so a file's URL needs no permission to
+    /// reach it: these say it may, and do nothing more.
+    public func startAccessingSecurityScopedResource() -> Bool { true }
+    public func stopAccessingSecurityScopedResource() {}
+}
+
+extension NSKeyedUnarchiver {
+    /// The object archived in data, as a Mac's Foundation gives it to Swift.
+    @_silgen_name("$sSo17NSKeyedUnarchiverC10FoundationE31unarchiveTopLevelObjectWithDatayypSgAC0I0VKFZ")
+    public static func __ferryUnarchiveTopLevelObject(_ data: Data) throws -> Any? {
+        let o: Any? = try NSKeyedUnarchiver.unarchiveTopLevelObject(with: data)
+        return o
+    }
+}

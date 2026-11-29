@@ -210,3 +210,12 @@ extension OS_dispatch_source_memorypressure {
         .init(rawValue: dispatch_source_get_mask(unsafeBitCast(self, to: NSObject.self)))
     }
 }
+
+// ---- freemac 1.277, for Flutter's desktop_drop: work to run once a group's
+// work is all done
+extension OS_dispatch_group {
+    public func notify(qos: DispatchQoS = .unspecified, flags: DispatchWorkItemFlags = [],
+                       queue: OS_dispatch_queue, execute work: @escaping @convention(block) () -> Void) {
+        dispatch_group_notify(self, queue, work)
+    }
+}
