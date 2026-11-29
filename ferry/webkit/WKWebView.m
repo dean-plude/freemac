@@ -86,7 +86,10 @@ static void on_terminated(GtkWidget *web, int reason, void *data);
         [_configuration.preferences _addSettings:_settings];
         WK(webkit_settings_set_enable_javascript_markup)(_settings,
                                                          _configuration.defaultWebpagePreferences.allowsContentJavaScript);
+        WK(webkit_settings_set_media_playback_requires_user_gesture)(
+            _settings, _configuration.mediaTypesRequiringUserActionForPlayback != WKAudiovisualMediaTypeNone);
         [_configuration.userContentController _addWebView:self];
+        WKRegisterSchemes(self, _web, _configuration, WK(webkit_web_view_get_context)(_web));
         _embed = [[WKEmbed alloc] initWithWebView:_web owner:self];
         [self _applyUserAgent];
         WKConnect(_web, "load-changed", on_load_changed, self);
@@ -127,6 +130,8 @@ static void on_terminated(GtkWidget *web, int reason, void *data);
 - (void)dealloc
 {
     if (_web) {
+        WKStopSchemeTasks(self);
+        g_object_set_data(_web, "ferry-wkwebview", NULL);
         WKDisconnect(_web, self);
         WKDisconnect(WK(webkit_web_view_get_back_forward_list)(_web), self);
         WK(webkit_web_view_stop_loading)(_web);

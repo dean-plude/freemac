@@ -1,0 +1,17 @@
+WebKit's bundle: found 1, a version 1, short version 1, a framework 1
+Foundation's bundle has a version: 1
+protocols: handler 1, task 1
+a handler for tauri: nothing
+found as TAURI 1, none for ipc 1
+tauri again: NSInvalidArgumentException
+https: NSInvalidArgumentException
+a copy has both: 1
+media needing a click: none 1
+  all 1, in a copy 1
+inactive scheduling: throttle 1
+preferences by key: nothing
+  read back: inspector 1, fullscreen 1, files 1, clipboard 1, picture in picture 0, scheduling 2
+an unknown key: NSUnknownKeyException
+a web view with them: 1, its configuration's handler 1
+done
+exit=0

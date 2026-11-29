@@ -37,6 +37,10 @@ WK_CODING
 
 @implementation WKPreferences {
     NSMutableArray *_settings;   /* NSValues of WebKitSettings, each with a reference */
+    /* freemac 1.NEXT: the private preferences programs set by key (wry, Tauri's
+       web view, sets several with setValue:forKey:) */
+    BOOL _developerExtras, _fileAccess, _clipboard, _pictureInPicture;
+    NSInteger _inactivePolicy;
 }
 WK_CODING
 @synthesize minimumFontSize = _minimumFontSize, javaScriptEnabled = _javaScriptEnabled,
@@ -51,6 +55,7 @@ WK_CODING
     _canOpen = YES;
     _fraudWarning = YES;
     _textInteraction = YES;
+    _inactivePolicy = WKInactiveSchedulingPolicyThrottle;
     _settings = [NSMutableArray new];
     return self;
 }
@@ -70,6 +75,9 @@ WK_CODING
     WK(webkit_settings_set_minimum_font_size)(s, (uint32_t)fmax(_minimumFontSize, 0));
     WK(webkit_settings_set_enable_tabs_to_links)(s, _tabFocusesLinks);
     WK(webkit_settings_set_enable_fullscreen)(s, _fullscreen);
+    WK(webkit_settings_set_enable_developer_extras)(s, _developerExtras);
+    WK(webkit_settings_set_allow_file_access_from_file_urls)(s, _fileAccess);
+    WK(webkit_settings_set_javascript_can_access_clipboard)(s, _clipboard);
 }
 
 - (void)_addSettings:(WebKitSettings *)s
@@ -110,6 +118,21 @@ WK_PREF(javaScriptEnabled, setJavaScriptEnabled, BOOL, _javaScriptEnabled)
 WK_PREF(javaScriptCanOpenWindowsAutomatically, setJavaScriptCanOpenWindowsAutomatically, BOOL, _canOpen)
 WK_PREF(tabFocusesLinks, setTabFocusesLinks, BOOL, _tabFocusesLinks)
 WK_PREF(isElementFullscreenEnabled, setElementFullscreenEnabled, BOOL, _fullscreen)
+WK_PREF(inactiveSchedulingPolicy, setInactiveSchedulingPolicy, NSInteger, _inactivePolicy)
+
+/* The private preferences a Mac's WKPreferences answers by key: key-value
+ * coding finds each one's _set...: method. Programs reach them with
+ * setValue:forKey: (developerExtrasEnabled to allow the inspector,
+ * fullScreenEnabled, and the rest). On this system the inspector, files and
+ * the clipboard are WebKitGTK's settings of the same names; picture in
+ * picture is kept but has no effect. */
+WK_PREF(_developerExtrasEnabled, _setDeveloperExtrasEnabled, BOOL, _developerExtras)
+WK_PREF(_fullScreenEnabled, _setFullScreenEnabled, BOOL, _fullscreen)
+WK_PREF(_allowFileAccessFromFileURLs, _setAllowFileAccessFromFileURLs, BOOL, _fileAccess)
+WK_PREF(_javaScriptCanAccessClipboard, _setJavaScriptCanAccessClipboard, BOOL, _clipboard)
+WK_PREF(_domPasteAllowed, _setDOMPasteAllowed, BOOL, _clipboard)
+WK_PREF(_allowsPictureInPictureMediaPlayback, _setAllowsPictureInPictureMediaPlayback, BOOL, _pictureInPicture)
+- (BOOL)_isDeveloperExtrasEnabled { return _developerExtras; }
 @end
 
 @implementation WKWebpagePreferences
@@ -543,6 +566,8 @@ static void data_cleared(void *source, GAsyncResult *result, void *data)
 
 @implementation WKWebViewConfiguration {
     GtkWidget *_relatedView;
+    WKAudiovisualMediaTypes _mediaTypes;
+    NSMutableDictionary *_schemeHandlers; /* lowercase scheme -> handler, retained as on a Mac */
 }
 WK_CODING
 @synthesize processPool = _processPool, preferences = _preferences, userContentController = _userContentController,
@@ -550,7 +575,8 @@ WK_CODING
             applicationNameForUserAgent = _applicationNameForUserAgent,
             suppressesIncrementalRendering = _suppressesIncrementalRendering,
             allowsAirPlayForMediaPlayback = _allowsAirPlay,
-            limitsNavigationsToAppBoundDomains = _limitsNavigations, upgradeKnownHostsToHTTPS = _upgradeHosts;
+            limitsNavigationsToAppBoundDomains = _limitsNavigations, upgradeKnownHostsToHTTPS = _upgradeHosts,
+            mediaTypesRequiringUserActionForPlayback = _mediaTypes;
 
 - (instancetype)init
 {
@@ -561,6 +587,7 @@ WK_CODING
     _websiteDataStore = [[WKWebsiteDataStore defaultDataStore] retain];
     _defaultWebpagePreferences = [WKWebpagePreferences new];
     _allowsAirPlay = YES;
+    _mediaTypes = WKAudiovisualMediaTypeNone; /* as on a Mac; iOS waits for a click */
     return self;
 }
 
@@ -579,9 +606,35 @@ WK_CODING
     c.allowsAirPlayForMediaPlayback = _allowsAirPlay;
     c.limitsNavigationsToAppBoundDomains = _limitsNavigations;
     c.upgradeKnownHostsToHTTPS = _upgradeHosts;
+    c.mediaTypesRequiringUserActionForPlayback = _mediaTypes;
     c->_relatedView = _relatedView;
+    c->_schemeHandlers = [_schemeHandlers mutableCopy];
     return c;
 }
+
+/* The program's own URL schemes (freemac 1.NEXT). A web view made with this
+ * configuration hands each load of one to its handler (WKURLSchemes.m). */
+- (void)setURLSchemeHandler:(id<WKURLSchemeHandler>)handler forURLScheme:(NSString *)scheme
+{
+    NSString *key = [scheme lowercaseString];
+    if (![key length] || [WKWebView handlesURLScheme:key])
+        [NSException raise:NSInvalidArgumentException format:@"'%@' is a URL scheme that WKWebView handles natively", scheme];
+    if ([_schemeHandlers objectForKey:key])
+        [NSException raise:NSInvalidArgumentException format:@"URL scheme '%@' already has a registered URL scheme handler",
+                                                             scheme];
+    if (!handler)
+        return;
+    if (!_schemeHandlers)
+        _schemeHandlers = [[NSMutableDictionary alloc] init];
+    [_schemeHandlers setObject:handler forKey:key];
+}
+
+- (id<WKURLSchemeHandler>)urlSchemeHandlerForURLScheme:(NSString *)scheme
+{
+    return [_schemeHandlers objectForKey:[scheme lowercaseString]];
+}
+
+- (NSDictionary *)_schemeHandlers { return _schemeHandlers; }
 
 - (GtkWidget *)_relatedView { return _relatedView; }
 - (void)set_relatedView:(GtkWidget *)view { _relatedView = view; }
@@ -594,6 +647,7 @@ WK_CODING
     [_websiteDataStore release];
     [_defaultWebpagePreferences release];
     [_applicationNameForUserAgent release];
+    [_schemeHandlers release];
     [super dealloc];
 }
 @end

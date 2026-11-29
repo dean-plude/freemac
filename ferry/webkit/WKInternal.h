@@ -122,7 +122,15 @@ NSImage *WKImageFromSurface(cairo_surface_t *surface);
 @interface WKWebViewConfiguration (FerryPrivate)
 /* the web view a new window's view is made beside (createWebView) */
 @property (assign) GtkWidget *_relatedView;
+/* lowercase scheme -> the program's handler of it */
+- (NSDictionary *)_schemeHandlers;
 @end
+/* WKURLSchemes.m: has the web view's context hand loads of each scheme the
+ * configuration has a handler for to that handler (freemac 1.NEXT). */
+void WKRegisterSchemes(WKWebView *view, GtkWidget *web, WKWebViewConfiguration *configuration,
+                       WebKitWebContext *context);
+/* stops the loads a web view's handlers still have, when it goes */
+void WKStopSchemeTasks(WKWebView *view);
 @interface WKFrameInfo (FerryPrivate)
 + (WKFrameInfo *)_mainFrameOf:(WKWebView *)view request:(NSURLRequest *)request;
 @end
