@@ -256,6 +256,16 @@ typedef struct CTParagraphStyleSetting {
     const void *value;
 } CTParagraphStyleSetting;
 
+/* a tab stop, for kCTParagraphStyleSpecifierTabStops (freemac 1.NEXT) */
+typedef const struct __CTTextTab *CTTextTabRef;
+extern const CFStringRef kCTTabColumnTerminatorsAttributeName;
+CFTypeID CTTextTabGetTypeID(void);
+CTTextTabRef CTTextTabCreate(CTTextAlignment alignment, double location, CFDictionaryRef options);
+CTTextAlignment CTTextTabGetAlignment(CTTextTabRef tab);
+double CTTextTabGetLocation(CTTextTabRef tab);
+CFDictionaryRef CTTextTabGetOptions(CTTextTabRef tab);
+CFTypeID CTParagraphStyleGetTypeID(void);
+CTParagraphStyleRef CTParagraphStyleCreateCopy(CTParagraphStyleRef paragraphStyle);
 CTParagraphStyleRef CTParagraphStyleCreate(const CTParagraphStyleSetting *settings, size_t count);
 bool CTParagraphStyleGetValueForSpecifier(CTParagraphStyleRef style, CTParagraphStyleSpecifier spec,
                                           size_t valueBufferSize, void *valueBuffer);

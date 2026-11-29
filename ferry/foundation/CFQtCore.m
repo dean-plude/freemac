@@ -42,6 +42,32 @@ CFDataRef CFPropertyListCreateData(CFAllocatorRef allocator, CFPropertyListRef p
     return (CFDataRef)[d retain];
 }
 
+/* The property list written to an open stream; the number of bytes
+ * written, or 0 on failure (freemac 1.NEXT, for TextMate). */
+CFIndex CFPropertyListWrite(CFPropertyListRef propertyList, CFWriteStreamRef stream, CFPropertyListFormat format,
+                            CFOptionFlags options, CFErrorRef *error)
+{
+    CFDataRef data = CFPropertyListCreateData(NULL, propertyList, format, options, error);
+    if (!data)
+        return 0;
+    const UInt8 *bytes = CFDataGetBytePtr(data);
+    CFIndex length = CFDataGetLength(data), done = 0;
+    while (done < length) {
+        CFIndex n = CFWriteStreamWrite(stream, bytes + done, length - done);
+        if (n <= 0)
+            break;
+        done += n;
+    }
+    CFRelease(data);
+    if (done < length) {
+        if (error)
+            *error = (CFErrorRef)[[NSError errorWithDomain:NSCocoaErrorDomain code:NSPropertyListWriteStreamError
+                                                  userInfo:nil] retain];
+        return 0;
+    }
+    return done;
+}
+
 CFPropertyListRef CFPropertyListCreateWithData(CFAllocatorRef allocator, CFDataRef data, CFOptionFlags options,
                                                CFPropertyListFormat *format, CFErrorRef *error)
 {

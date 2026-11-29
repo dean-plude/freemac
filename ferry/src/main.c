@@ -317,6 +317,7 @@ int main(int argc, char **argv, char **envp)
         exit(ferry_run(program, argc - i + 1, args, envp));
     }
     /* The program sees itself as argv[0], as it would on a Mac. */
+    ferry_library_init();
     ferry_commpage_init();
     ferry_thread_tsd_init();
     ferry_crash_report_init();

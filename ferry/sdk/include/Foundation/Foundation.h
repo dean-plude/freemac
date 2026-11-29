@@ -1806,6 +1806,11 @@ typedef NS_OPTIONS(NSUInteger, NSDateComponentsFormatterZeroFormattingBehavior) 
 - (instancetype)initWithString:(NSString *)s;
 - (instancetype)initWithString:(NSString *)s relativeToURL:(NSURL *)base;
 - (instancetype)initFileURLWithPath:(NSString *)path;
++ (NSURL *)fileURLWithPath:(NSString *)path relativeToURL:(NSURL *)base;
++ (NSURL *)fileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir relativeToURL:(NSURL *)base;
+- (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir;
+- (instancetype)initFileURLWithPath:(NSString *)path relativeToURL:(NSURL *)base;
+- (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir relativeToURL:(NSURL *)base;
 @property (readonly, copy) NSURL *absoluteURL;
 @property (readonly, copy) NSURL *baseURL;
 @property (readonly, copy) NSString *relativeString;
