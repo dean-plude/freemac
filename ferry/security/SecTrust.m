@@ -160,6 +160,19 @@ S_EXPORT SecCertificateRef SecCertificateCreateWithData(CFAllocatorRef allocator
     return (SecCertificateRef)new_certificate(d);
 }
 
+/* The older call, from before 10.7, that Chromium (and so Electron) still
+ * makes for the certificates of a connection: the bytes in a CSSM_DATA, DER
+ * whatever the type and encoding say (freemac 1.291, Kap). */
+S_EXPORT OSStatus SecCertificateCreateFromData(const CSSM_DATA *data, CSSM_CERT_TYPE type, CSSM_CERT_ENCODING encoding,
+                                               SecCertificateRef *certificate)
+{
+    if (!data || !data->Data || !data->Length || !certificate)
+        return errSecParam;
+    NSData *d = [NSData dataWithBytes:data->Data length:data->Length];
+    *certificate = SecCertificateCreateWithData(NULL, (CFDataRef)d);
+    return *certificate ? errSecSuccess : errSecDecode;
+}
+
 S_EXPORT CFDataRef SecCertificateCopyData(SecCertificateRef certificate)
 {
     SCertificate *c = (SCertificate *)certificate;
@@ -730,4 +743,217 @@ S_EXPORT OSStatus SecTrustCopyAnchorCertificates(CFArrayRef *anchors)
     *anchors = (CFArrayRef)out;
     [pool release];
     return errSecSuccess;
+}
+
+/* ---- the older certificate calls (CDSA), from Apple's public headers -------------------
+ * Before 10.7 a certificate's parts were read through CSSM structures.
+ * Chromium, and so Electron up to about version 20, still reads a
+ * certificate's DER bytes and its subject and issuer names that way when
+ * it looks at the certificates of the system and of a connection (freemac
+ * 1.291, Kap). The names are read from the DER by this system's OpenSSL and
+ * kept with the certificate, as a Mac keeps them for as long as the
+ * certificate lives. The rest of CDSA (its trust policies and search
+ * objects, its keys' CSP handles) isn't here: those calls answer that they
+ * aren't, so a caller falls back or reports an error rather than stopping. */
+
+typedef void ASN1_OBJECT;
+static struct {
+    X509_NAME *(*X509_get_issuer_name)(const X509 *);
+    int (*X509_NAME_entry_count)(const X509_NAME *);
+    int (*X509_NAME_ENTRY_set)(const X509_NAME_ENTRY *);
+    ASN1_OBJECT *(*X509_NAME_ENTRY_get_object)(const X509_NAME_ENTRY *);
+    const unsigned char *(*OBJ_get0_data)(const ASN1_OBJECT *);
+    size_t (*OBJ_length)(const ASN1_OBJECT *);
+    int (*ASN1_STRING_type)(const ASN1_STRING *);
+    const unsigned char *(*ASN1_STRING_get0_data)(const ASN1_STRING *);
+    int (*ASN1_STRING_length)(const ASN1_STRING *);
+    int (*i2d_X509_NAME)(const X509_NAME *, unsigned char **);
+} N;
+
+static BOOL name_calls(void)
+{
+    static int state;
+    @synchronized([SCertificate class]) {
+        if (!state) {
+            state = crypto() ? 1 : -1;
+#define CALL(name) if (!(*(void **)&N.name = ferry_crypto_symbol(#name))) state = -1;
+            CALL(X509_get_issuer_name) CALL(X509_NAME_entry_count) CALL(X509_NAME_ENTRY_set)
+            CALL(X509_NAME_ENTRY_get_object) CALL(OBJ_get0_data) CALL(OBJ_length) CALL(ASN1_STRING_type)
+            CALL(ASN1_STRING_get0_data) CALL(ASN1_STRING_length) CALL(i2d_X509_NAME)
+#undef CALL
+        }
+    }
+    return state > 0;
+}
+
+typedef struct { CSSM_DATA type; uint8_t valueType; CSSM_DATA value; } FCSSMTypeValuePair;
+typedef struct { uint32_t numberOfPairs; FCSSMTypeValuePair *pairs; } FCSSMRDN;
+typedef struct { uint32_t numberOfRDNs; FCSSMRDN *rdns; } FCSSMName;
+
+/* One block holding the name, its RDNs, their pairs and every byte they
+ * point at, kept with the certificate. */
+static const FCSSMName *cssm_name(SCertificate *c, BOOL issuer)
+{
+    static char subject_key, issuer_key;
+    void *key = issuer ? &issuer_key : &subject_key;
+    NSData *kept = objc_getAssociatedObject(c, key);
+    if (kept)
+        return [kept bytes];
+    if (!name_calls())
+        return NULL;
+    X509 *x = parse_der(c->der);
+    if (!x)
+        return NULL;
+    X509_NAME *name = issuer ? N.X509_get_issuer_name(x) : X.X509_get_subject_name(x);
+    int n = name ? N.X509_NAME_entry_count(name) : 0;
+    int nrdn = 0;
+    size_t bytes = 0;
+    for (int i = 0; i < n; i++) {
+        X509_NAME_ENTRY *e = X.X509_NAME_get_entry(name, i);
+        int set = N.X509_NAME_ENTRY_set(e);
+        if (set + 1 > nrdn)
+            nrdn = set + 1;
+        bytes += N.OBJ_length(N.X509_NAME_ENTRY_get_object(e)) +
+                 (size_t)N.ASN1_STRING_length(X.X509_NAME_ENTRY_get_data(e));
+    }
+    size_t size = sizeof(FCSSMName) + (size_t)nrdn * sizeof(FCSSMRDN) + (size_t)n * sizeof(FCSSMTypeValuePair) + bytes;
+    NSMutableData *block = [NSMutableData dataWithLength:size];
+    uint8_t *base = [block mutableBytes];
+    FCSSMName *out = (FCSSMName *)base;
+    FCSSMRDN *rdns = (FCSSMRDN *)(out + 1);
+    FCSSMTypeValuePair *pairs = (FCSSMTypeValuePair *)(rdns + nrdn);
+    uint8_t *text = (uint8_t *)(pairs + n);
+    out->numberOfRDNs = (uint32_t)nrdn;
+    out->rdns = nrdn ? rdns : NULL;
+    /* entries come in order, those of one RDN together */
+    int at = 0;
+    for (int r = 0; r < nrdn; r++) {
+        rdns[r].pairs = pairs + at;
+        for (int i = 0; i < n; i++) {
+            X509_NAME_ENTRY *e = X.X509_NAME_get_entry(name, i);
+            if (N.X509_NAME_ENTRY_set(e) != r)
+                continue;
+            FCSSMTypeValuePair *p = &pairs[at++];
+            rdns[r].numberOfPairs++;
+            ASN1_OBJECT *o = N.X509_NAME_ENTRY_get_object(e);
+            size_t olen = N.OBJ_length(o);
+            memcpy(text, N.OBJ_get0_data(o), olen);
+            p->type = (CSSM_DATA){olen, text};
+            text += olen;
+            ASN1_STRING *v = X.X509_NAME_ENTRY_get_data(e);
+            size_t vlen = (size_t)N.ASN1_STRING_length(v);
+            memcpy(text, N.ASN1_STRING_get0_data(v), vlen);
+            p->value = (CSSM_DATA){vlen, text};
+            text += vlen;
+            p->valueType = (uint8_t)N.ASN1_STRING_type(v);   /* OpenSSL's types are the BER tags */
+        }
+    }
+    X.X509_free(x);
+    @synchronized(c) {
+        kept = objc_getAssociatedObject(c, key);
+        if (!kept) {
+            objc_setAssociatedObject(c, key, block, OBJC_ASSOCIATION_RETAIN);
+            kept = block;
+        }
+    }
+    return [kept bytes];
+}
+
+S_EXPORT OSStatus SecCertificateGetSubject(SecCertificateRef certificate, const void **subject)
+{
+    if (![(id)certificate isKindOfClass:[SCertificate class]] || !subject)
+        return errSecParam;
+    *subject = cssm_name((SCertificate *)certificate, NO);
+    return *subject ? errSecSuccess : errSecDecode;
+}
+
+S_EXPORT OSStatus SecCertificateGetIssuer(SecCertificateRef certificate, const void **issuer)
+{
+    if (![(id)certificate isKindOfClass:[SCertificate class]] || !issuer)
+        return errSecParam;
+    *issuer = cssm_name((SCertificate *)certificate, YES);
+    return *issuer ? errSecSuccess : errSecDecode;
+}
+
+/* the DER bytes, kept by the certificate */
+S_EXPORT OSStatus SecCertificateGetData(SecCertificateRef certificate, CSSM_DATA *data)
+{
+    SCertificate *c = (SCertificate *)certificate;
+    if (![c isKindOfClass:[SCertificate class]] || !data)
+        return errSecParam;
+    data->Length = [c->der length];
+    data->Data = (uint8_t *)[c->der bytes];
+    return errSecSuccess;
+}
+
+/* CDSA's handles and search objects: not here */
+S_EXPORT OSStatus SecCertificateGetCLHandle(SecCertificateRef certificate, intptr_t *handle) { return errSecUnimplemented; }
+S_EXPORT OSStatus SecKeyGetCSPHandle(SecKeyRef key, intptr_t *handle) { return errSecUnimplemented; }
+S_EXPORT OSStatus SecKeyGetCSSMKey(SecKeyRef key, const void **cssmKey) { return errSecUnimplemented; }
+S_EXPORT OSStatus SecKeyGetCredentials(SecKeyRef key, uint32_t operation, uint32_t type, const void **credentials)
+{
+    return errSecUnimplemented;
+}
+S_EXPORT OSStatus SecPolicySearchCreate(uint32_t certType, const void *policyOID, const void *value, void **searchRef)
+{
+    if (searchRef)
+        *searchRef = NULL;
+    return errSecUnimplemented;
+}
+S_EXPORT OSStatus SecPolicySearchCopyNext(void *searchRef, SecPolicyRef *policyRef) { return errSecUnimplemented; }
+S_EXPORT OSStatus SecPolicySetValue(SecPolicyRef policyRef, const CSSM_DATA *value) { return errSecUnimplemented; }
+S_EXPORT OSStatus SecTrustSetParameters(SecTrustRef trust, uint32_t action, CFDataRef actionData)
+{
+    return errSecUnimplemented;
+}
+S_EXPORT OSStatus SecTrustGetResult(SecTrustRef trust, SecTrustResultType *result, CFArrayRef *chain,
+                                    const void **statusChain)
+{
+    return errSecUnimplemented;
+}
+S_EXPORT OSStatus SecTrustGetCssmResultCode(SecTrustRef trust, int32_t *resultCode) { return errSecUnimplemented; }
+/* the keychains to look in for the chain: Ferry's trust looks in the system's authorities */
+S_EXPORT OSStatus SecTrustSetKeychains(SecTrustRef trust, CFTypeRef keychainOrArray) { return errSecSuccess; }
+/* stapled revocation answers and certificate transparency: not checked here (see the top) */
+S_EXPORT OSStatus SecTrustSetOCSPResponse(SecTrustRef trust, CFTypeRef responseData) { return errSecSuccess; }
+S_EXPORT OSStatus SecTrustSetSignedCertificateTimestamps(SecTrustRef trust, CFArrayRef sctArray) { return errSecSuccess; }
+
+/* A name's DER content, without the SEQUENCE around it, which is how the
+ * normalized names are compared: a certificate's issuer with its issuer's
+ * subject. The name is given as the certificate holds it; a Mac also folds
+ * case and spaces, which certificates from one authority already agree in. */
+static CFDataRef name_content(SecCertificateRef certificate, BOOL issuer)
+{
+    SCertificate *c = (SCertificate *)certificate;
+    if (![c isKindOfClass:[SCertificate class]] || !name_calls())
+        return NULL;
+    X509 *x = parse_der(c->der);
+    if (!x)
+        return NULL;
+    X509_NAME *name = issuer ? N.X509_get_issuer_name(x) : X.X509_get_subject_name(x);
+    NSData *out = nil;
+    int n = name ? N.i2d_X509_NAME(name, NULL) : 0;
+    if (n > 2) {
+        NSMutableData *d = [NSMutableData dataWithLength:(NSUInteger)n];
+        unsigned char *p = [d mutableBytes];
+        if (N.i2d_X509_NAME(name, &p) == n) {
+            const uint8_t *b = [d bytes];
+            size_t head = 2;   /* the SEQUENCE's tag and its length, short or long form */
+            if (b[1] & 0x80)
+                head += b[1] & 0x7f;
+            if (head < (size_t)n)
+                out = [[NSData alloc] initWithBytes:b + head length:(NSUInteger)n - head];
+        }
+    }
+    X.X509_free(x);
+    return (CFDataRef)out;
+}
+
+S_EXPORT CFDataRef SecCertificateCopyNormalizedIssuerContent(SecCertificateRef certificate, CFErrorRef *error)
+{
+    return name_content(certificate, YES);
+}
+S_EXPORT CFDataRef SecCertificateCopyNormalizedSubjectContent(SecCertificateRef certificate, CFErrorRef *error)
+{
+    return name_content(certificate, NO);
 }

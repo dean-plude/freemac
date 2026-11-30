@@ -1,0 +1,13 @@
+the whole screen:
+  input added: yes, output added: yes
+  started: yes, recording: yes
+  finished: yes, successfully: yes, a second or more: yes
+  file: written, starts with ftyp: yes, has a movie: yes, video frames: yes
+  track size: 320x240
+a part of it:
+  input added: yes, output added: yes
+  started: yes, recording: yes
+  finished: yes, successfully: yes, a second or more: yes
+  file: written, starts with ftyp: yes, has a movie: yes, video frames: yes
+  track size: 160x120
+exit=0

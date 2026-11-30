@@ -1,0 +1,8 @@
+a click: mouseDown (the current event), mouseUp (the current event); the button's action sent 0 time(s)
+a right click: rightMouseDown (the current event), rightMouseUp (the current event)
+with the view gone, the button's action sent 1 time(s)
+autodisplay: 1
+scrubber background: a colour, alpha 1
+ICC profile by the older name: the same as CopyICCData
+a clear window that isn't opaque: alpha 0
+exit=0

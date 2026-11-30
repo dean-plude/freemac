@@ -43,9 +43,36 @@ NSError *ACaptureError(NSInteger code, NSString *description)
 
 /* ---- the user's say --------------------------------------------------------------------------- */
 
+/* The app a permission belongs to. A tool with no bundle of its own that
+ * an app keeps inside its bundle (Kap's screen-capture-permissions and
+ * aperture, in Contents/Resources) asks for the app around it, as a Mac
+ * holds the app that is responsible for the tool to account (freemac 1.291):
+ * the user is asked about Kap once, not about each of its helpers. */
+static NSBundle *responsible_bundle(void)
+{
+    static NSBundle *found;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSBundle *b = [NSBundle mainBundle];
+        found = b;
+        if ([[b bundleIdentifier] length])
+            return;
+        NSString *exe = [b executablePath] ?: [[[NSProcessInfo processInfo] arguments] firstObject];
+        NSString *p = [[exe stringByStandardizingPath] stringByDeletingLastPathComponent];
+        for (; [p length] > 1; p = [p stringByDeletingLastPathComponent])
+            if ([[[p pathExtension] lowercaseString] isEqualToString:@"app"]) {
+                NSBundle *app = [NSBundle bundleWithPath:p];
+                if ([[app bundleIdentifier] length])
+                    found = [app retain];
+                break;
+            }
+    });
+    return found;
+}
+
 static NSString *app_key(void)
 {
-    NSBundle *b = [NSBundle mainBundle];
+    NSBundle *b = responsible_bundle();
     NSString *identifier = [b bundleIdentifier];
     if ([identifier length])
         return identifier;
@@ -57,7 +84,7 @@ NSString *ACaptureAppKey(void) { return app_key(); }
 
 static NSString *app_name(void)
 {
-    NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
+    NSDictionary *info = [responsible_bundle() infoDictionary];
     for (NSString *k in @[ @"CFBundleDisplayName", @"CFBundleName" ])
         if ([info[k] isKindOfClass:[NSString class]] && [info[k] length])
             return info[k];

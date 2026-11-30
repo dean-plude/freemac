@@ -51,6 +51,7 @@ typedef NS_OPTIONS(NSUInteger, NSCursorFrameResizeDirections) {
 @property (readonly) NSSelectionDirection keyViewSelectionDirection;
 - (NSTimeInterval)animationResizeTime:(NSRect)newFrame;
 @property NSInteger orderedIndex;
+@property (getter=isAutodisplay) BOOL autodisplay;   /* always on (deprecated since 10.14) */
 @end
 
 @interface NSResponder (FerryElectronGestures)

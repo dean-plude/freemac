@@ -34,4 +34,23 @@ FourCharCode AVCameraSubtype(uint32_t fourcc);
 @interface AVCaptureSession ()
 - (void)_deviceChanged:(AVCaptureDevice *)device;
 @end
+
+/* screens and movie files (AVCaptureMovie.m, freemac 1.291) */
+@class ACaptureConfig;
+@interface AVCaptureInputPort ()
+- (instancetype)_initWithMediaType:(AVMediaType)type;
+@end
+@interface AVCaptureScreenInput ()
+/* the stream's set-up, in the pixel format given; nil when the display isn't there */
+- (ACaptureConfig *)_configWithPixelFormat:(OSType)format;
+@end
+@interface AVCaptureVideoDataOutput ()
+/* a picture already in a pixel buffer (a screen's), at a host time */
+- (void)_send:(CVPixelBufferRef)pb time:(uint64_t)hostTime duration:(CMTime)duration;
+@end
+@interface AVCaptureMovieFileOutput ()
+/* one frame of the screen, on the session's capture queue; NULL frame: the session stopped */
+- (void)_appendPixelBuffer:(CVPixelBufferRef)pb time:(uint64_t)hostTime;
+- (void)_sessionStopped;
+@end
 #endif

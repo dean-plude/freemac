@@ -100,7 +100,7 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" XDG_CONFIG_HOME= TMPDIR="$build/home_$name" \
                 FERRY_CAMERA_TEST=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        appkit_bindings|appkit_archiver)
+        appkit_bindings|appkit_archiver|appkit_kap_calls|display_companion)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" XDG_CONFIG_HOME= TMPDIR="$build/home_$name" \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
@@ -140,11 +140,15 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env env FERRY_TEST_TLS_CERT="$build/tls.der" timeout 60 "$top/ferry" "$exe" > "$build/$name.got" \
                 2> "$build/$name.err" ;;
-        security_trust|security_securetransport)
+        security_trust|security_securetransport|security_cdsa)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env env FERRY_TEST_TLS_CERT="$build/tls.der" "$top/ferry" "$exe" > "$build/$name.got" \
                 2> "$build/$name.err" ;;
         twins) "$top/ferry" "$exe" < /dev/null > "$build/$name.got" 2>&1 ;;
+        # Ferry's notes on what it lacks show on a terminal, or with verbose
+        # output, as here (freemac 1.291: not otherwise, since apps show what
+        # their helpers print)
+        foundation_missing) FERRY_VERBOSE=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         libsystem_more|libsystem_apps)
             # its files, and their extended attributes, in a home of its own
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -293,6 +297,10 @@ run_one libsystem_darktable "$here/libsystem_darktable.c" "$here/libsystem_darkt
 # uuid(3), the older task_info flavors and vm_page_size, for OBS's libobs
 run_one libsystem_obs "$here/libsystem_obs.c" "$here/libsystem_obs.out"
 run_one atomics "$here/atomics.c" "$here/atomics.out"
+# CoreGraphics' display calls in a program with no AppKit of its own (Kap's
+# permissions helper, freemac 1.291): Ferry loads them for it
+run_one display_companion "$here/display_companion.c" "$here/display_companion.out" \
+    "$here/tools/coregraphics_display.tbd"
 run_one chkstk "$here/chkstk.c" "$here/chkstk.out"
 # The unwinder on a Mac program's own frames, as LuaJIT's errors walk them (Neovim)
 run_one unwind_backtrace "$here/unwind_backtrace.c" "$here/unwind_backtrace.out"
@@ -703,6 +711,9 @@ if command -v python3 > /dev/null 2>&1; then
         openssl x509 -in "$build/tls.crt" -outform DER -out "$build/tls.der"
         run_one security_trust "$here/security/trust.m" "$here/security/trust.out" -framework Foundation \
             -framework Security
+        # the older CSSM certificate calls Chromium 91 makes (Kap, freemac 1.291)
+        run_one security_cdsa "$here/security/cdsa.m" "$here/security/cdsa.out" -fobjc-arc -framework Foundation \
+            -framework Security
         # Secure Transport over a program's own socket functions, blocking and not (freemac 1.NEXT, for Lapce)
         run_one security_securetransport "$here/security/securetransport.m" "$here/security/securetransport.out" \
             -framework Foundation -framework Security
@@ -711,7 +722,7 @@ if command -v python3 > /dev/null 2>&1; then
         run_one foundation_streams "$here/foundation/streams.m" "$here/foundation/streams.out" -framework Foundation \
             -framework CFNetwork -framework Security
     else
-        echo "skip foundation_urltrust, security_trust, security_securetransport and foundation_streams (need openssl, to make the test server a certificate)"
+        echo "skip foundation_urltrust, security_trust, security_cdsa, security_securetransport and foundation_streams (need openssl, to make the test server a certificate)"
     fi
     kill "$http_pid" 2> /dev/null; wait "$http_pid" 2> /dev/null
 else
@@ -2220,6 +2231,9 @@ run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -f
 # (1.277) a window as Flutter's window_manager orders it, the app's occlusion state, a text view's content type
 run_one appkit_flutter_window "$here/appkit/flutter_window.m" "$here/appkit/flutter_window.out" -fobjc-arc -fblocks \
     -framework Cocoa
+# Kap's tray icon, a view over its menu bar item's button, and the rest of
+# what Electron 13 asks of AppKit (freemac 1.291)
+run_one appkit_kap_calls "$here/appkit/kap_calls.m" "$here/appkit/kap_calls.out" -fobjc-arc -framework Cocoa
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
     -framework Foundation -framework CoreVideo -framework IOSurface
 run_one corevideo_displaylink "$here/corevideo/displaylink.m" "$here/corevideo/displaylink.out" -fblocks \
@@ -2301,6 +2315,28 @@ else
             fail=$((fail + 1))
         fi
     done
+fi
+# Recording the screen to a movie file (freemac 1.291, Ferry 0.114.0), as
+# Kap's recorder does, encoded by the system's FFmpeg (libavcodec 59 to 62)
+if ! command -v Xvfb > /dev/null 2>&1; then
+    echo "skip screencapture_record (needs Xvfb)"
+elif ! ldconfig -p 2> /dev/null | grep -qE 'libavcodec\.so\.(59|6[0-2]) '; then
+    echo "skip screencapture_record (needs the system's FFmpeg, libavcodec 59 to 62)"
+elif ! "$top/sdk/ferry-cc" -O1 -fobjc-arc -fblocks -o "$build/screencapture_record" "$here/screencapture/record.m" \
+        -framework Foundation -framework AVFoundation -framework CoreMedia -framework ApplicationServices \
+        2> "$build/screencapture_record.cc.log"; then
+    echo "FAIL screencapture_record (did not compile)"; sed 's/^/    /' "$build/screencapture_record.cc.log"
+    fail=$((fail + 1))
+else
+    sh "$here/screencapture/record_test.sh" "$top/ferry" "$build/screencapture_record" "$build/home_screencapture_record" \
+        > "$build/screencapture_record.got" 2> "$build/screencapture_record.err"
+    echo "exit=$?" >> "$build/screencapture_record.got"
+    if diff -u "$here/screencapture/record.out" "$build/screencapture_record.got" > "$build/screencapture_record.diff"; then
+        echo "ok   screencapture_record"; pass=$((pass + 1))
+    else
+        echo "FAIL screencapture_record"; sed 's/^/    /' "$build/screencapture_record.diff"
+        sed 's/^/    stderr: /' "$build/screencapture_record.err"; fail=$((fail + 1))
+    fi
 fi
 # Screen capture on Wayland (freemac 1.240, Ferry 0.64.0): the ScreenCast
 # portal (a fake one on a private session bus) and PipeWire (a private

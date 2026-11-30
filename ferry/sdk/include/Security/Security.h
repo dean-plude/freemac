@@ -286,6 +286,8 @@ typedef struct SecKeychainAttributeList {
 
 /* The user's one keychain; a keychain argument may be NULL for it. */
 OSStatus SecKeychainCopyDefault(SecKeychainRef *keychain);
+OSStatus SecKeychainCopySearchList(CFArrayRef *searchList);
+OSStatus SecKeychainOpen(const char *pathName, SecKeychainRef *keychain);   /* errSecNoSuchKeychain */
 OSStatus SecKeychainItemCopyKeychain(SecKeychainItemRef item, SecKeychainRef *keychain);
 OSStatus SecKeychainSetUserInteractionAllowed(Boolean state);
 OSStatus SecKeychainGetUserInteractionAllowed(Boolean *state);
@@ -490,6 +492,19 @@ uint32_t SecTaskGetCodeSignStatus(SecTaskRef task);
 /* ---- certificates, policies and trust (SecCertificate.h, SecPolicy.h, SecTrust.h) -------- */
 
 SecCertificateRef SecCertificateCreateWithData(CFAllocatorRef allocator, CFDataRef data) CF_RETURNS_RETAINED;
+/* the older form (before 10.7): DER bytes in a CSSM_DATA */
+typedef struct cssm_data { size_t Length; uint8_t *Data; } CSSM_DATA;
+typedef uint32_t CSSM_CERT_TYPE, CSSM_CERT_ENCODING;
+OSStatus SecCertificateCreateFromData(const CSSM_DATA *data, CSSM_CERT_TYPE type, CSSM_CERT_ENCODING encoding,
+                                      SecCertificateRef *certificate);
+OSStatus SecCertificateGetData(SecCertificateRef certificate, CSSM_DATA *data);
+/* the names as CSSM_X509_NAME structures, kept by the certificate */
+OSStatus SecCertificateGetSubject(SecCertificateRef certificate, const void **subject);
+OSStatus SecCertificateGetIssuer(SecCertificateRef certificate, const void **issuer);
+CFDataRef SecCertificateCopyNormalizedIssuerContent(SecCertificateRef certificate, CFErrorRef *error)
+    CF_RETURNS_RETAINED;
+CFDataRef SecCertificateCopyNormalizedSubjectContent(SecCertificateRef certificate, CFErrorRef *error)
+    CF_RETURNS_RETAINED;
 CFDataRef SecCertificateCopyData(SecCertificateRef certificate) CF_RETURNS_RETAINED;
 CFStringRef SecCertificateCopySubjectSummary(SecCertificateRef certificate) CF_RETURNS_RETAINED;
 OSStatus SecCertificateCopyCommonName(SecCertificateRef certificate, CFStringRef *commonName);

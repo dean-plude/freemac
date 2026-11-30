@@ -1217,7 +1217,7 @@ static struct image *load_library(struct image *loader, const char *install_name
              * library still names itself when it stops. */
             if (!strncmp(install_name, "/usr/lib/", 9))
                 note("%s uses %s, which Ferry doesn't provide yet; carrying on without it", short_name(loader->path), name);
-            else
+            else if (ferry_verbose || isatty(2))   /* as the missing classes are, below */
                 fprintf(stderr, "ferry: %s uses %s, which Ferry doesn't provide yet; carrying on without it\n",
                         short_name(loader->path), name);
             return NULL;
@@ -1417,6 +1417,50 @@ static void add_swift_companions(struct image *im)
     }
 }
 
+/* Core Graphics' calls for displays, windows, events and screen capture
+ * (CGMainDisplayID, CGDisplayStream, CGWindowListCopyWindowInfo, CGEvent...)
+ * are in Ferry's AppKit, beside the window server they talk to; Ferry's
+ * CoreGraphics is the drawing. A program that links CoreGraphics and not
+ * AppKit, and imports a CG call the CoreGraphics library doesn't have, gets
+ * AppKit as one more weak dependency, so the call is found there (freemac
+ * 1.291: Kap's screen-capture-permissions helper, a Swift tool that links
+ * only CoreGraphics and opens a display stream). */
+static void add_display_companion(struct image *im)
+{
+    struct image *cg = NULL;
+    for (int i = 0; i < im->ndylibs; i++) {
+        const char *base = short_name(im->dylibs[i]);
+        if (!strcmp(base, "AppKit") || !strcmp(base, "Cocoa") || !strcmp(base, "Carbon"))
+            return;
+        if (im->deps[i] && (!strcmp(base, "CoreGraphics") || !strcmp(base, "ApplicationServices")))
+            cg = im->deps[i];
+    }
+    if (!cg || !im->symtab || !im->dysymtab || im->ndylibs == MAX_DYLIBS)
+        return;
+    const struct macho_nlist *syms = (const void *)(im->file + im->symtab->symoff);
+    const char *strs = (const char *)im->file + im->symtab->stroff;
+    const struct macho_dysymtab *d = im->dysymtab;
+    if ((uint64_t)d->iundefsym + d->nundefsym > im->symtab->nsyms)
+        return;
+    int needed = 0;
+    for (uint32_t k = d->iundefsym; k < d->iundefsym + d->nundefsym && !needed; k++) {
+        if (syms[k].n_strx >= im->symtab->strsize)
+            continue;
+        const char *name = strs + syms[k].n_strx;
+        needed = !strncmp(name, "_CG", 3) && !trie_lookup(cg, name, 0);
+    }
+    if (!needed)
+        return;
+    const char *appkit = "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit";
+    struct image *ak = load_library(im, appkit, 1);
+    if (!ak)
+        return;
+    im->dep_weak[im->ndylibs] = 1;
+    im->deps[im->ndylibs] = ak;
+    im->dylibs[im->ndylibs++] = strdup(appkit);
+    note("%s calls Core Graphics' display functions, which are in AppKit; loading it too", short_name(im->path));
+}
+
 static struct image *map_image(const char *path)
 {
     char real[4096];
@@ -1440,6 +1484,7 @@ static struct image *map_image(const char *path)
     add_swift_companions(im);
     for (int i = 0; i < im->ndylibs; i++)
         im->deps[i] = load_library(im, im->dylibs[i], im->dep_weak[i]);
+    add_display_companion(im);
     return im;
 }
 
@@ -1776,7 +1821,10 @@ int ferry_run(const char *path, int argc, char **argv, char **envp)
     start_envp = envp;
     struct image *im = load_image(path);
     ferry_seal_stubs();
-    if (missing_classes)
+    /* Said where someone reads it: on a terminal, or asked for with -v. A
+     * tool another program starts and reads the errors of (Kap runs a Mac
+     * ffmpeg and shows what it printed) is left to its own words (1.291). */
+    if (missing_classes && (ferry_verbose || isatty(2)))
         fprintf(stderr, "ferry: %s uses %d Objective-C class%s Ferry doesn't have yet; %s nil "
                         "(FERRY_VERBOSE=1 lists them)\n", short_name(path), missing_classes,
                 missing_classes == 1 ? "" : "es", missing_classes == 1 ? "it is" : "they are");

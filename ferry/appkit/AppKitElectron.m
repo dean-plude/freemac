@@ -63,6 +63,11 @@ static char key_hidden, key_on_image, key_off_image, key_mixed_image;
     return i == NSNotFound ? -1 : (NSInteger)i;
 }
 - (void)setOrderedIndex:(NSInteger)index {}
+/* Whether a window draws itself when its views change, deprecated since
+ * 10.14 and always so; Electron turns it off for a transparent window, as
+ * Kap's cropper is (freemac 1.291). Ferry's windows draw when they change. */
+- (BOOL)isAutodisplay { return YES; }
+- (void)setAutodisplay:(BOOL)flag {}
 @end
 
 @implementation NSResponder (FerryElectronGestures)

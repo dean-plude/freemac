@@ -229,8 +229,22 @@ static NSArray<NSNumber *> *offered_formats(void)
     @public
     AVCaptureDevice *_device; /* not retained: the input it belongs to holds it */
     BOOL _enabled;
+    AVMediaType _type;        /* a screen's port's (1.291); nil for a camera's */
 }
-- (AVMediaType)mediaType { return AVMediaTypeVideo; }
+- (instancetype)_initWithMediaType:(AVMediaType)type
+{
+    if ((self = [super init])) {
+        _type = [type copy];
+        _enabled = YES;
+    }
+    return self;
+}
+- (void)dealloc
+{
+    [_type release];
+    [super dealloc];
+}
+- (AVMediaType)mediaType { return _type ?: AVMediaTypeVideo; }
 - (CMFormatDescriptionRef)formatDescription { return _device.activeFormat.formatDescription; }
 - (BOOL)isEnabled { return _enabled; }
 - (void)setEnabled:(BOOL)enabled { _enabled = enabled; }
@@ -487,6 +501,34 @@ static NSArray<NSNumber *> *offered_formats(void)
                           kCVAttachmentMode_ShouldPropagate);
     CVBufferSetAttachment(pb, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2,
                           kCVAttachmentMode_ShouldPropagate);
+    [self _send:pb time:ns duration:duration queue:queue delegate:delegate];
+    CVPixelBufferRelease(pb);
+    dispatch_release(queue);
+}
+
+/* a screen's picture (1.291): handed over as it is */
+- (void)_send:(CVPixelBufferRef)pb time:(uint64_t)ns duration:(CMTime)duration
+{
+    pthread_mutex_lock(&_lock);
+    id delegate = _delegate;
+    dispatch_queue_t queue = _queue;
+    if (queue)
+        dispatch_retain(queue);
+    pthread_mutex_unlock(&_lock);
+    if (!delegate || !queue || !_connection->_enabled ||
+        ![delegate respondsToSelector:@selector(captureOutput:didOutputSampleBuffer:fromConnection:)] ||
+        (_discardLate && atomic_load(&_inFlight) > 0)) {
+        if (queue)
+            dispatch_release(queue);
+        return;
+    }
+    [self _send:pb time:ns duration:duration queue:queue delegate:delegate];
+    dispatch_release(queue);
+}
+
+- (void)_send:(CVPixelBufferRef)pb time:(uint64_t)ns duration:(CMTime)duration queue:(dispatch_queue_t)queue
+     delegate:(id)delegate
+{
     CMVideoFormatDescriptionRef desc = NULL;
     CMSampleBufferRef sample = NULL;
     if (CMVideoFormatDescriptionCreateForImageBuffer(NULL, pb, &desc) == noErr) {
@@ -494,11 +536,8 @@ static NSArray<NSNumber *> *offered_formats(void)
         CMSampleBufferCreateReadyWithImageBuffer(NULL, pb, desc, &timing, &sample);
         CFRelease(desc);
     }
-    CVPixelBufferRelease(pb);
-    if (!sample) {
-        dispatch_release(queue);
+    if (!sample)
         return;
-    }
     atomic_fetch_add(&_inFlight, 1);
     [self retain];
     AVCaptureConnection *connection = _connection;
@@ -513,7 +552,6 @@ static NSArray<NSNumber *> *offered_formats(void)
         atomic_fetch_sub(&self->_inFlight, 1);
         [self release];
     });
-    dispatch_release(queue);
 }
 @end
 
@@ -551,6 +589,33 @@ static NSArray<NSNumber *> *offered_formats(void)
 
 /* ---- the session ------------------------------------------------------------------------------- */
 
+/* what a screen's stream hands its frames through: the session, until it
+ * stops (frames already on their way then go nowhere) */
+@interface AVScreenRelay : NSObject {
+  @public
+    pthread_mutex_t lock;
+    AVCaptureSession *session; /* not retained */
+}
+@end
+@implementation AVScreenRelay
+- (instancetype)init
+{
+    if ((self = [super init])) {
+        pthread_mutexattr_t a;
+        pthread_mutexattr_init(&a);
+        pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE); /* an output's work may stop the session */
+        pthread_mutex_init(&lock, &a);
+        pthread_mutexattr_destroy(&a);
+    }
+    return self;
+}
+- (void)dealloc
+{
+    pthread_mutex_destroy(&lock);
+    [super dealloc];
+}
+@end
+
 @implementation AVCaptureSession {
     pthread_mutex_t _lock;
     NSMutableArray *_inputs, *_outputs;
@@ -561,6 +626,8 @@ static NSArray<NSNumber *> *offered_formats(void)
     atomic_int _stop, _restart;
     pthread_t _thread;
     BOOL _haveThread;
+    ACaptureStream *_screen;       /* a screen input's stream, while running (1.291) */
+    AVScreenRelay *_relay;
 }
 
 - (instancetype)init
@@ -677,10 +744,10 @@ static NSArray<NSNumber *> *offered_formats(void)
 
 - (BOOL)canAddInput:(AVCaptureInput *)input
 {
-    if (![input isKindOfClass:[AVCaptureDeviceInput class]])
+    if (![input isKindOfClass:[AVCaptureDeviceInput class]] && ![input isKindOfClass:[AVCaptureScreenInput class]])
         return NO;
     pthread_mutex_lock(&_lock);
-    BOOL ok = ![_inputs count]; /* one camera to a session */
+    BOOL ok = ![_inputs count]; /* one camera, or one screen, to a session */
     pthread_mutex_unlock(&_lock);
     return ok;
 }
@@ -690,15 +757,20 @@ static NSArray<NSNumber *> *offered_formats(void)
         [NSException raise:NSInvalidArgumentException format:@"can't add %@ to this session", input];
         return;
     }
-    AVCaptureDevice *d = [(AVCaptureDeviceInput *)input device];
     pthread_mutex_lock(&_lock);
     [_inputs addObject:input];
     NSString *preset = [[_preset retain] autorelease];
-    for (AVCaptureOutput *o in _outputs) {
-        [o->_connection->_ports release];
-        o->_connection->_ports = [input.ports copy];
-    }
+    for (AVCaptureOutput *o in _outputs)
+        if ([o _takesVideo]) {
+            [o->_connection->_ports release];
+            o->_connection->_ports = [input.ports copy];
+        }
     pthread_mutex_unlock(&_lock);
+    if (![input isKindOfClass:[AVCaptureDeviceInput class]]) {
+        [self _changed];
+        return;
+    }
+    AVCaptureDevice *d = [(AVCaptureDeviceInput *)input device];
     [d _setSession:self];
     AVCaptureDeviceFormat *f = [d _formatForPreset:preset];
     if (f)
@@ -728,7 +800,9 @@ static NSArray<NSNumber *> *offered_formats(void)
 
 - (BOOL)canAddOutput:(AVCaptureOutput *)output
 {
-    if (![output isKindOfClass:[AVCaptureVideoDataOutput class]] && ![output isKindOfClass:[AVCaptureAudioDataOutput class]])
+    if (![output isKindOfClass:[AVCaptureVideoDataOutput class]] &&
+        ![output isKindOfClass:[AVCaptureAudioDataOutput class]] &&
+        ![output isKindOfClass:[AVCaptureMovieFileOutput class]])
         return NO;
     pthread_mutex_lock(&_lock);
     BOOL ok = ![_outputs containsObject:output] && !output->_session;
@@ -755,12 +829,16 @@ static NSArray<NSNumber *> *offered_formats(void)
 - (void)removeOutput:(AVCaptureOutput *)output
 {
     pthread_mutex_lock(&_lock);
-    if ([_outputs containsObject:output]) {
+    BOOL had = [_outputs containsObject:output];
+    if (had) {
+        [[output retain] autorelease];
         output->_session = nil;
         output->_connection->_active = NO;
         [_outputs removeObject:output];
     }
     pthread_mutex_unlock(&_lock);
+    if (had && [output isKindOfClass:[AVCaptureMovieFileOutput class]])
+        [(AVCaptureMovieFileOutput *)output _sessionStopped];
 }
 
 - (void)beginConfiguration
@@ -806,10 +884,96 @@ static NSArray<NSNumber *> *offered_formats(void)
 
 static void *capture_main(void *arg);
 
+- (AVCaptureScreenInput *)_screenInput
+{
+    for (AVCaptureInput *i in self.inputs)
+        if ([i isKindOfClass:[AVCaptureScreenInput class]])
+            return (AVCaptureScreenInput *)i;
+    return nil;
+}
+
+/* A screen (1.291): Ferry's screen capture, on a queue of its own, to the
+ * movie file outputs and the video data outputs, in 4:2:0 for a movie
+ * (what its encoder takes) or as a data output asks. */
+- (void)_startScreen:(AVCaptureScreenInput *)input
+{
+    if (ACaptureStoredAnswerOfKind(@"screen-recording") < 0)
+        ACaptureAskKind(@"screen-recording", YES);
+    if (!ACaptureAllowed()) {
+        ACaptureSayOnce("screen recording isn't allowed for this app, so its capture session gets no pictures "
+                        "(Dials, Privacy & Security, Screen Recording can allow it)");
+        [self _postError:av_error(AVErrorApplicationIsNotAuthorizedToUseDevice,
+                                  @"This app isn't allowed to record the screen")];
+        return;
+    }
+    OSType format = kCVPixelFormatType_32BGRA;
+    for (AVCaptureOutput *o in self.outputs) {
+        if ([o isKindOfClass:[AVCaptureMovieFileOutput class]]) {
+            format = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+            break;
+        }
+        if ([o isKindOfClass:[AVCaptureVideoDataOutput class]]) {
+            id asked = [(AVCaptureVideoDataOutput *)o videoSettings][(id)kCVPixelBufferPixelFormatTypeKey];
+            OSType f = [asked isKindOfClass:[NSNumber class]] ? (OSType)[asked unsignedIntValue] : 0;
+            if (f == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange || f == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+                format = f;
+        }
+    }
+    ACaptureConfig *config = [input _configWithPixelFormat:format];
+    if (!config) {
+        [self _postError:av_error(AVErrorDeviceNotConnected, @"The display isn't there")];
+        return;
+    }
+    CMTime duration = input.minFrameDuration;
+    if (!CMTIME_IS_NUMERIC(duration) || duration.value <= 0)
+        duration = CMTimeMake(1, 60);
+    dispatch_queue_t q = dispatch_queue_create("com.apple.avfoundation.screencapture", DISPATCH_QUEUE_SERIAL);
+    AVScreenRelay *relay = [[AVScreenRelay alloc] init];
+    relay->session = self;
+    ACaptureStream *stream = [[ACaptureStream alloc] initWithConfig:config queue:q
+                                                            handler:^(const ACaptureFrame *f) {
+        if (!f->frame || f->stopped)
+            return;
+        pthread_mutex_lock(&relay->lock);
+        @autoreleasepool {
+            for (AVCaptureOutput *o in relay->session.outputs) {
+                if ([o isKindOfClass:[AVCaptureMovieFileOutput class]])
+                    [(AVCaptureMovieFileOutput *)o _appendPixelBuffer:f->frame time:f->displayTime];
+                else if ([o isKindOfClass:[AVCaptureVideoDataOutput class]])
+                    [(AVCaptureVideoDataOutput *)o _send:f->frame time:f->displayTime duration:duration];
+            }
+        }
+        pthread_mutex_unlock(&relay->lock);
+    }];
+    dispatch_release(q);
+    NSError *why = nil;
+    if (![stream start:&why]) {
+        [stream release];
+        [relay release];
+        [self _postError:av_error(AVErrorDeviceNotConnected,
+                                  why.localizedDescription ?: @"The screen couldn't be recorded")];
+        return;
+    }
+    pthread_mutex_lock(&_lock);
+    _screen = stream;
+    _relay = relay;
+    _running = YES;
+    for (AVCaptureOutput *o in _outputs)
+        o->_connection->_active = YES;
+    pthread_mutex_unlock(&_lock);
+    [[NSNotificationCenter defaultCenter] postNotificationName:AVCaptureSessionDidStartRunningNotification
+                                                        object:self];
+}
+
 - (void)startRunning
 {
     if (self.running)
         return;
+    AVCaptureScreenInput *screen = [self _screenInput];
+    if (screen) {
+        [self _startScreen:screen];
+        return;
+    }
     if (ACaptureStoredAnswerOfKind(@"camera") < 0)
         ACaptureAskKind(@"camera", YES);
     if (ACaptureStoredAnswerOfKind(@"camera") != 1) {
@@ -848,12 +1012,31 @@ static void *capture_main(void *arg);
     pthread_mutex_lock(&_lock);
     BOOL had = _haveThread;
     pthread_t t = _thread;
+    ACaptureStream *screen = _screen;
+    AVScreenRelay *relay = _relay;
+    _screen = nil;
+    _relay = nil;
     _haveThread = NO;
     _running = NO;
     for (AVCaptureOutput *o in _outputs)
         o->_connection->_active = NO;
     atomic_store(&_stop, 1);
+    NSArray *outputs = [[_outputs copy] autorelease];
     pthread_mutex_unlock(&_lock);
+    if (screen) {
+        [screen stop];
+        [screen release];
+        pthread_mutex_lock(&relay->lock); /* a frame being handed over is done with */
+        relay->session = nil;
+        pthread_mutex_unlock(&relay->lock);
+        [relay release];
+        for (AVCaptureOutput *o in outputs)
+            if ([o isKindOfClass:[AVCaptureMovieFileOutput class]])
+                [(AVCaptureMovieFileOutput *)o _sessionStopped];
+        [[NSNotificationCenter defaultCenter] postNotificationName:AVCaptureSessionDidStopRunningNotification
+                                                            object:self];
+        return;
+    }
     if (!had)
         return;
     if (pthread_equal(t, pthread_self()))

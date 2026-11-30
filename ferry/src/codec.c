@@ -18,6 +18,7 @@
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,8 +40,9 @@ static const struct ffoff offsets[] = {
 };
 
 /* AVFrame's and AVPacket's leading fields are the same in all of them */
-enum { FR_DATA = 0, FR_LINESIZE = 64, FR_EXTENDED = 96, FR_NB_SAMPLES = 112, FR_FORMAT = 116, FR_PTS = 136 };
-enum { PK_PTS = 8, PK_DATA = 24, PK_SIZE = 32 };
+enum { FR_DATA = 0, FR_LINESIZE = 64, FR_EXTENDED = 96, FR_WIDTH = 104, FR_HEIGHT = 108, FR_NB_SAMPLES = 112, FR_FORMAT = 116,
+       FR_PTS = 136 };
+enum { PK_PTS = 8, PK_DTS = 16, PK_DATA = 24, PK_SIZE = 32, PK_FLAGS = 40 };
 enum { S_U8 = 0, S_S16, S_S32, S_FLT, S_DBL, S_U8P, S_S16P, S_S32P, S_FLTP, S_DBLP };
 #define AVERROR_EAGAIN (-11)
 #define AVERROR_EOF (-0x20464F45) /* FFERRTAG('E','O','F',' ') */
@@ -67,6 +69,7 @@ static struct {
     void *(*mallocz)(size_t);
     void (*log_set_level)(int);
     int (*opt_set_int)(void *, const char *, int64_t, int);
+    int (*opt_set)(void *, const char *, const char *, int);
 } ff;
 
 static void open_ffmpeg(void)
@@ -115,6 +118,7 @@ static void open_ffmpeg(void)
         C(mallocz, u, "av_mallocz");
         C(log_set_level, u, "av_log_set_level");
         C(opt_set_int, u, "av_opt_set_int");
+        C(opt_set, u, "av_opt_set");
 #undef C
         void **all = (void **)&ff.find_encoder;
         for (size_t k = 0; k < (sizeof ff - sizeof ff.off) / sizeof(void *); k++)
@@ -448,4 +452,150 @@ int ferry_acodec_receive(struct ferry_acodec *h, void *out, int cap, int *channe
     if (channels)
         *channels = h->channels;
     return n;
+}
+
+/* ---- H.264 video encoding (freemac 1.291) ----------------------------------------------------- */
+
+/* A screen recorder's frames (Kap's, through AVCaptureMovieFileOutput)
+ * encoded to H.264 by this system's FFmpeg, with libx264 (or OpenH264).
+ * Frames come as NV12 (a Y plane and an interleaved CbCr plane), the
+ * picture a capture's '420v' pixel buffer holds. The stream has no
+ * B-frames, so packets come in presentation order. Both the stream's
+ * headers (SPS and PPS) and its packets are in Annex B form, NAL units
+ * after start codes; the movie writer turns them into an MP4's form. */
+struct ferry_vcodec {
+    void *ctx, *frame, *packet;
+    int width, height, flushed, ended;
+};
+
+enum { PIX_NV12 = 23 };
+
+void ferry_vcodec_close(struct ferry_vcodec *h)
+{
+    if (!h)
+        return;
+    if (h->ctx)
+        ff.free_context(&h->ctx);
+    if (h->frame)
+        ff.frame_free(&h->frame);
+    if (h->packet)
+        ff.packet_free(&h->packet);
+    free(h);
+}
+
+/* width and height even; timescale the frames' pts units per second;
+ * fps the frames expected each second; bit_rate 0 for a quality setting */
+struct ferry_vcodec *ferry_vcodec_open(int width, int height, int timescale, int fps, int bit_rate)
+{
+    if (!ready() || width < 2 || height < 2 || (width | height) & 1 || timescale <= 0)
+        return NULL;
+    const char *names[] = {"libx264", "libopenh264", NULL};
+    void *codec = NULL;
+    const char *name = NULL;
+    for (int i = 0; names[i] && !codec; i++)
+        codec = ff.find_encoder(name = names[i]);
+    if (!codec)
+        return NULL;
+    struct ferry_vcodec *h = calloc(1, sizeof *h);
+    if (!h)
+        return NULL;
+    h->width = width;
+    h->height = height;
+    h->ctx = ff.alloc_context(codec);
+    h->frame = ff.frame_alloc();
+    h->packet = ff.packet_alloc();
+    if (!h->ctx || !h->frame || !h->packet) {
+        ferry_vcodec_close(h);
+        return NULL;
+    }
+    const struct ffoff *o = ff.off;
+    char size[32], gop[16];
+    snprintf(size, sizeof size, "%dx%d", width, height);
+    snprintf(gop, sizeof gop, "%d", fps > 0 ? fps * 2 : 60);
+    ff.opt_set(h->ctx, "video_size", size, 0);
+    ff.opt_set(h->ctx, "pixel_format", "nv12", 0);
+    ff.opt_set(h->ctx, "g", gop, 0);
+    ff.opt_set(h->ctx, "bf", "0", 0);
+    ff.opt_set(h->ctx, "flags", "+global_header", 0);
+    AT(h->ctx, o->cx_time_base, int) = 1;
+    AT(h->ctx, o->cx_time_base + 4, int) = timescale;
+    if (bit_rate > 0)
+        AT(h->ctx, o->cx_bit_rate, int64_t) = bit_rate;
+    if (!strcmp(name, "libx264")) {
+        ff.opt_set(h->ctx, "preset", "veryfast", 1 /* AV_OPT_SEARCH_CHILDREN */);
+        ff.opt_set(h->ctx, "tune", "zerolatency", 1);
+        if (bit_rate <= 0)
+            ff.opt_set(h->ctx, "crf", "20", 1);
+    }
+    if (ff.open(h->ctx, codec, NULL) < 0) {
+        ferry_vcodec_close(h);
+        return NULL;
+    }
+    return h;
+}
+
+/* the stream's headers (SPS and PPS, Annex B); its length, or -1 */
+int ferry_vcodec_config(struct ferry_vcodec *h, uint8_t *out, int cap)
+{
+    if (!h)
+        return -1;
+    int n = AT(h->ctx, ff.off->cx_extradata_size, int);
+    const uint8_t *e = AT(h->ctx, ff.off->cx_extradata, const uint8_t *);
+    if (!e || n <= 0)
+        return 0;
+    if (out && n <= cap)
+        memcpy(out, e, (size_t)n);
+    return n;
+}
+
+/* One NV12 frame at pts; y NULL ends the stream. 0, or -1. */
+int ferry_vcodec_send(struct ferry_vcodec *h, const uint8_t *y, int ystride, const uint8_t *uv, int uvstride,
+                      int64_t pts)
+{
+    if (!h || h->flushed)
+        return -1;
+    if (!y) {
+        h->flushed = 1;
+        return ff.send_frame(h->ctx, NULL) < 0 ? -1 : 0;
+    }
+    void *f = h->frame;
+    ff.frame_unref(f);
+    AT(f, FR_WIDTH, int) = h->width;
+    AT(f, FR_HEIGHT, int) = h->height;
+    AT(f, FR_FORMAT, int) = PIX_NV12;
+    if (ff.frame_get_buffer(f, 0) < 0)
+        return -1;
+    uint8_t **data = (uint8_t **)((char *)f + FR_DATA);
+    int *lines = (int *)((char *)f + FR_LINESIZE);
+    for (int r = 0; r < h->height; r++)
+        memcpy(data[0] + (size_t)r * lines[0], y + (size_t)r * ystride, (size_t)h->width);
+    for (int r = 0; r < h->height / 2; r++)
+        memcpy(data[1] + (size_t)r * lines[1], uv + (size_t)r * uvstride, (size_t)h->width);
+    AT(f, FR_PTS, int64_t) = pts;
+    int err = ff.send_frame(h->ctx, f);
+    return err < 0 && err != AVERROR_EAGAIN ? -1 : 0;
+}
+
+/* The next packet: 1 with *data (good until the next call), its size,
+ * times and whether it's a key frame; 0 if the encoder needs another
+ * frame; -1 at the end. */
+int ferry_vcodec_receive(struct ferry_vcodec *h, const uint8_t **data, int *size, int64_t *pts, int64_t *dts, int *key)
+{
+    if (!h || h->ended)
+        return -1;
+    void *p = h->packet;
+    ff.packet_unref(p);
+    int err = ff.receive_packet(h->ctx, p);
+    if (err == AVERROR_EAGAIN)
+        return 0;
+    if (err < 0) {
+        h->ended = 1;
+        return -1;
+    }
+    *data = AT(p, PK_DATA, const uint8_t *);
+    *size = AT(p, PK_SIZE, int);
+    *pts = AT(p, PK_PTS, int64_t);
+    *dts = AT(p, PK_DTS, int64_t);
+    *key = AT(p, PK_FLAGS, int) & 1;
+    return 1;
 }
