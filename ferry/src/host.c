@@ -565,6 +565,37 @@ void *ferry_gl_symbol(const char *name)
     return p;
 }
 
+/* ---- Vulkan (freemac 1.NEXT) ----------------------------------------------------------
+ * Ferry's Metal can run a program's compute kernels on the graphics card
+ * (metal/fw/MTLGpu.c) through this system's Vulkan loader (libvulkan.so.1),
+ * whose calls and structures are the same on both systems. It is opened the
+ * first time Metal asks for it, so Ferry runs on a system without it. Only
+ * vk calls are served. FERRY_VULKAN names another library to open in its
+ * place (the tests use it to stand for a system without Vulkan). */
+static void *vk_handle;
+static void *(*vk_get_instance_proc)(void *, const char *);
+static void open_vk(void)
+{
+    const char *other = getenv("FERRY_VULKAN");
+    vk_handle = dlopen(other && *other ? other : "libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+    if (vk_handle)
+        vk_get_instance_proc = (void *(*)(void *, const char *))dlsym(vk_handle, "vkGetInstanceProcAddr");
+}
+
+void *ferry_vk_symbol(const char *name)
+{
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    if (!name || strncmp(name, "vk", 2))
+        return NULL;
+    pthread_once(&once, open_vk);
+    if (!vk_handle)
+        return NULL;
+    void *p = dlsym(vk_handle, name);
+    if (!p && vk_get_instance_proc)
+        p = vk_get_instance_proc(NULL, name);
+    return p;
+}
+
 /* ---- screen capture (freemac 1.238, Ferry 0.62.0) ---------------------------------
  * Ferry's screen capture (ScreenCaptureKit, CGDisplayStream and pictures of
  * the screen, appkit/ACaptureX11.m) reads an X11 screen through this

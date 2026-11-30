@@ -917,6 +917,7 @@ void mtl_execute_draw(const struct mtl_target *rt, const struct mtl_draw_state *
 {
     const struct mtl_rpipe *p = st->p;
     if (!p || !p->vs || !p->vs->vs || !d->count || !d->instances) return;
+    if (mtl_gpu_draw(rt, st, d)) return;
     struct setup S;
     memset(&S, 0, sizeof S);
     S.rt = rt;
@@ -1179,6 +1180,7 @@ void mtl_execute_dispatch(const struct mtl_dispatch *d)
 {
     if (!d->fn || !d->fn->cs) return;
     if (!d->groups[0] || !d->groups[1] || !d->groups[2] || !d->tpg[0] || !d->tpg[1] || !d->tpg[2]) return;
+    if (mtl_gpu_dispatch(d)) return;
     struct cjob *J = calloc(1, sizeof *J);
     if (!J) return;
     J->d = d;

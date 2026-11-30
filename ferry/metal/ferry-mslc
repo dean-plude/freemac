@@ -1136,6 +1136,9 @@ def main(argv):
             return 1
     with open(out + ".json", "w") as fh:
         json.dump(refl, fh, indent=1)
+    # the source as built, for ferry-gpuc to translate kernels for the GPU
+    with open(out + ".clcpp", "w") as fh:
+        fh.write(final)
     return 0
 
 

@@ -152,6 +152,7 @@ typedef void (^ferry_cmd)(void);
     NSError *_error;
 }
 - (void)ferryAdd:(ferry_cmd)cmd;
+- (void)ferryAddDraw:(ferry_cmd)cmd;
 - (void)ferryKeep:(id)obj;
 - (id<MTLRenderCommandEncoder>)renderCommandEncoderWithDescriptor:(MTLRenderPassDescriptor *)d;
 - (id<MTLComputeCommandEncoder>)computeCommandEncoder;
@@ -223,6 +224,19 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
     [super dealloc];
 }
 - (void)ferryAdd:(ferry_cmd)cmd
+{
+    /* whatever else a command does sees what the card drew before it
+     * (MTLGpu.c); draws themselves are added with ferryAddDraw: */
+    ferry_cmd inner = [cmd copy];
+    ferry_cmd c = [^{
+      mtl_gpu_flush();
+      inner();
+    } copy];
+    [inner release];
+    [_commands addObject:c];
+    [c release];
+}
+- (void)ferryAddDraw:(ferry_cmd)cmd
 {
     ferry_cmd c = [cmd copy];
     [_commands addObject:c];
@@ -313,6 +327,7 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
         for (ferry_cmd c in _commands) {
             @autoreleasepool { c(); }
         }
+        mtl_gpu_flush();
         _end = now();
         /* FERRY_METAL_TIMES=1: how long each command buffer took to draw */
         static int times = -1;
@@ -453,6 +468,8 @@ static void bind_buffer(FerryMTLCommandBuffer *cb, struct mtl_bindings *b, id<MT
     if (index >= FERRY_MAX_BUFFERS) return;
     [cb ferryKeep:buf];
     b->buffers[index] = buf ? (char *)[buf contents] + offset : NULL;
+    b->base[index] = buf ? [buf contents] : NULL;
+    b->len[index] = buf ? [buf length] : 0;
 }
 static void bind_offset(struct mtl_bindings *b, id<MTLBuffer> const *bufs, NSUInteger offset, NSUInteger index)
 {
@@ -464,6 +481,8 @@ static void bind_bytes(FerryMTLCommandBuffer *cb, struct mtl_bindings *b, const 
 {
     if (index >= FERRY_MAX_BUFFERS) return;
     b->buffers[index] = [cb ferryCopy:bytes length:n];
+    b->base[index] = b->buffers[index];
+    b->len[index] = n;
 }
 static void bind_texture(FerryMTLCommandBuffer *cb, struct mtl_bindings *b, id<MTLTexture> t, NSUInteger index)
 {
@@ -818,7 +837,7 @@ static void set_vstride(struct mtl_draw_state *st, NSUInteger stride, NSUInteger
     }
     struct mtl_target rt = _rt;
     struct mtl_draw_state st = _st;
-    [_cb ferryAdd:^{
+    [_cb ferryAddDraw:^{
       struct mtl_draw dd = d;
       if (args) {
           if (indexed) {
@@ -913,6 +932,7 @@ static void set_vstride(struct mtl_draw_state *st, NSUInteger stride, NSUInteger
     struct mtl_bindings _b;
     size_t _tglen[16];
     id<MTLBuffer> _bufs[FERRY_MAX_BUFFERS];
+    size_t _bytes[FERRY_MAX_BUFFERS];   /* the length of setBytes: data */
 }
 @end
 
@@ -940,7 +960,10 @@ static void set_vstride(struct mtl_draw_state *st, NSUInteger stride, NSUInteger
 }
 - (void)setBytes:(const void *)bytes length:(NSUInteger)n atIndex:(NSUInteger)i
 {
-    if (i < FERRY_MAX_BUFFERS) keep_buf(&_bufs[i], nil);
+    if (i < FERRY_MAX_BUFFERS) {
+        keep_buf(&_bufs[i], nil);
+        _bytes[i] = n;
+    }
     bind_bytes(_cb, &_b, bytes, n, i);
 }
 - (void)setBuffer:(id<MTLBuffer>)b offset:(NSUInteger)o atIndex:(NSUInteger)i
@@ -998,6 +1021,15 @@ static void set_vstride(struct mtl_draw_state *st, NSUInteger stride, NSUInteger
     d.grid[1] = (unsigned)grid.height;
     d.grid[2] = (unsigned)grid.depth;
     d.nonuniform = nonuniform;
+    for (int i = 0; i < FERRY_MAX_BUFFERS; i++) {
+        if (_bufs[i]) {
+            d.bbase[i] = [_bufs[i] contents];
+            d.blen[i] = [_bufs[i] length];
+        } else if (_b.buffers[i]) {
+            d.bbase[i] = _b.buffers[i];
+            d.blen[i] = _bytes[i];
+        }
+    }
     if (d.tpg[0] * d.tpg[1] * d.tpg[2] > _ps->_maxThreads)
         mtl_log("a dispatch asks for %u threads a threadgroup, more than its pipeline's %lu",
                 d.tpg[0] * d.tpg[1] * d.tpg[2], (unsigned long)_ps->_maxThreads);

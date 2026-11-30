@@ -1,0 +1,10 @@
+blended triangle: same (checksum 5602104)
+scissored strip with a restart: same (checksum 5917095)
+instances, flat values and a depth test: same (checksum 4706622)
+culling by winding: same (checksum 5209988)
+a texture, filtered and repeated: same (checksum 5198497)
+mipmaps picked by derivatives: same (checksum 5464435)
+an A8 texture with a border: same (checksum 5914695)
+fwidth and discard: same (checksum 4941155)
+the card draws as the processor does
+exit=0
