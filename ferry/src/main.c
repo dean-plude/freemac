@@ -18,7 +18,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.115.0"
+#define FERRY_VERSION "0.116.0"
 
 static void usage(FILE *out)
 {
@@ -324,5 +324,6 @@ int main(int argc, char **argv, char **envp)
     ferry_commpage_init();
     ferry_thread_tsd_init();
     ferry_crash_report_init();
+    ferry_profile_init();
     exit(ferry_run(argv[i], argc - i, argv + i, envp));
 }

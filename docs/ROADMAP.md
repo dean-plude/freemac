@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.293 "Faster" (done)
+
+Ferry 0.116.0: apps that already ran now rest when they have nothing to do. Ice, the menu bar app written in SwiftUI, used a whole processor core while idle and now uses about 1%; Hex Fiend used 14% while its update prompt was open and now uses none. Ferry has a sampling profiler of its own for finding where an app's time goes.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `FERRY_PROFILE=START,SECONDS[,FILE]`: every thread's processor time sampled a thousand times a second, by image and function, with the functions on the way there | Ferry | done |
+| 2 | A table that draws pop-up or check box cells no longer marks itself to draw again by getting them ready, and a pop-up cell chosen again changes nothing (Hex Fiend's data inspector redrew without end) | Ferry AppKit | done |
+| 3 | SwiftUI: a view's place in the tree is named by a short token for its type, not the type's full name (Ice's paths ran to 74 KB); a preference from a `GeometryReader` that hasn't been measured yet isn't reported; state set to the value it already holds doesn't redraw | Ferry SwiftUI | done |
+| 4 | Text measured once for each string, font and width, not again on every layout pass | Ferry AppKit | done |
+| 5 | `class_getImageName` keeps each image's resolved path instead of resolving it on every call | Ferry runtime | done |
+| 6 | `NSThread`'s `callStackReturnAddresses` and `callStackSymbols` give the real call stack; `FERRY_VIEW_DIRTY=1` shows which views ask to be drawn again and from where | Ferry Foundation, AppKit | done |
+| 7 | Every user may open ping sockets, as on a Mac (`net.ipv4.ping_group_range`): Stats retried hundreds of times a second when Linux refused one | build | done |
+| 8 | Tests: a table's pop-up cells while idle, the call stack, and the profiler | Tests | done |
+
 ## 1.292 "Syncthing" (done)
 
 Ferry 0.115.0: Syncthing 1.30, the file sync program, runs from its official Mac download. It is the first Go program tested under Ferry: its menu bar app starts the Syncthing service, shows its status and folders in the menu, opens its preferences (whose Test button reaches the service) and asks whether to check for updates. Two Syncthing services under Ferry, sharing one folder, copied a 3 MB file from one to the other in six seconds. Kap's update check, which Electron 13 makes with older certificate calls, now works too.

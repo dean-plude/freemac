@@ -1056,6 +1056,12 @@ NSString *AMenuShortcut(NSMenuItem *item)
 {
     if (item && [_menu indexOfItem:item] < 0)
         return;
+    /* the same item again changes nothing, and draws nothing again: a
+     * table sets each pop-up cell it draws to its row's value, and a
+     * redraw asked for then had the table drawn over and over while idle
+     * (freemac 1.293, Hex Fiend's data inspector) */
+    if (item == _selected && (!_altersState || _pullsDown || !item || [item state] == NSControlStateValueOn))
+        return;
     if (_altersState && !_pullsDown) {
         [_selected setState:NSControlStateValueOff];
         [item setState:NSControlStateValueOn];

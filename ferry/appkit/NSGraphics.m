@@ -5,6 +5,8 @@
  * NSParagraphStyle a Core Text paragraph style (see AInternal.h), so
  * attributed strings made for AppKit lay out with Core Text unchanged. */
 #import "AInternal.h"
+#include <pthread.h>
+#include <objc/runtime.h>
 
 void AWarnOnce(const char *what)
 {
@@ -1238,8 +1240,82 @@ NSAttributedString *AAttributed(NSString *string, NSFont *font, NSColor *color)
     return [[[NSAttributedString alloc] initWithString:string ?: @"" attributes:d] autorelease];
 }
 
+/* Text measured lately, so that a label laid out again and again is shaped
+ * once: SwiftUI lays a view's text out again on every change, and Ice's
+ * menu bar settings changed many times a second, which kept a processor
+ * busy measuring the same labels (freemac 1.293). Only Ferry's own
+ * attributed strings are kept, as copies, and found again only when equal
+ * in characters and attributes, with the same width and height to fit. */
+#define MEASURED 1024
+struct measured {
+    NSAttributedString *string;
+    NSUInteger hash;
+    int kind;
+    CGFloat width, height;
+    NSSize size;
+    CGFloat ascent, descent;
+};
+static struct measured measured[MEASURED];
+static pthread_mutex_t measured_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static BOOL measurable(NSAttributedString *s)
+{
+    Class c = object_getClass(s);
+    return c == [NSAttributedString class] || c == [NSMutableAttributedString class];
+}
+
+static NSUInteger measured_hash(NSAttributedString *s, int kind, CGFloat w, CGFloat h)
+{
+    NSUInteger x = [[s string] hash] ^ (NSUInteger)kind * 0x9e3779b97f4a7c15ULL;
+    x ^= (NSUInteger)(int64_t)(w * 64) * 0xff51afd7ed558ccdULL;
+    x ^= (NSUInteger)(int64_t)(h * 64) * 0xc4ceb9fe1a85ec53ULL;
+    return x ^ (x >> 29);
+}
+
+static BOOL measured_find(NSAttributedString *s, int kind, CGFloat w, CGFloat h, NSSize *size, CGFloat *a, CGFloat *d)
+{
+    if (!measurable(s))
+        return NO;
+    NSUInteger hash = measured_hash(s, kind, w, h);
+    BOOL found = NO;
+    pthread_mutex_lock(&measured_lock);
+    struct measured *m = &measured[hash % MEASURED];
+    if (m->string && m->hash == hash && m->kind == kind && m->width == w && m->height == h &&
+        [s isEqualToAttributedString:m->string]) {
+        *size = m->size;
+        if (a)
+            *a = m->ascent;
+        if (d)
+            *d = m->descent;
+        found = YES;
+    }
+    pthread_mutex_unlock(&measured_lock);
+    return found;
+}
+
+static void measured_keep(NSAttributedString *s, int kind, CGFloat w, CGFloat h, NSSize size, CGFloat a, CGFloat d)
+{
+    if (!measurable(s))
+        return;
+    NSAttributedString *copy = [s copy];
+    if (object_getClass(copy) != [NSAttributedString class]) {
+        [copy release];
+        return;
+    }
+    NSUInteger hash = measured_hash(s, kind, w, h);
+    pthread_mutex_lock(&measured_lock);
+    struct measured *m = &measured[hash % MEASURED];
+    NSAttributedString *old = m->string;
+    *m = (struct measured){copy, hash, kind, w, h, size, a, d};
+    pthread_mutex_unlock(&measured_lock);
+    [old release];
+}
+
 NSSize ALineSize(NSAttributedString *string, CGFloat *ascent, CGFloat *descent)
 {
+    NSSize size;
+    if (measured_find(string, 0, 0, 0, &size, ascent, descent))
+        return size;
     CTLineRef line = CTLineCreateWithAttributedString((CFAttributedStringRef)string);
     CGFloat a = 0, d = 0, l = 0;
     double w = CTLineGetTypographicBounds(line, &a, &d, &l);
@@ -1253,7 +1329,9 @@ NSSize ALineSize(NSAttributedString *string, CGFloat *ascent, CGFloat *descent)
         *ascent = a;
     if (descent)
         *descent = d;
-    return NSMakeSize(ceil(w), ceil(a + d));
+    size = NSMakeSize(ceil(w), ceil(a + d));
+    measured_keep(string, 0, 0, 0, size, a, d);
+    return size;
 }
 
 void ADrawLine(NSAttributedString *string, CGFloat x, CGFloat y)
@@ -1310,12 +1388,17 @@ static NSRect bounding(NSAttributedString *string, NSSize size, NSStringDrawingO
         NSSize s = ALineSize(string, &a, &d);
         return NSMakeRect(0, -d, s.width, s.height);
     }
+    NSSize known;
+    if (measured_find(string, 1, size.width, size.height, &known, NULL, NULL))
+        return NSMakeRect(0, 0, known.width, known.height);
     CTFramesetterRef fs = CTFramesetterCreateWithAttributedString((CFAttributedStringRef)string);
     CGSize s = CTFramesetterSuggestFrameSizeWithConstraints(fs, CFRangeMake(0, 0), NULL,
                                                             CGSizeMake(size.width, size.height > 0 ? size.height : 1e7),
                                                             NULL);
     CFRelease(fs);
-    return NSMakeRect(0, 0, ceil(s.width), ceil(s.height));
+    known = NSMakeSize(ceil(s.width), ceil(s.height));
+    measured_keep(string, 1, size.width, size.height, known, 0, 0);
+    return NSMakeRect(0, 0, known.width, known.height);
 }
 
 static BOOL single_line(NSAttributedString *string)

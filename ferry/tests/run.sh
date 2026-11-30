@@ -69,6 +69,11 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= FERRY_TEST_DATA="$here/appkit" env -u WAYLAND_DISPLAY -u DISPLAY \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        appkit_idle_redraw)
+            # FERRY_PROFILE, sampling from the start for 0.4 seconds
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
+            HOME="$build/home_$name" XDG_CONFIG_HOME= FERRY_PROFILE="0,0.4,$build/home_$name/profile.txt" \
+                env -u WAYLAND_DISPLAY -u DISPLAY "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         appkit_ibtool|appkit_ibtool_classes|appkit_newer_apps)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= FERRY_TEST_DATA="$build/ibtool" env -u WAYLAND_DISPLAY -u DISPLAY \
@@ -790,6 +795,9 @@ run_one quartzcore_animations "$here/quartzcore/animations.m" "$here/quartzcore/
 # linked through Cocoa and through AppKit itself.
 run_one appkit_views "$here/appkit/views.m" "$here/appkit/views.out" -fblocks -framework Cocoa
 run_one appkit_hidden_redraw "$here/appkit/hidden_redraw.m" "$here/appkit/hidden_redraw.out" -framework Cocoa
+# Idle windows that drew themselves again (freemac 1.293, Hex Fiend): a
+# table's pop-up cells; NSThread's call stack; FERRY_PROFILE
+run_one appkit_idle_redraw "$here/appkit/idle_redraw.m" "$here/appkit/idle_redraw.out" -fobjc-arc -framework Cocoa
 run_one appkit_partial_redraw "$here/appkit/partial_redraw.m" "$here/appkit/partial_redraw.out" -framework Cocoa
 run_one appkit_handbrake_calls "$here/appkit/handbrake_calls.m" "$here/appkit/handbrake_calls.out" -fblocks -framework Cocoa
 # (1.238) no untitled document, and no error, at the launch of an app with

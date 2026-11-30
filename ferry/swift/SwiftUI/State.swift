@@ -78,9 +78,28 @@ final class StateLocation<Value>: AnyLocation<Value> {
             DispatchQueue.main.async { self.set(box.value) }
             return
         }
+        // Set to what it already is, nothing changes, as SwiftUI does for a
+        // value it can compare: Ice sets its state from a preference on
+        // every pass, and each set ran the bodies again (freemac 1.293).
+        if _sameValue(value, v) { return }
+        if _traceInvalidate { fputs("swiftui: state \(Value.self) set: \(String(describing: v).prefix(200))\n", stderr) }
         value = v
         for f in onChange { f() }
     }
+}
+
+/// Whether two values are the same: equal, for a type that is Equatable;
+/// the same bytes, for plain data such as a tuple of numbers, as SwiftUI
+/// compares them (Ice sets a (lower:, upper:) pair to zero many times a
+/// second); false for anything else, which can't be compared.
+func _sameValue<T>(_ a: T, _ b: T) -> Bool {
+    if let e = a as? any Equatable { return _equalTo(e, b) }
+    guard _isPOD(T.self) else { return false }
+    return withUnsafeBytes(of: a) { x in withUnsafeBytes(of: b) { y in x.elementsEqual(y) } }
+}
+private func _equalTo<E: Equatable>(_ a: E, _ b: Any) -> Bool {
+    guard let b = b as? E else { return false }
+    return a == b
 }
 
 /// A value handed to the main thread as it is.

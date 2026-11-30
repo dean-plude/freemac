@@ -35,6 +35,8 @@ SRC += src/pcsc.c
 SRC += src/camera.c
 # AAC and other sound codecs through this system's FFmpeg, for Core Audio (freemac 1.264)
 SRC += src/codec.c
+# FERRY_PROFILE, where a program spends its time (freemac 1.293)
+SRC += src/profile.c
 OBJ = $(SRC:.c=.o) src/objc/msgsend.o src/objc/unwind.o
 TBD = sdk/lib/libSystem.tbd sdk/lib/libobjc.tbd sdk/lib/libiconv.tbd sdk/lib/libcompression.tbd
 # -lm, -ldl, -lpthread and -lc link libSystem, as with a Mac's SDK (freemac 1.249)

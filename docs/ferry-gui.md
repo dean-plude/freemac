@@ -3495,6 +3495,28 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Faster when idle (freemac 1.293, Ferry 0.116.0)
+
+Apps that already worked were timed: how long until the first window, and how much processor time they use once they have nothing to do. Most were already quiet. Three weren't, and two of those are fixed in Ferry itself:
+
+| App | Idle before | Idle after | What it was |
+| --- | --- | --- | --- |
+| Ice (SwiftUI) | 99% | 1% | SwiftUI redrawing without end |
+| Hex Fiend | 14% | 0% | its data inspector's table drawing itself again |
+| Stats | 132% | (on freemac) | a ping socket Linux refused, tried again at once |
+
+Pinta and Firefox looked busy only because they were measured while still starting; a few seconds later both rest at 1 to 3%.
+
+- **SwiftUI.** Four things kept Ice's window redrawing. Each view's place in the tree was named by its type's full name, which in Ice ran to 74 KB per path; it is now a short token per type. A `GeometryReader` laid out for the first time reported a zero size through its preferences, so the app changed its state, which laid it out again; a preference is now reported only once the reader has been measured. State set to the value it already holds (Ice set a tuple 46 times a second) no longer redraws: equal values are compared with `==`, and plain values byte by byte. And `class_getImageName` resolved a path on every call; it now keeps the answer.
+- **Text measured once.** The size of an attributed string at a given width is kept, so layout passes that ask again don't shape the text again.
+- **Tables.** A table draws its rows by setting one shared cell to each row's value in turn. A pop-up cell asked its view, the table, to be drawn again whenever its item was chosen, so every drawing asked for another. Getting a cell ready no longer leaves the table marked, and a pop-up cell chosen again changes nothing.
+- **Ping sockets.** Stats measures network latency with an ICMP datagram socket, which any program may open on a Mac. Linux allows them only to the groups in `net.ipv4.ping_group_range`, and refused, so Stats tried again at once, all the time. freemac now opens them to every user, as systemd does by default. The test machine doesn't allow changing that setting, so this fix is to be confirmed on a PC.
+
+Finding these took two new tools:
+
+- **`FERRY_PROFILE=START,SECONDS[,FILE]`** samples every thread a thousand times a second of its own processor time, from START seconds after the program begins, for SECONDS seconds, and writes where the samples fell by image and function ("self") and every function on the way there by frame pointers ("total"), to FILE or standard error. Functions in Linux libraries that have no exported name are named from their debugging information with `addr2line` where it is installed.
+- **`FERRY_VIEW_DIRTY=1`** prints the first 400 views asked to be drawn again, each with the call stack that asked. `NSThread`'s `callStackSymbols` and `callStackReturnAddresses` now give that real stack, by frame pointers, to apps as well. `FERRY_SWIFTUI_INVALIDATE=2` adds the caller's stack to each SwiftUI invalidation that `=1` logs.
+
 ## Syncthing, the first Go program (freemac 1.292, Ferry 0.115.0)
 
 Syncthing 1.30, the open source file sync program, runs from its official Mac download. Its menu bar app is written in Objective-C and Swift, and it starts the Syncthing service, a program written in Go. Go programs don't use most of the C library: they make their own threads and talk to the system through a small set of calls, so they test a different part of Ferry than other apps. The service starts, serves its web page and REST API, and the menu bar app shows its status and folders. Two Syncthing services under Ferry, each with its own identity and one folder shared between them, connected over 127.0.0.1 and copied a 3 MB file from one to the other in six seconds. What it needed:
