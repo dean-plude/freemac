@@ -1179,6 +1179,7 @@ void mtl_execute_dispatch(const struct mtl_dispatch *d)
 {
     if (!d->fn || !d->fn->cs) return;
     if (!d->groups[0] || !d->groups[1] || !d->groups[2] || !d->tpg[0] || !d->tpg[1] || !d->tpg[2]) return;
+    if (mtl_gpu_dispatch(d)) return;
     struct cjob *J = calloc(1, sizeof *J);
     if (!J) return;
     J->d = d;

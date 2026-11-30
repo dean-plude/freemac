@@ -409,6 +409,8 @@ const struct ferry_symbol ferry_core_symbols[] = {
     {"ferry_synth_symbol", ferry_synth_symbol},
     /* Ferry's own: this system's EGL and OpenGL, for Ferry's OpenGL (host.c) */
     {"ferry_gl_symbol", ferry_gl_symbol},
+    /* Ferry's own: this system's Vulkan, for Metal on the graphics card (host.c) */
+    {"ferry_vk_symbol", ferry_vk_symbol},
     /* Ferry's own: this system's Xlib, for screen capture (host.c, freemac 1.238) */
     {"ferry_capture_symbol", ferry_capture_symbol},
     /* Ferry's own: this system's cameras, for AVFoundation (camera.c, freemac 1.257) */

@@ -468,6 +468,7 @@ static NSString *compile(NSString *source, MTLCompileOptions *options, NSArray *
         [fm moveItemAtPath:srcPath toPath:keep error:NULL];
         [fm removeItemAtPath:tmpLib error:NULL];
         [fm removeItemAtPath:[tmpLib stringByAppendingString:@".json"] error:NULL];
+        [fm removeItemAtPath:[tmpLib stringByAppendingString:@".clcpp"] error:NULL];
         if (rc != 0) log = [NSString stringWithFormat:@"couldn't run %@: %s", mslc, strerror(rc)];
         mtl_log("a shader didn't compile (its source is in %s):\n%s", [keep fileSystemRepresentation], [log UTF8String]);
         if (error)
@@ -476,6 +477,8 @@ static NSString *compile(NSString *source, MTLCompileOptions *options, NSArray *
         return nil;
     }
     [fm removeItemAtPath:srcPath error:NULL];
+    rename([[tmpLib stringByAppendingString:@".clcpp"] fileSystemRepresentation],
+           [[lib stringByAppendingString:@".clcpp"] fileSystemRepresentation]);
     rename([[tmpLib stringByAppendingString:@".json"] fileSystemRepresentation], [json fileSystemRepresentation]);
     rename([tmpLib fileSystemRepresentation], [lib fileSystemRepresentation]);
     if (mtl_verbose && [log length]) mtl_log("%s", [log UTF8String]);
@@ -636,7 +639,73 @@ static FerryMTLFunction *make_function(FerryMTLLibrary *lib, NSDictionary *info)
     /* ferry-airc says per function; otherwise the library's code decides */
     NSNumber *w = nonnull(info[@"waits"]);
     f->_fn.waits = [w isKindOfClass:[NSNumber class]] ? [w boolValue] : lib->_waits;
+    /* a kernel built from source can be translated for the graphics card
+     * (MTLGpu.c); the strings live as long as the process */
+    NSString *src = [lib->_path stringByAppendingString:@".clcpp"];
+    if (f->_fn.stage == 3 && sym && [[NSFileManager defaultManager] fileExistsAtPath:src]) {
+        f->_fn.gpu_src = strdup([src fileSystemRepresentation]);
+        f->_fn.gpu_sym = strdup([sym UTF8String]);
+    }
     return f;
+}
+
+/* Translate a kernel for the graphics card with ferry-gpuc, or find it in
+ * the cache next to its library (freemac 1.NEXT). A kernel it can't
+ * translate leaves a .nogpu note with the reason, so it isn't tried again. */
+char *mtl_gpu_compile(const struct mtl_fn *fn)
+{
+    if (!fn->gpu_src || !fn->gpu_sym) return NULL;
+    @autoreleasepool {
+        NSString *gpuc = find_metal_tool(@"ferry-gpuc", "FERRY_GPUC");
+        if (!gpuc) {
+            mtl_log("Ferry's GPU shader translator (ferry-gpuc) isn't installed; kernels run on the processor");
+            return NULL;
+        }
+        uint64_t h = 0xcbf29ce484222325ull;
+        struct stat st;
+        if (stat([gpuc fileSystemRepresentation], &st) == 0) {
+            fnv(&h, &st.st_mtime, sizeof st.st_mtime);
+            fnv(&h, &st.st_size, sizeof st.st_size);
+        }
+        NSString *spv = [NSString stringWithFormat:@"%s.%s.%08llx.spv", fn->gpu_src, fn->gpu_sym,
+                                                   (unsigned long long)(h & 0xffffffffu)];
+        NSString *no = [spv stringByAppendingString:@".nogpu"];
+        NSFileManager *fm = [NSFileManager defaultManager];
+        if ([fm fileExistsAtPath:no]) return NULL;
+        if ([fm fileExistsAtPath:spv] && [fm fileExistsAtPath:[spv stringByAppendingString:@".json"]])
+            return strdup([spv fileSystemRepresentation]);
+        NSString *tmp = [NSString stringWithFormat:@"%@.%d.tmp.spv", spv, getpid()];
+        NSString *logPath = [tmp stringByAppendingString:@".log"];
+        const char *av[] = {[gpuc fileSystemRepresentation], fn->gpu_src, fn->gpu_sym, "-o",
+                            [tmp fileSystemRepresentation], NULL};
+        posix_spawn_file_actions_t fa;
+        posix_spawn_file_actions_init(&fa);
+        posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_addopen(&fa, 2, [logPath fileSystemRepresentation], O_WRONLY | O_CREAT | O_TRUNC,
+                                         0644);
+        pid_t pid;
+        int rc = posix_spawn(&pid, av[0], &fa, NULL, (char *const *)av, environ);
+        posix_spawn_file_actions_destroy(&fa);
+        int status = -1;
+        if (rc == 0)
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+        NSString *log = read_text(logPath, 16384);
+        [fm removeItemAtPath:logPath error:NULL];
+        if (rc != 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            [fm removeItemAtPath:tmp error:NULL];
+            [fm removeItemAtPath:[tmp stringByAppendingString:@".json"] error:NULL];
+            /* exit 2: the translator refused it, which is kept; anything else may pass */
+            if (rc == 0 && WIFEXITED(status) && WEXITSTATUS(status) == 2)
+                [[log dataUsingEncoding:NSUTF8StringEncoding] writeToFile:no atomically:YES];
+            if (mtl_verbose || getenv("FERRY_METAL_GPU_VERBOSE"))
+                mtl_log("%s runs on the processor: %s", fn->gpu_sym, [log UTF8String]);
+            return NULL;
+        }
+        rename([[tmp stringByAppendingString:@".json"] fileSystemRepresentation],
+               [[spv stringByAppendingString:@".json"] fileSystemRepresentation]);
+        rename([tmp fileSystemRepresentation], [spv fileSystemRepresentation]);
+        return strdup([spv fileSystemRepresentation]);
+    }
 }
 
 @implementation FerryMTLLibrary

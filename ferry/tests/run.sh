@@ -220,6 +220,12 @@ run_one() {
             env -u WAYLAND_DISPLAY -u DISPLAY timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # Metal turned off, as for a program that also draws with OpenGL
         media_frameworks) FERRY_METAL=0 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # Metal on the graphics card (freemac 1.NEXT): the best Vulkan device
+        # here, Mesa's software one included, and each kernel says where it ran
+        metal_gpu_vulkan)
+            rm -rf "$build/cache_$name"
+            env -u WAYLAND_DISPLAY -u DISPLAY XDG_CACHE_HOME="$build/cache_$name" FERRY_METAL_GPU=any \
+                FERRY_METAL_GPU_VERBOSE=1 timeout 120 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # Metal: no display, and a shader cache of its own
         metal_*)
             rm -rf "$build/cache_$name"
@@ -2309,8 +2315,34 @@ if metal_tools > /dev/null 2>&1 && \
         -framework Metal
     run_one metal_layer "$here/metal/layer.m" "$here/metal/layer.out" -fobjc-arc -fblocks -framework Cocoa \
         -framework Metal -framework QuartzCore
+    # Metal on the graphics card (freemac 1.NEXT, step G1): the kernels on
+    # the processor; ferry-gpuc and Ferry's Vulkan declarations; then the
+    # same kernels on this system's Vulkan, which must print the same and
+    # run every one of the four on the card
+    run_one metal_gpu "$here/metal/gpu.m" "$here/metal/gpu.out" -fobjc-arc -fblocks -framework Foundation \
+        -framework Metal
+    if sh "$top/metal/tests/gpu.sh" > "$build/metal_gpuc.log" 2>&1; then
+        echo "ok   metal_gpuc"; pass=$((pass + 1))
+    else
+        echo "FAIL metal_gpuc"; sed 's/^/    /' "$build/metal_gpuc.log"; fail=$((fail + 1))
+    fi
+    if command -v glslangValidator > /dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q 'libvulkan\.so\.1 ' && \
+            ls /usr/share/vulkan/icd.d/*.json > /dev/null 2>&1; then
+        run_one metal_gpu_vulkan "$here/metal/gpu.m" "$here/metal/gpu.out" -fobjc-arc -fblocks \
+            -framework Foundation -framework Metal
+        ran=$(grep -c ' ran on ' "$build/metal_gpu_vulkan.err" || true)
+        if [ "$ran" = 4 ]; then
+            echo "ok   metal_gpu_vulkan_ran ($(sed -n 's/.*kernels on \(.*\)$/\1/p' "$build/metal_gpu_vulkan.err"))"
+            pass=$((pass + 1))
+        else
+            echo "FAIL metal_gpu_vulkan_ran ($ran of 4 kernels ran on the card)"
+            sed 's/^/    stderr: /' "$build/metal_gpu_vulkan.err"; fail=$((fail + 1))
+        fi
+    else
+        echo "skip metal_gpu_vulkan (needs Vulkan, a Vulkan driver and glslangValidator)"
+    fi
 elif ! metal_tools > /dev/null 2>&1; then
-    echo "skip metal_mslc, metal_draw, metal_lanes, metal_layer (Metal's shaders need clang and lld)"
+    echo "skip metal_mslc, metal_draw, metal_lanes, metal_layer, metal_gpu (Metal's shaders need clang and lld)"
 else
     echo "FAIL metal_mslc"; sed 's/^/    /' "$build/metal_mslc.log"; fail=$((fail + 1))
 fi

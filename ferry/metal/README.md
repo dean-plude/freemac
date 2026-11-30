@@ -58,7 +58,41 @@ no OpenGL to draw with: Java tries Metal first, then OpenGL.
 `FERRY_METAL=1` turns Metal on for any program, and `FERRY_METAL=0` turns it
 off.
 
-## What's missing
+## On the graphics card (step G1, opt-in)
+
+With `FERRY_METAL_GPU=1`, compute kernels built from shader source run on
+the PC's graphics card through this system's Vulkan, instead of on the
+processor. Drawing still happens on the processor; see the plan in
+`docs/ferry-gui.md` ("Metal on the graphics card").
+
+- **`ferry-gpuc`** translates a kernel for the card. `ferry-mslc` keeps the
+  shader source it built next to the library (`.clcpp`); `ferry-gpuc`
+  builds that to LLVM IR and turns the kernel's wrapper into a GLSL
+  compute shader, which `glslangValidator` (package `glslang-tools`) turns
+  into SPIR-V. Every memory the kernel touches (a bound buffer, threadgroup
+  memory, a local array) becomes an array of 32-bit words addressed by
+  byte, so a kernel's pointer arithmetic works as on the processor. Control
+  flow is rebuilt as nested loops and blocks (Ramsey's "Beyond Relooper"),
+  so threadgroup barriers inside loops work. The result is kept in
+  `~/.cache/ferry/metal/` beside the library; a kernel it can't translate
+  gets a `.nogpu` note there with the reason.
+- **`fw/MTLGpu.c`** picks the best Vulkan device (a discrete card, then one
+  built in; Mesa's software Vulkan only with `FERRY_METAL_GPU=any`), lends
+  each bound buffer's memory to the card for the dispatch
+  (`VK_EXT_external_memory_host`, or a copy there and back where a driver
+  lacks it, or with `FERRY_METAL_GPU_COPY=1`), runs the dispatch and waits
+  for it, so the next command sees its results as on the processor.
+  `fw/MTLVk.h` declares the Vulkan it uses, from the specification;
+  `tests/vkcheck.c` checks it against `<vulkan/vulkan_core.h>`.
+- **What stays on the processor:** kernels that read or write textures or
+  samplers, take pointers kept in memory (argument buffers), use doubles,
+  call functions the translator doesn't know, or come from a precompiled
+  `.metallib`; a grid that isn't whole threadgroups in a kernel with a
+  barrier; and everything when there is no Vulkan, no device or no
+  `glslangValidator`. `FERRY_METAL_GPU_VERBOSE=1` says which kernels ran on
+  the card and why the others didn't.
+
+
 
 - Ray tracing, mesh shaders, tile shaders and indirect command buffers.
 - Barycentric coordinates in fragment functions, and BC (DXT) compressed
@@ -75,7 +109,10 @@ its standard error.
 
 ## Tests
 
-`metal/tests/run.sh` checks the shader compiler. `tests/metal/draw.m`,
+`metal/tests/run.sh` checks the shader compiler and `metal/tests/gpu.sh`
+the kernel translator. `tests/metal/gpu.m` runs four kernels on the
+processor and, where Vulkan is installed, on the card, and both must give
+the same results. `tests/metal/draw.m`,
 `tests/metal/lanes.m` and `tests/metal/layer.m`, which `tests/run.sh` runs,
 draw and compute with Metal and read back the results; `lanes.m` checks
 functions that wait (derivatives, barriers over threadgroup memory) and

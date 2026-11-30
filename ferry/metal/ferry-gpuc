@@ -1,0 +1,1591 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+#   ferry-gpuc SHADER.clcpp SYMBOL -o OUT.spv
+#
+# Ferry's GPU shader translator (freemac 1.NEXT, Ferry Metal on the GPU,
+# step G1). ferry-mslc turns a program's Metal shader source into C++ for
+# OpenCL plus a wrapper per function (__ferry_cs_NAME) that reads the
+# bound resources from a struct ferry_call, and builds that for the
+# processor. For a kernel, this script builds the same source to LLVM IR
+# and translates the wrapper's IR into a GLSL compute shader, which
+# glslangValidator turns into SPIR-V for Vulkan, so the kernel can run on
+# the PC's graphics card. It writes OUT.spv and OUT.spv.json (which
+# buffers the kernel uses, its threadgroup memory).
+#
+# Pointers become a base (a bound buffer, threadgroup memory, a local
+# array) and a byte offset; every memory is an array of 32-bit words, so a
+# kernel's pointer arithmetic works as it does on the processor. Control
+# flow becomes a loop around a switch over the IR's blocks. Anything the
+# translator doesn't know (textures, pointers kept in memory, calls it
+# can't map) makes it refuse with exit status 2, and Metal.framework then
+# runs that kernel on the processor as before.
+#
+# Written from the LLVM Language Reference, the GLSL 4.50 and
+# GL_KHR_vulkan_glsl specifications and Ferry's own ferry_metal_abi.h.
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+
+
+class Refuse(Exception):
+    pass
+
+
+def find_tool(names):
+    for n in names:
+        for d in os.environ.get("PATH", "/usr/bin").split(":"):
+            p = os.path.join(d, n)
+            if os.access(p, os.X_OK):
+                return p
+    for v in range(30, 13, -1):
+        for n in names:
+            p = "/usr/lib/llvm-%d/bin/%s" % (v, n.split("-")[0])
+            if os.access(p, os.X_OK):
+                return p
+    return None
+
+
+def find_msl_dir():
+    for d in (os.environ.get("FERRY_MSL_DIR"), os.path.join(HERE, "msl"), "/usr/share/ferry/metal/msl"):
+        if d and os.path.isfile(os.path.join(d, "metal_stdlib")):
+            return d
+    return None
+
+
+CLANG_FLAGS = ["-x", "clcpp", "-cl-std=clc++2021", "-cl-no-stdinc", "-cl-single-precision-constant",
+               "-target", "x86_64-apple-macosx11", "-fdeclspec", "-fno-stack-protector", "-ffp-contract=off",
+               "-Wno-unknown-attributes", "-Wno-unused-value", "-Wno-ignored-attributes", "-w"]
+
+# ---- types and their layout (x86-64) ----------------------------------------------------
+
+
+class T:
+    """kind: i (bits), f (bits), v (n, elem), a (n, elem), s (fields, packed), p, void, label, md"""
+
+    def __init__(self, kind, **kw):
+        self.kind = kind
+        self.__dict__.update(kw)
+
+    def __repr__(self):
+        k = self.kind
+        if k == "i":
+            return "i%d" % self.bits
+        if k == "f":
+            return {16: "half", 32: "float", 64: "double"}[self.bits]
+        if k == "v":
+            return "<%d x %r>" % (self.n, self.elem)
+        if k == "a":
+            return "[%d x %r]" % (self.n, self.elem)
+        if k == "s":
+            return "{%s}" % ", ".join(map(repr, self.fields))
+        return k
+
+
+I1, I8, I32, I64 = T("i", bits=1), T("i", bits=8), T("i", bits=32), T("i", bits=64)
+PTR = T("p")
+
+
+def size_of(t):
+    k = t.kind
+    if k == "i":
+        return max(1, (t.bits + 7) // 8)
+    if k == "f":
+        return t.bits // 8
+    if k == "p":
+        return 8
+    if k == "v":
+        return t.n * size_of(t.elem)
+    if k == "a":
+        return t.n * alloc_size(t.elem)
+    if k == "s":
+        off = 0
+        for f in t.fields:
+            a = 1 if t.packed else align_of(f)
+            off = (off + a - 1) // a * a + alloc_size(f)
+        a = 1 if t.packed else align_of(t)
+        return (off + a - 1) // a * a
+    raise Refuse("no size for %r" % t)
+
+
+def align_of(t):
+    k = t.kind
+    if k in ("i", "f", "p"):
+        s = size_of(t)
+        return 1 << (s - 1).bit_length() if s > 1 else 1
+    if k == "v":
+        s = size_of(t)
+        return 1 << (s - 1).bit_length() if s > 1 else 1
+    if k == "a":
+        return align_of(t.elem)
+    if k == "s":
+        return 1 if t.packed else max([align_of(f) for f in t.fields] or [1])
+    raise Refuse("no alignment for %r" % t)
+
+
+def alloc_size(t):
+    s, a = size_of(t), align_of(t)
+    return (s + a - 1) // a * a
+
+
+def field_offset(t, i):
+    off = 0
+    for k, f in enumerate(t.fields):
+        a = 1 if t.packed else align_of(f)
+        off = (off + a - 1) // a * a
+        if k == i:
+            return off
+        off += alloc_size(f)
+    raise Refuse("no field %d" % i)
+
+
+# ---- the IR, read as text --------------------------------------------------------------
+TOK = re.compile(r"""\s*(?:
+    (?P<str>c?"[^"]*")
+  | (?P<local>%[-a-zA-Z$._0-9]+|%"[^"]*")
+  | (?P<glob>@[-a-zA-Z$._0-9]+|@"[^"]*")
+  | (?P<md>![-a-zA-Z$._0-9]*)
+  | (?P<attr>\#[0-9]+)
+  | (?P<num>-?0x[0-9A-Fa-f]+|-?[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)
+  | (?P<word>[A-Za-z_][A-Za-z_0-9.]*)
+  | (?P<p>\.\.\.|[<>{}\[\](),=*:])
+)""", re.X)
+
+
+def lex(s):
+    out, i = [], 0
+    while i < len(s):
+        m = TOK.match(s, i)
+        if not m:
+            if s[i:].strip() == "":
+                break
+            raise Refuse("can't read IR near %r" % s[i:i + 30])
+        i = m.end()
+        out.append((m.lastgroup, m.group(m.lastgroup)))
+    return out
+
+
+class P:
+    def __init__(self, toks, types):
+        self.t, self.i, self.types = toks, 0, types
+
+    def peek(self, k=0):
+        return self.t[self.i + k] if self.i + k < len(self.t) else (None, None)
+
+    def next(self):
+        tok = self.peek()
+        self.i += 1
+        return tok
+
+    def accept(self, v):
+        if self.peek()[1] == v:
+            self.i += 1
+            return True
+        return False
+
+    def expect(self, v):
+        if not self.accept(v):
+            raise Refuse("expected %s, found %r" % (v, self.peek()[1]))
+
+    def at_end(self):
+        return self.i >= len(self.t)
+
+    def type(self):
+        k, v = self.next()
+        if k == "word":
+            if re.fullmatch(r"i\d+", v):
+                t = T("i", bits=int(v[1:]))
+            elif v in ("half", "float", "double", "bfloat"):
+                if v == "bfloat":
+                    raise Refuse("bfloat")
+                t = T("f", bits={"half": 16, "float": 32, "double": 64}[v])
+            elif v == "ptr":
+                t = PTR
+                if self.peek()[1] == "addrspace":
+                    self.next()
+                    self.expect("(")
+                    self.next()
+                    self.expect(")")
+            elif v in ("void", "label", "metadata", "token"):
+                t = T(v)
+            else:
+                raise Refuse("type %s" % v)
+        elif k == "local":
+            if v not in self.types:
+                raise Refuse("unknown type %s" % v)
+            t = self.types[v]
+        elif v == "<":
+            if self.peek()[1] == "{":
+                self.next()
+                t = self.struct_body(True)
+                self.expect(">")
+                return t
+            n = int(self.next()[1])
+            self.expect("x")
+            t = T("v", n=n, elem=self.type())
+            self.expect(">")
+        elif v == "[":
+            n = int(self.next()[1])
+            self.expect("x")
+            t = T("a", n=n, elem=self.type())
+            self.expect("]")
+        elif v == "{":
+            t = self.struct_body(False)
+        else:
+            raise Refuse("type near %r" % v)
+        if self.peek()[1] == "(":  # function type
+            depth = 0
+            while True:
+                kk, vv = self.next()
+                depth += vv == "("
+                depth -= vv == ")"
+                if depth == 0:
+                    break
+            t = T("fn")
+        return t
+
+    def struct_body(self, packed):
+        fields = []
+        if not self.accept("}"):
+            while True:
+                fields.append(self.type())
+                if self.accept("}"):
+                    break
+                self.expect(",")
+        return T("s", fields=fields, packed=packed)
+
+    def value(self, ty):
+        """a value of type ty: ('ssa', name) or ('const', ...)"""
+        k, v = self.next()
+        if k == "local":
+            return ("ssa", v)
+        if k == "num":
+            if ty.kind == "f":
+                return ("f", parse_float(v, ty))
+            return ("i", int(v, 0))
+        if k == "word":
+            if v in ("true", "false"):
+                return ("i", 1 if v == "true" else 0)
+            if v in ("undef", "poison", "zeroinitializer", "null"):
+                return ("zero",)
+            if v == "splat":
+                self.expect("(")
+                et = self.type()
+                e = self.value(et)
+                self.expect(")")
+                return ("vec", [e] * ty.n)
+            if v in ("getelementptr", "bitcast", "ptrtoint", "inttoptr", "addrspacecast"):
+                raise Refuse("constant expression %s" % v)
+        if k == "glob":
+            return ("glob", v)
+        if v == "<":
+            elems = []
+            while True:
+                et = self.type()
+                elems.append(self.value(et))
+                if self.accept(">"):
+                    break
+                self.expect(",")
+            return ("vec", elems)
+        raise Refuse("value %r" % (v,))
+
+    def typed(self):
+        t = self.type()
+        self.skip_attrs()
+        return t, self.value(t)
+
+    def skip_attrs(self):
+        while True:
+            k, v = self.peek()
+            if k == "word" and v in ("noundef", "nonnull", "nocapture", "readonly", "writeonly", "readnone",
+                                     "signext", "zeroext", "inreg", "noalias", "immarg", "returned", "nofree",
+                                     "nnan", "ninf", "nsz", "arcp", "contract", "afn", "reassoc", "fast",
+                                     "dead_on_unwind", "writable", "nneg"):
+                self.next()
+            elif k == "word" and v in ("align", "dereferenceable", "dereferenceable_or_null"):
+                self.next()
+                if self.accept("("):
+                    self.next()
+                    self.expect(")")
+                else:
+                    self.next()
+            elif k == "word" and v in ("sret", "byval", "elementtype"):
+                self.next()
+                self.expect("(")
+                self.type()
+                self.expect(")")
+            else:
+                return
+
+
+def parse_float(v, ty):
+    import struct
+    if v.lower().startswith("0x"):
+        bits = int(v, 16)
+        if ty.bits == 16:
+            # 0xH.... is half; LLVM prints a half's bits as 0xHxxxx (lexed as word)
+            return struct.unpack("<e", struct.pack("<H", bits & 0xffff))[0]
+        return struct.unpack("<d", struct.pack("<Q", bits))[0]
+    return float(v)
+
+
+# ---- reading the module ------------------------------------------------------------------
+
+
+class Inst:
+    def __init__(self, name, op, line):
+        self.name, self.op, self.line = name, op, line
+
+
+def read_module(text, symbol):
+    types = {}
+    lines = text.split("\n")
+    # named struct types, in order (later ones may use earlier ones)
+    pending = []
+    for ln in lines:
+        m = re.match(r'^(%[-a-zA-Z$._0-9"]+|%"[^"]*") = type (.*)$', ln)
+        if m:
+            pending.append((m.group(1), m.group(2)))
+    for _ in range(len(pending) + 1):
+        left = []
+        for name, body in pending:
+            if body.strip() == "opaque":
+                types[name] = T("opaque")
+                continue
+            try:
+                types[name] = P(lex(body), types).type()
+            except Refuse:
+                left.append((name, body))
+        if not left:
+            break
+        pending = left
+    start = None
+    for i, ln in enumerate(lines):
+        if ln.startswith("define ") and re.search(r"@%s\(" % re.escape(symbol), ln):
+            start = i
+            break
+    if start is None:
+        raise Refuse("no function %s in the IR" % symbol)
+    blocks, cur, order = {}, None, []
+    params = re.findall(r"(%[0-9A-Za-z_.]+)[,)]", lines[start].split("@" + symbol, 1)[1])
+    first = True
+    nexti = 0
+    for ln in lines[start + 1:]:
+        if ln.startswith("}"):
+            break
+        s = ln.split(";", 1)[0].rstrip() if not ln.lstrip().startswith(";") else ""
+        if not s.strip():
+            continue
+        m = re.match(r"^([-a-zA-Z$._0-9]+):", s)
+        if m:
+            cur = "%" + m.group(1)
+            blocks[cur] = []
+            order.append(cur)
+            first = False
+            continue
+        if cur is None:
+            # an unnamed entry block takes the next number after the arguments
+            cur = "%%%d" % len(params) if all(re.fullmatch(r"%\d+", x) for x in params) else "%entry"
+            blocks[cur] = []
+            order.append(cur)
+        s = s.strip()
+        s = re.sub(r",\s*!\S+ !\S+", "", s)  # attached metadata
+        s = re.sub(r",\s*!\S+ !\S+", "", s)
+        m = re.match(r"^(%[-a-zA-Z$._0-9]+) = (.*)$", s)
+        name, rest = (m.group(1), m.group(2)) if m else (None, s)
+        blocks[cur].append((name, rest))
+    return types, params, blocks, order
+
+
+# ---- the translator ------------------------------------------------------------------------
+# ferry_call's layout (ferry_metal_abi.h), in bytes
+CALL_BUFFERS = 0
+CALL_TEXTURES = 8 * 31
+CALL_SAMPLERS = CALL_TEXTURES + 8 * 128
+CALL_FETCH = CALL_SAMPLERS + 8 * 16
+CALL_UINTS = CALL_FETCH + 8                    # vertex_id ... amplification_id (11)
+CALL_POSITION = CALL_UINTS + 4 * 11
+CALL_POINT = CALL_POSITION + 16
+CALL_GRID = CALL_POINT + 8
+CALL_STAGE_IN = CALL_GRID + 4 * 24
+CALL_TGMEM = (CALL_STAGE_IN + 4 * 64 + 7) // 8 * 8
+GRID_EXPR = ["gl_GlobalInvocationID", "gl_WorkGroupID", "gl_LocalInvocationID", "gl_WorkGroupSize",
+             "pc.grid", "gl_NumWorkGroups", None]
+
+NARROW_MASK = {1: "1u", 8: "0xffu", 16: "0xffffu"}
+
+
+def gtype(t):
+    k = t.kind
+    if k == "i":
+        if t.bits == 1:
+            return "bool"
+        if t.bits <= 32:
+            return "uint"
+        if t.bits == 64:
+            return "uint64_t"
+        raise Refuse("i%d" % t.bits)
+    if k == "f":
+        if t.bits == 64:
+            raise Refuse("double")
+        return "float"
+    if k == "v":
+        if t.n < 2 or t.n > 4:
+            raise Refuse("vector of %d" % t.n)
+        e = gtype(t.elem)
+        return {"bool": "bvec", "uint": "uvec", "uint64_t": "u64vec", "float": "vec"}[e] + str(t.n)
+    raise Refuse("value of type %r" % t)
+
+
+def ibits(t):
+    return t.bits if t.kind == "i" else t.elem.bits if t.kind == "v" and t.elem.kind == "i" else None
+
+
+class Ptr:
+    def __init__(self, base, off):
+        self.base, self.off = base, off   # base: ('call',) ('buf', i) ('tgm', n) ('tga', id) ('priv', k)
+
+
+class Gen:
+    def __init__(self, types, params, blocks, order):
+        self.types, self.params, self.blocks, self.order = types, params, blocks, order
+        self.vals = {}     # ssa name -> (type, glsl var) or Ptr or ('callfield', offset)
+        self.decls = []
+        self.body = []
+        self.bufs = set()
+        self.tgm = set()
+        self.tga = {}
+        self.priv = {}
+        self.uses_barrier = False
+        self.uses_i64 = False
+        self.nvar = 0
+        self.phis = {}     # block -> [(name, type, [(val, pred)])]
+        self.blockid = {b: i for i, b in enumerate(order)}
+
+    def var(self, t, name=None):
+        self.nvar += 1
+        v = "v%d" % self.nvar
+        self.decls.append("%s %s;" % (gtype(t), v))
+        if "64" in gtype(t):
+            self.uses_i64 = True
+        return v
+
+    def pvar(self):
+        self.nvar += 1
+        v = "o%d" % self.nvar
+        self.decls.append("int %s;" % v)
+        return v
+
+    # -- operands --
+    def const(self, t, c):
+        if c[0] == "zero":
+            if t.kind == "v":
+                return "%s(%s)" % (gtype(t), self.const(t.elem, ("zero",)))
+            return {"bool": "false", "uint": "0u", "uint64_t": "uint64_t(0)", "float": "0.0"}[gtype(t)]
+        if c[0] == "i":
+            g = gtype(t)
+            if g == "bool":
+                return "true" if c[1] & 1 else "false"
+            if g == "uint64_t":
+                return "uint64_t(%dul)" % (c[1] & 0xffffffffffffffff)
+            return "%du" % (c[1] & ((1 << t.bits) - 1))
+        if c[0] == "f":
+            x = c[1]
+            if x != x:
+                return "uintBitsToFloat(0x7fc00000u)"
+            if x in (float("inf"), float("-inf")):
+                return "uintBitsToFloat(%s)" % ("0x7f800000u" if x > 0 else "0xff800000u")
+            return repr(float(x)).replace("e", "e") if "e" in repr(x) else "%r" % x
+        if c[0] == "vec":
+            return "%s(%s)" % (gtype(t), ", ".join(self.const(t.elem, e) for e in c[1]))
+        raise Refuse("constant %r" % (c,))
+
+    def operand(self, t, v):
+        if v[0] == "ssa":
+            x = self.vals.get(v[1])
+            if x is None:
+                raise Refuse("value %s used before it is known" % v[1])
+            if isinstance(x, Ptr) or isinstance(x, tuple) and x[0] == "callfield":
+                raise Refuse("pointer used as a value")
+            return x[1]
+        if t.kind == "p":
+            raise Refuse("constant pointer")
+        return self.const(t, v)
+
+    def pointer(self, v):
+        if v[0] != "ssa":
+            raise Refuse("pointer constant %r" % (v,))
+        x = self.vals.get(v[1])
+        if isinstance(x, Ptr):
+            return x
+        if isinstance(x, tuple) and x[0] == "callfield":
+            return Ptr(("call",), x[1])
+        raise Refuse("unknown pointer %s" % v[1])
+
+    def ioff(self, t, v):
+        """an index operand as a GLSL int"""
+        if v[0] == "i":
+            n = v[1]
+            if t.bits < 64 and n >= 1 << (t.bits - 1):
+                n -= 1 << t.bits
+            return str(n)
+        if v[0] == "zero":
+            return "0"
+        x = self.operand(t, v)
+        if t.bits == 64:
+            return "int(%s)" % x
+        return self.sx(x, t.bits)
+
+    # -- integers --
+    def sx(self, x, bits, vec=None):
+        if bits == 1:
+            return "(%s ? -1 : 0)" % x
+        if bits == 32:
+            return ("ivec%d(%s)" % (vec, x)) if vec else "int(%s)" % x
+        if bits == 64:
+            return ("i64vec%d(%s)" % (vec, x)) if vec else "int64_t(%s)" % x
+        return ("bitfieldExtract(ivec%d(%s), 0, %d)" % (vec, x, bits)) if vec else \
+            "bitfieldExtract(int(%s), 0, %d)" % (x, bits)
+
+    def mask(self, x, t):
+        b = ibits(t)
+        if b in NARROW_MASK and b != 1:
+            return "(%s & %s)" % (x, NARROW_MASK[b])
+        return x
+
+    def emit(self, s):
+        self.body.append("        " + s)
+
+    # -- memory --
+    def word(self, base, idx):
+        k = base[0]
+        if k == "buf":
+            self.bufs.add(base[1])
+            return "b%d.w[%s]" % (base[1], idx)
+        if k == "tgm":
+            self.tgm.add(base[1])
+            return "tgm%d[%s]" % (base[1], idx)
+        if k == "tga":
+            return "tga%d[%s]" % (base[1], idx)
+        if k == "priv":
+            return "pv%d[%s]" % (base[1], idx)
+        raise Refuse("memory %r" % (base,))
+
+    def addr(self, p):
+        if p.base[0] == "buf":
+            return "(%s + int(pc.bias[%s]))" % (p.off, self.bufslot(p.base[1]))
+        return "(%s)" % p.off
+
+    def bufslot(self, i):
+        self.bufs.add(i)
+        return "BIAS%d" % i
+
+    def load_scalar(self, t, p, extra=0):
+        a = self.addr(p) if not extra else "(%s + %d)" % (self.addr(p), extra)
+        w = lambda d: self.word(p.base, "(%s + %d) >> 2" % (a, d) if d else "%s >> 2" % a)
+        if t.kind == "i" and t.bits == 32:
+            return w(0)
+        if t.kind == "f" and t.bits == 32:
+            return "uintBitsToFloat(%s)" % w(0)
+        if t.kind == "i" and t.bits == 64:
+            self.uses_i64 = True
+            return "packUint2x32(uvec2(%s, %s))" % (w(0), w(4))
+        if t.kind == "i" and t.bits in (8, 1):
+            x = "bitfieldExtract(%s, (%s & 3) * 8, 8)" % (w(0), a)
+            return "(%s != 0u)" % x if t.bits == 1 else x
+        if t.kind == "i" and t.bits == 16:
+            return "bitfieldExtract(%s, (%s & 2) * 8, 16)" % (w(0), a)
+        if t.kind == "f" and t.bits == 16:
+            return "unpackHalf2x16(bitfieldExtract(%s, (%s & 2) * 8, 16)).x" % (w(0), a)
+        raise Refuse("load of %r" % t)
+
+    def store_scalar(self, t, p, x, extra=0):
+        a = self.addr(p) if not extra else "(%s + %d)" % (self.addr(p), extra)
+        wi = lambda d: "(%s + %d) >> 2" % (a, d) if d else "%s >> 2" % a
+        shared = p.base[0] != "priv"
+        if t.kind == "i" and t.bits == 32:
+            self.emit("%s = %s;" % (self.word(p.base, wi(0)), x))
+        elif t.kind == "f" and t.bits == 32:
+            self.emit("%s = floatBitsToUint(%s);" % (self.word(p.base, wi(0)), x))
+        elif t.kind == "i" and t.bits == 64:
+            self.uses_i64 = True
+            self.emit("{ uvec2 h = unpackUint2x32(%s); %s = h.x; %s = h.y; }" %
+                      (x, self.word(p.base, wi(0)), self.word(p.base, wi(4))))
+        elif t.kind in ("i", "f") and t.bits in (1, 8, 16):
+            bits = 8 if t.bits == 1 else t.bits
+            if t.kind == "f":
+                val = "(packHalf2x16(vec2(%s, 0.0)) & 0xffffu)" % x
+            elif t.bits == 1:
+                val = "(%s ? 1u : 0u)" % x
+            else:
+                val = x
+            sh = "(uint(%s & %d) * 8u)" % (a, 3 if bits == 8 else 2)
+            m = "(%s << %s)" % ("0xffu" if bits == 8 else "0xffffu", sh)
+            w = self.word(p.base, wi(0))
+            if shared:
+                self.emit("atomicAnd(%s, ~%s); atomicOr(%s, (%s << %s) & %s);" % (w, m, w, val, sh, m))
+            else:
+                self.emit("%s = (%s & ~%s) | ((%s << %s) & %s);" % (w, w, m, val, sh, m))
+        else:
+            raise Refuse("store of %r" % t)
+
+    def load(self, t, p):
+        if p.base[0] == "call":
+            return self.call_field(t, p)
+        if t.kind == "p":
+            raise Refuse("a pointer kept in memory")
+        if t.kind == "v":
+            es = size_of(t.elem)
+            return "%s(%s)" % (gtype(t), ", ".join(self.load_scalar(t.elem, p, k * es) for k in range(t.n)))
+        return self.load_scalar(t, p)
+
+    def store(self, t, p, x):
+        if p.base[0] == "call":
+            raise Refuse("store into the call record")
+        if t.kind == "v":
+            es = size_of(t.elem)
+            tmp = self.var(t)
+            self.emit("%s = %s;" % (tmp, x))
+            for k in range(t.n):
+                self.store_scalar(t.elem, p, "%s[%d]" % (tmp, k), k * es)
+            return
+        self.store_scalar(t, p, x)
+
+    def call_field(self, t, p):
+        try:
+            off = int(p.off)
+        except ValueError:
+            raise Refuse("a computed place in the call record")
+        if t.kind == "p":
+            if CALL_BUFFERS <= off < CALL_TEXTURES and off % 8 == 0:
+                return Ptr(("buf", off // 8), "0")
+            if CALL_TGMEM <= off < CALL_TGMEM + 16 * 8 and off % 8 == 0:
+                return Ptr(("tgm", (off - CALL_TGMEM) // 8), "0")
+            raise Refuse("a texture, sampler or vertex input in a kernel")
+        if CALL_GRID <= off < CALL_GRID + 4 * 24:
+            g, c = divmod((off - CALL_GRID) // 4, 3)
+            e = GRID_EXPR[g] if g < len(GRID_EXPR) else None
+            if g == 6 and c == 0 and t.kind == "i" and t.bits == 32:
+                return "gl_LocalInvocationIndex"
+            if e is None:
+                raise Refuse("grid value %d" % g)
+            if t.kind == "i" and t.bits == 32:
+                return "uint(%s[%d])" % (e, c)
+            if t.kind == "v" and t.elem.kind == "i" and t.elem.bits == 32 and t.n <= 3 - c:
+                return "uvec%d(%s)" % (t.n, ", ".join("uint(%s[%d])" % (e, c + k) for k in range(t.n)))
+            if t.kind == "i" and t.bits == 64:
+                return "packUint2x32(uvec2(uint(%s[%d]), uint(%s[%d])))" % (e, c, e, c + 1)
+        raise Refuse("call record field at %d" % off)
+
+    def gep(self, line):
+        pr = P(lex(line), self.types)
+        pr.accept("inbounds")
+        if pr.peek()[1] == "nuw" or pr.peek()[1] == "nusw":
+            pr.next()
+        st = pr.type()
+        pr.expect(",")
+        pt, pv = pr.typed()
+        base = self.pointer(pv)
+        const, terms = 0, []
+        t = st
+        first = True
+        while pr.accept(","):
+            it = pr.type()
+            pr.skip_attrs()
+            iv = pr.value(it)
+            if first:
+                es = alloc_size(t)
+                first = False
+            elif t.kind == "s":
+                if iv[0] != "i":
+                    raise Refuse("struct index")
+                const += field_offset(t, iv[1])
+                t = t.fields[iv[1]]
+                continue
+            elif t.kind in ("a", "v"):
+                t = t.elem
+                es = alloc_size(t)
+            else:
+                raise Refuse("gep into %r" % t)
+            if iv[0] in ("i", "zero"):
+                n = 0 if iv[0] == "zero" else iv[1]
+                if it.bits < 64 and n >= 1 << (it.bits - 1):
+                    n -= 1 << it.bits
+                if n >= 1 << 63:
+                    n -= 1 << 64
+                const += n * es
+            else:
+                terms.append("%s * %d" % (self.ioff(it, iv), es))
+        if base.base[0] == "call":
+            if terms:
+                raise Refuse("a computed place in the call record")
+            return Ptr(base.base, str(int(base.off) + const))
+        parts = [] if base.off == "0" else [base.off]
+        parts += terms
+        if const or not parts:
+            parts.append(str(const))
+        expr = " + ".join("(%s)" % x for x in parts)
+        if not terms and base.off == "0":
+            return Ptr(base.base, str(const))
+        v = self.pvar()
+        self.emit("%s = %s;" % (v, expr))
+        return Ptr(base.base, v)
+
+    # -- one instruction --
+    def inst(self, name, rest, block):
+        words = rest.split(None, 1)
+        op = words[0]
+        args = words[1] if len(words) > 1 else ""
+        for flag in ("nuw ", "nsw ", "exact ", "disjoint ", "nneg ", "fast ", "nnan ", "ninf ", "nsz ", "arcp ",
+                     "contract ", "afn ", "reassoc ", "samesign "):
+            while args.startswith(flag):
+                args = args[len(flag):]
+        if op == "tail" or op == "musttail" or op == "notail":
+            return self.inst(name, args, block)
+        if op in ("add", "sub", "mul", "udiv", "sdiv", "urem", "srem", "shl", "lshr", "ashr", "and", "or", "xor",
+                  "fadd", "fsub", "fmul", "fdiv", "frem"):
+            pr = P(lex(args), self.types)
+            t = pr.type()
+            a = self.operand(t, pr.value(t))
+            pr.expect(",")
+            b = self.operand(t, pr.value(t))
+            return self.binop(name, op, t, a, b)
+        if op == "fneg":
+            pr = P(lex(args), self.types)
+            t, v = pr.typed()
+            return self.define(name, t, "(-%s)" % self.operand(t, v))
+        if op == "freeze":
+            pr = P(lex(args), self.types)
+            t, v = pr.typed()
+            if t.kind == "p":
+                self.vals[name] = self.pointer(v)
+                return
+            return self.define(name, t, self.operand(t, v))
+        if op in ("icmp", "fcmp"):
+            pr = P(lex(args), self.types)
+            pred = pr.next()[1]
+            t = pr.type()
+            av, _ = pr.value(t), pr.expect(",")
+            bv = pr.value(t)
+            if t.kind == "p" or t.kind == "v" and t.elem.kind == "p":
+                raise Refuse("comparing pointers")
+            a, b = self.operand(t, av), self.operand(t, bv)
+            rt = T("v", n=t.n, elem=I1) if t.kind == "v" else I1
+            return self.define(name, rt, self.compare(op, pred, t, a, b))
+        if op == "select":
+            pr = P(lex(args), self.types)
+            ct, cv = pr.typed()
+            pr.expect(",")
+            t, av = pr.typed()
+            pr.expect(",")
+            _, bv = pr.typed()
+            if t.kind == "p":
+                pa, pb = self.pointer(av), self.pointer(bv)
+                if pa.base != pb.base:
+                    raise Refuse("choosing between memories")
+                c = self.operand(ct, cv)
+                o = self.pvar()
+                self.emit("%s = %s ? (%s) : (%s);" % (o, c, pa.off, pb.off))
+                self.vals[name] = Ptr(pa.base, o)
+                return
+            c, a, b = self.operand(ct, cv), self.operand(t, av), self.operand(t, bv)
+            if ct.kind == "v":
+                return self.define(name, t, "mix(%s, %s, %s)" % (b, a, c))
+            return self.define(name, t, "(%s ? %s : %s)" % (c, a, b))
+        if op in ("zext", "sext", "trunc", "fptoui", "fptosi", "uitofp", "sitofp", "fpext", "fptrunc", "bitcast"):
+            m = re.match(r"^(.*) to (.*)$", args)
+            pr = P(lex(m.group(1)), self.types)
+            st, sv = pr.typed()
+            dt = P(lex(m.group(2)), self.types).type()
+            if op == "bitcast" and st.kind == "p":
+                self.vals[name] = self.pointer(sv)
+                return
+            return self.define(name, dt, self.convert(op, st, dt, self.operand(st, sv)))
+        if op in ("ptrtoint", "inttoptr", "addrspacecast"):
+            if op == "addrspacecast":
+                m = re.match(r"^(.*) to (.*)$", args)
+                pr = P(lex(m.group(1)), self.types)
+                st, sv = pr.typed()
+                self.vals[name] = self.pointer(sv)
+                return
+            raise Refuse(op)
+        if op == "extractelement":
+            pr = P(lex(args), self.types)
+            vt, vv = pr.typed()
+            pr.expect(",")
+            it, iv = pr.typed()
+            idx = str(iv[1]) if iv[0] == "i" else "0" if iv[0] == "zero" else self.ioff(it, iv)
+            return self.define(name, vt.elem, "%s[%s]" % (self.operand(vt, vv), idx))
+        if op == "insertelement":
+            pr = P(lex(args), self.types)
+            vt, vv = pr.typed()
+            pr.expect(",")
+            et, ev = pr.typed()
+            pr.expect(",")
+            it, iv = pr.typed()
+            idx = str(iv[1]) if iv[0] == "i" else "0" if iv[0] == "zero" else self.ioff(it, iv)
+            v = self.var(vt)
+            self.emit("%s = %s; %s[%s] = %s;" % (v, self.operand(vt, vv), v, idx, self.operand(et, ev)))
+            self.vals[name] = (vt, v)
+            return
+        if op == "shufflevector":
+            pr = P(lex(args), self.types)
+            at, av = pr.typed()
+            pr.expect(",")
+            _, bv = pr.typed()
+            pr.expect(",")
+            mt = pr.type()
+            mv = pr.value(mt)
+            a = self.operand(at, av)
+            b = self.operand(at, bv) if bv[0] != "zero" else None
+            if mv[0] == "zero":
+                idx = [0] * mt.n
+            else:
+                idx = [e[1] if e[0] == "i" else 0 for e in mv[1]]
+            rt = T("v", n=mt.n, elem=at.elem)
+            comps = []
+            for i in idx:
+                if i < at.n:
+                    comps.append("%s[%d]" % (a, i))
+                else:
+                    comps.append("%s[%d]" % (b, i - at.n) if b else self.const(at.elem, ("zero",)))
+            return self.define(name, rt, "%s(%s)" % (gtype(rt), ", ".join(comps)))
+        if op == "getelementptr":
+            self.vals[name] = self.gep(args)
+            return
+        if op == "load":
+            pr = P(lex(args), self.types)
+            pr.accept("volatile")
+            t = pr.type()
+            pr.expect(",")
+            _, pv = pr.typed()
+            p = self.pointer(pv)
+            x = self.load(t, p)
+            if isinstance(x, Ptr):
+                self.vals[name] = x
+                return
+            return self.define(name, t, x)
+        if op == "store":
+            pr = P(lex(args), self.types)
+            pr.accept("volatile")
+            t, v = pr.typed()
+            pr.expect(",")
+            _, pv = pr.typed()
+            if t.kind == "p":
+                raise Refuse("a pointer kept in memory")
+            self.store(t, self.pointer(pv), self.operand(t, v))
+            return
+        if op == "alloca":
+            pr = P(lex(args), self.types)
+            t = pr.type()
+            n = 1
+            if pr.accept(","):
+                if pr.peek()[1] != "align":
+                    ct, cv = pr.typed()
+                    if cv[0] != "i":
+                        raise Refuse("alloca of a computed size")
+                    n = cv[1]
+            k = len(self.priv)
+            self.priv[k] = (alloc_size(t) * n + 3) // 4
+            self.vals[name] = Ptr(("priv", k), "0")
+            return
+        if op == "atomicrmw":
+            return self.atomic(name, args)
+        if op == "cmpxchg":
+            return self.cmpxchg(name, args)
+        if op == "fence":
+            self.emit("memoryBarrier();")
+            return
+        if op == "phi":
+            pr = P(lex(args), self.types)
+            t = pr.type()
+            if t.kind == "p":
+                raise Refuse("a pointer phi")
+            v = self.var(t)
+            self.vals[name] = (t, v)
+            return
+        if op == "call":
+            return self.call(name, args)
+        if op in ("br", "switch", "ret", "unreachable"):
+            return self.terminator(op, args, block)
+        raise Refuse("instruction %s" % op)
+
+    def define(self, name, t, expr):
+        v = self.var(t)
+        self.emit("%s = %s;" % (v, expr))
+        self.vals[name] = (t, v)
+
+    def binop(self, name, op, t, a, b):
+        g = gtype(t)
+        bits = ibits(t)
+        vec = t.n if t.kind == "v" else None
+        if op[0] == "f":
+            if op == "frem":
+                return self.define(name, t, "(%s - %s * trunc(%s / %s))" % (a, b, a, b))
+            sym = {"fadd": "+", "fsub": "-", "fmul": "*", "fdiv": "/"}[op]
+            return self.define(name, t, "(%s %s %s)" % (a, sym, b))
+        if bits == 1:
+            if op in ("and", "mul"):
+                e = "(%s && %s)" % (a, b) if not vec else "not(equal(uvec%d(%s) & uvec%d(%s), uvec%d(0)))" % (
+                    vec, a, vec, b, vec)
+            elif op == "or":
+                e = "(%s || %s)" % (a, b) if not vec else "not(equal(uvec%d(%s) | uvec%d(%s), uvec%d(0)))" % (
+                    vec, a, vec, b, vec)
+            elif op in ("xor", "add", "sub"):
+                e = "(%s != %s)" % (a, b) if not vec else "notEqual(%s, %s)" % (a, b)
+            else:
+                raise Refuse("i1 %s" % op)
+            return self.define(name, t, e)
+        if op in ("add", "sub", "mul", "shl"):
+            sym = {"add": "+", "sub": "-", "mul": "*", "shl": "<<"}[op]
+            return self.define(name, t, self.mask("(%s %s %s)" % (a, sym, b), t))
+        if op in ("and", "or", "xor"):
+            sym = {"and": "&", "or": "|", "xor": "^"}[op]
+            return self.define(name, t, "(%s %s %s)" % (a, sym, b))
+        if op in ("udiv", "urem", "lshr"):
+            sym = {"udiv": "/", "urem": "%", "lshr": ">>"}[op]
+            return self.define(name, t, "(%s %s %s)" % (a, sym, b))
+        sa, sb = self.sx(a, bits, vec), self.sx(b, bits, vec)
+        if op == "sdiv":
+            e = "%s(%s / %s)" % (g, sa, sb)
+        elif op == "srem":
+            e = "%s(%s - (%s / %s) * %s)" % (g, sa, sa, sb, sb)
+        else:  # ashr
+            e = "%s(%s >> %s)" % (g, sa, b)
+        return self.define(name, t, self.mask(e, t))
+
+    def compare(self, op, pred, t, a, b):
+        vec = t.n if t.kind == "v" else None
+        if op == "fcmp":
+            if pred in ("true", "false"):
+                return ("bvec%d(%s)" % (vec, pred)) if vec else pred
+            base = pred[1:]
+            fn = {"eq": "equal", "ne": "notEqual", "lt": "lessThan", "le": "lessThanEqual", "gt": "greaterThan",
+                  "ge": "greaterThanEqual"}
+            sym = {"eq": "==", "ne": "!=", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}
+            if pred in ("ord", "uno"):
+                if vec:
+                    e = "not(or(isnan(%s), isnan(%s)))" % (a, b)  # refined below
+                    raise Refuse("vector ord/uno")
+                e = "(!isnan(%s) && !isnan(%s))" % (a, b)
+                return e if pred == "ord" else "!%s" % e
+            if vec:
+                raise Refuse("vector fcmp") if pred[0] == "u" and base != "ne" else None
+                return "%s(%s, %s)" % (fn[base], a, b)
+            e = "(%s %s %s)" % (a, sym[base], b)
+            if pred[0] == "u" and base != "ne":
+                e = "(%s || isnan(%s) || isnan(%s))" % (e, a, b)
+            if pred == "one":
+                e = "(%s && !isnan(%s) && !isnan(%s))" % (e, a, b)
+            return e
+        bits = ibits(t)
+        if pred in ("eq", "ne"):
+            if vec:
+                return "%s(%s, %s)" % ("equal" if pred == "eq" else "notEqual", a, b)
+            return "(%s %s %s)" % (a, "==" if pred == "eq" else "!=", b)
+        signed = pred[0] == "s"
+        if bits == 1:
+            a, b = "uint(%s)" % a, "uint(%s)" % b
+            if signed:
+                pred = {"slt": "ugt", "sle": "uge", "sgt": "ult", "sge": "ule"}[pred]
+                signed = False
+        if signed:
+            a, b = self.sx(a, bits, vec), self.sx(b, bits, vec)
+        base = pred[1:]
+        if vec:
+            fn = {"lt": "lessThan", "le": "lessThanEqual", "gt": "greaterThan", "ge": "greaterThanEqual"}[base]
+            return "%s(%s, %s)" % (fn, a, b)
+        sym = {"lt": "<", "le": "<=", "gt": ">", "ge": ">="}[base]
+        return "(%s %s %s)" % (a, sym, b)
+
+    def convert(self, op, st, dt, x):
+        sg, dg = gtype(st), gtype(dt)
+        vec = st.n if st.kind == "v" else None
+        sb, db = ibits(st), ibits(dt)
+        if op == "zext":
+            if sb == 1:
+                return "%s(%s)" % (dg, x)
+            return "%s(%s)" % (dg, x)
+        if op == "sext":
+            if sb == 1:
+                return self.mask("%s(%s(%s) * %s)" % (dg, dg, x, ("uint64_t(-1)" if db == 64 else "0xffffffffu")),
+                                 dt) if not vec else self.mask("%s(%s) * %s(0xffffffffu)" % (dg, x, dg), dt)
+            if db == 64:
+                return "%s(%s)" % (dg, self.sx(x, sb, vec).replace("int(", "int64_t(", 1) if sb == 32 else
+                                   "%s(%s)" % ("i64vec%d" % vec if vec else "int64_t", self.sx(x, sb, vec)))
+            return self.mask("%s(%s)" % (dg, self.sx(x, sb, vec)), dt)
+        if op == "trunc":
+            if db == 1:
+                return "((%s & %s(1)) != %s(0))" % (x, sg, sg) if not vec else "notEqual(%s & %s(1), %s(0))" % (
+                    x, sg, sg)
+            return self.mask("%s(%s)" % (dg, x), dt)
+        if op == "fptoui":
+            return self.mask("%s(%s)" % (dg, x), dt) if db != 64 else "%s(%s)" % (dg, x)
+        if op == "fptosi":
+            it = ("ivec%d" % vec if vec else "int") if db != 64 else ("i64vec%d" % vec if vec else "int64_t")
+            return self.mask("%s(%s(%s))" % (dg, it, x), dt)
+        if op == "uitofp":
+            return "%s(%s)" % (dg, x)
+        if op == "sitofp":
+            return "%s(%s)" % (dg, self.sx(x, sb, vec))
+        if op in ("fpext", "fptrunc"):
+            if op == "fptrunc" and dt.kind == "f" and dt.bits == 16:
+                return "unpackHalf2x16(packHalf2x16(vec2(%s, 0.0))).x" % x
+            return "%s(%s)" % (dg, x)
+        if op == "bitcast":
+            if sg == dg and size_of(st) == size_of(dt):
+                return x
+            if st.kind == "f" and st.bits == 32 and db == 32:
+                return "floatBitsToUint(%s)" % x
+            if sb == 32 and dt.kind == "f" and dt.bits == 32 and not vec:
+                return "uintBitsToFloat(%s)" % x
+            if st.kind == "v" and dt.kind == "v" and st.n == dt.n:
+                if st.elem.kind == "f" and st.elem.bits == 32 and ibits(dt) == 32:
+                    return "floatBitsToUint(%s)" % x
+                if ibits(st) == 32 and dt.elem.kind == "f" and dt.elem.bits == 32:
+                    return "uintBitsToFloat(%s)" % x
+            if st.kind == "f" and st.bits == 16 and db == 16:
+                return "(packHalf2x16(vec2(%s, 0.0)) & 0xffffu)" % x
+            if sb == 16 and dt.kind == "f" and dt.bits == 16:
+                return "unpackHalf2x16(%s).x" % x
+            if sb == 64 and st.kind == "i" and dt.kind == "v" and dt.n == 2 and ibits(dt) == 32:
+                return "unpackUint2x32(%s)" % x
+            if st.kind == "v" and st.n == 2 and ibits(st) == 32 and db == 64 and dt.kind == "i":
+                return "packUint2x32(%s)" % x
+            if st.kind == "v" and st.n == 2 and st.elem.kind == "f" and st.elem.bits == 32 and db == 64:
+                return "packUint2x32(floatBitsToUint(%s))" % x
+            if sb == 64 and dt.kind == "v" and dt.n == 2 and dt.elem.kind == "f" and dt.elem.bits == 32:
+                return "uintBitsToFloat(unpackUint2x32(%s))" % x
+            raise Refuse("bitcast %r to %r" % (st, dt))
+        raise Refuse(op)
+
+    FN1 = {"sqrt": "sqrt", "fabs": "abs", "floor": "floor", "ceil": "ceil", "trunc": "trunc", "rint": "roundEven",
+           "nearbyint": "roundEven", "roundeven": "roundEven", "exp2": "exp2", "log2": "log2", "exp": "exp",
+           "log": "log", "sin": "sin", "cos": "cos", "tan": "tan", "asin": "asin", "acos": "acos", "atan": "atan",
+           "sinh": "sinh", "cosh": "cosh", "tanh": "tanh", "asinh": "asinh", "acosh": "acosh", "atanh": "atanh"}
+    FN2 = {"minnum": "min", "maxnum": "max", "minimum": "min", "maximum": "max", "pow": "pow", "atan2": "atan",
+           "minimumnum": "min", "maximumnum": "max"}
+
+    def call(self, name, args):
+        m = re.match(r"^(?:(?:fast|nnan|ninf|nsz|arcp|contract|afn|reassoc|ccc|fastcc|spir_func) )*"
+                     r"(.*?)\s*(@[-a-zA-Z$._0-9]+)\((.*)\)(.*)$", args)
+        if not m:
+            raise Refuse("call %s" % args[:60])
+        rtype_s, fname, argstr = m.group(1), m.group(2)[1:], m.group(3)
+        rtype_s = re.sub(r"\b(noundef|nonnull|zeroext|signext|inreg|noalias|fastcc|spir_func)\b", "", rtype_s).strip()
+        rt = P(lex(rtype_s), self.types).type() if rtype_s else T("void")
+        pr = P(lex(argstr), self.types)
+        ops = []
+        while not pr.at_end():
+            t = pr.type()
+            pr.skip_attrs()
+            ops.append((t, pr.value(t)))
+            if not pr.accept(","):
+                break
+        base = re.sub(r"\.(v\d+)?[fi]\d+$|\.p0$|\.(v\d+)?[fi]\d+\.[a-z0-9.]+$", "", fname)
+        base = re.sub(r"\.(v\d+)?(f|i)\d+.*$", "", base)
+        if fname.startswith("llvm."):
+            b = fname[5:].split(".")[0]
+            if b in ("lifetime", "assume", "experimental", "dbg", "invariant", "var", "annotation", "sideeffect"):
+                return
+            vals = [self.operand(t, v) if t.kind != "p" else None for t, v in ops]
+            if b in ("fmuladd", "fma"):
+                return self.define(name, rt, "fma(%s, %s, %s)" % tuple(vals))
+            if b == "round":
+                return self.define(name, rt, "(sign(%s) * floor(abs(%s) + 0.5))" % (vals[0], vals[0]))
+            if b in self.FN1:
+                return self.define(name, rt, "%s(%s)" % (self.FN1[b], vals[0]))
+            if b in self.FN2:
+                return self.define(name, rt, "%s(%s, %s)" % (self.FN2[b], vals[0], vals[1]))
+            if b == "copysign":
+                return self.define(name, rt, "(abs(%s) * mix(%s(1.0), %s(-1.0), lessThan(%s, %s(0.0))))" % (
+                    vals[0], gtype(rt), gtype(rt), vals[1], gtype(rt)) if rt.kind == "v" else
+                    "(%s < 0.0 || (%s == 0.0 && (floatBitsToUint(%s) >> 31) != 0u) ? -abs(%s) : abs(%s))" % (
+                        vals[1], vals[1], vals[1], vals[0], vals[0]))
+            if b in ("smin", "smax", "umin", "umax"):
+                bits = ibits(rt)
+                vec = rt.n if rt.kind == "v" else None
+                f = b[1:]
+                if b[0] == "s":
+                    return self.define(name, rt, self.mask("%s(%s(%s, %s))" % (
+                        gtype(rt), f, self.sx(vals[0], bits, vec), self.sx(vals[1], bits, vec)), rt))
+                return self.define(name, rt, "%s(%s, %s)" % (f, vals[0], vals[1]))
+            if b == "abs":
+                bits = ibits(rt)
+                vec = rt.n if rt.kind == "v" else None
+                return self.define(name, rt, self.mask("%s(abs(%s))" % (gtype(rt), self.sx(vals[0], bits, vec)), rt))
+            if b == "ctpop" and ibits(rt) == 32:
+                return self.define(name, rt, "%s(bitCount(%s))" % (gtype(rt), vals[0]))
+            if b == "ctlz" and ibits(rt) == 32 and rt.kind == "i":
+                return self.define(name, rt, "uint(31 - findMSB(%s))" % vals[0])
+            if b == "cttz" and ibits(rt) == 32 and rt.kind == "i":
+                return self.define(name, rt, "(%s == 0u ? 32u : uint(findLSB(%s)))" % (vals[0], vals[0]))
+            if b == "bitreverse" and ibits(rt) == 32:
+                return self.define(name, rt, "bitfieldReverse(%s)" % vals[0])
+            if b in ("memcpy", "memmove", "memset"):
+                return self.mem_intrinsic(b, ops)
+            raise Refuse("call to %s" % fname)
+        if fname == "__ferry_barrier":
+            self.uses_barrier = True
+            f = ops[0][1]
+            flags = f[1] if f[0] == "i" else 3
+            fence = []
+            if flags & 1:
+                fence.append("memoryBarrierBuffer();")
+            if flags & 2:
+                fence.append("memoryBarrierShared();")
+            self.emit(" ".join(fence + ["barrier();"]))
+            return
+        if fname == "__ferry_tg_alloc":
+            size = ops[0][1]
+            ident = ops[2][1]
+            if size[0] != "i" or ident[0] != "i":
+                raise Refuse("threadgroup memory of a computed size")
+            self.tga[ident[1]] = max(self.tga.get(ident[1], 0), (size[1] + 3) // 4)
+            self.vals[name] = Ptr(("tga", ident[1]), "0")
+            return
+        libm = {"sinf": "sin", "cosf": "cos", "tanf": "tan", "asinf": "asin", "acosf": "acos", "atanf": "atan",
+                "sinhf": "sinh", "coshf": "cosh", "tanhf": "tanh", "expf": "exp", "exp2f": "exp2", "logf": "log",
+                "log2f": "log2", "sqrtf": "sqrt", "fabsf": "abs", "floorf": "floor", "ceilf": "ceil",
+                "truncf": "trunc", "rintf": "roundEven", "asinhf": "asinh", "acoshf": "acosh", "atanhf": "atanh"}
+        if fname in libm:
+            return self.define(name, rt, "%s(%s)" % (libm[fname], self.operand(*ops[0])))
+        if fname in ("powf", "atan2f", "fminf", "fmaxf"):
+            f = {"powf": "pow", "atan2f": "atan", "fminf": "min", "fmaxf": "max"}[fname]
+            return self.define(name, rt, "%s(%s, %s)" % (f, self.operand(*ops[0]), self.operand(*ops[1])))
+        if fname == "log10f":
+            return self.define(name, rt, "(log2(%s) * 0.30102999566)" % self.operand(*ops[0]))
+        if fname == "fmodf":
+            a, b = self.operand(*ops[0]), self.operand(*ops[1])
+            return self.define(name, rt, "(%s - %s * trunc(%s / %s))" % (a, b, a, b))
+        raise Refuse("call to %s" % fname)
+
+    def mem_intrinsic(self, b, ops):
+        n = ops[2][1]
+        if n[0] != "i" or n[1] % 4 or n[1] > 1024:
+            raise Refuse("%s of %r bytes" % (b, n))
+        dst = self.pointer(ops[0][1])
+        if b == "memset":
+            v = ops[1][1]
+            if v[0] not in ("i", "zero") or (v[0] == "i" and v[1] != 0):
+                raise Refuse("memset to a value")
+            for k in range(0, n[1], 4):
+                self.store_scalar(I32, dst, "0u", k)
+            return
+        src = self.pointer(ops[1][1])
+        tmp = self.var(I32)
+        for k in range(0, n[1], 4):
+            self.emit("%s = %s;" % (tmp, self.load_scalar(I32, src, k)))
+            self.store_scalar(I32, dst, tmp, k)
+
+    def atomic(self, name, args):
+        pr = P(lex(args), self.types)
+        pr.accept("volatile")
+        opn = pr.next()[1]
+        _, pv = pr.typed()
+        pr.expect(",")
+        t, v = pr.typed()
+        p = self.pointer(pv)
+        if not (t.kind == "i" and t.bits == 32 or t.kind == "f" and t.bits == 32 and opn == "xchg"):
+            raise Refuse("atomic on %r" % t)
+        if p.base[0] not in ("buf", "tgm", "tga"):
+            raise Refuse("atomic on private memory")
+        w = self.word(p.base, "%s >> 2" % self.addr(p))
+        x = self.operand(t, v)
+        if t.kind == "f":
+            x = "floatBitsToUint(%s)" % x
+        fn = {"add": "atomicAdd", "sub": "atomicAdd", "and": "atomicAnd", "or": "atomicOr", "xor": "atomicXor",
+              "xchg": "atomicExchange", "umin": "atomicMin", "umax": "atomicMax", "min": "atomicMin",
+              "max": "atomicMax"}.get(opn)
+        if not fn:
+            raise Refuse("atomicrmw %s" % opn)
+        if opn == "sub":
+            x = "(0u - %s)" % x
+        if opn in ("min", "max"):
+            e = "uint(%s(%s, int(%s)))" % (fn, w.replace("w[", "w[", 1), x)
+            raise Refuse("signed atomic min/max")
+        e = "%s(%s, %s)" % (fn, w, x)
+        if t.kind == "f":
+            e = "uintBitsToFloat(%s)" % e
+        self.define(name, t, e)
+
+    def cmpxchg(self, name, args):
+        pr = P(lex(args), self.types)
+        pr.accept("weak")
+        pr.accept("volatile")
+        _, pv = pr.typed()
+        pr.expect(",")
+        t, cv = pr.typed()
+        pr.expect(",")
+        _, nv = pr.typed()
+        if not (t.kind == "i" and t.bits == 32):
+            raise Refuse("cmpxchg on %r" % t)
+        p = self.pointer(pv)
+        w = self.word(p.base, "%s >> 2" % self.addr(p))
+        c, n = self.operand(t, cv), self.operand(t, nv)
+        old = self.var(I32)
+        self.emit("%s = atomicCompSwap(%s, %s, %s);" % (old, w, c, n))
+        st = T("s", fields=[I32, I1], packed=False)
+        self.vals[name] = ("pair", old, "(%s == %s)" % (old, c))
+
+    def extractvalue(self, name, args):
+        pr = P(lex(args), self.types)
+        t, v = pr.typed()
+        pr.expect(",")
+        i = int(pr.next()[1])
+        x = self.vals.get(v[1]) if v[0] == "ssa" else None
+        if not (isinstance(x, tuple) and x[0] == "pair"):
+            raise Refuse("extractvalue")
+        if i == 0:
+            self.vals[name] = (I32, x[1])
+        else:
+            self.define(name, I1, x[2])
+
+    def moves(self, src, dst):
+        """the phi assignments for an edge, as one statement"""
+        moves = []
+        for (pname, pt, incoming) in self.phis.get(dst, []):
+            for val, pred in incoming:
+                if pred == src:
+                    moves.append((self.vals[pname][1], pt, val))
+        if not moves:
+            return ""
+        out = []
+        for k, (dvar, pt, val) in enumerate(moves):
+            out.append("%s t%d = %s;" % (gtype(pt), k, self.operand(pt, val)))
+        for k, (dvar, pt, val) in enumerate(moves):
+            out.append("%s = t%d;" % (dvar, k))
+        return "{ " + " ".join(out) + " }"
+
+    def terminator(self, op, args, block):
+        if op in ("ret", "unreachable"):
+            self.term[block] = ("ret",)
+            return
+        if op == "br":
+            if args.startswith("label"):
+                dst = args.split()[1]
+                self.term[block] = ("br", [(None, dst, self.moves(block, dst))])
+                return
+            pr = P(lex(args), self.types)
+            ct, cv = pr.typed()
+            pr.expect(",")
+            pr.expect("label")
+            a = pr.next()[1]
+            pr.expect(",")
+            pr.expect("label")
+            b = pr.next()[1]
+            c = self.operand(ct, cv)
+            self.term[block] = ("br", [(c, a, self.moves(block, a)), (None, b, self.moves(block, b))])
+            return
+        if op == "switch":
+            m = re.match(r"^(.*?), label (%[-a-zA-Z$._0-9]+) \[(.*)\]$", args.strip(), re.S)
+            pr = P(lex(m.group(1)), self.types)
+            t, v = pr.typed()
+            x = self.operand(t, v)
+            arms = []
+            for cm in re.finditer(r"(i\d+) (-?\d+|true|false), label (%[-a-zA-Z$._0-9]+)", m.group(3)):
+                val = {"true": 1, "false": 0}.get(cm.group(2))
+                val = int(cm.group(2)) if val is None else val
+                arms.append(("(%s == %s)" % (x, self.const(t, ("i", val))), cm.group(3),
+                             self.moves(block, cm.group(3))))
+            arms.append((None, m.group(2), self.moves(block, m.group(2))))
+            self.term[block] = ("br", arms)
+            return
+
+    def run(self):
+        if len(self.params) != 1:
+            raise Refuse("a wrapper with %d arguments" % len(self.params))
+        self.vals[self.params[0]] = ("callfield", 0)
+        self.term, self.code = {}, {}
+        # phis first, so every edge knows its moves
+        for b in self.order:
+            for name, rest in self.blocks[b]:
+                if rest.startswith("phi "):
+                    pr = P(lex(rest[4:]), self.types)
+                    t = pr.type()
+                    inc = []
+                    while True:
+                        pr.expect("[")
+                        val = pr.value(t)
+                        pr.expect(",")
+                        pred = pr.next()[1]
+                        pr.expect("]")
+                        inc.append((val, pred))
+                        if not pr.accept(","):
+                            break
+                    self.phis.setdefault(b, []).append((name, t, inc))
+        for b in self.order:
+            for name, rest in self.blocks[b]:
+                if rest.startswith("phi "):
+                    t = [p for p in self.phis[b] if p[0] == name][0][1]
+                    if t.kind == "p":
+                        raise Refuse("a pointer phi")
+                    self.vals[name] = (t, self.var(t))
+        # values are declared at the top, so visit blocks in an order where
+        # each value is seen before its uses: the IR's order is a dominance order
+        for b in self.order:
+            self.body = []
+            for name, rest in self.blocks[b]:
+                if rest.startswith("phi "):
+                    continue
+                if rest.startswith("extractvalue "):
+                    self.extractvalue(name, rest[len("extractvalue "):])
+                    continue
+                self.inst(name, rest, b)
+            if b not in self.term:
+                raise Refuse("a block with no end")
+            self.code[b] = [ln.strip() for ln in self.body]
+
+    # -- control flow ------------------------------------------------------------------
+    def succs(self, b):
+        t = self.term[b]
+        return [] if t[0] == "ret" else [arm[1] for arm in t[1]]
+
+    def analyse(self):
+        """reverse postorder, dominators, loop headers and merge nodes"""
+        entry = self.order[0]
+        seen, post = set(), []
+
+        def dfs(b):
+            stack = [(b, iter(self.succs(b)))]
+            seen.add(b)
+            while stack:
+                n, it = stack[-1]
+                for s in it:
+                    if s not in seen:
+                        seen.add(s)
+                        stack.append((s, iter(self.succs(s))))
+                        break
+                else:
+                    post.append(n)
+                    stack.pop()
+        dfs(entry)
+        rpo = list(reversed(post))
+        num = {b: i for i, b in enumerate(rpo)}
+        preds = {b: [] for b in rpo}
+        for b in rpo:
+            for s in self.succs(b):
+                preds[s].append(b)
+        idom = {entry: entry}
+        changed = True
+        while changed:
+            changed = False
+            for b in rpo[1:]:
+                ps = [p for p in preds[b] if p in idom]
+                new = ps[0]
+                for p in ps[1:]:
+                    x, y = p, new
+                    while x != y:
+                        while num[x] > num[y]:
+                            x = idom[x]
+                        while num[y] > num[x]:
+                            y = idom[y]
+                    new = x
+                if idom.get(b) != new:
+                    idom[b] = new
+                    changed = True
+
+        def dominates(a, b):
+            while True:
+                if a == b:
+                    return True
+                if b == entry:
+                    return False
+                b = idom[b]
+        headers, fwd = set(), {b: 0 for b in rpo}
+        for b in rpo:
+            for s in self.succs(b):
+                if num[s] <= num[b]:
+                    if not dominates(s, b):
+                        raise Refuse("control flow that isn't structured (an irreducible loop)")
+                    headers.add(s)
+                else:
+                    fwd[s] += 1
+        children = {b: [] for b in rpo}
+        for b in rpo[1:]:
+            children[idom[b]].append(b)
+        self.rpo_num, self.headers, self.children = num, headers, children
+        self.merge = {b for b in rpo if fwd[b] >= 2}
+
+    def structured(self):
+        """Ramsey's "Beyond Relooper" (2022): a reducible control flow graph
+        as nested blocks and loops; GLSL has no labelled break, so a jump out
+        of more than one of them sets jt to the target and breaks out step
+        by step."""
+        self.analyse()
+        out = []
+        self.nframe = 0
+
+        def emit(depth, s):
+            out.append("    " * (depth + 1) + s)
+
+        def jump(ctx, depth, frame):
+            kind, fid, _ = frame
+            if ctx and ctx[0] is frame:
+                emit(depth, "continue;" if kind == "loop" else "break;")
+            else:
+                emit(depth, "jt = %d; break;" % fid)
+
+        def branch(x, y, mv, ctx, depth):
+            if mv:
+                emit(depth, mv)
+            if y in self.headers and self.rpo_num[y] <= self.rpo_num[x]:
+                for f in ctx:
+                    if f[0] == "loop" and f[2] == y:
+                        return jump(ctx, depth, f)
+                raise Refuse("a jump to a loop from outside it")
+            if y in self.merge:
+                for f in ctx:
+                    if f[0] == "block" and f[2] == y:
+                        return jump(ctx, depth, f)
+                raise Refuse("a jump to a join from outside its block")
+            do_tree(y, ctx, depth)
+
+        def after(ctx, depth):
+            """after a block or loop closes, inside ctx: pass on a jump further out"""
+            if not ctx:
+                return
+            kind, fid, _ = ctx[0]
+            emit(depth, "if (jt != 0) { if (jt == %d) { jt = 0; %s } else break; }" %
+                 (fid, "continue;" if kind == "loop" else "break;"))
+
+        def node_within(x, ys, ctx, depth):
+            if not ys:
+                for ln in self.code[x]:
+                    emit(depth, ln)
+                t = self.term[x]
+                if t[0] == "ret":
+                    emit(depth, "return;")
+                    return
+                arms = t[1]
+                if len(arms) == 1:
+                    branch(x, arms[0][1], arms[0][2], ctx, depth)
+                    return
+                for k, (cond, y, mv) in enumerate(arms):
+                    if cond is not None:
+                        emit(depth, ("if (%s) {" if k == 0 else "} else if (%s) {") % cond)
+                    else:
+                        emit(depth, "} else {")
+                    branch(x, y, mv, ctx, depth + 1)
+                emit(depth, "}")
+                return
+            y0, rest = ys[0], ys[1:]
+            self.nframe += 1
+            frame = ("block", self.nframe, y0)
+            emit(depth, "do {")
+            node_within(x, rest, [frame] + ctx, depth + 1)
+            emit(depth, "} while (false);")
+            after(ctx, depth)
+            do_tree(y0, ctx, depth)
+
+        def do_tree(x, ctx, depth):
+            ys = sorted([c for c in self.children[x] if c in self.merge], key=lambda c: -self.rpo_num[c])
+            if x in self.headers:
+                self.nframe += 1
+                frame = ("loop", self.nframe, x)
+                emit(depth, "for (;;) {")
+                node_within(x, ys, [frame] + ctx, depth + 1)
+                emit(depth + 1, "break;")
+                emit(depth, "}")
+                after(ctx, depth)
+            else:
+                node_within(x, ys, ctx, depth)
+
+        do_tree(self.order[0], [], 0)
+        return out
+
+    def glsl(self):
+        body = self.structured()
+        out = ["#version 450"]
+        if self.uses_i64:
+            out.append("#extension GL_ARB_gpu_shader_int64 : require")
+        out.append("layout(local_size_x_id = 0, local_size_y_id = 1, local_size_z_id = 2) in;")
+        bufs = sorted(self.bufs)
+        for i in bufs:
+            out.append("layout(std430, set = 0, binding = %d) buffer B%d { uint w[]; } b%d;" % (i, i, i))
+        out.append("layout(push_constant) uniform PC { uvec3 grid; uint pad; uint bias[%d]; } pc;" % max(1, len(bufs)))
+        for n in sorted(self.tgm):
+            out.append("layout(constant_id = %d) const uint TGM%d = 1u;" % (3 + n, n))
+            out.append("shared uint tgm%d[TGM%d];" % (n, n))
+        for k, words in sorted(self.tga.items()):
+            out.append("shared uint tga%d[%d];" % (k, words))
+        for i, i2 in enumerate(bufs):
+            out.append("#define BIAS%d %d" % (i2, i))
+        out.append("void main() {")
+        for k, words in sorted(self.priv.items()):
+            out.append("    uint pv%d[%d];" % (k, max(1, words)))
+        out += ["    " + d for d in self.decls]
+        out.append("    int jt = 0;")
+        if not self.uses_barrier:
+            out.append("    if (any(greaterThanEqual(gl_GlobalInvocationID, pc.grid))) return;")
+        out += body
+        out.append("}")
+        return "\n".join(out) + "\n"
+
+
+def translate(ir_text, symbol):
+    types, params, blocks, order = read_module(ir_text, symbol)
+    g = Gen(types, params, blocks, order)
+    g.run()
+    info = {"buffers": sorted(g.bufs), "tgmem": sorted(g.tgm), "barrier": g.uses_barrier,
+            "int64": g.uses_i64}
+    return g.glsl(), info
+
+
+def main(argv):
+    if len(argv) < 5 or argv[3] != "-o":
+        sys.stderr.write("usage: ferry-gpuc SHADER.clcpp SYMBOL -o OUT.spv\n")
+        return 1
+    src, symbol, out = argv[1], argv[2], argv[4]
+    with tempfile.TemporaryDirectory(prefix="ferry-gpuc-") as tmp:
+        if src.endswith(".ll"):
+            ir_path = src
+        else:
+            clang = find_tool(["clang", "clang-18", "clang-19", "clang-17"])
+            msl = find_msl_dir()
+            if not clang or not msl:
+                sys.stderr.write("ferry-gpuc: clang or Ferry's Metal headers aren't installed\n")
+                return 2
+            ir_path = os.path.join(tmp, "shader.ll")
+            r = subprocess.run([clang] + CLANG_FLAGS + ["-O2", "-I", msl, "-S", "-emit-llvm", src, "-o", ir_path],
+                               capture_output=True, text=True)
+            if r.returncode:
+                sys.stderr.write(r.stderr)
+                return 2
+        with open(ir_path) as fh:
+            ir = fh.read()
+        try:
+            text, info = translate(ir, symbol)
+        except Refuse as e:
+            sys.stderr.write("ferry-gpuc: %s stays on the processor: %s\n" % (symbol, e))
+            return 2
+        except Exception as e:  # a gap in the translator: the processor runs it
+            sys.stderr.write("ferry-gpuc: %s stays on the processor: %s: %s\n" % (symbol, type(e).__name__, e))
+            return 2
+        glsl_path = os.path.join(tmp, "shader.comp")
+        with open(glsl_path, "w") as fh:
+            fh.write(text)
+        if os.environ.get("FERRY_GPUC_KEEP"):
+            with open(os.environ["FERRY_GPUC_KEEP"], "w") as fh:
+                fh.write(text)
+        glslang = find_tool(["glslangValidator", "glslang"])
+        if not glslang:
+            sys.stderr.write("ferry-gpuc: glslangValidator isn't installed (package glslang-tools)\n")
+            return 2
+        r = subprocess.run([glslang, "-V", "--target-env", "vulkan1.1", "-S", "comp", glsl_path, "-o", out],
+                           capture_output=True, text=True)
+        if r.returncode:
+            sys.stderr.write("ferry-gpuc: %s didn't build for the GPU:\n%s%s" % (symbol, r.stdout, r.stderr))
+            return 2
+    with open(out + ".json", "w") as fh:
+        json.dump(info, fh)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

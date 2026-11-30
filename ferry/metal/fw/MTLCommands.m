@@ -913,6 +913,7 @@ static void set_vstride(struct mtl_draw_state *st, NSUInteger stride, NSUInteger
     struct mtl_bindings _b;
     size_t _tglen[16];
     id<MTLBuffer> _bufs[FERRY_MAX_BUFFERS];
+    size_t _bytes[FERRY_MAX_BUFFERS];   /* the length of setBytes: data */
 }
 @end
 
@@ -940,7 +941,10 @@ static void set_vstride(struct mtl_draw_state *st, NSUInteger stride, NSUInteger
 }
 - (void)setBytes:(const void *)bytes length:(NSUInteger)n atIndex:(NSUInteger)i
 {
-    if (i < FERRY_MAX_BUFFERS) keep_buf(&_bufs[i], nil);
+    if (i < FERRY_MAX_BUFFERS) {
+        keep_buf(&_bufs[i], nil);
+        _bytes[i] = n;
+    }
     bind_bytes(_cb, &_b, bytes, n, i);
 }
 - (void)setBuffer:(id<MTLBuffer>)b offset:(NSUInteger)o atIndex:(NSUInteger)i
@@ -998,6 +1002,15 @@ static void set_vstride(struct mtl_draw_state *st, NSUInteger stride, NSUInteger
     d.grid[1] = (unsigned)grid.height;
     d.grid[2] = (unsigned)grid.depth;
     d.nonuniform = nonuniform;
+    for (int i = 0; i < FERRY_MAX_BUFFERS; i++) {
+        if (_bufs[i]) {
+            d.bbase[i] = [_bufs[i] contents];
+            d.blen[i] = [_bufs[i] length];
+        } else if (_b.buffers[i]) {
+            d.bbase[i] = _b.buffers[i];
+            d.blen[i] = _bytes[i];
+        }
+    }
     if (d.tpg[0] * d.tpg[1] * d.tpg[2] > _ps->_maxThreads)
         mtl_log("a dispatch asks for %u threads a threadgroup, more than its pipeline's %lu",
                 d.tpg[0] * d.tpg[1] * d.tpg[2], (unsigned long)_ps->_maxThreads);
