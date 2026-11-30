@@ -661,7 +661,7 @@ NSDictionary *FFileAttributes(NSString *path, NSError **error)
             : (st.st_mode & S_IFMT) == S_IFBLK   ? NSURLFileResourceTypeBlockSpecial
             : (st.st_mode & S_IFMT) == S_IFSOCK  ? NSURLFileResourceTypeSocket
                                                  : NSURLFileResourceTypeUnknown;
-    else if (IS(NSURLTypeIdentifierKey) || IS(NSURLLocalizedTypeDescriptionKey)) {
+    else if (IS(NSURLTypeIdentifierKey) || IS(NSURLLocalizedTypeDescriptionKey) || IS(NSURLContentTypeKey)) {
         /* AppKit's NSWorkspace knows the types, when the program has AppKit */
         Class ws = NSClassFromString(@"NSWorkspace");
         id shared = ws ? [ws performSelector:@selector(sharedWorkspace)] : nil;
@@ -671,6 +671,11 @@ NSDictionary *FFileAttributes(NSString *path, NSError **error)
         if (IS(NSURLLocalizedTypeDescriptionKey))
             v = shared ? [shared performSelector:@selector(localizedDescriptionForType:) withObject:uti]
                        : dir ? @"Folder" : @"Document";
+        else if (IS(NSURLContentTypeKey)) {
+            /* macOS 11's key: the type itself, a UTType (UniformTypeIdentifiers) */
+            Class ut = NSClassFromString(@"UTType");
+            v = ut ? [ut performSelector:@selector(typeWithIdentifier:) withObject:uti] : nil;
+        }
         else
             v = uti;
     }

@@ -440,7 +440,17 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
 {
     NSString *name = [self nibName];
     if (!name) {
-        fprintf(stderr, "ferry: a %s has no view and no nib to load one from\n", object_getClassName(self));
+        /* with no nib, a plain empty view, as macOS 14 and later make
+         * (freemac 1.280: CodeEdit's text view controller calls super first) */
+        NSView *v = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 480, 272)];
+        /* placed by the constraints an app puts on it, without a fixed
+         * frame of its own to break them: CodeEdit pins its find panel
+         * controller's view to the edges of its text view controller's
+         * without turning off the autoresizing mask, and on a Mac the view
+         * fills it */
+        [v setTranslatesAutoresizingMaskIntoConstraints:NO];
+        [self setView:v];
+        [v release];
         return;
     }
     NSString *inStoryboard = _storyboard ? [_storyboard _pathForNibNamed:name] : nil;

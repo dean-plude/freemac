@@ -1,0 +1,8 @@
+Task.sleep(for:) wakes: true, after 50 ms or more: true
+ContinuousClock.sleep(until:) wakes: true
+NSLock.withLock: 3
+DispatchData: 11 bytes, "hello world", from 6: "world"
+received on a queue: [1, 2, 3]
+text storage: "func greet", delegate told 1 time(s), coloured true
+editor keeps its width: 750, minimap 127 at 622
+exit=0

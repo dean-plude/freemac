@@ -40,7 +40,7 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
     NSMutableArray *_managers;
     id _delegate;
     NSInteger _editing, _change;
-    BOOL _pending;
+    BOOL _pending, _processing;
     NSTextStorageEditActions _mask;
     NSRange _edited;
 }
@@ -89,10 +89,17 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
     if (!_editing)
         [self processEditing];
 }
+/* Changes a delegate makes while it is told of the edits (attributes, as
+ * CodeEdit's highlighter sets its colours from textStorage:didProcessEditing:)
+ * join the edits being processed, as on a Mac, instead of starting another
+ * round that tells the delegate again (freemac 1.280: typing in CodeEdit
+ * recursed until its stack ran out). */
 - (void)processEditing
 {
-    if (!_pending)
+    if (!_pending || _processing)
         return;
+    _processing = YES;
+    _editing++;
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     NSRange range = _edited;
     if ([_delegate respondsToSelector:@selector(textStorage:willProcessEditing:range:changeInLength:)])
@@ -107,6 +114,8 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
     if ([_delegate respondsToSelector:@selector(textStorageDidProcessEditing:)])
         [_delegate textStorageDidProcessEditing:did];
     [nc postNotification:did];
+    _editing--;
+    _processing = NO;
     _pending = NO;
     _mask = 0;
     _change = 0;

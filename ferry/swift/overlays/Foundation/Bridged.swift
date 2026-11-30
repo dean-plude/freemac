@@ -733,3 +733,14 @@ extension URL {
         self = url.resolvingSymlinksInPath()
     }
 }
+
+// NSLocking's withLock (macOS 14's SDK), inlined into the programs that use
+// it, as on a Mac (freemac 1.280: CodeEdit's highlighter queue).
+extension NSLocking {
+    @_alwaysEmitIntoClient
+    public func withLock<R>(_ body: () throws -> R) rethrows -> R {
+        self.lock()
+        defer { self.unlock() }
+        return try body()
+    }
+}

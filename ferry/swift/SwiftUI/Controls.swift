@@ -259,18 +259,27 @@ extension Layout {
     }
 }
 
-/// The first of its views that fits: Ferry shows the first.
-public struct ViewThatFits<Content: View>: View, _PrimitiveView {
+/// The first of its views that fits: Ferry shows the first. An app built
+/// for a Mac makes one inline, as a tree of a _SizeFittingRoot (the axes)
+/// and its views, so Ferry's has the same two parts in the same order.
+@frozen public struct ViewThatFits<Content: View>: View, _PrimitiveView {
     public typealias Body = Never
-    let content: Content
-    public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {
-        self.content = content()
+    @usableFromInline var _tree: _VariadicView.Tree<_SizeFittingRoot, Content>
+    @inlinable public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {
+        _tree = .init(_SizeFittingRoot(axes: axes)) { content() }
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
-        let n = cx.resolve(content, at: 0)
+        let n = cx.resolve(_tree.content, at: 0)
         let all = n.flattened
         return all.first ?? n
     }
+}
+
+/// The root of a ViewThatFits: the axes its views must fit along.
+@frozen public struct _SizeFittingRoot: _VariadicView_UnaryViewRoot {
+    public typealias Body = Never
+    @usableFromInline var axes: Axis.Set
+    @inlinable init(axes: Axis.Set) { self.axes = axes }
 }
 
 // ---- bindings to a collection's elements

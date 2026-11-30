@@ -322,6 +322,7 @@ typedef unsigned int NSGlyph;
 + (NSFont *)fontWithName:(NSString *)name matrix:(const CGFloat *)fontMatrix;
 + (NSFont *)systemFontOfSize:(CGFloat)size;
 + (NSFont *)systemFontOfSize:(CGFloat)size weight:(NSFontWeight)weight;
++ (NSFont *)systemFontOfSize:(CGFloat)size weight:(NSFontWeight)weight width:(CGFloat)width;
 + (NSFont *)boldSystemFontOfSize:(CGFloat)size;
 + (NSFont *)preferredFontForTextStyle:(NSFontTextStyle)style options:(NSDictionary *)options;
 + (NSFont *)monospacedSystemFontOfSize:(CGFloat)size weight:(NSFontWeight)weight;

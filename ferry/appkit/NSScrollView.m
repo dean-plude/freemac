@@ -380,6 +380,7 @@ static const CGFloat scroller_width = 15;
     BOOL _tiling;
     NSClipView *_headerClip;   /* shows the document's header view, if it has one */
     NSRulerView *_hRuler, *_vRuler;
+    NSMutableArray *_floating;   /* [view, axis, offset] for each floating subview */
 }
 
 static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize : NSMakeSize(1, 1); }
@@ -487,6 +488,7 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
 }
 - (void)dealloc
 {
+    [_floating release];
     [_clip release];
     [_vertical release];
     [_horizontal release];
@@ -837,9 +839,48 @@ static Class ruler_class;
 }
 - (void)resizeSubviewsWithOldSize:(NSSize)old { [self tile]; }
 
+/* A floating subview lives in the document view but stays put along its
+ * axis as the document scrolls (freemac 1.280: CodeEdit's line-number
+ * gutter floats horizontally). */
+- (void)addFloatingSubview:(NSView *)view forAxis:(NSEventGestureAxis)axis
+{
+    NSView *doc = [_clip documentView];
+    if (!view || !doc)
+        return;
+    if (!_floating)
+        _floating = [[NSMutableArray alloc] init];
+    NSRect f = [view frame];
+    NSRect b = [_clip bounds];
+    CGFloat offset = axis == NSEventGestureAxisHorizontal ? f.origin.x - b.origin.x : f.origin.y - b.origin.y;
+    [_floating addObject:@[ view, @(axis), @(offset) ]];
+    [doc addSubview:view];
+}
+- (void)_placeFloatingSubviews
+{
+    NSRect b = [_clip bounds];
+    for (NSArray *e in [[_floating copy] autorelease]) {
+        NSView *v = [e objectAtIndex:0];
+        if (![v superview]) {
+            [_floating removeObject:e];
+            continue;
+        }
+        NSInteger axis = [[e objectAtIndex:1] integerValue];
+        CGFloat offset = [[e objectAtIndex:2] doubleValue];
+        NSPoint o = [v frame].origin;
+        if (axis == NSEventGestureAxisHorizontal)
+            o.x = b.origin.x + offset;
+        else
+            o.y = b.origin.y + offset;
+        if (!NSEqualPoints(o, [v frame].origin))
+            [v setFrameOrigin:o];
+    }
+}
+
 /* Scroller positions run from the top (vertical) and the left (horizontal). */
 - (void)reflectScrolledClipView:(NSClipView *)clip
 {
+    if (clip == _clip && [_floating count])
+        [self _placeFloatingSubviews];
     if (clip != _clip || _tiling)
         return;
     NSRect d = [_clip documentView] ? [[_clip documentView] frame] : NSZeroRect, b = [_clip bounds];

@@ -133,7 +133,6 @@ final class ResolveContext {
 
     /// The node for a view, here.
     func resolve(_ view: any View) -> RNode {
-        if _traceResolve { _traceType(type(of: view)) }
         let cx = child(String(describing: type(of: view)))
         let node: RNode
         if let p = view as? _PrimitiveView {
@@ -498,50 +497,8 @@ final class Scheduler: NSObject {
     }
 }
 
-// TEMP trace
-nonisolated(unsafe) let _traceResolve = getenv("FERRY_SWIFTUI_TRACE") != nil
-func _shallowName(_ md: UnsafeRawPointer) -> String {
-    let kind = md.load(as: Int.self)
-    func where_(_ p: UnsafeRawPointer) -> String {
-        var info = Dl_info()
-        guard dladdr(p, &info) != 0, let f = info.dli_fname else { return "?" }
-        let name = String(cString: f).split(separator: "/").last.map(String.init) ?? "?"
-        let off = UInt(bitPattern: p) &- UInt(bitPattern: info.dli_fbase)
-        let sym = info.dli_sname.map { String(cString: $0) } ?? ""
-        return "\(name)+0x\(String(off, radix: 16)) \(sym)"
-    }
-    let w1 = UnsafeRawPointer(bitPattern: md.load(fromByteOffset: 8, as: UInt.self))!
-    fputs("[md \(where_(md)) kind \(String(kind, radix: 16)) desc \(where_(w1))]\n", stderr)
-    guard kind == 0x200 || kind == 0x201 || kind == 0x202 else { return "kind \(kind)" }
-    let desc = md.load(fromByteOffset: 8, as: UnsafeRawPointer.self)
-    let rel = desc.load(fromByteOffset: 8, as: Int32.self)
-    return String(cString: (desc + 8 + Int(rel)).assumingMemoryBound(to: CChar.self))
-}
-func _traceType(_ t: Any.Type) {
-    fputs(_describeShallow(unsafeBitCast(t, to: UnsafeRawPointer.self), depth: 0) + "\n", stderr)
-}
-func _describeShallow(_ md: UnsafeRawPointer, depth: Int) -> String {
-    var line = _shallowName(md)
-    let kind = md.load(as: Int.self)
-    guard depth < 6, kind == 0x200 || kind == 0x201 || kind == 0x202 else { return line }
-    let desc = md.load(fromByteOffset: 8, as: UnsafeRawPointer.self)
-    let flags = desc.load(as: UInt32.self)
-    guard flags & 0x80 != 0 else { return line }
-    let params = Int(desc.load(fromByteOffset: 36, as: UInt16.self))
-    let keys = Int(desc.load(fromByteOffset: 40, as: UInt16.self))
-    line += "<"
-    for i in 0..<keys {
-        let a = md.load(fromByteOffset: 16 + 8 * i, as: UnsafeRawPointer.self)
-        if i < params {
-            line += _describeShallow(a, depth: depth + 1) + ", "
-        } else {
-            line += "wt:" + String(UInt(bitPattern: a), radix: 16) + ", "
-        }
-    }
-    return line + ">"
-}
-
-// TEMP dump
+// FERRY_SWIFTUI_DUMP=1: each hosting view's resolved tree and where its
+// views landed, for finding where an app's layout went (freemac 1.280)
 nonisolated(unsafe) let _traceDump = getenv("FERRY_SWIFTUI_DUMP") != nil
 func _dumpTree(_ n: RNode, _ d: Int) {
     let k = String(describing: n.kind).prefix(260).replacingOccurrences(of: "\n", with: " ")

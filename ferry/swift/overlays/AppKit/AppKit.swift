@@ -257,3 +257,123 @@ extension URLResourceValues {
         allValues[URLResourceKey(rawValue: "NSURLEffectiveIconKey")].map { $0 as AnyObject }
     }
 }
+
+// MARK: - properties that invalidate their view (freemac 1.280, CodeEdit)
+
+/// What a view does when an `@Invalidating` property of it changes.
+public protocol NSViewInvalidating {
+    func invalidate(view: NSView)
+}
+
+extension NSView {
+    /// A view's property that, when it changes, asks the view to draw,
+    /// lay out or measure itself again.
+    @propertyWrapper
+    public struct Invalidating<Value: Equatable, InvalidationType: NSViewInvalidating> {
+        var value: Value
+        let invalidations: InvalidationType
+
+        public init(wrappedValue: Value, _ invalidations: InvalidationType) {
+            value = wrappedValue
+            self.invalidations = invalidations
+        }
+
+        @available(*, unavailable, message: "@Invalidating is only for properties of NSView subclasses")
+        public var wrappedValue: Value {
+            get { fatalError() }
+            set { fatalError() }
+        }
+
+        public static subscript<EnclosingSelf: NSView>(
+            _enclosingInstance view: EnclosingSelf,
+            wrapped wrapped: ReferenceWritableKeyPath<EnclosingSelf, Value>,
+            storage storage: ReferenceWritableKeyPath<EnclosingSelf, Invalidating<Value, InvalidationType>>
+        ) -> Value {
+            get { view[keyPath: storage].value }
+            set {
+                let old = view[keyPath: storage].value
+                view[keyPath: storage].value = newValue
+                if old != newValue { view[keyPath: storage].invalidations.invalidate(view: view) }
+            }
+        }
+    }
+
+    /// The kinds of invalidation an `@Invalidating` property can ask for.
+    public enum Invalidations {
+        /// Draw the view again.
+        public struct Display: NSViewInvalidating {
+            public init() {}
+            public func invalidate(view: NSView) { view.needsDisplay = true }
+        }
+        /// Lay the view out again.
+        public struct Layout: NSViewInvalidating {
+            public init() {}
+            public func invalidate(view: NSView) { view.needsLayout = true }
+        }
+        /// Update the view's constraints again.
+        public struct ConstraintsUpdate: NSViewInvalidating {
+            public init() {}
+            public func invalidate(view: NSView) { view.needsUpdateConstraints = true }
+        }
+        /// Measure the view's intrinsic content size again.
+        public struct IntrinsicContentSize: NSViewInvalidating {
+            public init() {}
+            public func invalidate(view: NSView) { view.invalidateIntrinsicContentSize() }
+        }
+        /// Save the view's restorable state again.
+        public struct RestorableState: NSViewInvalidating {
+            public init() {}
+            public func invalidate(view: NSView) { view.invalidateRestorableState() }
+        }
+    }
+}
+
+extension NSViewInvalidating where Self == NSView.Invalidations.Display {
+    @_alwaysEmitIntoClient public static var display: Self { .init() }
+}
+extension NSViewInvalidating where Self == NSView.Invalidations.Layout {
+    @_alwaysEmitIntoClient public static var layout: Self { .init() }
+}
+extension NSViewInvalidating where Self == NSView.Invalidations.ConstraintsUpdate {
+    @_alwaysEmitIntoClient public static var constraints: Self { .init() }
+}
+extension NSViewInvalidating where Self == NSView.Invalidations.IntrinsicContentSize {
+    @_alwaysEmitIntoClient public static var intrinsicContentSize: Self { .init() }
+}
+extension NSViewInvalidating where Self == NSView.Invalidations.RestorableState {
+    @_alwaysEmitIntoClient public static var restorableState: Self { .init() }
+}
+
+// ---- freemac 1.280 (CodeEdit): AppKit's attributes for AttributedString,
+// as Apple's AppKit documentation names them
+
+extension AttributeScopes {
+    public var appKit: AppKitAttributes.Type { AppKitAttributes.self }
+    /// AppKit's own attributes.
+    public struct AppKitAttributes: AttributeScope {
+        /// The color the text is drawn in.
+        public enum ForegroundColorAttribute: AttributedStringKey {
+            public typealias Value = NSColor
+            public static let name = "NSColor"
+        }
+        public let foregroundColor: ForegroundColorAttribute
+        /// The color behind the text.
+        public enum BackgroundColorAttribute: AttributedStringKey {
+            public typealias Value = NSColor
+            public static let name = "NSBackgroundColor"
+        }
+        public let backgroundColor: BackgroundColorAttribute
+        /// The font the text is drawn in.
+        public enum FontAttribute: AttributedStringKey {
+            public typealias Value = NSFont
+            public static let name = "NSFont"
+        }
+        public let font: FontAttribute
+    }
+}
+
+extension AttributeDynamicLookup {
+    public subscript<T: AttributedStringKey>(dynamicMember keyPath: KeyPath<AttributeScopes.AppKitAttributes, T>) -> T {
+        fatalError("an attribute key is a type, not a value")
+    }
+}

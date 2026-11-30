@@ -603,17 +603,27 @@ static void dispatch_write(int fd, struct ddata *data, void *queue, void *handle
 
 /* ---- setup ------------------------------------------------------------------ */
 
+/* -initWithFerryIO: (freemac 1.280), which Swift's DispatchIO(type:fileDescriptor:...) calls after +alloc:
+ * the channel Ferry made takes the place of the empty one */
+static id io_init_with_io(id self, SEL _cmd, id io)
+{
+    (void)_cmd;
+    objc_release(self);
+    return objc_retain(io);
+}
+
 void ferry_dispatch_io_init(void)
 {
     static const struct fmethod data_methods[] = {M("dealloc", "v16@0:8", data_dealloc)};
-    static const struct fmethod io_methods[] = {M("dealloc", "v16@0:8", io_dealloc)};
+    static const struct fmethod io_methods[] = {M("dealloc", "v16@0:8", io_dealloc),
+                                                M("initWithFerryIO:", "@24@0:8@16", io_init_with_io)};
     ferry_objc_make_class(&data_class, &data_meta, &ferry_class_NSObject, "OS_dispatch_data", sizeof(struct ddata),
                           data_methods, 1, NULL, 0, 0);
     ferry_objc_make_class(&data_static_class, &data_static_meta, &ferry_class_NSObject, "OS_dispatch_data_empty",
                           sizeof(struct ddata), ferry_static_rr_methods, ferry_static_rr_count, NULL, 0,
                           RT_STATIC_INSTANCES);
     ferry_objc_make_class(&io_class, &io_meta, &ferry_class_NSObject, "OS_dispatch_io", sizeof(struct dio),
-                          io_methods, 1, NULL, 0, 0);
+                          io_methods, 2, NULL, 0, 0);
     ferry_dispatch_data_empty.isa = &data_static_class;
     ferry_dispatch_data_empty.owner = O_STATIC;
     destructor_free_block.isa = &ferry_block_global;
@@ -625,6 +635,10 @@ void ferry_dispatch_io_init(void)
 #define F(name) {#name, (void *)name}
 const struct ferry_symbol ferry_dispatch_io_symbols[] = {
     {"_dispatch_data_empty", &ferry_dispatch_data_empty},
+    {"OBJC_CLASS_$_OS_dispatch_data", &data_class},
+    {"OBJC_METACLASS_$_OS_dispatch_data", &data_meta},
+    {"OBJC_CLASS_$_OS_dispatch_io", &io_class},
+    {"OBJC_METACLASS_$_OS_dispatch_io", &io_meta},
     {"_dispatch_data_destructor_free", &destructor_free_ptr},
     {"_dispatch_data_destructor_munmap", &destructor_munmap_ptr},
     F(dispatch_data_create), F(dispatch_data_get_size), F(dispatch_data_create_map), F(dispatch_data_create_concat),

@@ -38,15 +38,19 @@ typedef NS_OPTIONS(NSUInteger, NSLayoutFormatOptions) {
 #define NSLayoutConstraintStandardSiblingSpacing 8.0
 #define NSLayoutConstraintStandardSuperviewSpacing 20.0
 
+/* Swift calls these constraint(equalTo:) and the like, as on a Mac, where its
+ * importer would make them constraintEqual(to:), and what they return is no
+ * optional (freemac 1.280) */
+#pragma clang assume_nonnull begin
 @interface NSLayoutAnchor<AnchorType> : NSObject <NSCopying, NSCoding>
-- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor;
-- (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor;
-- (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor;
-- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor constant:(CGFloat)c;
-- (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor constant:(CGFloat)c;
-- (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor constant:(CGFloat)c;
+- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor __attribute__((swift_name("constraint(equalTo:)")));
+- (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor __attribute__((swift_name("constraint(greaterThanOrEqualTo:)")));
+- (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor __attribute__((swift_name("constraint(lessThanOrEqualTo:)")));
+- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor constant:(CGFloat)c __attribute__((swift_name("constraint(equalTo:constant:)")));
+- (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor constant:(CGFloat)c __attribute__((swift_name("constraint(greaterThanOrEqualTo:constant:)")));
+- (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutAnchor<AnchorType> *)anchor constant:(CGFloat)c __attribute__((swift_name("constraint(lessThanOrEqualTo:constant:)")));
 @property (readonly, copy) NSString *name;
-@property (readonly, weak) id item;
+@property (nullable, readonly, weak) id item;
 @property (readonly) BOOL hasAmbiguousLayout;
 @property (readonly) NSArray<NSLayoutConstraint *> *constraintsAffectingLayout;
 @end
@@ -58,18 +62,20 @@ typedef NS_OPTIONS(NSUInteger, NSLayoutFormatOptions) {
 - (NSLayoutDimension *)anchorWithOffsetToAnchor:(NSLayoutYAxisAnchor *)otherAnchor;
 @end
 @interface NSLayoutDimension : NSLayoutAnchor<NSLayoutDimension *>
-- (NSLayoutConstraint *)constraintEqualToConstant:(CGFloat)c;
-- (NSLayoutConstraint *)constraintGreaterThanOrEqualToConstant:(CGFloat)c;
-- (NSLayoutConstraint *)constraintLessThanOrEqualToConstant:(CGFloat)c;
-- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m;
-- (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m;
-- (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m;
-- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m constant:(CGFloat)c;
+- (NSLayoutConstraint *)constraintEqualToConstant:(CGFloat)c __attribute__((swift_name("constraint(equalToConstant:)")));
+- (NSLayoutConstraint *)constraintGreaterThanOrEqualToConstant:(CGFloat)c __attribute__((swift_name("constraint(greaterThanOrEqualToConstant:)")));
+- (NSLayoutConstraint *)constraintLessThanOrEqualToConstant:(CGFloat)c __attribute__((swift_name("constraint(lessThanOrEqualToConstant:)")));
+- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m __attribute__((swift_name("constraint(equalTo:multiplier:)")));
+- (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m __attribute__((swift_name("constraint(greaterThanOrEqualTo:multiplier:)")));
+- (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m __attribute__((swift_name("constraint(lessThanOrEqualTo:multiplier:)")));
+- (NSLayoutConstraint *)constraintEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m constant:(CGFloat)c __attribute__((swift_name("constraint(equalTo:multiplier:constant:)")));
 - (NSLayoutConstraint *)constraintGreaterThanOrEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m
-                                                    constant:(CGFloat)c;
+                                                    constant:(CGFloat)c __attribute__((swift_name("constraint(greaterThanOrEqualTo:multiplier:constant:)")));
 - (NSLayoutConstraint *)constraintLessThanOrEqualToAnchor:(NSLayoutDimension *)anchor multiplier:(CGFloat)m
-                                                 constant:(CGFloat)c;
+                                                 constant:(CGFloat)c __attribute__((swift_name("constraint(lessThanOrEqualTo:multiplier:constant:)")));
 @end
+
+#pragma clang assume_nonnull end
 
 /* firstItem.firstAttribute (relation) secondItem.secondAttribute * multiplier + constant */
 @interface NSLayoutConstraint : NSObject <NSCoding>

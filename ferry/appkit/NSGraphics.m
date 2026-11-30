@@ -793,6 +793,12 @@ const CGFloat NSFontIdentityMatrix[6] = {1, 0, 0, 1, 0, 0};
     snprintf(name, sizeof name, ".AppleSystemUIFont-%s", weight_word(weight));
     return named(name, size > 0 ? size : 13);
 }
+/* The system font at a width (macOS 13): the system face has one width
+ * here, so a width other than standard changes nothing (freemac 1.280). */
++ (NSFont *)systemFontOfSize:(CGFloat)size weight:(NSFontWeight)weight width:(NSFontWidth)width
+{
+    return [self systemFontOfSize:size weight:weight];
+}
 + (NSFont *)boldSystemFontOfSize:(CGFloat)size { return named(".AppleSystemUIFont-Bold", size > 0 ? size : 13); }
 + (NSFont *)monospacedSystemFontOfSize:(CGFloat)size weight:(NSFontWeight)weight
 {

@@ -3396,6 +3396,19 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## CodeEdit edits code (freemac 1.280, Ferry 0.103.0)
+
+CodeEdit 0.3.6, the open source code editor written in Swift and SwiftUI, runs from its official download. Its welcome window opens with its buttons and recent files; Create New File opens the save panel, and the file it makes opens in an editor window with line numbers, a minimap and the find bar. Typed Swift takes its colours as it goes (keywords blue, strings red, types teal), Return indents the next line inside braces, a closing brace steps back out, and Ctrl+S saves the file. What it needed:
+
+- **Sleeps that end.** Swift's concurrency library marks a deadline on the continuous clock by setting the top bit of the time it hands Dispatch. Ferry's dispatch took any such value for a wall-clock time and waited for a moment decades off, so `Task.sleep(for:)` never returned. CodeEdit's syntax highlighter sleeps briefly before each query; its tasks timed out, were cancelled and started again, over and over, until it crashed. Continuous-clock deadlines now count from the monotonic clock.
+- **Dispatch as a Mac-built app calls it.** `DispatchData`, I/O channels reading and writing files, a process's exit as a dispatch source, and a queue as a Combine scheduler, on the Mac's own classes; and `NSLock.withLock`.
+- **Edits made while an edit is processed.** CodeEdit colours text from inside the text storage's delegate, as it is told of the edit. Ferry's text storage took those colour changes as a new edit and told the delegate again, which coloured again, until the stack ran out. They now join the edit being processed, as on a Mac.
+- **Views that keep their size.** CodeEdit asks for its minimap to take 17% of the editor's width at a low priority. Ferry's layout let that pull the editor itself narrower; a view that nothing outside it is tied to now keeps the size it was given.
+- **No return arrows.** Text laid out as one line, as an editor lays out each of its lines, no longer draws a symbol for the line's end.
+- **And smaller pieces:** `ViewThatFits`, a view controller with no view of its own getting an empty one, scroll views' floating subviews, a file's content type from its resource values, ExtensionKit and QuickLookUI as modules, and layout anchors by their Mac names for Swift programs built with Ferry's SDK.
+
+Not there yet: the editor window has no title bar, the project navigator and opening a folder are untried, and Regex and SwiftUI tables, which other parts of CodeEdit use, are still missing pieces. Typing spaces of one's own after the automatic indentation and then a closing brace can crash CodeEdit; that comes from CodeEdit's text view, which moves the cursor the wrong way when it shrinks the spaces (the same code runs on a Mac).
+
 ## TomatoBar from its official download (freemac 1.279, Ferry 0.102.0)
 
 TomatoBar 3.6.1, the Pomodoro timer, now runs from its official release, as a user would download it, and not only built from its source by `ferry/apps/tomatobar.sh`. Its menu bar item opens its panel; the arrows beside each interval change it and it stays changed; the Intervals, Settings and Sounds tabs switch, with the chosen one marked; its switches turn; and Start runs the countdown, shown in the menu bar beside its icon and on the button. It is the first SwiftUI app from a real Mac download to run under Ferry. An app built against a Mac's SwiftUI puts some of SwiftUI's types together itself, in its own code, so Ferry's have to be laid out the same way. What it needed:

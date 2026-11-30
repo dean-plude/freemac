@@ -729,7 +729,7 @@ static void add_attr(PangoAttrList *list, PangoAttribute *a, unsigned start, uns
 
 static uint16_t c16(double v) { return (uint16_t)lround(v * 65535); }
 
-static GLayout *make_layout(NSAttributedString *as, NSRange range)
+static GLayout *make_layout(NSAttributedString *as, NSRange range, BOOL one_paragraph)
 {
     GLayout *l = [[GLayout alloc] init];
     l->source = [as copy];
@@ -755,6 +755,11 @@ static GLayout *make_layout(NSAttributedString *as, NSRange range)
         }
         if (c >= 0xD800 && c < 0xE000)
             c = 0xFFFD;
+        /* in a line, a line break draws nothing and takes no room, as on a
+         * Mac; Pango's single-paragraph mode would draw a return-arrow symbol
+         * (freemac 1.280: the end of every line in CodeEdit's editor) */
+        if (one_paragraph && (c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029 || c == 0x85))
+            c = 0x200B;
         if (c < 0x80) {
             utf8[pos++] = (char)c;
         } else if (c < 0x800) {
@@ -893,7 +898,7 @@ static PangoLayoutLine *pline(GLine *line) { return pango_layout_get_line_readon
 CTLineRef CTLineCreateWithAttributedString(CFAttributedStringRef string)
 {
     NSAttributedString *as = (NSAttributedString *)string;
-    GLayout *l = make_layout(as, NSMakeRange(0, as.length));
+    GLayout *l = make_layout(as, NSMakeRange(0, as.length), YES);
     pango_layout_set_single_paragraph_mode(l->layout, 1);
     GLine *line = make_line(l, 0);
     [l release];
@@ -1138,7 +1143,7 @@ CTLineRef CTLineCreateTruncatedLine(CTLineRef line, double width, CTLineTruncati
     if (token)
         GWarnOnce("a custom truncation token (Ferry always uses …)");
     CFRange r = CTLineGetStringRange(line);
-    GLayout *l = make_layout(LINE->layout->source, NSMakeRange(r.location, r.length));
+    GLayout *l = make_layout(LINE->layout->source, NSMakeRange(r.location, r.length), YES);
     pango_layout_set_single_paragraph_mode(l->layout, 1);
     pango_layout_set_width(l->layout, (int)(width * PANGO_SCALE));
     pango_layout_set_ellipsize(l->layout, type == kCTLineTruncationStart    ? PANGO_ELLIPSIZE_START
@@ -1208,7 +1213,7 @@ static NSRange full_range(GFramesetter *fs, CFRange r)
  * following the paragraph style at its start. */
 static GLayout *frame_layout(GFramesetter *fs, NSRange range, CGFloat width)
 {
-    GLayout *l = make_layout(fs->string, range);
+    GLayout *l = make_layout(fs->string, range, NO);
     GParagraphStyle *style = range.length
                                  ? [fs->string attribute:(id)kCTParagraphStyleAttributeName atIndex:range.location
                                           effectiveRange:NULL]
@@ -1335,7 +1340,7 @@ CTLineRef CTTypesetterCreateLine(CTTypesetterRef typesetter, CFRange stringRange
     GFramesetter *fs = (GFramesetter *)typesetter;
     if (!fs)
         return NULL;
-    GLayout *l = make_layout(fs->string, full_range(fs, stringRange));
+    GLayout *l = make_layout(fs->string, full_range(fs, stringRange), YES);
     pango_layout_set_single_paragraph_mode(l->layout, 1);
     GLine *line = make_line(l, 0);
     [l release];
@@ -1363,7 +1368,7 @@ static CFIndex suggest_break(CTTypesetterRef typesetter, CFIndex start, double w
         end++;
     NSUInteger count = end - (NSUInteger)start;
     if (count > 0 && width > 0 && width < 1e7) {
-        GLayout *l = make_layout(fs->string, NSMakeRange((NSUInteger)start, count));
+        GLayout *l = make_layout(fs->string, NSMakeRange((NSUInteger)start, count), NO);
         pango_layout_set_wrap(l->layout, wrap);
         pango_layout_set_width(l->layout, (int)(width * PANGO_SCALE));
         BOOL wrapped = pango_layout_get_line_count(l->layout) > 1;
