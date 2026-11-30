@@ -100,7 +100,7 @@ struct mtl_fn {
     struct mtl_slots slots;
     unsigned max_threads;
     int waits;                      /* its library calls a quad exchange or a barrier */
-    const char *gpu_src;            /* kernels: the library's shader source, for ferry-gpuc (MTLGpu.c) */
+    const char *gpu_src;            /* the shader source or IR, for ferry-gpuc (MTLGpu.c) */
     const char *gpu_sym;            /* and the wrapper's name in it */
     void *gpu;                      /* MTLGpu.c's state for it */
 };
