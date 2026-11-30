@@ -999,7 +999,7 @@ static void draw_unknown_symbol(NSRect r, CGFloat line)
     [p stroke];
 }
 
-static symbol_drawer symbol_drawer_for(NSString *name)
+static symbol_drawer symbol_drawer_lookup(NSString *name, BOOL variants)
 {
     static NSDictionary *names;
     if (!names)
@@ -1088,6 +1088,8 @@ static symbol_drawer symbol_drawer_for(NSString *name)
             @"square.grid.3x3.fill.square" : [NSValue valueWithPointer:(void *)draw_square_grid_3x3_fill_square],
         } retain];
     symbol_drawer d = (symbol_drawer)[[names objectForKey:name] pointerValue];
+    if (!variants)
+        return d;
     /* a variant Ferry has no drawing of ("gearshape.2", "pin.fill",
      * "bell.badge") is drawn as the symbol it is a variant of, as close as
      * Ferry gets, rather than as a stand-in (freemac 1.283) */
@@ -1102,12 +1104,220 @@ static symbol_drawer symbol_drawer_for(NSString *name)
     return d;
 }
 
+static symbol_drawer symbol_drawer_exact(NSString *name) { return symbol_drawer_lookup(name, NO); }
+static symbol_drawer symbol_drawer_for(NSString *name) { return symbol_drawer_lookup(name, YES); }
+
+/* ---- symbols from the desktop's icon theme (freemac 1.289) ----------------------------
+ *
+ * A symbol Ferry has no drawing of is drawn from the freedesktop icon
+ * theme's symbolic icon for the same idea, where there is one: Adwaita's,
+ * which freemac installs, as a one-colour shape that takes the symbol's
+ * colour as Ferry's own drawings do. The names below pair a symbol's name
+ * (its meaning, as Apple's documentation lists symbols by) with the theme's
+ * icon name; no picture is copied. */
+static const char *const themed_symbols[][2] = {
+    {"sun.max", "weather-clear"}, {"sun.min", "display-brightness"}, {"sun.horizon", "daytime-sunrise"},
+    {"sunrise", "daytime-sunrise"}, {"sunset", "daytime-sunset"}, {"moon", "weather-clear-night"},
+    {"moon.stars", "weather-clear-night"}, {"cloud.sun", "weather-few-clouds"}, {"cloud.moon", "weather-few-clouds-night"},
+    {"cloud.rain", "weather-showers"}, {"cloud.drizzle", "weather-showers-scattered"}, {"cloud.bolt", "weather-storm"},
+    {"cloud.snow", "weather-snow"}, {"snowflake", "weather-snow"}, {"cloud.fog", "weather-fog"}, {"wind", "weather-windy"},
+    {"tornado", "weather-tornado"}, {"safari", "web-browser"}, {"compass.drawing", "web-browser"},
+    {"line.horizontal.3.decrease", "view-sort-descending"}, {"line.3.horizontal.decrease", "view-sort-descending"},
+    {"arrow.up.arrow.down", "view-sort-ascending"}, {"largecircle.fill.circle", "radio-checked"},
+    {"circle.inset.filled", "radio-checked"}, {"checkmark.circle", "emblem-ok"}, {"checkmark.seal", "emblem-ok"},
+    {"checkmark.square", "checkbox-checked"}, {"minus.square", "checkbox-mixed"}, {"trash", "user-trash"},
+    {"magnifyingglass", "system-search"}, {"plus.magnifyingglass", "zoom-in"}, {"minus.magnifyingglass", "zoom-out"},
+    {"1.magnifyingglass", "zoom-original"}, {"text.magnifyingglass", "edit-find-replace"},
+    {"xmark", "window-close"}, {"xmark.octagon", "process-stop"}, {"exclamationmark.octagon", "dialog-error"},
+    {"exclamationmark.triangle", "dialog-warning"}, {"exclamationmark.circle", "dialog-warning"},
+    {"questionmark.circle", "dialog-question"}, {"questionmark", "dialog-question"}, {"lifepreserver", "help-browser"},
+    {"arrow.counterclockwise", "object-rotate-left"}, {"rotate.left", "object-rotate-left"},
+    {"rotate.right", "object-rotate-right"}, {"arrow.uturn.backward", "edit-undo"}, {"arrow.uturn.left", "edit-undo"},
+    {"arrow.uturn.forward", "edit-redo"}, {"arrow.uturn.right", "edit-redo"},
+    {"arrow.triangle.2.circlepath", "emblem-synchronizing"}, {"arrow.2.circlepath", "emblem-synchronizing"},
+    {"arrow.triangle.turn.up.right.diamond", "go-jump"}, {"arrow.up.right.square", "send-to"},
+    {"arrow.up.forward.square", "send-to"}, {"arrow.up.right", "send-to"}, {"arrow.up.forward", "send-to"},
+    {"arrow.up.forward.app", "send-to"}, {"arrow.up.to.line", "go-top"}, {"arrow.down.to.line", "go-bottom"},
+    {"arrow.left", "go-previous"}, {"arrow.backward", "go-previous"}, {"arrow.right", "go-next"},
+    {"arrow.forward", "go-next"}, {"arrow.up", "go-up"}, {"arrow.down", "go-down"},
+    {"arrow.left.to.line", "go-first"}, {"arrow.right.to.line", "go-last"}, {"arrow.down.circle", "folder-download"},
+    {"tray.and.arrow.down", "folder-download"}, {"square.and.arrow.down", "document-save"},
+    {"square.and.arrow.down.on.square", "document-save-as"}, {"square.and.arrow.up.on.square", "send-to"},
+    {"arrow.up.left.and.arrow.down.right", "view-fullscreen"}, {"arrow.down.right.and.arrow.up.left", "view-restore"},
+    {"arrow.up.backward.and.arrow.down.forward", "view-fullscreen"},
+    {"arrow.down.forward.and.arrow.up.backward", "view-restore"}, {"doc.text", "text-x-generic"},
+    {"doc.plaintext", "text-x-generic"}, {"doc.richtext", "format-text-rich"}, {"doc.on.clipboard", "edit-paste"},
+    {"clipboard", "edit-paste"}, {"list.clipboard", "edit-paste"}, {"scissors", "edit-cut"},
+    {"document.on.document", "edit-copy"}, {"plus.square.on.square", "edit-copy"}, {"doc.zipper", "package-x-generic"},
+    {"archivebox", "package-x-generic"}, {"shippingbox", "package-x-generic"}, {"cube", "package-x-generic"},
+    {"printer", "printer"}, {"photo", "image-x-generic"}, {"photo.on.rectangle", "insert-image"},
+    {"camera", "camera-photo"}, {"video", "camera-video"}, {"video.slash", "camera-disabled"},
+    {"web.camera", "camera-web"}, {"mic", "audio-input-microphone"}, {"mic.slash", "microphone-disabled"},
+    {"speaker", "audio-volume-low"}, {"speaker.wave.1", "audio-volume-low"}, {"speaker.wave.2", "audio-volume-medium"},
+    {"speaker.wave.3", "audio-volume-high"}, {"speaker.slash", "audio-volume-muted"},
+    {"speaker.zzz", "audio-volume-muted"}, {"hifispeaker", "audio-speakers"}, {"headphones", "audio-headphones"},
+    {"airpods", "audio-headphones"}, {"play", "media-playback-start"}, {"pause", "media-playback-pause"},
+    {"playpause", "media-playback-start"}, {"stop", "media-playback-stop"}, {"backward", "media-seek-backward"},
+    {"forward", "media-seek-forward"}, {"backward.end", "media-skip-backward"}, {"forward.end", "media-skip-forward"},
+    {"backward.frame", "media-skip-backward"}, {"forward.frame", "media-skip-forward"},
+    {"record.circle", "media-record"}, {"shuffle", "media-playlist-shuffle"}, {"repeat.1", "media-playlist-repeat-song"},
+    {"repeat", "media-playlist-repeat"}, {"eject", "media-eject"}, {"music.note", "audio-x-generic"},
+    {"music.note.list", "audio-x-generic"}, {"waveform", "audio-x-generic"}, {"film", "video-x-generic"},
+    {"captions.bubble", "media-view-subtitles"}, {"tv", "tv"}, {"keyboard", "input-keyboard"},
+    {"computermouse", "input-mouse"}, {"gamecontroller", "input-gaming"}, {"desktopcomputer", "computer"},
+    {"laptopcomputer", "computer"}, {"pc", "computer"}, {"macmini", "computer"}, {"iphone", "phone"},
+    {"ipad", "tablet"}, {"display.2", "video-joined-displays"}, {"rectangle.on.rectangle", "view-mirror"},
+    {"wifi.slash", "network-wireless-offline"}, {"wifi.exclamationmark", "network-wireless-no-route"},
+    {"wifi", "network-wireless"}, {"cable.connector", "network-wired"}, {"bolt.horizontal", "network-wired"},
+    {"server.rack", "network-server"}, {"xserve", "network-server"}, {"bolt", "thunderbolt"},
+    {"battery.100", "battery-full"}, {"battery.100.bolt", "battery-full-charging"}, {"battery.75", "battery-good"},
+    {"battery.50", "battery-good"}, {"battery.25", "battery-low"}, {"battery.0", "battery-empty"},
+    {"power", "system-shutdown"}, {"poweroff", "system-shutdown"}, {"restart", "system-reboot"},
+    {"bell.slash", "notifications-disabled"}, {"person.crop.circle", "avatar-default"},
+    {"person.circle", "avatar-default"}, {"person.3", "system-users"}, {"person.badge.plus", "contact-new"},
+    {"person.crop.rectangle", "x-office-address-book"}, {"envelope.open", "mail-read"}, {"envelope", "mail-unread"},
+    {"paperclip", "mail-attachment"}, {"arrowshape.turn.up.left", "mail-reply-sender"},
+    {"arrowshape.turn.up.left.2", "mail-reply-all"}, {"arrowshape.turn.up.right", "mail-forward"},
+    {"link", "insert-link"}, {"bookmark", "user-bookmarks"}, {"book", "accessories-dictionary"},
+    {"books.vertical", "accessories-dictionary"}, {"calendar", "x-office-calendar"},
+    {"calendar.badge.plus", "appointment-new"}, {"clock", "preferences-system-time"},
+    {"timer", "preferences-system-time"}, {"stopwatch", "preferences-system-time"}, {"alarm", "alarm"},
+    {"hourglass", "content-loading"}, {"ellipsis", "view-more-horizontal"}, {"ellipsis.circle", "view-more-horizontal"},
+    {"line.3.horizontal", "open-menu"}, {"list.number", "view-list-ordered"}, {"list.dash", "view-list"},
+    {"list.bullet.rectangle", "view-list"}, {"checklist", "view-list-bullet"}, {"text.alignleft", "format-justify-left"},
+    {"text.aligncenter", "format-justify-center"}, {"text.alignright", "format-justify-right"},
+    {"text.justify", "format-justify-fill"}, {"bold", "format-text-bold"}, {"italic", "format-text-italic"},
+    {"underline", "format-text-underline"}, {"strikethrough", "format-text-strikethrough"},
+    {"increase.indent", "format-indent-more"}, {"decrease.indent", "format-indent-less"},
+    {"text.badge.plus", "insert-text"}, {"textformat.size", "preferences-desktop-font"},
+    {"textformat.abc", "tools-check-spelling"}, {"textformat", "font-x-generic"}, {"textbox", "insert-text"},
+    {"character.textbox", "accessories-character-map"}, {"character", "accessories-character-map"},
+    {"note.text", "text-editor"}, {"pencil.tip", "document-edit"}, {"terminal", "utilities-terminal"},
+    {"apple.terminal", "utilities-terminal"}, {"chevron.left.forwardslash.chevron.right", "text-x-generic"},
+    {"wrench.and.screwdriver", "applications-engineering"}, {"wrench", "applications-engineering"},
+    {"hammer", "applications-engineering"}, {"internaldrive", "drive-harddisk"}, {"opticaldisc", "media-optical"},
+    {"sdcard", "media-flash"}, {"folder.badge.plus", "folder-new"}, {"folder.badge.gearshape", "folder-templates"},
+    {"macwindow.badge.plus", "window-new"}, {"macwindow", "window-restore"}, {"uiwindow.split.2x1", "view-dual"},
+    {"rectangle.split.2x1", "view-dual"}, {"rectangle.split.1x2", "view-dual"}, {"square.split.2x1", "view-dual"},
+    {"rectangle.grid.2x2", "view-grid"}, {"square.grid.3x2", "view-app-grid"}, {"rectangle.stack", "view-paged"},
+    {"square.stack", "view-paged"}, {"plus.rectangle.on.rectangle", "tab-new"}, {"sidebar.squares.left", "sidebar-show"},
+    {"pin", "view-pin"}, {"eye.slash", "view-conceal"}, {"lock.open", "changes-allow"},
+    {"lock.shield", "security-high"}, {"checkmark.shield", "security-high"}, {"shield", "security-medium"},
+    {"exclamationmark.shield", "security-low"}, {"hand.raised", "action-unavailable"},
+    {"slider.horizontal.3", "preferences-other"}, {"slider.horizontal.below.rectangle", "preferences-other"},
+    {"location", "find-location"}, {"mappin", "mark-location"}, {"mappin.and.ellipse", "mark-location"},
+    {"map", "mark-location"}, {"airplane", "airplane-mode"}, {"star.leadinghalf.filled", "semi-starred"},
+    {"star.slash", "non-starred"}, {"newspaper", "application-rss+xml"}, {"dot.radiowaves.up.forward", "application-rss+xml"},
+    {"dot.radiowaves.left.and.right", "radio"}, {"app.badge", "software-update-available"},
+    {"arrow.down.app", "system-software-install"}, {"app", "application-x-executable"},
+    {"square.dashed", "edit-select"}, {"selection.pin.in.out", "edit-select"}, {"crop", "edit-select"},
+    {"flip.horizontal", "object-flip-horizontal"}, {"eyedropper", "color-select"},
+    {"bubble.left", "chat-message-new"}, {"bubble.right", "chat-message-new"}, {"message", "chat-message-new"},
+    {"phone", "call-start"}, {"phone.down", "call-stop"}, {"accessibility", "preferences-desktop-accessibility"},
+    {"figure.stand", "preferences-desktop-accessibility"}, {"globe.americas", "preferences-desktop-locale"},
+    {"command", "preferences-desktop-keyboard-shortcuts"}, {"square.and.arrow.up.circle", "send-to"},
+    {"cpu", "preferences-system-details"}, {"memorychip", "preferences-system-details"},
+    {"chart.bar", "x-office-spreadsheet"}, {"tablecells", "x-office-spreadsheet"},
+    {"rectangle.on.rectangle.angled", "x-office-presentation"}, {"scribble", "x-office-drawing"},
+    {"lightbulb", "dialog-information"}, {"sparkles", "starred"}, {"gift", "emblem-favorite"},
+    {"face.smiling", "face-smile"}, {"flag", "mail-mark-important"}, {"tag.slash", "edit-clear"},
+    {"delete.left", "edit-clear"}, {"delete.backward", "edit-clear"}, {"clear", "edit-clear-all"},
+};
+
+static NSString *themed_symbol_icon(NSString *name)
+{
+    static NSDictionary *icons;
+    if (!icons) {
+        NSMutableDictionary *d = [NSMutableDictionary dictionary];
+        for (size_t i = 0; i < sizeof themed_symbols / sizeof themed_symbols[0]; i++)
+            [d setObject:@(themed_symbols[i][1]) forKey:@(themed_symbols[i][0])];
+        icons = [d copy];
+    }
+    return [icons objectForKey:name];
+}
+
+/* The theme's icon for a symbol, by its name, the name without ".fill",
+ * then shorter names ("speaker.wave.2.circle.fill" finds "speaker.wave.2"):
+ * an image of black with the icon's shape as its alpha, drawn at 64
+ * pixels; nil where the theme has none. */
+static NSImage *themed_symbol(NSString *name)
+{
+    static NSMutableDictionary *cache;
+    static GtkIconTheme *theme;
+    if (!cache)
+        cache = [[NSMutableDictionary alloc] init];
+    id hit = [cache objectForKey:name];
+    if (hit)
+        return hit == [NSNull null] ? nil : hit;
+    NSString *icon = themed_symbol_icon(name);
+    NSMutableArray *parts = [[[name componentsSeparatedByString:@"."] mutableCopy] autorelease];
+    [parts removeObject:@"fill"];
+    while ([parts count] && !icon) {
+        icon = themed_symbol_icon([parts componentsJoinedByString:@"."]);
+        [parts removeLastObject];
+    }
+    NSImage *image = nil;
+    if (icon) {
+        if (!theme) {
+            theme = gtk_icon_theme_new();
+            if (theme)
+                gtk_icon_theme_set_custom_theme(theme, "Adwaita");
+        }
+        NSString *file = [icon stringByAppendingString:@"-symbolic"];
+        GError *error = NULL;
+        GdkPixbuf *pb = theme && gtk_icon_theme_has_icon(theme, [file UTF8String])
+                            ? gtk_icon_theme_load_icon(theme, [file UTF8String], 64, GTK_ICON_LOOKUP_FORCE_SIZE, &error)
+                            : NULL;
+        if (error)
+            g_error_free(error);
+        if (pb && gdk_pixbuf_get_has_alpha(pb) && gdk_pixbuf_get_n_channels(pb) == 4) {
+            int w = gdk_pixbuf_get_width(pb), h = gdk_pixbuf_get_height(pb), stride = gdk_pixbuf_get_rowstride(pb);
+            const unsigned char *src = gdk_pixbuf_get_pixels(pb);
+            NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:w pixelsHigh:h
+                                                                          bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES
+                                                                               isPlanar:NO
+                                                                         colorSpaceName:NSDeviceRGBColorSpace
+                                                                            bytesPerRow:w * 4
+                                                                           bitsPerPixel:32] autorelease];
+            unsigned char *dst = [rep bitmapData];
+            if (dst) {
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) {
+                        unsigned char *o = dst + (size_t)y * w * 4 + x * 4;
+                        o[0] = o[1] = o[2] = 0;   /* black, premultiplied */
+                        o[3] = src[(size_t)y * stride + x * 4 + 3];
+                    }
+                [rep setSize:NSMakeSize(w / 4.0, h / 4.0)];
+                image = [[[NSImage alloc] initWithSize:NSMakeSize(w / 4.0, h / 4.0)] autorelease];
+                [image addRepresentation:rep];
+            }
+        }
+        if (pb)
+            g_object_unref(pb);
+    }
+    [cache setObject:image ?: (id)[NSNull null] forKey:name];
+    return image;
+}
+
+/* Draws a theme icon in the rectangle, in the colour set: the icon's shape
+ * filled with that colour. */
+static void draw_themed(NSImage *icon, NSRect r)
+{
+    [NSGraphicsContext saveGraphicsState];
+    [icon drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+    NSRectFillUsingOperation(r, NSCompositingOperationSourceAtop);
+    [NSGraphicsContext restoreGraphicsState];
+}
+
 static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
 {
-    symbol_drawer draw = symbol_drawer_for(name);
-    if (!draw && ![name length])
+    symbol_drawer draw = symbol_drawer_exact(name);
+    NSImage *themed = draw || ![name length] ? nil : themed_symbol(name);
+    if (!draw && !themed)
+        draw = symbol_drawer_for(name);
+    if (!draw && !themed && ![name length])
         return nil;
-    if (!draw) {
+    if (!draw && !themed) {
         /* FERRY_SYMBOL_DEBUG=1 names each symbol Ferry has no drawing of */
         if (getenv("FERRY_SYMBOL_DEBUG"))
             fprintf(stderr, "Ferry: no drawing of the symbol %s\n", [name UTF8String]);
@@ -1125,7 +1335,10 @@ static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
                                     flipped:YES
                              drawingHandler:^BOOL(NSRect dst) {
                                [(color ?: [NSColor blackColor]) set];
-                               draw(NSInsetRect(dst, side * 0.12, side * 0.12), line);
+                               if (themed)
+                                   draw_themed(themed, NSInsetRect(dst, side * 0.06, side * 0.06));
+                               else
+                                   draw(NSInsetRect(dst, side * 0.12, side * 0.12), line);
                                return YES;
                              }];
     [image setTemplate:color == nil];
@@ -1144,6 +1357,10 @@ static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
         [image setAccessibilityDescription:description];
     return image;
 }
+@end
+
+@implementation NSImage (FerrySymbolName)
+- (NSString *)_ferrySymbolName { return objc_getAssociatedObject(self, &symbol_name_key); }
 @end
 
 @implementation NSImage (NSImageSymbolConfiguration)

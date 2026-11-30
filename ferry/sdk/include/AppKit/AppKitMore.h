@@ -371,9 +371,9 @@ typedef NSInteger NSToolTipTag;
 - (void)drawGlyphsForGlyphRange:(NSRange)glyphsToShow atPoint:(NSPoint)origin;
 - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(NSPoint)origin;
 @end
-/* Launching an app: this app again (KeyCastr's restart) starts a new copy
- * of it under Ferry; another Mac app isn't launched, as launchApplication:
- * says. */
+/* Launching an app: a Mac app's folder starts that app under Ferry; this
+ * app again (KeyCastr's restart) starts a new copy only when asked for a
+ * new instance. */
 typedef NS_OPTIONS(NSUInteger, NSWorkspaceLaunchOptions) {
     NSWorkspaceLaunchAndPrint = 0x2, NSWorkspaceLaunchWithErrorPresentation = 0x40,
     NSWorkspaceLaunchInhibitingBackgroundOnly = 0x80, NSWorkspaceLaunchWithoutAddingToRecents = 0x100,

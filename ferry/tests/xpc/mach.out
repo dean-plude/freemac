@@ -1,0 +1,14 @@
+submitted: yes
+not running before a connection: yes
+reply: hello back
+answered from another process: yes
+the job's PID is the one that answered: yes
+error crossed: org.freemac.test 42 'it failed on purpose'
+reply: again back
+the same service after a client left: yes
+error: 4099
+removed: yes
+the service ended: yes
+the job is gone: yes
+removed again: no, error 6
+exit=0

@@ -4,24 +4,23 @@
  * SecStaticCode.h, SecRequirement.h, CSCommon.h and the "Code Signing
  * Services" reference).
  *
- * Ferry can't check a Mac code signature: that needs Apple's certificate
- * authorities and the Mac's own trust decisions, and Ferry reads none of a
- * program's signature. So it gives one plain, documented answer, the same
- * every time:
+ * Since freemac 1.289 a signature is really read and checked
+ * (SecCodeSignature.m): a program's identifier, team, certificates,
+ * entitlements and requirements come from its signature; a validity
+ * check goes over its code, its sealed resources and its CMS signature;
+ * a requirement is compiled and evaluated, "anchor apple generic" holding
+ * only for a chain that ends at Apple's root certificate authority. Code
+ * with no signature reads as unsigned (errSecCSUnsigned).
  *
- * - every piece of code reads as unsigned: its signing information has no
- *   identifier, team or certificates (only kSecCodeInfoMainExecutable and,
- *   for a bundle, kSecCodeInfoPList), and SecCodeCopyDesignatedRequirement
- *   and every validity check answer errSecCSUnsigned;
- * - except one case: a validity check of the running program's own code
- *   (SecCodeCopySelf, its static code, or a static code made for the main
- *   bundle's or the main executable's path), with or without a
- *   requirement, answers errSecSuccess.
- *
- * Many apps check their own signature when they start and stop if it fails.
- * That check only guards the bundle the user already chose to run, so it is
- * allowed to go on; a program asking about any other code is told plainly
- * that Ferry found no signature, rather than told a signature is good.
+ * One case is answered without a check: a validity check of the running
+ * program's own code (SecCodeCopySelf, its static code, or a static code
+ * made for the main bundle's or the main executable's path), with or
+ * without a requirement, answers errSecSuccess. Many apps check their own
+ * signature when they start and stop if it fails; copying an app onto a
+ * PC can leave files beside it that a Mac doesn't, and that check only
+ * guards the bundle the user already chose to run, so it is allowed to go
+ * on. Its signing information and designated requirement are still read
+ * from its signature.
  * With FERRY_VERBOSE set, each of these answers is said once on stderr. */
 #include "SInternal.h"
 
@@ -102,9 +101,16 @@ static BOOL is_own(NSString *path)
 - (void)dealloc
 {
     [text release];
+    [blob release];
     [super dealloc];
 }
-- (BOOL)isEqual:(id)other { return [other isKindOfClass:[SRequirement class]] && [((SRequirement *)other)->text isEqual:text]; }
+- (BOOL)isEqual:(id)other
+{
+    if (![other isKindOfClass:[SRequirement class]])
+        return NO;
+    SRequirement *o = other;
+    return blob && o->blob ? [o->blob isEqual:blob] : [o->text isEqual:text];
+}
 - (NSUInteger)hash { return [text hash]; }
 - (NSString *)description { return [NSString stringWithFormat:@"<SecRequirement %p %@>", self, text]; }
 @end
@@ -198,46 +204,77 @@ S_EXPORT OSStatus SecStaticCodeCreateWithPathAndAttributes(CFURLRef path, SecCSF
     return SecStaticCodeCreateWithPath(path, flags, staticCode);
 }
 
-static OSStatus check(id code, id requirement)
+static OSStatus check(id code, SecCSFlags flags, id requirement)
 {
     if (!code)
         return errSecCSObjectRequired;
     if (![code isKindOfClass:[SCode class]] || (requirement && ![requirement isKindOfClass:[SRequirement class]]))
         return errSecCSInvalidObjectRef;
-    if (((SCode *)code)->isSelf) {
-        SVerboseOnce(@"the program's check of its own code signature passes; Ferry can't check Mac signatures, "
-                     @"and lets a program's check of itself go on (every other code reads as unsigned)");
+    SCode *c = code;
+    if (c->isSelf) {
+        SVerboseOnce(@"the program's check of its own code signature passes; Ferry lets a program's check of itself "
+                     @"go on (other code is checked)");
         return errSecSuccess;
     }
-    SVerboseOnce(@"code other than the running program reads as unsigned (errSecCSUnsigned); Ferry can't check "
-                 @"Mac signatures");
-    return errSecCSUnsigned;
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    OSStatus status = errSecSuccess;
+    SSignature *sig = SReadSignature(c->path, &status);
+    if (!sig) {
+        if (status == errSecCSUnsigned)
+            SVerboseOnce(@"code with no signature reads as unsigned (errSecCSUnsigned)");
+    } else {
+        status = SValidateSignature(sig, flags, 0);
+        if (status == errSecSuccess && requirement) {
+            SRequirement *r = requirement;
+            int ok = r->blob ? SRequirementEvaluate(r->blob, sig) : -1;
+            status = ok > 0 ? errSecSuccess : ok == 0 ? errSecCSReqFailed : errSecCSReqUnsupported;
+            if (ok <= 0)
+                SVerboseOnce([NSString stringWithFormat:@"%@ doesn't satisfy the requirement %@",
+                                                        [c->path lastPathComponent], r->text]);
+        }
+    }
+    [pool drain];
+    return status;
 }
 
 S_EXPORT OSStatus SecCodeCheckValidity(SecCodeRef code, SecCSFlags flags, SecRequirementRef requirement)
 {
-    return check((id)code, (id)requirement);
+    return check((id)code, flags, (id)requirement);
 }
 
 S_EXPORT OSStatus SecCodeCheckValidityWithErrors(SecCodeRef code, SecCSFlags flags, SecRequirementRef requirement,
                                                  CFErrorRef *errors)
 {
-    return with_errors(check((id)code, (id)requirement), errors);
+    return with_errors(check((id)code, flags, (id)requirement), errors);
 }
 
 S_EXPORT OSStatus SecStaticCodeCheckValidity(SecStaticCodeRef staticCode, SecCSFlags flags,
                                              SecRequirementRef requirement)
 {
-    return check((id)staticCode, (id)requirement);
+    return check((id)staticCode, flags, (id)requirement);
 }
 
 S_EXPORT OSStatus SecStaticCodeCheckValidityWithErrors(SecStaticCodeRef staticCode, SecCSFlags flags,
                                                        SecRequirementRef requirement, CFErrorRef *errors)
 {
-    return with_errors(check((id)staticCode, (id)requirement), errors);
+    return with_errors(check((id)staticCode, flags, (id)requirement), errors);
 }
 
-/* What a Mac says of unsigned code: where its executable is, and its Info.plist. */
+static SRequirement *new_requirement(NSData *blob)
+{
+    NSString *text = SRequirementDecompile(blob);
+    if (!text)
+        return nil;
+    SRequirement *r = [[SRequirement alloc] init];
+    r->text = [text copy];
+    r->blob = [blob copy];
+    return r;
+}
+
+/* What the signature says: where the executable is and the Info.plist
+ * always; the identifier, team, code directory hash and flags when it is
+ * signed; certificates and CMS with kSecCSSigningInformation; the
+ * requirements and entitlements with kSecCSRequirementInformation. */
 S_EXPORT OSStatus SecCodeCopySigningInformation(SecStaticCodeRef code, SecCSFlags flags, CFDictionaryRef *information)
 {
     SCode *c = (SCode *)code;
@@ -260,6 +297,53 @@ S_EXPORT OSStatus SecCodeCopySigningInformation(SecStaticCodeRef code, SecCSFlag
     }
     if (exe)
         [info setObject:[NSURL fileURLWithPath:exe] forKey:(id)kSecCodeInfoMainExecutable];
+    OSStatus status = errSecSuccess;
+    SSignature *sig = SReadSignature(c->path, &status);
+    if (sig) {
+        [info setObject:sig->identifier forKey:(id)kSecCodeInfoIdentifier];
+        if (sig->teamIdentifier)
+            [info setObject:sig->teamIdentifier forKey:(id)kSecCodeInfoTeamIdentifier];
+        [info setObject:sig->cdhash forKey:(id)kSecCodeInfoUnique];
+        [info setObject:[NSNumber numberWithUnsignedInt:sig->flags] forKey:(id)kSecCodeInfoFlags];
+        [info setObject:[NSNumber numberWithInt:sig->hashType] forKey:(id)kSecCodeInfoDigestAlgorithm];
+        [info setObject:sig->format forKey:(id)kSecCodeInfoFormat];
+        [info setObject:@"embedded" forKey:(id)kSecCodeInfoSource];
+        if (flags & kSecCSSigningInformation) {
+            NSMutableArray *certs = [NSMutableArray array];
+            for (NSData *der in sig->certificates) {
+                SecCertificateRef cert = SecCertificateCreateWithData(NULL, (CFDataRef)der);
+                if (cert) {
+                    [certs addObject:(id)cert];
+                    CFRelease(cert);
+                }
+            }
+            if ([certs count])
+                [info setObject:certs forKey:(id)kSecCodeInfoCertificates];
+            if (sig->cms)
+                [info setObject:sig->cms forKey:(id)kSecCodeInfoCMS];
+        }
+        if (flags & kSecCSRequirementInformation) {
+            NSString *text = sig->requirements ? SRequirementSetText(sig->requirements) : nil;
+            if (text)
+                [info setObject:text forKey:(id)kSecCodeInfoRequirements];
+            if (sig->requirements)
+                [info setObject:sig->requirements forKey:(id)kSecCodeInfoRequirementData];
+            BOOL implicit = NO;
+            SRequirement *dr = new_requirement(SDesignatedRequirement(sig, &implicit));
+            if (dr) {
+                [info setObject:dr forKey:(id)(implicit ? kSecCodeInfoImplicitDesignatedRequirement
+                                                        : kSecCodeInfoDesignatedRequirement)];
+                [dr release];
+            }
+            if (sig->entitlements)
+                [info setObject:sig->entitlements forKey:(id)kSecCodeInfoEntitlements];
+            if (sig->entitlementsDict)
+                [info setObject:sig->entitlementsDict forKey:(id)kSecCodeInfoEntitlementsDict];
+        }
+        if ((flags & kSecCSDynamicInformation) && c->dynamic)
+            [info setObject:[NSNumber numberWithUnsignedInt:sig->flags | 1 /* valid */]
+                     forKey:(id)kSecCodeInfoStatus];
+    }
     *information = (CFDictionaryRef)info;
     [pool drain];
     return errSecSuccess;
@@ -271,11 +355,23 @@ S_EXPORT OSStatus SecCodeCopyDesignatedRequirement(SecStaticCodeRef code, SecCSF
     if (!requirement || !code)
         return errSecCSObjectRequired;
     *requirement = NULL;
-    return [(id)code isKindOfClass:[SCode class]] ? errSecCSUnsigned : errSecCSInvalidObjectRef;
+    if (![(id)code isKindOfClass:[SCode class]])
+        return errSecCSInvalidObjectRef;
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    OSStatus status = errSecSuccess;
+    SSignature *sig = SReadSignature(((SCode *)code)->path, &status);
+    if (sig) {
+        BOOL implicit = NO;
+        *requirement = (SecRequirementRef)new_requirement(SDesignatedRequirement(sig, &implicit));
+        status = *requirement ? errSecSuccess : errSecCSReqUnsupported;
+    }
+    [pool drain];
+    return status;
 }
 
-/* Kept as text. Only its shape is checked (something written, quotes
- * closed, brackets balanced); a check against it always goes by the rule above. */
+/* Compiled to a Mac's binary form; text Ferry can't compile but whose
+ * shape is right (something written, quotes closed, brackets balanced) is
+ * kept as text, and a check against it answers errSecCSReqUnsupported. */
 static OSStatus make_requirement(NSString *text, SecRequirementRef *requirement)
 {
     if (!requirement)
@@ -303,8 +399,13 @@ static OSStatus make_requirement(NSString *text, SecRequirementRef *requirement)
     }
     if (![t length] || quoted || depth)
         return errSecCSReqInvalid;
-    SRequirement *r = [[SRequirement alloc] init];
-    r->text = [t copy];
+    NSData *blob = SRequirementCompile(t);
+    SRequirement *r = blob ? new_requirement(blob) : nil;
+    if (!r) {
+        r = [[SRequirement alloc] init];
+        r->text = [t copy];
+        SVerboseOnce([NSString stringWithFormat:@"the requirement %@ is kept as text: Ferry can't compile it", t]);
+    }
     *requirement = (SecRequirementRef)r;
     return errSecSuccess;
 }
@@ -334,10 +435,9 @@ S_EXPORT OSStatus SecRequirementCopyString(SecRequirementRef requirement, SecCSF
     return errSecSuccess;
 }
 
-/* A requirement as data (freemac 1.265, for Chromium): Ferry's requirements
- * are their text, so the data is the text in UTF-8, and data made that way
- * reads back. Apple's compiled requirement blobs (which start with the
- * magic 0xfade0c00) aren't read: Ferry checks no signatures. */
+/* A requirement as data: its compiled blob, as on a Mac. One kept as text
+ * is its text in UTF-8 (freemac 1.265, for Chromium), and data made that
+ * way reads back. */
 S_EXPORT OSStatus SecRequirementCopyData(SecRequirementRef requirement, SecCSFlags flags, CFDataRef *data)
 {
     SRequirement *r = (SRequirement *)requirement;
@@ -345,7 +445,7 @@ S_EXPORT OSStatus SecRequirementCopyData(SecRequirementRef requirement, SecCSFla
         return errSecCSObjectRequired;
     if (![r isKindOfClass:[SRequirement class]])
         return errSecCSInvalidObjectRef;
-    *data = (CFDataRef)[[r->text dataUsingEncoding:NSUTF8StringEncoding] copy];
+    *data = (CFDataRef)(r->blob ? [r->blob copy] : [[r->text dataUsingEncoding:NSUTF8StringEncoding] copy]);
     return errSecSuccess;
 }
 
@@ -354,9 +454,14 @@ S_EXPORT OSStatus SecRequirementCreateWithData(CFDataRef data, SecCSFlags flags,
     NSData *d = (NSData *)data;
     if (!d || !requirement)
         return errSecCSObjectRequired;
+    *requirement = NULL;
     const unsigned char *b = d.bytes;
-    if (d.length >= 4 && b[0] == 0xfa && b[1] == 0xde && b[2] == 0x0c)
-        return errSecCSReqUnsupported;
+    if (d.length >= 4 && b[0] == 0xfa && b[1] == 0xde && b[2] == 0x0c) {
+        NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+        *requirement = (SecRequirementRef)new_requirement(d);
+        [pool drain];
+        return *requirement ? errSecSuccess : errSecCSReqUnsupported;
+    }
     NSString *text = [[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] autorelease];
     if (!text)
         return errSecCSReqInvalid;
@@ -365,7 +470,9 @@ S_EXPORT OSStatus SecRequirementCreateWithData(CFDataRef data, SecCSFlags flags,
 
 /* ---- tasks (SecTask.h) ----------------------------------------------------------------
  * The running program as a task. It has no entitlements and no signing
- * identifier, since Ferry reads no signature (see the top of this file). */
+ * identifier: a Mac would read them from the kernel, which here knows
+ * nothing of Mac signatures, and apps change what they do (a sandbox's
+ * folders, for one) on the entitlements they find. */
 #define FERRY_TYPE_SECTASK 0x46520040
 @interface STask : NSObject
 @end
@@ -387,8 +494,8 @@ S_EXPORT SecTaskRef SecTaskCreateWithAuditToken(CFAllocatorRef allocator, const 
     return (SecTaskRef)[[STask alloc] init];
 }
 
-/* the code signing flags (csops' CS_ bits): none, since Ferry reads no
- * signature, so the program reads as neither signed nor hardened */
+/* the code signing flags (csops' CS_ bits): none, since this kernel knows no
+ * Mac signature, so the program reads as neither signed nor hardened */
 S_EXPORT uint32_t SecTaskGetCodeSignStatus(SecTaskRef task) { return 0; }
 
 S_EXPORT CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error)
@@ -396,7 +503,7 @@ S_EXPORT CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef e
     if (error)
         *error = NULL;
     if (task && entitlement)
-        SVerboseOnce([NSString stringWithFormat:@"the program has no entitlement %@ (Ferry reads no signature)",
+        SVerboseOnce([NSString stringWithFormat:@"the program has no entitlement %@ (Ferry gives a program none)",
                                                 (NSString *)entitlement]);
     return NULL;
 }

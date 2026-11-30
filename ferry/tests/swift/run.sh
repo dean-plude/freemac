@@ -118,8 +118,11 @@ else
             echo "FAIL swift_$sname (did not compile)"; sed 's/^/    /' "$build/swift_$sname.cc.log"
             fail=$((fail + 1)); return
         fi
-        rm -rf "$build/home_swift_$sname"; mkdir -p "$build/home_swift_$sname"
+        rm -rf "$build/home_swift_$sname"; mkdir -p -m 700 "$build/home_swift_$sname/run"
+        # a runtime folder of its own, so launchd jobs other programs left
+        # on this machine aren't counted
         env -u DISPLAY -u WAYLAND_DISPLAY HOME="$build/home_swift_$sname" TMPDIR="$build/home_swift_$sname" \
+            XDG_RUNTIME_DIR="$build/home_swift_$sname/run" \
             XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= "$@" \
             timeout 60 "$top/ferry" "$exe" > "$build/swift_$sname.got" 2> "$build/swift_$sname.err"
         echo "exit=$?" >> "$build/swift_$sname.got"

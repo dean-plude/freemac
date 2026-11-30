@@ -1138,6 +1138,37 @@ static NSComparisonResult compare_objects(id a, id b)
     [super dealloc];
 }
 - (id)copyWithZone:(NSZone *)zone { return [self retain]; }
+/* Archived as a Mac archives one (NSDomain, NSCode, NSUserInfo), so an
+ * error goes across an XPC connection (freemac 1.289). Under secure coding,
+ * the entries of its user info that can't be archived securely are left
+ * out, rather than failing the whole archive. */
++ (BOOL)supportsSecureCoding { return YES; }
+- (void)encodeWithCoder:(NSCoder *)coder
+{
+    [coder encodeObject:_domain forKey:@"NSDomain"];
+    [coder encodeInteger:_code forKey:@"NSCode"];
+    NSDictionary *info = _userInfo;
+    if (info && [coder respondsToSelector:@selector(requiresSecureCoding)] && [coder requiresSecureCoding]) {
+        NSMutableDictionary *kept = [NSMutableDictionary dictionary];
+        for (id k in info) {
+            id v = [info objectForKey:k];
+            Class c = [v classForKeyedArchiver];
+            if ([k isKindOfClass:[NSString class]] && [c respondsToSelector:@selector(supportsSecureCoding)] &&
+                [c supportsSecureCoding])
+                [kept setObject:v forKey:k];
+        }
+        info = kept;
+    }
+    [coder encodeObject:info forKey:@"NSUserInfo"];
+}
+- (instancetype)initWithCoder:(NSCoder *)coder
+{
+    id domain = [coder decodeObjectForKey:@"NSDomain"];
+    id info = [coder decodeObjectForKey:@"NSUserInfo"];
+    return [self initWithDomain:[domain isKindOfClass:[NSString class]] ? domain : @""
+                           code:[coder decodeIntegerForKey:@"NSCode"]
+                       userInfo:[info isKindOfClass:[NSDictionary class]] ? info : nil];
+}
 - (NSErrorDomain)domain { return _domain; }
 - (NSInteger)code { return _code; }
 - (NSDictionary *)userInfo { return _userInfo ?: [NSDictionary dictionary]; }

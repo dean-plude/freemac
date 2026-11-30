@@ -28,7 +28,7 @@
     NSURL *_bundleURL, *_executableURL;
     NSString *_identifier, *_name;
     NSDate *_launched;
-    BOOL _current, _front, _native, _dock;
+    BOOL _current, _front, _native, _dock, _watched;
 }
 
 /* The whole of a /proc file, which reports no size of its own. */
@@ -478,6 +478,38 @@ static NSRunningApplication *wayfire_frontmost(void)
     if (_current)
         return NO;
     return kill(_pid, 0) != 0 && errno == ESRCH;
+}
+/* Observing another program's terminated (or isTerminated) key: it is
+ * watched, and its observers are told when it ends, as an updater waits
+ * for the app it replaces to quit (Sparkle's progress agent; freemac
+ * 1.289). */
+- (void)addObserver:(NSObject *)observer forKeyPath:(NSString *)keyPath options:(NSKeyValueObservingOptions)options
+            context:(void *)context
+{
+    [super addObserver:observer forKeyPath:keyPath options:options context:context];
+    if (_current || !([keyPath isEqualToString:@"terminated"] || [keyPath isEqualToString:@"isTerminated"]))
+        return;
+    @synchronized(self) {
+        if (_watched)
+            return;
+        _watched = YES;
+    }
+    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), 250 * NSEC_PER_MSEC,
+                              50 * NSEC_PER_MSEC);
+    [self retain];
+    dispatch_source_set_event_handler(t, ^{
+        if (![self isTerminated])
+            return;
+        dispatch_source_cancel(t);
+        [self willChangeValueForKey:@"terminated"];
+        [self willChangeValueForKey:@"isTerminated"];
+        [self didChangeValueForKey:@"isTerminated"];
+        [self didChangeValueForKey:@"terminated"];
+        dispatch_release(t);
+        [self release];
+    });
+    dispatch_resume(t);
 }
 - (BOOL)isFinishedLaunching { return YES; }
 - (BOOL)isHidden { return NO; }

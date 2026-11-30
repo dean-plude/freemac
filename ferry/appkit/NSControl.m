@@ -945,6 +945,51 @@ static BOOL keeps_state(NSButtonType t)
     ADrawLine(t, round(x), baseline);
 }
 
+/* Whether this button is a toolbar item's view. */
+- (BOOL)_inToolbar
+{
+    static Class bar;
+    if (!bar)
+        bar = NSClassFromString(@"AToolbarView");
+    for (NSView *v = [self superview]; v; v = [v superview])
+        if ([v isKindOfClass:bar])
+            return YES;
+    return NO;
+}
+
+/* A textured button that is a toolbar item's view (freemac 1.289), as
+ * NetNewsWire's are: drawn as the toolbar draws its own items, a 28-point
+ * rounded box, with its picture at a toolbar's size; a system symbol is
+ * drawn 17 points tall whatever size it was made at, so it reads as a
+ * toolbar icon rather than a text-sized glyph, and any other picture is
+ * only made smaller to fit. */
+- (void)_drawToolbarButtonIn:(NSRect)b text:(NSColor *)text dim:(CGFloat)dim
+{
+    CGFloat h = fmin(b.size.height - 2, 28), w = fmax(fmin(b.size.width, 40), fmin(b.size.width, h + 4));
+    NSRect box = NSMakeRect(round(NSMidX(b) - w / 2), round(NSMidY(b) - h / 2), w, h);
+    BOOL on = keeps_state(_type) && _state == NSControlStateValueOn;
+    AFillRoundedRect(NSInsetRect(box, 0, 1), 6, [NSColor colorWithWhite:1 alpha:0.9 * dim],
+                     [NSColor colorWithWhite:0 alpha:0.12 * dim]);
+    if (_highlighted || on)
+        AFillRoundedRect(NSInsetRect(box, 0, 1), 6, [NSColor colorWithWhite:0 alpha:_highlighted ? 0.14 : 0.08], nil);
+    NSImage *image = drawable(_state == NSControlStateValueOn && drawable(_alternateImage) ? _alternateImage : _image);
+    if (!image || [self imagePosition] == NSNoImage || ([[self title] length] && [self imagePosition] != NSImageOnly &&
+                                                         [self imagePosition] != NSImageOverlaps)) {
+        [self _drawContentIn:NSInsetRect(box, 6, 1) color:[text colorWithAlphaComponent:0.62 * dim]];
+        return;
+    }
+    NSSize s = [image size];
+    CGFloat maxW = box.size.width - 8, maxH = fmin(box.size.height - 6, 20);
+    CGFloat k = fmin(maxW / fmax(s.width, 1), maxH / fmax(s.height, 1));
+    if ([image _ferrySymbolName])
+        k = fmin(k, 17 / fmax(s.height, 1));
+    else
+        k = fmin(k, 1);
+    s = NSMakeSize(s.width * k, s.height * k);
+    NSRect ir = NSMakeRect(round(NSMidX(box) - s.width / 2), round(NSMidY(box) - s.height / 2), s.width, s.height);
+    [image _drawInControlRect:ir color:_tint ?: [NSColor colorWithWhite:0 alpha:0.62] fraction:_enabled ? 1 : 0.4];
+}
+
 - (void)drawRect:(NSRect)dirty
 {
     if (_transparent)
@@ -1052,6 +1097,10 @@ static BOOL keeps_state(NSButtonType t)
         CGFloat baseline = [self isFlipped] ? ceil(NSMidY(circle) + (a + de) / 2 - de)
                                             : floor(NSMidY(circle) - (a + de) / 2 + de);
         ADrawLine(q, round(NSMidX(circle) - qs.width / 2), baseline);
+        return;
+    }
+    if ((_bezel == NSBezelStyleTexturedRounded || _bezel == NSBezelStyleTexturedSquare) && [self _inToolbar]) {
+        [self _drawToolbarButtonIn:b text:text dim:dim];
         return;
     }
     /* a rounded push button, drawn in the middle of a taller frame as a Mac

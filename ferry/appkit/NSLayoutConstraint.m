@@ -1771,6 +1771,22 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
                 A(b, 2 * i + 1) = 1;
                 if (fit_pull > 0 && vertical == fit_pull_vertical)
                     b->rhs = 10000;
+                /* the view's own intrinsic size counts too, as on a Mac: a
+                 * button whose width is tied to its height fits its image,
+                 * not nothing (freemac 1.289: NetNewsWire's Reader View
+                 * button was left out of its toolbar) */
+                NSSize is = alignment_intrinsic(item);
+                double want = vertical ? is.height : is.width;
+                if (want >= 0) {
+                    NSLayoutConstraintOrientation o = vertical ? NSLayoutConstraintOrientationVertical
+                                                               : NSLayoutConstraintOrientationHorizontal;
+                    pending *hug = new_row(p, [(NSView *)item contentHuggingPriorityForOrientation:o],
+                                           NSLayoutRelationLessThanOrEqual, nil);
+                    A(hug, 2 * i + 1) = 1, hug->rhs = want;
+                    pending *resist = new_row(p, [(NSView *)item contentCompressionResistancePriorityForOrientation:o],
+                                              NSLayoutRelationGreaterThanOrEqual, nil);
+                    A(resist, 2 * i + 1) = 1, resist->rhs = want;
+                }
             } else if (w && [w contentView] == root) {
                 /* a window's content view: as on a Mac, the window holds its
                  * size only at NSLayoutPriorityWindowSizeStayPut, so stronger

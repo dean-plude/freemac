@@ -1,0 +1,6 @@
+opened the app's folder: yes, it started: yes
+launched it by its path: yes, it started: yes
+a folder that isn't an app: no
+running app: yes, ended yet: no
+its observer heard it end: yes
+exit=0

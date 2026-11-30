@@ -18,7 +18,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.111.0"
+#define FERRY_VERSION "0.112.0"
 
 static void usage(FILE *out)
 {
@@ -181,6 +181,9 @@ int main(int argc, char **argv, char **envp)
             for (const char *const *p = ferry_host_names; *p; p++)
                 printf("_%s\n", *p);
             return 0;
+        } else if (!strcmp(argv[i], "--ditto")) {
+            /* the Mac's ditto, which this system lacks (ditto.c) */
+            return ferry_ditto(argc - i - 1, argv + i + 1);
         } else if (!strcmp(argv[i], "--version")) {
             puts("ferry " FERRY_VERSION);
             return 0;

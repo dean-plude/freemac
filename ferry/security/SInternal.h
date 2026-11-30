@@ -91,8 +91,43 @@ int ferry_server_certificates(const char *host, int port, int timeout_ms,
 
 @interface SRequirement : NSObject {
 @public
-    NSString *text;
+    NSString *text;     /* as written, or decompiled */
+    NSData *blob;       /* compiled (0xfade0c00); nil when Ferry can't compile the text */
 }
 @end
+
+/* ---- a code signature, read and checked (SecCodeSignature.m) ----------------------------- */
+
+@interface SSignature : NSObject {
+@public
+    NSString *identifier, *teamIdentifier;
+    NSData *cdhash;            /* of the strongest code directory */
+    NSArray *cdhashes;         /* of each */
+    NSArray *allCdhashes;      /* of each, in every architecture (a seal names the signing Mac's) */
+    NSData *codeDirectory;     /* the strongest */
+    int hashType;
+    uint32_t flags;            /* the code directory's */
+    NSData *requirements;      /* the requirement set blob, if any */
+    NSData *entitlements;      /* the entitlements blob, if any */
+    NSDictionary *entitlementsDict;
+    NSData *cms;               /* nil for an ad-hoc signature */
+    BOOL adhoc, cmsVerified, appleAnchored;
+    NSArray *certificates;     /* DER, the leaf first, the root last */
+    NSDictionary *infoPlist;
+    NSString *executable, *base, *format;
+}
+@end
+
+/* The signature of the code at a path (a bundle or a file): nil, with
+ * errSecCSUnsigned when it has none (autoreleased). */
+SSignature *SReadSignature(NSString *path, OSStatus *status);
+/* Checks it: code pages, special slots, CMS, resources (and nested code). */
+OSStatus SValidateSignature(SSignature *sig, SecCSFlags flags, int depth);
+NSData *SRequirementCompile(NSString *text);           /* nil: not understood */
+NSString *SRequirementDecompile(NSData *blob);         /* nil: not understood */
+NSString *SRequirementSetText(NSData *set);
+NSData *SRequirementFromSet(NSData *set, uint32_t type);
+int SRequirementEvaluate(NSData *blob, SSignature *sig); /* 1, 0, -1 not understood */
+NSData *SDesignatedRequirement(SSignature *sig, BOOL *implicit);
 
 #endif

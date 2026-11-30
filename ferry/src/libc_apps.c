@@ -415,6 +415,32 @@ static char **mac_tar_argv(const char *path, char *const argv[])
     return av;
 }
 
+/* Mac tools this system doesn't have, which Ferry stands in for: a Mac
+ * program that starts /usr/bin/ditto (Sparkle unpacks an app's update
+ * with "ditto -x -k - DEST") gets "ferry --ditto ARGS" (ditto.c,
+ * freemac 1.289). The returned argv is the caller's to free, with the
+ * program to run in self; NULL when the tool is this system's own. */
+static char **mac_tool_argv(const char *path, char *const argv[], char *self, size_t size)
+{
+    if (!path || strcmp(path, "/usr/bin/ditto") || access(path, X_OK) == 0)
+        return NULL;
+    ssize_t n = readlink("/proc/self/exe", self, size - 1);
+    if (n <= 0)
+        return NULL;
+    self[n] = 0;
+    int argc = 0;
+    while (argv && argv[argc])
+        argc++;
+    char **av = calloc((size_t)argc + 3, sizeof *av);
+    if (!av)
+        return NULL;
+    av[0] = "ferry";
+    av[1] = "--ditto";
+    for (int i = 1; i < argc; i++)
+        av[i + 1] = argv[i];
+    return av;
+}
+
 /* ---- terminfo for this system's programs ------------------------------------------
  * A Mac's terminfo database files its entries under two hex digits, the
  * first letter's code ("78/xterm-kitty"), where this system's ncurses
@@ -623,6 +649,9 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
             mac_argv[i + 2] = argv[i];
         exe = self;
         search = 0;
+    } else if ((mac_argv = mac_tool_argv(path, argv, self, sizeof self))) {
+        exe = self;
+        search = 0;
     }
 
     posix_spawn_file_actions_t fa;
@@ -810,6 +839,15 @@ static int mac_execve(const char *path, char *const argv[], char *const envp[])
         return -1;
     }
     fflush(NULL);
+    char self[PATH_MAX];
+    char **tool = mac_tool_argv(path, argv, self, sizeof self);
+    if (tool) {
+        execve(self, tool, envp);
+        int e = errno;
+        free(tool);
+        errno = e;
+        return -1;
+    }
     char **fixed = terminfo_env(envp);
     char **wrapped = wrapper_argv(path, argv);
     char **tar = wrapped ? NULL : mac_tar_argv(path, argv);

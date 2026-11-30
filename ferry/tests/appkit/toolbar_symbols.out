@@ -1,0 +1,6 @@
+sun.max.fill: drawn yes, not the stand-in yes
+largecircle.fill.circle: drawn yes, not the stand-in yes
+safari: drawn yes, not the stand-in yes
+a textured image button: {32, 32}
+its width tied to its height: {32, 32}
+exit=0

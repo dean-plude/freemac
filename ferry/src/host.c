@@ -321,7 +321,7 @@ void *ferry_network_symbol(const char *name)
 static const char *const crypto_libraries[] = {"libcrypto.so.3", "libcrypto.so.1.1"};
 static const char *const ssl_libraries[] = {"libssl.so.3", "libssl.so.1.1"};
 static const char *const crypto_prefixes[] = {"EVP_", "X509", "d2i_", "i2d_", "PEM_", "BIO_", "OPENSSL_",
-                                              "ERR_", "ASN1_", "OBJ_", "CRYPTO_", NULL};
+                                              "ERR_", "ASN1_", "OBJ_", "CRYPTO_", "CMS_", NULL};
 static const char *const ssl_prefixes[] = {"SSL_", "TLS_", NULL};
 
 static int has_prefix(const char *name, const char *const *prefixes)

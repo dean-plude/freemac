@@ -478,6 +478,8 @@ void AViewDecode(NSView *view, NSCoder *coder);
 @interface NSImage (FerryPrivate)
 /* In rect, upright in flipped views; a template is filled with color. */
 - (void)_drawInControlRect:(NSRect)rect color:(NSColor *)color fraction:(CGFloat)fraction;
+/* The system symbol this image draws, or nil (AppKitNewer.m). */
+- (NSString *)_ferrySymbolName;
 @end
 /* Records a menu named in a nib ("_NSMainMenu", "_NSWindowsMenu"...). */
 void ANibNoteNamedMenu(NSMenu *menu, NSString *name);

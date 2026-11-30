@@ -423,6 +423,7 @@ enum {
     errSecCSHostReject = -67047,
     errSecCSNotAHost = -67046,
     errSecCSSignatureInvalid = -67045,
+    errSecCSInfoPlistFailed = -67030,
 };
 
 extern const CFStringRef kSecCodeInfoCertificates;
