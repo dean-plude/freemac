@@ -159,7 +159,9 @@ extension _ConditionalContent: _ViewList where TrueContent: View, FalseContent: 
         self.spacing = spacing
     }
     func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode {
-        RNode(.stack(.vertical, spacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.value), children: [content])
+        let n = RNode(.stack(.vertical, spacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.value), children: [content])
+        n.alignKey = alignment.key
+        return n
     }
 }
 
@@ -173,7 +175,9 @@ extension _ConditionalContent: _ViewList where TrueContent: View, FalseContent: 
         self.spacing = spacing
     }
     func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode {
-        RNode(.stack(.horizontal, spacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.value), children: [content])
+        let n = RNode(.stack(.horizontal, spacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.value), children: [content])
+        n.alignKey = alignment.key
+        return n
     }
 }
 

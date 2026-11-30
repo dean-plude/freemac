@@ -914,6 +914,32 @@ static void draw_nosign(NSRect r, CGFloat line)
 }
 /* a name Ferry has no drawing for: a dashed rounded square, as a stand-in, rather than no image
    at all, since every name a real app asks for has a picture on a Mac */
+/* freemac 1.283: Maccy's settings panes, Storage and Appearance */
+static void draw_externaldrive(NSRect r, CGFloat line)
+{
+    /* a drive lying flat: a rounded box, a line across its front, a light */
+    stroke_rounded(part(r, 0.06, 0.3, 0.88, 0.42), NSHeight(r) * 0.1, line);
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.08, 0.52)];
+    [p lineToPoint:at(r, 0.92, 0.52)];
+    [p stroke];
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.72, 0.58, 0.08, 0.08)] fill];
+}
+static void draw_paintpalette(NSRect r, CGFloat line)
+{
+    /* a palette: round, with a thumb hole, and four dabs of paint */
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.62, 0.9)];
+    [p curveToPoint:at(r, 0.06, 0.5) controlPoint1:at(r, 0.32, 0.94) controlPoint2:at(r, 0.06, 0.78)];
+    [p curveToPoint:at(r, 0.5, 0.08) controlPoint1:at(r, 0.06, 0.24) controlPoint2:at(r, 0.26, 0.08)];
+    [p curveToPoint:at(r, 0.94, 0.46) controlPoint1:at(r, 0.76, 0.08) controlPoint2:at(r, 0.94, 0.24)];
+    [p curveToPoint:at(r, 0.74, 0.62) controlPoint1:at(r, 0.94, 0.6) controlPoint2:at(r, 0.84, 0.62)];
+    [p curveToPoint:at(r, 0.62, 0.9) controlPoint1:at(r, 0.6, 0.62) controlPoint2:at(r, 0.56, 0.8)];
+    [p stroke];
+    const CGFloat dabs[4][2] = {{0.24, 0.5}, {0.34, 0.28}, {0.56, 0.22}, {0.74, 0.34}};
+    for (int i = 0; i < 4; i++)
+        [[NSBezierPath bezierPathWithOvalInRect:part(r, dabs[i][0] - 0.06, dabs[i][1] - 0.06, 0.12, 0.12)] fill];
+}
 static void draw_unknown_symbol(NSRect r, CGFloat line)
 {
     NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:part(r, 0.1, 0.1, 0.8, 0.8) xRadius:NSWidth(r) * 0.14 yRadius:NSWidth(r) * 0.14];
@@ -998,12 +1024,26 @@ static symbol_drawer symbol_drawer_for(NSString *name)
             @"antenna.radiowaves.left.and.right" : [NSValue valueWithPointer:(void *)draw_antenna],
             @"tag" : [NSValue valueWithPointer:(void *)draw_tag],
             @"nosign" : [NSValue valueWithPointer:(void *)draw_nosign],
+            @"externaldrive" : [NSValue valueWithPointer:(void *)draw_externaldrive],
+            @"paintpalette" : [NSValue valueWithPointer:(void *)draw_paintpalette],
             @"key" : [NSValue valueWithPointer:(void *)draw_key],
             @"display" : [NSValue valueWithPointer:(void *)draw_display],
             @"cloud" : [NSValue valueWithPointer:(void *)draw_cloud],
             @"square.grid.3x3.fill.square" : [NSValue valueWithPointer:(void *)draw_square_grid_3x3_fill_square],
         } retain];
-    return (symbol_drawer)[[names objectForKey:name] pointerValue];
+    symbol_drawer d = (symbol_drawer)[[names objectForKey:name] pointerValue];
+    /* a variant Ferry has no drawing of ("gearshape.2", "pin.fill",
+     * "bell.badge") is drawn as the symbol it is a variant of, as close as
+     * Ferry gets, rather than as a stand-in (freemac 1.283) */
+    NSString *base = name;
+    while (!d) {
+        NSRange dot = [base rangeOfString:@"." options:NSBackwardsSearch];
+        if (dot.location == NSNotFound || dot.location == 0)
+            break;
+        base = [base substringToIndex:dot.location];
+        d = (symbol_drawer)[[names objectForKey:base] pointerValue];
+    }
+    return d;
 }
 
 static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
@@ -1011,8 +1051,12 @@ static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
     symbol_drawer draw = symbol_drawer_for(name);
     if (!draw && ![name length])
         return nil;
-    if (!draw)
+    if (!draw) {
+        /* FERRY_SYMBOL_DEBUG=1 names each symbol Ferry has no drawing of */
+        if (getenv("FERRY_SYMBOL_DEBUG"))
+            fprintf(stderr, "Ferry: no drawing of the symbol %s\n", [name UTF8String]);
         draw = draw_unknown_symbol;
+    }
     CGFloat size = [config _ferryPointSize] > 0 ? [config _ferryPointSize] : 13;
     NSImageSymbolScale scale = [config _ferryScale];
     size *= scale == NSImageSymbolScaleSmall ? 0.8 : scale == NSImageSymbolScaleLarge ? 1.25 : 1;

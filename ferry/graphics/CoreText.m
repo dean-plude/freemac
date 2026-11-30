@@ -746,6 +746,15 @@ static GLayout *make_layout(NSAttributedString *as, NSRange range, BOOL one_para
         uint32_t c = chars[i];
         if (c >= 0xD800 && c < 0xDC00 && i + 1 < n && chars[i + 1] >= 0xDC00 && chars[i + 1] < 0xE000) {
             c = 0x10000 + ((c - 0xD800) << 10) + (chars[i + 1] - 0xDC00);
+            if (c >= 0x100000) {
+                /* plane 16 is private use, for which no font here has a
+                 * picture: an app's string with a symbol of its own there
+                 * (Maccy's "Notifications and sounds") draws nothing for it,
+                 * rather than a box of hex digits (freemac 1.283) */
+                utf8[pos++] = (char)0xE2, utf8[pos++] = (char)0x80, utf8[pos++] = (char)0x8B;
+                l->offsets[++i] = pos;
+                continue;
+            }
             utf8[pos++] = (char)(0xF0 | c >> 18);
             utf8[pos++] = (char)(0x80 | ((c >> 12) & 0x3F));
             utf8[pos++] = (char)(0x80 | ((c >> 6) & 0x3F));

@@ -4817,6 +4817,12 @@ typedef NS_OPTIONS(NSUInteger, NSViewControllerTransitionOptions) {
     NSViewControllerTransitionSlideForward = 0x140, NSViewControllerTransitionSlideBackward = 0x180,
     NSViewControllerTransitionAllowUserInteraction = 0x1000,
 };
+@interface NSViewController (NSViewControllerContainerTransitions)
+- (void)transitionFromViewController:(NSViewController *)fromViewController
+                    toViewController:(NSViewController *)toViewController
+                             options:(NSViewControllerTransitionOptions)options
+                   completionHandler:(void (^)(void))completion;
+@end
 @interface NSTabViewController : NSViewController <NSTabViewDelegate, NSToolbarDelegate>
 @property NSTabViewControllerTabStyle tabStyle;
 @property (retain) NSTabView *tabView;

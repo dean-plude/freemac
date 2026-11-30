@@ -85,6 +85,12 @@ static NSString *frame_key(NSString *name) { return [@"NSWindow Frame " stringBy
         f.size = [self frame].size;
     }
     [self setFrame:f display:YES];
+    /* a window already on screen keeps its title bar there, as one put on
+     * screen does: a settings window saved on a short pane and opened on a
+     * tall one would otherwise put its top above the screen (Maccy,
+     * freemac 1.283) */
+    if ([self isVisible])
+        [self _constrainToScreen];
 }
 - (BOOL)setFrameUsingName:(NSString *)name force:(BOOL)force
 {

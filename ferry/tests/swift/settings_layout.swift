@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// SwiftUI laid out as a settings pane is (freemac 1.283), as Maccy's
+// settings do it: a VStack lined up on a guide of the app's own, whose
+// labels set it at their trailing edge, so the colons line up; rows whose
+// label and content line up on the first line of text; and a long text
+// that wraps to the width the row has left, unless .lineLimit(1) or
+// .fixedSize() keeps it on its line; a frame narrower than the text in it
+// is as tall as the text wraps to; and add and remove buttons in a
+// ControlGroup, symbols for their labels, sharing the width they're given.
+import AppKit
+import SwiftUI
+
+setvbuf(stdout, nil, _IONBF, 0)
+
+extension HorizontalAlignment {
+    private enum LabelEdge: AlignmentID {
+        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[.leading] }
+    }
+    static let label = HorizontalAlignment(LabelEdge.self)
+}
+
+struct Row<C: View>: View {
+    let title: String
+    let content: C
+    init(_ title: String, @ViewBuilder content: () -> C) { self.title = title; self.content = content() }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).alignmentGuide(.label) { $0[.trailing] }
+            content
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+let long = "Select with this key pressed to copy the item, clear its formatting, and paste it."
+
+struct Pane: View {
+    var body: some View {
+        VStack(alignment: .label) {
+            Row("Open:") { Text("Shift-Cmd-C") }
+            Row("Search:") { Text("Exact") }
+            Row("Behavior:") {
+                VStack(alignment: .leading) {
+                    Text("Paste at once")
+                    Text("Keep the window open")
+                    Text(long).foregroundColor(.gray)
+                }
+            }
+            Row("One line:") { Text(long).lineLimit(1) }
+            Row("Fixed:") { Text("Kept whole").fixedSize() }
+            HStack {
+                ControlGroup {
+                    Button("", systemImage: "plus") {}
+                    Button("", systemImage: "minus") {}
+                }
+                .frame(width: 50)
+                Toggle("Except listed", isOn: .constant(false))
+            }
+        }
+        .frame(width: 330)
+        .padding(20)
+    }
+}
+
+struct Narrow: View {
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(long + " " + long)
+            Toggle("Last", isOn: .constant(false))
+        }
+        .frame(minWidth: 150, maxWidth: 200)
+    }
+}
+
+func all(_ v: NSView) -> [NSView] { v.subviews + v.subviews.flatMap(all) }
+let host = NSHostingView(rootView: Pane())
+host.frameSize = NSSize(width: 370, height: 400)
+host.layoutSubtreeIfNeeded()
+var frames: [String: NSRect] = [:]
+for t in all(host).compactMap({ $0 as? NSTextField }) {
+    frames[t.stringValue] = t.convert(t.bounds, to: host)
+}
+func f(_ s: String) -> NSRect { frames[s] ?? .zero }
+
+let labels = ["Open:", "Search:", "Behavior:", "One line:", "Fixed:"]
+print("labels end together:", Set(labels.map { f($0).maxX }).count == 1)
+print("content starts together:", Set(["Shift-Cmd-C", "Exact", "Paste at once"].map { f($0).minX }).count == 1)
+print("label on the first line:", f("Behavior:").minY == f("Paste at once").minY)
+let wrapped = all(host).compactMap { $0 as? NSTextField }.filter { $0.stringValue == long }
+    .map { $0.convert($0.bounds, to: host) }.sorted { $0.minY < $1.minY }
+print("long text wraps:", wrapped.count == 2 && wrapped[0].height > f("Exact").height * 1.5)
+print("and stays in the pane:", wrapped.count == 2 && wrapped[0].maxX <= 350.5)
+print("lineLimit(1) keeps one line:", wrapped.count == 2 && wrapped[1].height == f("Exact").height)
+print("fixedSize keeps its width:", f("Kept whole").width >= f("Exact").width)
+let buttons = all(host).compactMap { $0 as? NSButton }
+let plus = buttons.first { $0.title == "+" }, minus = buttons.first { $0.title == "\u{2212}" }
+print("symbol buttons:", plus != nil && minus != nil)
+if let plus, let minus {
+    let a = plus.convert(plus.bounds, to: host), b = minus.convert(minus.bounds, to: host)
+    print("they share the group's width:", a.width == 25 && b.width == 25 && a.maxX <= b.minX)
+    print("and stay clear of the toggle:", buttons.first { $0.title == "Except listed" }.map { b.maxX <= $0.convert($0.bounds, to: host).minX - 6 } == true)
+}
+let narrow = NSHostingView(rootView: Narrow())
+let fit = narrow.fittingSize
+narrow.frameSize = fit
+narrow.layoutSubtreeIfNeeded()
+let last = all(narrow).compactMap { $0 as? NSButton }.first { $0.title == "Last" }
+print("a narrow frame is as tall as its text wraps to:", fit.width == 200 && last.map { $0.frame.minY >= 0 && $0.convert($0.bounds, to: narrow).maxY <= fit.height + 0.5 } == true)

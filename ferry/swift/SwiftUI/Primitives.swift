@@ -83,7 +83,7 @@ struct _FontSpec: Hashable {
         Font(size: size, weight: weight ?? .regular, design: design ?? .default)
     }
     public static func system(_ style: TextStyle, design: Design? = nil, weight: Weight? = nil) -> Font {
-        var f = system(style, design: design ?? .default)
+        var f = _system(style, design: design ?? .default)
         if let weight { f.weight = weight }
         return f
     }
@@ -92,7 +92,8 @@ struct _FontSpec: Hashable {
         self.init(size: CTFontGetSize(font), weight: .regular)
     }
     @_disfavoredOverload
-    public static func system(_ style: TextStyle, design: Design = .default) -> Font {
+    public static func system(_ style: TextStyle, design: Design = .default) -> Font { _system(style, design: design) }
+    static func _system(_ style: TextStyle, design: Design) -> Font {
         var f: Font
         switch style {
         case .largeTitle: f = .largeTitle
@@ -219,6 +220,7 @@ struct _FontSpec: Hashable {
         (-1, "listRowSeparatorLeading"), (1, "listRowSeparatorTrailing"),
     ]
     nonisolated(unsafe) static var custom: [ObjectIdentifier: Int] = [:]
+    nonisolated(unsafe) static var customTypes: [Int: any AlignmentID.Type] = [:]
     static let lock = NSLock()
 
     init(_ index: Int, axis: Int) { bits = UInt(index) << 1 | UInt(axis) }
@@ -229,10 +231,28 @@ struct _FontSpec: Hashable {
             i = AlignmentKey.kinds.count
             AlignmentKey.kinds.append((0, String(reflecting: id)))
             AlignmentKey.custom[ObjectIdentifier(id)] = i
+            AlignmentKey.customTypes[i] = id
         }
         self.init(i, axis: axis)
     }
     var index: Int { Int(bits >> 1) }
+    /// Whether this is the first or last text baseline.
+    var isBaseline: Bool { !isHorizontal && (index == 5 || index == 6) }
+    var isLastBaseline: Bool { !isHorizontal && index == 6 }
+    /// Whether this lines views up across (x), as a HorizontalAlignment does.
+    var isHorizontal: Bool { bits & 1 == 0 }
+    /// An app's own kind of alignment, if this is one.
+    var customType: (any AlignmentID.Type)? {
+        AlignmentKey.lock.lock(); defer { AlignmentKey.lock.unlock() }
+        return AlignmentKey.customTypes[index]
+    }
+    /// Where this guide falls in a view of this size when nothing says otherwise.
+    func defaultValue(_ d: ViewDimensions) -> CGFloat {
+        if let t = customType { return t.defaultValue(in: d) }
+        if isBaseline { return index == 5 ? d.height * 0.5 + 5 : d.height - 4 }
+        let length = isHorizontal ? d.width : d.height
+        return length * CGFloat(value + 1) / 2
+    }
     var value: Int {
         AlignmentKey.lock.lock(); defer { AlignmentKey.lock.unlock() }
         return index < AlignmentKey.kinds.count ? AlignmentKey.kinds[index].value : 0
@@ -311,8 +331,8 @@ public struct ViewDimensions {
     public let width: CGFloat
     public let height: CGFloat
     init(width: CGFloat, height: CGFloat) { self.width = width; self.height = height }
-    public subscript(guide: HorizontalAlignment) -> CGFloat { width * CGFloat(guide.value + 1) / 2 }
-    public subscript(guide: VerticalAlignment) -> CGFloat { height * CGFloat(guide.value + 1) / 2 }
+    public subscript(guide: HorizontalAlignment) -> CGFloat { guide.key.defaultValue(self) }
+    public subscript(guide: VerticalAlignment) -> CGFloat { guide.key.defaultValue(self) }
     public subscript(explicit guide: HorizontalAlignment) -> CGFloat? { nil }
     public subscript(explicit guide: VerticalAlignment) -> CGFloat? { nil }
 }
@@ -710,7 +730,14 @@ public struct Button<Label: View>: View, _PrimitiveView {
             return RNode(.layered(primary: 0, alignment: .center), children: [body, area])
         }
         var labelNode = cx.child("label").resolve(label)
-        let title = (label as? _TitleView)?._title ?? labelNode.allText
+        var title = (label as? _TitleView)?._title ?? labelNode.allText
+        // a button with only a symbol for its label, Button("", systemImage: "plus"),
+        // shows the symbol (freemac 1.283)
+        if title.isEmpty {
+            var symbol = ""
+            _eachNode(labelNode) { if symbol.isEmpty, case .image(let name) = $0.kind { symbol = Image.glyph(name) } }
+            title = symbol
+        }
         // a label of several views lays them out side by side, as a Mac's does
         if labelNode.flattened.count > 1 {
             labelNode = RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [labelNode])

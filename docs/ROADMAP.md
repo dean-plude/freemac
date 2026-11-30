@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.283 "Settings panes" (done)
+
+Ferry 0.106.0: Maccy's Preferences window looks and works as on a Mac. Its labels line up on their colons, long help text wraps to the window, and all five panes open, each with its symbol in the toolbar. What it took are layout pieces many SwiftUI settings windows use.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Custom alignment guides: a stack lined up on a guide of the app's own, set by `.alignmentGuide` on the views inside, so the colons of a settings pane's labels line up | Ferry SwiftUI | done |
+| 2 | `.firstTextBaseline` and `.lastBaseline` line a row's label up with the first line of text beside it, in a text, a field or a checkbox | Ferry SwiftUI | done |
+| 3 | Text wraps to the width a row has left for it; `.lineLimit(1)` and `.fixedSize()` keep it on one line; a frame narrower than the text in it is as tall as the text wraps to | Ferry SwiftUI | done |
+| 4 | Switching panes: dictionaries subscripted from Swift through their Objective-C names, and `transitionFromViewController:toViewController:` | Ferry Foundation / AppKit | done |
+| 5 | A window already on screen that is given a saved frame keeps its title bar on screen, as Maccy's Preferences does when it was last closed on a shorter pane | Ferry AppKit | done |
+| 6 | Buttons in a `ControlGroup` share its width; a button whose label is only a symbol shows the symbol | Ferry SwiftUI | done |
+| 7 | The drive and palette symbols; a symbol asked for with ".component" after its name finds the symbol | Ferry AppKit | done |
+| 8 | Characters from plane 16's private use area, where an app's own symbols sit, draw nothing rather than a box of hex digits | Ferry Core Text | done |
+| 9 | `Font.system(_:design:weight:)` no longer calls itself forever | Ferry SwiftUI | done |
+| 10 | Not yet: the window doesn't shrink when a search leaves few items, and a ControlGroup's buttons are drawn apart rather than joined | Ferry SwiftUI | later |
+
 ## 1.282 "Maccy" (done)
 
 Ferry 0.105.0: Maccy 2.8.0, the clipboard manager written in Swift with SwiftUI and SwiftData, from its official download, keeps a history of what is copied and shows it from its menu bar icon: typing filters the list, Return copies the chosen item back and closes the popup, and Preferences opens. Maccy is built with macOS 14's and newer SDKs, so it needed parts of Swift and SwiftUI no app before it had asked for.
