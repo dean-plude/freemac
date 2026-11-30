@@ -276,4 +276,59 @@ fi
 # shellcheck disable=SC2086
 "$cc" -dynamiclib -install_name /usr/lib/swift/libswift_Concurrency.dylib \
     -o "$dest/libswift_Concurrency.dylib" "$obj/_Concurrency.o" $cobjs -L"$dest" -lswiftCore -lobjc -lc++
+# Swift's regular expressions (freemac 1.281): _RegexParser, the parser;
+# _StringProcessing, Regex and string matching, which every Swift file
+# imports by itself as on a Mac; and RegexBuilder, the Regex { } DSL.
+# Their sources are Swift's swift-experimental-string-processing, at the
+# same release tag, in the folder beside SWIFT_SOURCE (or
+# FERRY_STRING_PROCESSING_SOURCE). Built unchanged, as Swift's build does.
+sp=${FERRY_STRING_PROCESSING_SOURCE:-$(dirname "$src")/swift-experimental-string-processing}
+if [ -d "$sp/Sources/_StringProcessing" ]; then
+    # regex_module NAME LINK-NAME FLAGS LIBS SOURCE-DIR: one regex library, as _Concurrency is built
+    regex_module() {
+        rm_name=$1 rm_link=$2 rm_flags=$3 rm_libs=$4 rm_dir=$5
+        rm_mod=$res/macosx/$rm_name.swiftmodule
+        mkdir -p "$rm_mod"
+        rm_files=$(find "$rm_dir" -name '*.swift' | sort)
+        rm_files=$(echo $rm_files)
+        if [ ! -f "$obj/$rm_name.o" ] || [ "$obj/Swift.o" -nt "$obj/$rm_name.o" ] ||
+           [ -n "$(find "$rm_dir" -newer "$obj/$rm_name.o" -name '*.swift' | head -1)" ]; then
+            echo "build-runtime: compiling $rm_name"
+            # shellcheck disable=SC2086
+            eval "\"$frontend\" -frontend -c $rm_files $common $avail $rm_flags \
+                -module-name $rm_name -module-link-name $rm_link -library-level api \
+                -runtime-compatibility-version none -I $res/macosx -D SWIFT_ENABLE_REFLECTION \
+                -disable-autolinking-runtime-compatibility-dynamic-replacements \
+                -emit-module-path $rm_mod/x86_64-apple-macos.swiftmodule \
+                -emit-module-interface-path $rm_mod/x86_64-apple-macos.swiftinterface -o $obj/$rm_name.o"
+        fi
+        # shellcheck disable=SC2086
+        "$cc" -dynamiclib -install_name /usr/lib/swift/lib$rm_link.dylib \
+            -o "$dest/lib$rm_link.dylib" "$obj/$rm_name.o" $rm_extra -L"$dest" $rm_libs
+    }
+    # the parser is built without library evolution, as Swift's build does
+    rm_extra=
+    common_saved=$common
+    common=$(printf '%s' "$common" | sed 's/-enable-library-evolution//')
+    regex_module _RegexParser swift_RegexParser "" "-lswiftCore" "$sp/Sources/_RegexParser"
+    common=$common_saved
+    # _StringProcessing's Unicode tables are C
+    mkdir -p "$obj/cunicode"
+    rm_extra=
+    for f in "$sp/Sources/_CUnicode/UnicodeData.c" "$sp/Sources/_CUnicode/UnicodeScalarProps.c"; do
+        o=$obj/cunicode/$(basename "$f").o
+        rm_extra="$rm_extra $o"
+        [ "$o" -nt "$f" ] && continue
+        # shellcheck disable=SC2086
+        "$cc" -c $cflags -Dswift_StringProcessing_EXPORTS -I"$sp/Sources/_CUnicode/include" \
+            -I"$sp/Sources/_CUnicode" -o "$o" "$f"
+    done
+    regex_module _StringProcessing swift_StringProcessing "-D RESILIENT_LIBRARIES" \
+        "-lswiftCore -lswift_RegexParser" "$sp/Sources/_StringProcessing"
+    rm_extra=
+    regex_module RegexBuilder swiftRegexBuilder "" \
+        "-lswiftCore -lswift_RegexParser -lswift_StringProcessing" "$sp/Sources/RegexBuilder"
+else
+    echo "build-runtime: no $sp, so no Regex (_StringProcessing, RegexBuilder)"
+fi
 echo "build-runtime: done; Swift's runtime is in $dest"

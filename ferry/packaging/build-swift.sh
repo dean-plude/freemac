@@ -9,7 +9,7 @@
 # (Rectangle, TomatoBar, SwiftUI apps) run on a freemac computer, which has
 # no Swift of its own (freemac 1.261). It fetches what it needs into WORKDIR:
 # a swift.org toolchain for Ubuntu 24.04 and the open-source Swift project's
-# source at the same release, unless SWIFT_TOOLCHAIN (the folder holding
+# source and its string processing source at the same release, unless SWIFT_TOOLCHAIN (the folder holding
 # usr/bin) and SWIFT_SOURCE (a checkout of github.com/swiftlang/swift) name
 # copies already here. Neither is Ferry's code; nothing of them but the
 # built libraries goes in the package.
@@ -45,6 +45,21 @@ if [ -z "$src" ]; then
         rm -f "$work/source.tar.gz"
     fi
 fi
+
+# Swift's regular expressions (_StringProcessing, RegexBuilder) come from
+# their own repository, at the same release (freemac 1.281)
+sp=${SWIFT_STRING_PROCESSING_SOURCE:-}
+if [ -z "$sp" ]; then
+    sp=$work/swift-experimental-string-processing-swift-$v-RELEASE
+    if [ ! -d "$sp/Sources/_StringProcessing" ]; then
+        echo "build-swift: fetching Swift $v's string processing source"
+        curl -fsSL --retry 3 -o "$work/sp.tar.gz" \
+            "https://github.com/swiftlang/swift-experimental-string-processing/archive/refs/tags/swift-$v-RELEASE.tar.gz"
+        tar -xzf "$work/sp.tar.gz" -C "$work"
+        rm -f "$work/sp.tar.gz"
+    fi
+fi
+export FERRY_STRING_PROCESSING_SOURCE=$sp
 
 make -C "$top" -s -j"$(nproc 2>/dev/null || echo 4)"
 FERRY_SWIFT_TOOLCHAIN=$tc sh "$top/swift/build-runtime.sh" "$src" "$tc"
