@@ -551,6 +551,16 @@ public protocol PreferenceKey {
     static func reduce(value: inout Value, nextValue: () -> Value)
     static var _includesRemovedValues: Bool { get }
     static var _isReadableByHost: Bool { get }
+    /// Whether two of the key's values are the same, so its readers need not change.
+    static func _preferenceValuesEqual(_ lhs: Value, _ rhs: Value) -> Bool
+}
+
+extension PreferenceKey {
+    public static func _preferenceValuesEqual(_ lhs: Value, _ rhs: Value) -> Bool { false }
+}
+
+extension PreferenceKey where Value: Equatable {
+    public static func _preferenceValuesEqual(_ lhs: Value, _ rhs: Value) -> Bool { lhs == rhs }
 }
 
 extension PreferenceKey where Value: ExpressibleByNilLiteral {

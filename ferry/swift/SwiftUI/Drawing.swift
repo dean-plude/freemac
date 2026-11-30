@@ -371,9 +371,9 @@ final class _GeometryBox {
 }
 
 /// A view built from the size it is given, which takes all the room it is offered.
-public struct GeometryReader<Content: View>: View, _PrimitiveView {
+@frozen public struct GeometryReader<Content: View>: View, _PrimitiveView {
     public typealias Body = Never
-    let content: (GeometryProxy) -> Content
+    @usableFromInline let content: (GeometryProxy) -> Content
     public init(@ViewBuilder content: @escaping (GeometryProxy) -> Content) { self.content = content }
 
     func _resolve(_ cx: ResolveContext) -> RNode {

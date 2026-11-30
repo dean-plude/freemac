@@ -1159,7 +1159,7 @@ static struct image *load_library(struct image *loader, const char *install_name
          * swift/CryptoKit (freemac 1.278, NetNewsWire); SwiftUI and Combine,
          * so that an app built against a Mac's SwiftUI finds Ferry's (freemac
          * 1.279, CodeEdit and TomatoBar's own downloads). */
-        static const char *const swift_frameworks[] = {"CryptoKit", "SwiftUI", "SwiftUICore", "Combine", NULL};
+        static const char *const swift_frameworks[] = {"CryptoKit", "SwiftUI", "SwiftUICore", "Combine", "SwiftData", "AppIntents", NULL};
         int swift_fw = 0;
         for (int i = 0; fw && base && swift_frameworks[i]; i++)
             if (!strcmp(base + 1, swift_frameworks[i]))

@@ -1183,6 +1183,24 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.282 "Maccy" (done)
+
+Ferry 0.105.0: Maccy 2.8.0, the clipboard manager written in Swift with SwiftUI and SwiftData, from its official download, keeps a history of what is copied and shows it from its menu bar icon: typing filters the list, Return copies the chosen item back and closes the popup, and Preferences opens. Maccy is built with macOS 14's and newer SDKs, so it needed parts of Swift and SwiftUI no app before it had asked for.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Observation, built from Swift's open source release: `@Observable` objects, `withObservationTracking`, and SwiftUI bringing its views up to date when what a body read changes; `@Bindable` and `Environment(Model.self)` | Ferry Swift runtime / SwiftUI | done |
+| 2 | SwiftData: models, a container and its context, fetches with `#Predicate` and sort descriptors, relationships and cascading deletes, saved to a file of Ferry's own beside the store the app names; Foundation's `Predicate` from swift-foundation | Ferry SwiftData / Foundation | done |
+| 3 | App Intents as an app declares them for Shortcuts, so an app that offers intents starts; `String(localized:)` and `LocalizedStringResource` | Ferry App Intents / Foundation | done |
+| 4 | macOS 14 to 26's SwiftUI that Maccy reaches for: `onKeyPress`, the newer `onChange`, `TabView`, `onGeometryChange`, `ScenePhase` and more | Ferry SwiftUI | done |
+| 5 | `@FocusState` moves the typing to a field, and a text field's binding follows each key | Ferry SwiftUI | done |
+| 6 | A tap gesture around rows leaves the text fields and buttons under it their own clicks | Ferry SwiftUI | done |
+| 7 | A Picker over a `ForEach` takes each row's id as its choice, with no `.tag` | Ferry SwiftUI | done |
+| 8 | A Spacer inside a frame inside an HStack spreads the row, so Maccy's footer and window keep their size | Ferry SwiftUI | done |
+| 9 | Text with its opacity at 0 draws nothing (Maccy's hidden shortcut labels); an app's key monitors see the event being sent as the current event | Ferry Core Graphics / AppKit | done |
+| 10 | Maccy's download runs: history kept between runs, search, picking an item copies it, Preferences | Ferry / Maccy | done |
+| 11 | Not yet: labels in Preferences aren't lined up on their colons (custom alignment guides), SF Symbols are missing, and Sparkle's update check says it can't check (on purpose: Ferry reports downloaded code as unsigned, so nothing installs updates Ferry can't verify) | Ferry SwiftUI | later |
+
 ## 1.281 "Regex and tables" (done)
 
 Ferry 0.104.0: the parts of Swift and SwiftUI that CodeEdit still lacked after 1.280, which many other Swift apps use too. Swift's regular expressions now come with Ferry: literals, `Regex` made from a string, matching, replacing and splitting, and the RegexBuilder way of writing a pattern as Swift code. SwiftUI's Table, a Stepper that shows its value through a format, and the pieces of macOS 14's SwiftUI that CodeEdit's toolbar and sidebar reach for are in place, and reading a file or a program's output line by line as it comes works.

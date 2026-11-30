@@ -1,0 +1,9 @@
+search field has the typing: true
+texts: ["query: Meet", "count: 0", "Search", "Quit", "⌘Q"]
+a click on the field goes to it: true
+a click on Clear goes to it: true
+picker: ["exact", "fuzzy", "regexp"] chosen exact
+picker after choosing: regexp
+row spans the frame: true
+after the model changed: ["count: 3"]
+exit=0

@@ -255,10 +255,11 @@ extension Text {
     public enum TruncationMode: Hashable, Sendable { case head, middle, tail }
 }
 
-// ---- focus: kept, not yet given to the views
+// ---- focus
 
-/// Which view has the keyboard focus. Ferry keeps the value it is given;
-/// it doesn't yet move AppKit's focus to match, or follow it. Laid out as
+/// Which view has the keyboard focus. Setting it to a text field's value
+/// moves AppKit's focus there, and clicking into a text field sets it, as
+/// on a Mac (freemac 1.282, Maccy's search field). Laid out as
 /// a Mac's is (freemac 1.280): the value, where it is kept once the view
 /// is in place, and the value it goes back to, as an app copies it.
 @frozen @propertyWrapper
@@ -297,6 +298,7 @@ public struct FocusState<Value: Hashable>: DynamicProperty, _AttachableProperty 
             slot.values[key] = loc
             location = loc
         }
+        (location as? _FocusLocation<Value>)?.host = cx.hostIfAny
     }
 
     /// The focus state, passed to the views that may take focus.
@@ -314,14 +316,58 @@ public struct FocusState<Value: Hashable>: DynamicProperty, _AttachableProperty 
 }
 
 /// Where a focus state's value is kept.
-final class _FocusLocation<Value>: AnyLocation<Value> {
+final class _FocusLocation<Value: Hashable>: AnyLocation<Value> {
     var value: Value
+    weak var host: HostCore?
     init(_ value: Value) { self.value = value }
     override func get() -> Value { value }
-    override func set(_ v: Value) { value = v }
+    override func set(_ v: Value) {
+        guard v != value else { return }
+        value = v
+        host?.invalidate()
+    }
+}
+
+/// A text field's tie to a focus state: whether the state says the field
+/// has the focus, and what to tell it when the field takes or loses it.
+final class _FocusLink {
+    let isOn: () -> Bool
+    let set: (Bool) -> Void
+    init(isOn: @escaping () -> Bool, set: @escaping (Bool) -> Void) {
+        self.isOn = isOn
+        self.set = set
+    }
+}
+
+extension RNode {
+    /// Ties the first text field in the node to a focus state.
+    func _tieFocus(_ link: _FocusLink) -> Bool {
+        if case .textField = kind {
+            focus = link
+            return true
+        }
+        for c in children where c._tieFocus(link) { return true }
+        return false
+    }
 }
 
 extension View {
-    public func focused(_ condition: FocusState<Bool>.Binding) -> some View { self }
-    public func focused<V: Hashable>(_ binding: FocusState<V>.Binding, equals value: V) -> some View { self }
+    public func focused(_ condition: FocusState<Bool>.Binding) -> some View {
+        _wrap { n, _ in
+            _ = n._tieFocus(_FocusLink(isOn: { condition.wrappedValue }, set: { condition.wrappedValue = $0 }))
+            return n
+        }
+    }
+    public func focused<V: Hashable>(_ binding: FocusState<V>.Binding, equals value: V) -> some View {
+        _wrap { n, _ in
+            _ = n._tieFocus(_FocusLink(isOn: { binding.wrappedValue == value }, set: { on in
+                if on {
+                    binding.wrappedValue = value
+                } else if binding.wrappedValue == value, let none = Optional<Any>.none as Any as? V {
+                    binding.wrappedValue = none
+                }
+            }))
+            return n
+        }
+    }
 }

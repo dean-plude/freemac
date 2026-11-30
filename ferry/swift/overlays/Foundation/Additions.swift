@@ -76,6 +76,35 @@ public struct KeyPathComparator<Compared>: SortComparator {
     }
 }
 
+/// Orders values by one of their properties, as a value that can be kept
+/// and compared (freemac 1.282, SwiftData's fetches take a list of them).
+public struct SortDescriptor<Compared>: SortComparator, @unchecked Sendable {
+    public var order: SortOrder
+    public let keyPath: PartialKeyPath<Compared>?
+    let _compare: (Compared, Compared) -> ComparisonResult
+
+    public init<Value: Comparable>(_ keyPath: KeyPath<Compared, Value>, order: SortOrder = .forward) {
+        let c = KeyPathComparator(keyPath)
+        self.keyPath = keyPath
+        self.order = order
+        _compare = { c.compare($0, $1) }
+    }
+    public init<Value: Comparable>(_ keyPath: KeyPath<Compared, Value?>, order: SortOrder = .forward) {
+        let c = KeyPathComparator(keyPath)
+        self.keyPath = keyPath
+        self.order = order
+        _compare = { c.compare($0, $1) }
+    }
+
+    public func compare(_ lhs: Compared, _ rhs: Compared) -> ComparisonResult { _compare(lhs, rhs)._reversed(order) }
+
+    public static func == (a: Self, b: Self) -> Bool { a.keyPath == b.keyPath && a.order == b.order }
+    public func hash(into h: inout Hasher) {
+        h.combine(keyPath)
+        h.combine(order)
+    }
+}
+
 extension Sequence {
     public func sorted<Comparator: SortComparator>(using comparator: Comparator) -> [Element]
     where Comparator.Compared == Element {

@@ -433,7 +433,7 @@ public struct KeyEquivalent: Hashable, Sendable, ExpressibleByExtendedGraphemeCl
 }
 
 /// The modifier keys, with the bits Apple's SwiftUI gives them (freemac 1.230).
-public struct EventModifiers: OptionSet, Hashable, Sendable {
+@frozen public struct EventModifiers: OptionSet, Hashable, Sendable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
     public static let capsLock = EventModifiers(rawValue: 1 << 0)

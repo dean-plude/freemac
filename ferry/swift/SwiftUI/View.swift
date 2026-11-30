@@ -41,7 +41,7 @@ extension View where Body == Never {
 }
 
 /// A view that shows nothing.
-public struct EmptyView: View, _PrimitiveView {
+@frozen public struct EmptyView: View, _PrimitiveView {
     public typealias Body = Never
     public init() {}
     func _resolve(_ cx: ResolveContext) -> RNode { RNode(.empty) }
@@ -204,7 +204,14 @@ extension ForEach: View where Content: View {
 
 extension ForEach: _PrimitiveView where Content: View {
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.group, children: data.map { cx.resolve(content($0), key: AnyHashable(id($0))) })
+        // each element's identifier is its tag where it has none of its own,
+        // as a Mac's Picker reads it (freemac 1.282, Maccy's search modes)
+        RNode(.group, children: data.map { e in
+            let key = AnyHashable(id(e))
+            let n = cx.resolve(content(e), key: key)
+            if n.implicitTag == nil { n.implicitTag = key }
+            return n
+        })
     }
 }
 
