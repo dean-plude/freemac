@@ -194,6 +194,8 @@ enum { kCGEventSuppressionStateSuppressionInterval = 0, kCGEventSuppressionState
        kCGNumberOfEventSuppressionStates = 2 };
 /* the older, system-wide forms Java's Robot sets (freemac 1.NEXT): kept, and nothing more */
 CGError CGEnableEventStateCombining(boolean_t combineState);
+void CGEventSourceSetLocalEventsFilterDuringSuppressionState(CGEventSourceRef source, CGEventFilterMask filter,
+                                                             CGEventSuppressionState state);
 CGError CGSetLocalEventsFilterDuringSuppressionState(CGEventFilterMask filter, CGEventSuppressionState state);
 CGError CGSetLocalEventsSuppressionInterval(CFTimeInterval seconds);
 /* This app's own idea of the keyboard and mouse: Wayland tells an app

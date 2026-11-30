@@ -833,6 +833,23 @@ static NSSize abs_size(NSSize s) { return NSMakeSize(fabs(s.width), fabs(s.heigh
 /* ---- events ------------------------------------------------------------------------ */
 
 /* point is in the superview's coordinates. */
+/* Views SwiftUI's .allowsHitTesting(false) lets clicks through (freemac
+ * 1.286): Ice draws a picker's title over the picker, and a click on the
+ * title is the picker's. Kept aside, so that an app's own views are as
+ * large as on a Mac. */
+static NSHashTable *passesClicks;
+
+- (void)_ferrySetPassesClicks:(NSNumber *)on
+{
+    if ([on boolValue]) {
+        if (!passesClicks)
+            passesClicks = [[NSHashTable weakObjectsHashTable] retain];
+        [passesClicks addObject:self];
+    } else {
+        [passesClicks removeObject:self];
+    }
+}
+
 - (NSView *)hitTest:(NSPoint)point
 {
     if (_hidden)
@@ -845,6 +862,8 @@ static NSSize abs_size(NSSize s) { return NSMakeSize(fabs(s.width), fabs(s.heigh
         if (hit)
             return hit;
     }
+    if (passesClicks && [passesClicks containsObject:self])
+        return nil;
     return self;
 }
 

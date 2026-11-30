@@ -1,0 +1,11 @@
+the header keeps its font: true
+a hidden label shows once: true true
+LabeledContent hides its label too: true
+a menu is a pull-down: true
+no item is left as a view: true
+its items: ["Dot", "Icon", "*Dot", "Cube", "-", "Choose image…"]
+chosen: Cube 1
+its items now: ["Cube", "Icon", "Dot", "*Cube", "-", "Choose image…"]
+rows to click: ["General", "Layout", "About"]
+a click chooses: Layout true
+exit=0

@@ -458,13 +458,27 @@ extension Measurement where UnitType: Dimension {
     public mutating func convert(to otherUnit: UnitType) { self = converted(to: otherUnit) }
 }
 
-extension Measurement: Equatable {
-    public static func == (a: Measurement, b: Measurement) -> Bool {
+extension Measurement {
+    /// Two measurements are equal when they come to the same amount: in
+    /// the same unit, or in units of one dimension, once converted
+    /// (generic over both units, as on a Mac, freemac 1.286).
+    public static func == <L: Unit, R: Unit>(a: Measurement<L>, b: Measurement<R>) -> Bool {
         if a.unit.isEqual(b.unit) { return a.value == b.value }
         if let da = a.unit as? Dimension, let db = b.unit as? Dimension, type(of: da) == type(of: db) {
             return da.converter.baseUnitValue(fromValue: a.value) == db.converter.baseUnitValue(fromValue: b.value)
         }
         return false
+    }
+}
+
+extension Measurement: Hashable {
+    public func hash(into h: inout Hasher) {
+        if let d = unit as? Dimension {
+            h.combine(d.converter.baseUnitValue(fromValue: value))
+        } else {
+            h.combine(value)
+            h.combine(unit.symbol.map { String($0) } ?? "")
+        }
     }
 }
 

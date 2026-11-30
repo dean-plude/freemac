@@ -292,6 +292,9 @@ extension View {
     public func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View {
         _environment { $0[_ProgressViewStyleKey.self] = style is CircularProgressViewStyle ? "circular" : "" }
     }
-    public func menuStyle<S: MenuStyle>(_ style: S) -> some View { self }
+    /// The borderless button style draws a menu as its title alone (freemac 1.286).
+    public func menuStyle<S: MenuStyle>(_ style: S) -> some View {
+        _environment { $0[_MenuStyleKey.self] = style is BorderlessButtonMenuStyle ? "borderless" : "" }
+    }
     public func formStyle<S: FormStyle>(_ style: S) -> some View { self }
 }

@@ -603,7 +603,12 @@ public struct Menu<Label: View, Content: View>: View, _PrimitiveView {
         self.content = content
         self.primaryAction = primaryAction
     }
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.menu(title), children: [cx.resolve(content, at: 0)]) }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        let n = RNode(.menu(title), children: [cx.resolve(content, at: 0)])
+        n.menuIndicator = cx.environment.menuIndicatorVisibility != .hidden
+        n.borderless = cx.environment[_MenuStyleKey.self] == "borderless"
+        return n
+    }
 
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.init(_title: titleOf(label()), content: content(), primaryAction: nil)
@@ -657,32 +662,11 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
     }
 
     private func add(_ n: RNode, to menu: NSMenu) {
-        switch n.kind {
-        case .button(let title, let action), .clickArea(let title, let action):
-            let i = item(title, action)
-            if let key = n.keyEquivalent {   // a keyboard shortcut shows in the menu (freemac 1.231)
-                i.keyEquivalent = key
-                i.keyEquivalentModifierMask = n.keyModifiers
-            }
-            menu.addItem(i)
-        case .toggle(let title, let binding):
-            let i = item(title) { binding.wrappedValue.toggle() }
-            i.state = binding.wrappedValue ? .on : .off
-            menu.addItem(i)
-        case .divider:
-            menu.addItem(NSMenuItem.separator())
-        case .text(let s):
-            let i = NSMenuItem(title: s, action: nil, keyEquivalent: "")
-            i.isEnabled = false
-            menu.addItem(i)
-        case .menu(let title):
-            let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            let sub = NSMenu(title: title)
-            for c in n.children { add(c, to: sub) }
-            i.submenu = sub
-            menu.addItem(i)
-        default:
-            for c in n.children { add(c, to: menu) }
+        _fillMenu(menu, from: n) { action in
+            let t = ActionTarget()
+            t.action = action
+            self.targets.append(t)
+            return t
         }
     }
 
@@ -693,6 +677,54 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
         let i = NSMenuItem(title: title, action: #selector(ActionTarget.fire(_:)), keyEquivalent: "")
         i.target = t
         return i
+    }
+}
+
+/// Adds a menu's items for views: buttons become items, toggles items
+/// with a check mark, a picker its choices with the chosen one checked
+/// (as an inline picker in a Mac's menu shows), dividers separators,
+/// words items that can't be chosen, and a Menu a submenu. `target`
+/// gives each item's action an object to call it on.
+func _fillMenu(_ menu: NSMenu, from n: RNode, target: (@escaping () -> Void) -> ActionTarget) {
+    func item(_ title: String, _ action: @escaping () -> Void) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: #selector(ActionTarget.fire(_:)), keyEquivalent: "")
+        i.target = target(action)
+        return i
+    }
+    switch n.kind {
+    case .button(let title, let action), .clickArea(let title, let action):
+        let i = item(title.isEmpty ? n.allText : title, action)
+        if let key = n.keyEquivalent {   // a keyboard shortcut shows in the menu (freemac 1.231)
+            i.keyEquivalent = key
+            i.keyEquivalentModifierMask = n.keyModifiers
+        }
+        i.isEnabled = n.enabled
+        menu.addItem(i)
+    case .toggle(let title, let binding):
+        let i = item(title) { binding.wrappedValue.toggle() }
+        i.state = binding.wrappedValue ? .on : .off
+        menu.addItem(i)
+    case .picker(_, let titles, let selected, let choose, _):
+        // a picker in a menu: its choices, the chosen one checked (freemac 1.286)
+        for (k, t) in titles.enumerated() {
+            let i = item(t) { choose(k) }
+            i.state = k == selected ? .on : .off
+            menu.addItem(i)
+        }
+    case .divider:
+        menu.addItem(NSMenuItem.separator())
+    case .text(let s):
+        let i = NSMenuItem(title: s, action: nil, keyEquivalent: "")
+        i.isEnabled = false
+        menu.addItem(i)
+    case .menu(let title):
+        let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let sub = NSMenu(title: title)
+        for c in n.children { _fillMenu(sub, from: c, target: target) }
+        i.submenu = sub
+        menu.addItem(i)
+    default:
+        for c in n.children { _fillMenu(menu, from: c, target: target) }
     }
 }
 
@@ -807,6 +839,9 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         }
         for w in windows { w.makeKeyAndOrderFront(nil) }
         _openWindowHandler = { [unowned self] id, _ in self.openWindow(id: id) }
+        _dismissWindowHandler = { [unowned self] id in
+            if let id { self.windowsByID[id]?.close() } else { NSApp.keyWindow?.close() }
+        }
         if let d = adaptedDelegate as? NSApplicationDelegate {
             d.applicationDidFinishLaunching?(n)
         }

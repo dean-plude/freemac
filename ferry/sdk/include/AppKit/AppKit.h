@@ -4966,6 +4966,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 #import <AppKit/AppKitAvalonia.h>
 /* freemac 1.NEXT: what TextMate calls */
 #import <AppKit/AppKitTextMate.h>
+/* freemac 1.286: what Ice, the menu bar organizer, calls (AppKitIce.m) */
+#import <AppKit/AppKitIce.h>
 
 __FERRY_END
 #endif

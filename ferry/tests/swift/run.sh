@@ -71,6 +71,11 @@
 #                      it their clicks, a Picker over a ForEach's ids, a
 #                      Spacer in a frame in an HStack, @Bindable and an
 #                      Observable object's change redrawing the views
+#   ice_settings       SwiftUI as Ice's settings window uses it (freemac
+#                      1.286): a sidebar List whose rows choose the pane,
+#                      a header keeping its font, .labelsHidden() on a
+#                      switch and on LabeledContent, and a Menu as a
+#                      pull-down whose items are an inline picker's choices
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -80,7 +85,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_ice_settings swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -143,6 +148,10 @@ else
     # settings_layout: a pane lined up on a guide of its own, labels on the
     # first line of text, and a long text wrapped to the room it has
     swift_one settings_layout
+
+    # ice_settings: a sidebar's rows choosing the pane, hidden labels and a
+    # Menu whose items are a picker's choices
+    swift_one ice_settings
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links

@@ -58,6 +58,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     id _delegate;
     NSInteger _number;
     BOOL _visible, _released, _acceptsMoved, _needsDisplay, _miniaturized, _zoomed, _closing, _opaque, _shadow;
+    BOOL _closed;   /* closed and kept: shown again, it opens again, as on a Mac */
     BOOL _autoKeyLoop, _movable, _transparentTitle;
     NSInteger _titleVisibility;
     NSColor *_background;
@@ -1359,6 +1360,14 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
         fprintf(stderr, "window %p orderFront: %s frame (%g,%g %gx%g) alpha %g closing %d\n", (void *)self,
                 [NSStringFromClass([self class]) UTF8String], _frame.origin.x, _frame.origin.y, _frame.size.width,
                 _frame.size.height, _alpha, _closing);
+    /* a window closed but not released opens again, as on a Mac: Ice's
+     * Settings window, closed at launch and opened from its menu (freemac
+     * 1.286) */
+    if (_closed) {
+        _closed = NO;
+        if (![all_windows containsObject:self])
+            [all_windows addObject:self];
+    }
     if (_closing)
         return;
     BOOL was = _visible;
@@ -1807,7 +1816,7 @@ static void raise_gtk(NSWindow *w)
 
 - (void)close
 {
-    if (_closing)
+    if (_closing || _closed)
         return;
     _closing = YES;
     [self retain];
@@ -1830,6 +1839,8 @@ static void raise_gtk(NSWindow *w)
      * owns, as NSWindow's documentation says: the controller releases it */
     if (_released && !_windowController)
         [self autorelease];
+    _closing = NO;
+    _closed = YES;
     [self release];
 }
 
@@ -2003,7 +2014,7 @@ static int button_index(NSEventType t)
 
 - (void)sendEvent:(NSEvent *)e
 {
-    if (_closing && [e type] != NSEventTypeApplicationDefined)
+    if ((_closing || _closed) && [e type] != NSEventTypeApplicationDefined)
         return;
     if (ATrackEvent(self, e))      /* tracking areas and cursor rectangles (NSTrackingArea.m) */
         return;

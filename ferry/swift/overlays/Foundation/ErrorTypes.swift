@@ -46,6 +46,23 @@ public protocol _ObjectiveCBridgeableError: Error {
     init?(_bridgedNSError: __shared NSError)
 }
 
+/// An @objc enum that is an Error: Swift makes its cases NSErrors of the
+/// enum's own domain, with the case's raw value for a code (freemac 1.286).
+public protocol _BridgedNSError: _ObjectiveCBridgeableError, RawRepresentable, Hashable
+where RawValue: FixedWidthInteger {
+    static var _nsErrorDomain: String { get }
+}
+
+extension _BridgedNSError {
+    public init?(_bridgedNSError error: __shared NSError) {
+        guard error.domain.map({ String($0) }) == Self._nsErrorDomain else { return nil }
+        self.init(rawValue: RawValue(truncatingIfNeeded: error.code))
+    }
+    public var _domain: String { Self._nsErrorDomain }
+    public var _code: Int { Int(truncatingIfNeeded: rawValue) }
+    public func hash(into h: inout Hasher) { h.combine(_code) }
+}
+
 /// An error code of an error type that keeps the NSError it was made from.
 public protocol _ErrorCodeProtocol: Equatable {
     associatedtype _ErrorType: _BridgedStoredNSError where _ErrorType.Code == Self

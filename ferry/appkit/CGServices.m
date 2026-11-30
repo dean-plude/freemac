@@ -1022,6 +1022,13 @@ CGError CGEnableEventStateCombining(boolean_t combine)
     (void)combine;
     return kCGErrorSuccess;
 }
+/* Which local events a source lets through while it holds them back
+ * (freemac 1.286, Ice); kept, as nothing here holds local events back. */
+void CGEventSourceSetLocalEventsFilterDuringSuppressionState(CGEventSourceRef s, CGEventFilterMask filter,
+                                                             CGEventSuppressionState state)
+{
+    (void)s, (void)filter, (void)state;
+}
 CGError CGSetLocalEventsFilterDuringSuppressionState(CGEventFilterMask filter, CGEventSuppressionState state)
 {
     (void)filter, (void)state;

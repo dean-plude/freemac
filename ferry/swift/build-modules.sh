@@ -15,6 +15,7 @@
 #       AppKit         what AppKit's Swift side adds
 #       Network        the path monitor's Swift side (NWPathMonitor)
 #       UniformTypeIdentifiers  UTType as a Swift value
+#   DeveloperToolsSupport  the names of an asset catalog's images and colours
 #   CryptoKit         the hash functions (swift/CryptoKit), on CommonCrypto
 #   SwiftUI           Ferry's own SwiftUI, drawn with AppKit (swift/SwiftUI)
 #
@@ -110,8 +111,11 @@ if [ -d "$o/Foundation" ] && [ -n "$(ls "$o/Foundation")" ]; then
     module Foundation "-lswiftCore -lswiftDispatch -lswiftCombine -lswift_StringProcessing -framework Foundation" "$o"/Foundation/*.swift "$o"/Foundation/Predicate/*.swift
     modflags=
 fi
+# DeveloperToolsSupport (freemac 1.286): the names Xcode gives an asset
+# catalog's images and colours, which AppKit and SwiftUI turn into either
+module DeveloperToolsSupport "-lswiftCore -lswiftFoundation -framework Foundation" "$here"/DeveloperToolsSupport/*.swift
 if [ -d "$o/AppKit" ] && [ -n "$(ls "$o/AppKit")" ]; then
-    module AppKit "-lswiftCore -lswiftObjectiveC -lswiftFoundation -framework AppKit" "$o"/AppKit/*.swift
+    module AppKit "-lswiftCore -lswiftObjectiveC -lswiftFoundation -lswiftDeveloperToolsSupport -framework AppKit" "$o"/AppKit/*.swift
 fi
 module os "-lswiftCore -lswiftFoundation -framework Foundation" "$o"/os/*.swift
 module IOKit "-lswiftCore -framework IOKit" "$o"/IOKit/*.swift
@@ -121,7 +125,7 @@ module CryptoKit "-lswiftCore -lswiftFoundation -framework Foundation" "$here"/C
 module ExtensionFoundation "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/ExtensionFoundation/*.swift
 module ExtensionKit "-lswiftCore -lswiftObjectiveC -lswiftAppKit -lswiftExtensionFoundation -framework AppKit -framework ExtensionKit" "$o"/ExtensionKit/*.swift
 if [ -d "$here/SwiftUI" ]; then
-    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -lswiftUniformTypeIdentifiers -lswiftObservation -framework AppKit -framework CoreText -framework UniformTypeIdentifiers" "$here"/SwiftUI/*.swift
+    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -lswiftUniformTypeIdentifiers -lswiftObservation -lswiftDeveloperToolsSupport -framework AppKit -framework CoreText -framework UniformTypeIdentifiers" "$here"/SwiftUI/*.swift
 fi
 # SwiftData (freemac 1.282), whose models are Observable, for macOS 14's SDK
 if [ -d "$here/SwiftData" ] && [ -f "$dest/libswiftObservation.dylib" ]; then

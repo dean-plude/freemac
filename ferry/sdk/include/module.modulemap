@@ -25,6 +25,7 @@ module AppKit [system] {
     header "AppKit/AppKitGodot.h"
     header "AppKit/AppKitHammerspoon.h"
     header "AppKit/AppKitIINA.h"
+    header "AppKit/AppKitIce.h"
     header "AppKit/AppKitJavaFX.h"
     header "AppKit/AppKitMore.h"
     header "AppKit/AppKitNewer.h"

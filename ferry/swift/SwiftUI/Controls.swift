@@ -390,14 +390,25 @@ extension SecureField where Label == Text {
 }
 
 extension List {
+    /// A list whose rows can be chosen: a click chooses one (freemac 1.286).
     public init(selection: Binding<Set<SelectionValue>>?, @ViewBuilder content: () -> Content) {
         self.content = content()
+        if let selection {
+            isSelected = { t in selection.wrappedValue.contains { _unwrapped(AnyHashable($0)) == _unwrapped(t) } }
+            select = { t in if let v = (t.base as? SelectionValue) ?? (_unwrapped(t).base as? SelectionValue) { selection.wrappedValue = [v] } }
+        }
     }
     public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {
         self.content = content()
+        isSelected = { t in _unwrapped(AnyHashable(selection.wrappedValue)) == _unwrapped(t) }
+        select = { t in if let v = (t.base as? SelectionValue) ?? (_unwrapped(t).base as? SelectionValue) { selection.wrappedValue = v } }
     }
     public init(selection: Binding<SelectionValue?>?, @ViewBuilder content: () -> Content) {
         self.content = content()
+        if let selection {
+            isSelected = { t in selection.wrappedValue.map { _unwrapped(AnyHashable($0)) == _unwrapped(t) } ?? false }
+            select = { t in if let v = (t.base as? SelectionValue) ?? (_unwrapped(t).base as? SelectionValue) { selection.wrappedValue = v } }
+        }
     }
 }
 

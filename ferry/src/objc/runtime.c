@@ -809,12 +809,23 @@ IMP ferry_objc_lookup(id receiver, SEL sel, Class cls, int stret)
     LOCK();
     struct fmethod *m = find_method(cls, sel);
     UNLOCK();
+    /* the class's own resolver, only when it has one, as on a Mac: a
+     * Swift class (whose root is SwiftObject, not NSObject) has none, and
+     * asking it anyway went round and round through forwarding (freemac
+     * 1.286, Ice's ControlItem) */
+    SEL resolver = (rt->flags & RT_META) ? SEL_resolveClassMethod : SEL_resolveInstanceMethod;
+    struct fmethod *r = NULL;
     if (!m && sel != SEL_resolveInstanceMethod && sel != SEL_resolveClassMethod) {
+        LOCK();
+        r = find_method(object_getClass((id)nonmeta), resolver);
+        UNLOCK();
+    }
+    if (r) {
         BOOL added;
         if (rt->flags & RT_META)
-            added = FN(BOOL(*)(id, SEL, SEL), ferry_objc_msgSend)((id)nonmeta, SEL_resolveClassMethod, sel);
+            added = FN(BOOL(*)(id, SEL, SEL), r->imp)((id)nonmeta, SEL_resolveClassMethod, sel);
         else
-            added = FN(BOOL(*)(id, SEL, SEL), ferry_objc_msgSend)((id)cls, SEL_resolveInstanceMethod, sel);
+            added = FN(BOOL(*)(id, SEL, SEL), r->imp)((id)cls, SEL_resolveInstanceMethod, sel);
         if (added) {
             LOCK();
             m = find_method(cls, sel);

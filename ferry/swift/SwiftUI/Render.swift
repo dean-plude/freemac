@@ -79,6 +79,9 @@ final class RNode {
     var alignKey: AlignmentKey?         // which guide a stack lines its views up on (freemac 1.283)
     var guides: [AlignmentKey: (ViewDimensions) -> CGFloat] = [:]   // where its own guides fall, as alignmentGuide says
     var implicitTag: AnyHashable?       // a ForEach element's identifier, its tag in a picker (1.282)
+    var menuIndicator = true            // a pop-up's arrows, gone with .menuIndicator(.hidden) (1.286)
+    var borderless = false              // a pop-up drawn as its title alone, as a plain button (1.286)
+    var hitTesting = true               // takes clicks; .allowsHitTesting(false) lets them through (1.286)
 
     init(_ kind: Kind, children: [RNode] = []) {
         self.kind = kind
@@ -440,6 +443,24 @@ final class HostCore {
             b.target = t
             b.action = #selector(ActionTarget.fire(_:))
             made = b
+        case .menu(let title):
+            // a Menu among views: a pull-down button, its views its items (freemac 1.286)
+            let b = view(p + "@menu") { NSPopUpButton(frame: .zero, pullsDown: true) }
+            let menu = NSMenu(title: title)
+            let head = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            menu.addItem(head)   // a pull-down's first item is its title
+            var k = 0
+            for c in n.children {
+                _fillMenu(menu, from: c) { action in
+                    k += 1
+                    used.insert(p + "@menu/\(k)")
+                    return self.target(p + "@menu/\(k)", action)
+                }
+            }
+            b.menu = menu
+            (b.cell as? NSPopUpButtonCell)?.arrowPosition = n.menuIndicator ? .arrowAtCenter : .noArrow
+            if b.isBordered == n.borderless { b.isBordered = !n.borderless }
+            made = b
         case .picker(_, let items, let selected, let choose, false):
             let b = view(p) { NSPopUpButton(frame: .zero, pullsDown: false) }
             let titles = (b.itemTitles as [Any]? ?? []).compactMap { $0 as? String }
@@ -448,6 +469,8 @@ final class HostCore {
                 b.addItems(withTitles: items)
             }
             if selected >= 0 && selected < items.count { b.selectItem(at: selected) }
+            (b.cell as? NSPopUpButtonCell)?.arrowPosition = n.menuIndicator ? .arrowAtCenter : .noArrow
+            if b.isBordered == n.borderless { b.isBordered = !n.borderless }
             let t = target(p) { [weak b] in choose(b?.indexOfSelectedItem ?? -1) }
             b.target = t
             b.action = #selector(ActionTarget.fire(_:))
@@ -483,8 +506,8 @@ final class HostCore {
         case .section(let header?):
             let f = view(p + "@header") { NSTextField(labelWithString: header) }
             f.stringValue = header
-            f.font = NSFont.boldSystemFont(ofSize: NSFont.smallSystemFontSize)
-            f.textColor = NSColor.secondaryLabelColor
+            f.font = n.font?.nsFont ?? NSFont.boldSystemFont(ofSize: NSFont.smallSystemFontSize)
+            f.textColor = n.font == nil ? NSColor.secondaryLabelColor : NSColor.labelColor
             made = f
         default:
             break
@@ -495,10 +518,19 @@ final class HostCore {
             if let c = v as? NSControl { c.isEnabled = n.enabled }
             if let h = n.help { v.toolTip = h }
             if v.alphaValue != n.alpha { v.alphaValue = n.alpha }
+            _setPassesClicks(v, !n.hitTesting)
             order.append(v)
         }
+        if case .menu = n.kind { return }   // its views are its items, not views
         for c in n.children { reconcile(c, used: &used, order: &order) }
     }
+}
+
+/// Has the view, but not the views in it, let clicks through to what is
+/// under it, as .allowsHitTesting(false) asks (freemac 1.286).
+func _setPassesClicks(_ v: NSView, _ on: Bool) {
+    let sel = Selector(("_ferrySetPassesClicks:"))
+    if on || v.responds(to: sel) { _ = v.perform(sel, with: NSNumber(value: on)) }
 }
 
 /// What a text field tells of typing and focus.

@@ -66,6 +66,13 @@ static const char *const MENU_XML =
     "<signal name='ItemsPropertiesUpdated'><arg type='a(ia{sv})'/><arg type='a(ias)'/></signal>"
     "</interface></node>";
 
+@interface NSStatusBarButton (FerryPrivate)
+- (NSInteger)_actionMask;
+@end
+@interface NSApplication (FerryCurrentEvent)
+- (NSEvent *)_setCurrentEvent:(NSEvent *)e;
+@end
+
 @interface NSStatusItem (FerryPrivate)
 - (instancetype)_initWithBar:(NSStatusBar *)bar length:(CGFloat)length;
 - (instancetype)_initServingMenuAt:(const char *)path refresh:(NSMenu *(^)(void))refresh;
@@ -73,9 +80,13 @@ static const char *const MENU_XML =
 - (void)_gone;
 - (GVariant *)_property:(const char *)name;
 - (void)_activate;
+- (void)_contextClick;
+- (void)_popUpMenu:(NSMenu *)menu;
+- (NSMenu *)menu;
 - (NSPoint)_clickedAt;
 - (void)_setClickedAt:(NSPoint)p;
 - (NSWindow *)_barWindow;
+- (void)_click:(NSEventType)type;
 - (GVariant *)_layoutFrom:(int)parent depth:(int)depth;
 - (BOOL)_aboutToShow:(int)ident;
 - (BOOL)_event:(int)ident;
@@ -102,7 +113,7 @@ static void item_method(GDBusConnection *c, const char *sender, const char *path
                         const char *method, GVariant *params, GDBusMethodInvocation *inv, void *data)
 {
     NSStatusItem *item = item_for(data);
-    if (item && !strcmp(method, "Activate")) {
+    if (item && (!strcmp(method, "Activate") || !strcmp(method, "ContextMenu"))) {
         int32_t x = -1, y = -1;
         if (params && g_variant_is_of_type(params, "(ii)")) {
             GVariant *vx = g_variant_get_child_value(params, 0), *vy = g_variant_get_child_value(params, 1);
@@ -112,9 +123,12 @@ static void item_method(GDBusConnection *c, const char *sender, const char *path
             g_variant_unref(vy);
         }
         [item _setClickedAt:NSMakePoint(x, y)];
-        [item _activate];
+        if (!strcmp(method, "Activate"))
+            [item _activate];
+        else
+            [item _contextClick];
     }
-    /* SecondaryActivate (middle-click), ContextMenu and Scroll mean nothing to a Mac app. */
+    /* SecondaryActivate (middle-click) and Scroll mean nothing to a Mac app. */
     g_dbus_method_invocation_return_value(inv, NULL);
 }
 
@@ -497,6 +511,7 @@ static void menu_will_open(NSMenu *menu)
 @implementation NSStatusBarButton {
     BOOL _appearsDisabled;
     NSStatusItem *_item;
+    NSInteger _mask;    /* the mouse events that send its action; 0 for the left button's release */
 }
 - (void)_setItem:(NSStatusItem *)item { _item = item; }
 /* A view inside the button asked to be drawn again: the menu bar is told */
@@ -518,6 +533,25 @@ static void menu_will_open(NSMenu *menu)
 - (void)setToolTip:(NSString *)tip { [super setToolTip:tip]; [_item _changed]; }
 - (void)setEnabled:(BOOL)f { [super setEnabled:f]; [_item _changed]; }
 - (void)setHidden:(BOOL)f { [super setHidden:f]; [_item _changed]; }
+/* Which clicks send the action, as the app chose: Ice has a right click
+ * send it too, and opens its menu then (freemac 1.286). */
+- (NSInteger)sendActionOn:(NSInteger)mask
+{
+    NSInteger old = [self _actionMask];
+    _mask = mask;
+    return old;
+}
+- (NSInteger)_actionMask { return _mask ? _mask : NSEventMaskLeftMouseUp; }
+/* As on a Mac, a click on an item with a menu opens the menu, under the
+ * item: Ice gives its item a menu just for one click this way. */
+- (void)performClick:(id)sender
+{
+    NSMenu *menu = [_item menu];
+    if (menu)
+        [_item _popUpMenu:menu];
+    else
+        [super performClick:sender];
+}
 @end
 
 /* ---- NSStatusItem -------------------------------------------------------------------------- */
@@ -722,9 +756,64 @@ static void menu_will_open(NSMenu *menu)
 {
     if (_menu || ![_button isEnabled])
         return;
+    NSInteger mask = [_button _actionMask];
+    [self _click:(mask & NSEventMaskLeftMouseUp) || !(mask & NSEventMaskLeftMouseDown) ? NSEventTypeLeftMouseUp
+                                                                                      : NSEventTypeLeftMouseDown];
+}
+
+/* A right click on an item without a menu: its action, when the app asked
+ * for right clicks to send it, as Ice does (freemac 1.286). */
+- (void)_contextClick
+{
+    if (_menu || ![_button isEnabled])
+        return;
+    NSInteger mask = [_button _actionMask];
+    if (mask & NSEventMaskRightMouseUp)
+        [self _click:NSEventTypeRightMouseUp];
+    else if (mask & NSEventMaskRightMouseDown)
+        [self _click:NSEventTypeRightMouseDown];
+}
+
+/* The button's action, with the click as the current event, which apps
+ * read to tell a left click from a right one. */
+- (void)_click:(NSEventType)type
+{
     SEL action = [_button action];
-    if (action)
-        [NSApp sendAction:action to:[_button target] from:_button];
+    if (!action)
+        return;
+    NSWindow *w = [_button window];
+    NSRect r = [_button bounds];
+    NSEvent *e = [NSEvent mouseEventWithType:type location:NSMakePoint(NSMidX(r), NSMidY(r))
+                               modifierFlags:0 timestamp:[[NSProcessInfo processInfo] systemUptime]
+                                windowNumber:[w windowNumber] context:nil eventNumber:0 clickCount:1 pressure:1];
+    NSEvent *old = [NSApp _setCurrentEvent:e];
+    [NSApp sendAction:action to:[_button target] from:_button];
+    [NSApp _setCurrentEvent:old];
+}
+
+/* A menu opened by the app itself (a click it made, or
+ * popUpStatusItemMenu:), in a window of its own under the item, as on a
+ * Mac; the desktop's menu bar opens only the menus it is asked for. */
+- (void)_popUpMenu:(NSMenu *)menu
+{
+    NSSize size = [menu size];
+    NSScreen *screen = [NSScreen mainScreen];
+    NSRect full = screen ? [screen frame] : NSMakeRect(0, 0, 1440, 900);
+    CGFloat w = size.width + 2, h = size.height + 2;
+    CGFloat x = _clickedAt.x >= 0 ? NSMinX(full) + _clickedAt.x - 12 : NSMaxX(full) - w - 8;
+    x = fmax(NSMinX(full), fmin(x, NSMaxX(full) - w));
+    /* under Topline, 24 points tall, as a Mac's menu bar is */
+    NSRect frame = NSMakeRect(x, NSMaxY(full) - 24 - h, w, h);
+    NSWindow *win = [[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless
+                                                  backing:NSBackingStoreBuffered defer:NO];
+    [win setReleasedWhenClosed:NO];
+    [win setOpaque:NO];
+    [win setBackgroundColor:[NSColor clearColor]];
+    [win setLevel:NSPopUpMenuWindowLevel];
+    [win makeKeyAndOrderFront:nil];
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, h) inView:[win contentView]];
+    [win orderOut:nil];
+    [win release];
 }
 
 - (GVariant *)_nodeFor:(NSMenuItem *)mi ident:(int)ident depth:(int)depth
@@ -891,11 +980,7 @@ static void menu_will_open(NSMenu *menu)
 - (NSInteger)sendActionOn:(NSInteger)mask { return [_button sendActionOn:mask]; }
 - (void)popUpStatusItemMenu:(NSMenu *)menu
 {
-    /* The desktop's menu bar opens menus itself; this one is kept, so the
-     * next click on the item opens it. */
-    ANoteOnce("popUpStatusItemMenu: can't open the menu by itself here, so it opens on the next click on the item");
-    if (!_menu)
-        [self setMenu:menu];
+    [self _popUpMenu:menu];
 }
 - (void)drawStatusBarBackgroundInRect:(NSRect)rect withHighlight:(BOOL)highlight {}
 @end

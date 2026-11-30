@@ -530,6 +530,8 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
     public func fontWeight(_ w: Font.Weight?) -> Text { adding(.weight(w)) }
     public func fontDesign(_ design: Font.Design?) -> Text { self }
     public func italic() -> Text { adding(.italic) }
+    /// Raises the text above its baseline, or lowers it (freemac 1.286).
+    public func baselineOffset(_ offset: CGFloat) -> Text { adding(.baseline(offset)) }
     public func italic(_ isActive: Bool) -> Text { isActive ? italic() : self }
     public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
     public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
@@ -623,6 +625,8 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
             "eye": "\u{25C9}", "hammer": "\u{2692}", "wrench": "\u{2692}", "globe": "\u{25CE}",
             "photo": "\u{25A8}", "music.note": "\u{266A}", "paperclip": "\u{2702}",
             "scissors": "\u{2702}", "bookmark": "\u{2691}", "book": "\u{25A4}", "text.alignleft": "\u{2261}",
+            "gearshape.2": "\u{2699}", "rectangle.topthird.inset": "\u{2B12}", "swatchpalette": "\u{25D1}",
+            "paintpalette": "\u{25D1}", "paintbrush": "\u{270E}", "slider.horizontal.3": "\u{2261}",
         ]
         // a symbol's variants (".fill", ".circle", "...on.square") fall back to its nearest base name
         var parts = name.split(separator: ".").map(String.init)
@@ -720,6 +724,12 @@ public struct Button<Label: View>: View, _PrimitiveView {
         self.role = role
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
+        if let custom = cx.environment[_CustomPrimitiveButtonStyleKey.self] {
+            // a primitive style of the app's own makes the whole button; its
+            // trigger presses it (freemac 1.286)
+            let config = PrimitiveButtonStyleConfiguration(role: role, label: .init(AnyView(label)), action: action)
+            return cx.child("primitive").resolve(custom(config))
+        }
         if let custom = cx.environment[_CustomButtonStyleKey.self] {
             // the app's own style draws the button; a click anywhere on it presses it
             let config = ButtonStyleConfiguration(role: role, label: .init(AnyView(label)), isPressed: false)
@@ -807,10 +817,14 @@ public struct Toggle<Label: View>: View, _PrimitiveView {
             let config = ToggleStyleConfiguration(label: .init(AnyView(label)), isOn: isOn)
             return cx.child("style").resolve(custom(config))
         }
-        guard cx.environment[_ToggleStyleKey.self] == "switch" else { return RNode(.toggle(titleOf(label, in: cx), isOn)) }
+        let hidden = cx.environment[_LabelsHiddenKey.self]
+        guard cx.environment[_ToggleStyleKey.self] == "switch" else {
+            return RNode(.toggle(hidden ? "" : titleOf(label, in: cx), isOn))
+        }
         // the switch style: the label's views, and a switch after them (freemac 1.231)
         let labelNode = cx.child("label").resolve(label)
         let control = RNode(.switchToggle(labelNode.allText, isOn))
+        if hidden { return control }
         control.path = cx.path + "/control"
         return RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [labelNode, control])
     }
@@ -910,8 +924,9 @@ public struct Stepper<Label: View>: View, _PrimitiveView {
     let up: () -> Void
     let down: () -> Void
     func _resolve(_ cx: ResolveContext) -> RNode {
-        let labelNode = label.map { cx.child("label").resolve($0) } ?? cx.child("label").resolve(Text(title))
         let control = RNode(.stepper(title, up, down))
+        if cx.environment[_LabelsHiddenKey.self] { return control }
+        let labelNode = label.map { cx.child("label").resolve($0) } ?? cx.child("label").resolve(Text(title))
         control.path = cx.path + "/control"
         return RNode(.stack(.horizontal, 6, alignment: 0), children: [labelNode, control])
     }
@@ -998,7 +1013,10 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
             if let v = tags[i].base as? SelectionValue { sel.wrappedValue = v }
             else if let v = Optional(tags[i].base) as Any as? SelectionValue { sel.wrappedValue = v }
         }, segmented: cx.environment[_PickerStyleKey.self] == "segmented"))
-        if title.isEmpty { return node }
+        // an app that draws its own arrows hides the pop-up's (freemac 1.286)
+        node.menuIndicator = cx.environment.menuIndicatorVisibility != .hidden
+        node.borderless = ["plain", "borderless", "link"].contains(cx.environment[_ButtonStyleKey.self])
+        if title.isEmpty || cx.environment[_LabelsHiddenKey.self] { return node }
         node.path = cx.path + "/control"
         return RNode(.stack(.horizontal, 6, alignment: 0), children: [cx.child("label").resolve(Text(title)), node])
     }
@@ -1118,9 +1136,40 @@ public struct ScrollView<Content: View>: View, _PrimitiveView {
 public struct List<SelectionValue: Hashable, Content: View>: View, _PrimitiveView {
     public typealias Body = Never
     let content: Content
+    var isSelected: ((AnyHashable) -> Bool)? = nil
+    var select: ((AnyHashable) -> Void)? = nil
     func _resolve(_ cx: ResolveContext) -> RNode {
         // a list fills the room it's given and scrolls, as on a Mac
-        RNode(.scroll, children: [RNode(.stack(.vertical, 4, alignment: -1), children: [cx.resolve(content, at: 0)])])
+        var tree = cx.resolve(content, at: 0)
+        if let isSelected, let select { tree = _selectable(tree, cx, isSelected, select) }
+        return RNode(.scroll, children: [RNode(.stack(.vertical, 4, alignment: -1), children: [tree])])
+    }
+
+    /// Each row with a tag of the selection's type, or a ForEach's row with
+    /// an identifier of it, is a row to choose: a click on it chooses it, and
+    /// the chosen row is shaded across the list (freemac 1.286), as Ice's
+    /// settings sidebar picks its panes.
+    private func _selectable(_ tree: RNode, _ cx: ResolveContext, _ isSelected: @escaping (AnyHashable) -> Bool,
+                             _ select: @escaping (AnyHashable) -> Void) -> RNode {
+        var count = 0
+        func mark(_ n: RNode) -> RNode {
+            if let tag = n.tag ?? n.implicitTag.flatMap({ _unwrapped($0).base is SelectionValue || $0.base is SelectionValue ? $0 : nil }) {
+                count += 1
+                let path = cx.path + "/row\(count)"
+                let on = isSelected(tag)
+                let shade = RNode(.color(on ? Color(nsColor: NSColor.labelColor.withAlphaComponent(0.1)) : .clear))
+                shade.path = path + "/shade"
+                let row = RNode(.frame(width: nil, height: nil, minWidth: nil, maxWidth: .infinity,
+                                       minHeight: nil, maxHeight: nil, alignment: .leading), children: [n])
+                let area = RNode(.clickArea(n.allText, { select(tag) }))
+                area.path = path + "/click"
+                area.enabled = cx.environment.isEnabled
+                return RNode(.layered(primary: 1, alignment: .center), children: [shade, row, area])
+            }
+            n.children = n.children.map(mark)
+            return n
+        }
+        return mark(tree)
     }
 }
 
@@ -1168,13 +1217,21 @@ extension Section: View where Parent: View, Content: View, Footer: View {
 extension Section: _PrimitiveView where Parent: View, Content: View, Footer: View {
     func _resolve(_ cx: ResolveContext) -> RNode {
         var title: String? = nil
+        var font: Font? = nil
         if let header {
-            if let t = header as? Text { title = t.string } else { title = cx.child("header").resolve(header).allText }
+            let h = cx.child("header").resolve(header)
+            title = h.allText
             if title?.isEmpty == true { title = nil }
+            // a header in a font of its own keeps it, as Ice's big "Ice"
+            // over its settings' sidebar (freemac 1.286)
+            func fontIn(_ n: RNode) -> Font? { n.font ?? n.children.lazy.compactMap(fontIn).first }
+            font = fontIn(h)
         }
         var children = [cx.resolve(content, at: 0)]
         if let footer, !(footer is EmptyView) { children.append(cx.child("footer").resolve(footer)) }
-        return RNode(.section(title), children: children)
+        let n = RNode(.section(title), children: children)
+        n.font = font
+        return n
     }
 }
 

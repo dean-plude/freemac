@@ -85,9 +85,11 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: V
         }
         let shown = visibility?.wrappedValue ?? .automatic
         var columns: [RNode] = []
+        // the side columns start at their top left; the detail column puts
+        // what doesn't fill it in its middle, as a Mac's does (freemac 1.286)
         func column(_ n: RNode, width: CGFloat?) -> RNode {
             RNode(.frame(width: width, height: nil, minWidth: nil, maxWidth: width == nil ? .infinity : nil,
-                         minHeight: nil, maxHeight: .infinity, alignment: .topLeading), children: [n])
+                         minHeight: nil, maxHeight: .infinity, alignment: width == nil ? .center : .topLeading), children: [n])
         }
         if shown != .detailOnly {
             columns.append(column(inner.resolve(sidebar, at: 0), width: 220))

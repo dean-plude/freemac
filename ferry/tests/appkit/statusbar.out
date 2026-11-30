@@ -22,7 +22,10 @@ items made, menu yes, timer length -2
 menu needs update
 toggle: now 0
 open: Fahrenheit
-clicked: the timer's button
+right click: the timer's button 1
+menu opens in a window under the menu bar 1, as wide as the menu with its shortcut 1
+menu closed, nothing chosen
+clicked: the timer's button, left 1
 popover shown 1, in a window 1 (208x133, visible 1, under the menu bar 1, centred under the click 1)
 popover closed 1, window visible 0
 quitting

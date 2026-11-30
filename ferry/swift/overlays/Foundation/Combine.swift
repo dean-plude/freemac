@@ -243,7 +243,7 @@ extension _KeyValueCodingAndObservingPublishing where Self: NSObject {
 
 extension NSTimer {
     /// Sends the date each time a timer fires, once connected.
-    public final class TimerPublisher: Combine.Publisher {
+    public final class TimerPublisher: Combine.ConnectablePublisher {
         public typealias Output = Date
         public typealias Failure = Never
         public let interval: TimeInterval
@@ -279,30 +279,11 @@ extension NSTimer {
                 self.timer = nil
             }
         }
-
-        /// Starts the timer when subscribed to, and stops it when that is cancelled.
-        public func autoconnect() -> AnyPublisher<Date, Never> {
-            let me = self
-            return AnyPublisher(_AutoConnect(publisher: me))
-        }
     }
 
     public static func publish(every interval: TimeInterval, tolerance: TimeInterval? = nil, on runLoop: NSRunLoop,
                                in mode: NSRunLoop.Mode, options: NSRunLoop.SchedulerOptions? = nil) -> TimerPublisher {
         TimerPublisher(interval: interval, runLoop: runLoop, mode: mode)
-    }
-}
-
-struct _AutoConnect: Publisher {
-    typealias Output = Date
-    typealias Failure = Never
-    let publisher: NSTimer.TimerPublisher
-    func receive<S: Subscriber>(subscriber: S) where S.Input == Date, S.Failure == Never {
-        let connection = publisher.connect()
-        publisher.receive(subscriber: AnySubscriber<Date, Never>(
-            receiveSubscription: { inner in subscriber.receive(subscription: _Cancelling(inner) { connection.cancel() }) },
-            receiveValue: { subscriber.receive($0) },
-            receiveCompletion: { subscriber.receive(completion: $0) }))
     }
 }
 

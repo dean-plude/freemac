@@ -95,8 +95,9 @@ extension View {
 // ---- button styles -------------------------------------------------------------
 
 /// A toolbar accessory bar's button: borderless until the pointer is over it.
-public struct AccessoryBarActionButtonStyle: PrimitiveButtonStyle {
+public struct AccessoryBarActionButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
     public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
 }
 
 extension PrimitiveButtonStyle where Self == AccessoryBarActionButtonStyle {

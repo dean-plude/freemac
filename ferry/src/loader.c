@@ -1158,8 +1158,10 @@ static struct image *load_library(struct image *loader, const char *install_name
          * builds as one of its Swift libraries: CryptoKit's hash functions,
          * swift/CryptoKit (freemac 1.278, NetNewsWire); SwiftUI and Combine,
          * so that an app built against a Mac's SwiftUI finds Ferry's (freemac
-         * 1.279, CodeEdit and TomatoBar's own downloads). */
-        static const char *const swift_frameworks[] = {"CryptoKit", "SwiftUI", "SwiftUICore", "Combine", "SwiftData", "AppIntents", NULL};
+         * 1.279, CodeEdit and TomatoBar's own downloads); DeveloperToolsSupport, the
+         * names of an asset catalog's images (freemac 1.286, Ice). */
+        static const char *const swift_frameworks[] = {"CryptoKit", "SwiftUI", "SwiftUICore", "Combine", "SwiftData", "AppIntents",
+                                                      "DeveloperToolsSupport", NULL};
         int swift_fw = 0;
         for (int i = 0; fw && base && swift_frameworks[i]; i++)
             if (!strcmp(base + 1, swift_frameworks[i]))

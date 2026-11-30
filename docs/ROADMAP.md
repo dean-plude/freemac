@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.286 "Ice" (done)
+
+Ferry 0.109.0: Ice 0.11.12, the menu bar organizer, runs from its official download. Its icon sits in the menu bar, a right click opens its menu, and its Settings window opens with every pane, its switches and its own pop-up buttons changing Ice's settings.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Menu bar items: a right click sends the item's action when the app asks for it, a menu given for one click opens under the item, and the click is the current event | Ferry AppKit, Topline | done |
+| 2 | A window closed but not released opens again when shown; a run-loop observer isn't called inside its own call; a Swift class is asked to resolve a method only when it has a resolver | Ferry AppKit, Foundation, runtime | done |
+| 3 | SwiftUI: `.labelsHidden()`, `List(selection:)` rows that choose, Section headers with their own font, `Menu` as a pull-down of its views, `allowsHitTesting(false)`, `blendMode(.destinationOver)`, `menuIndicator(.hidden)`, borderless pickers and `_VariadicView` ids | Ferry SwiftUI | done |
+| 4 | `Animatable`, `Image(size:renderer:)`, `ImageResource`, DeveloperToolsSupport, connectable Combine publishers, window-server window lists, and six symbols; a test builds a settings window as Ice does | Ferry SwiftUI, Combine, Core Graphics | done |
+| 5 | Not yet: hiding other apps' menu bar items, which needs those items to be windows as on a Mac | Ferry, Topline | later |
+
 ## 1.285 "Keka" (done)
 
 Ferry 0.108.0: Keka 1.6.8, the file archiver, runs from its official download. It extracts zip, 7z and tar.gz archives into a folder beside them, compresses files and folders to a zip, and its main window and Preferences look as on a Mac, with Keka's own button pictures.

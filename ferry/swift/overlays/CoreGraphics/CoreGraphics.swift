@@ -295,4 +295,13 @@ extension CGPath {
     public func intersects(_ other: CGPath, using rule: CGPathFillRule = .winding) -> Bool {
         CGPathGetPathBoundingBox(self).intersects(CGPathGetPathBoundingBox(other))
     }
+
+    /// The area either path covers (freemac 1.286, Ice). Ferry gives both
+    /// outlines in one path, which fills the same where the two are drawn
+    /// the same way round, as the shapes an app adds together are.
+    public func union(_ other: CGPath, using rule: CGPathFillRule = .winding) -> CGPath {
+        let both = CGPathCreateMutableCopy(self)!.takeRetainedValue()
+        CGPathAddPath(both, nil, other)
+        return both
+    }
 }
