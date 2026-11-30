@@ -3323,6 +3323,8 @@ enum { NSFormattingError = 2048 };
 #include <Foundation/NSHost.h>
 /* Items carried by a drag or a share, and loaded as data on demand (freemac 1.280). */
 #include <Foundation/NSItemProvider.h>
+/* Metadata queries, file versions, user script tasks and scripting's specifiers (freemac 1.287). */
+#include <Foundation/FoundationCotEditor.h>
 
 __FERRY_END
 

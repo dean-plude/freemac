@@ -106,31 +106,26 @@ public struct LocalizedStringResource: Equatable, Hashable, Sendable, Expressibl
     public var comment: String?
 
     /// Which bundle holds a string's translations.
-    public struct BundleDescription: Hashable, Sendable {
-        enum _Kind: Hashable, @unchecked Sendable {
-            case main
-            case forClass(AnyClass)
-            case atURL(URL)
-            static func == (a: _Kind, b: _Kind) -> Bool {
-                switch (a, b) {
-                case (.main, .main): return true
-                case (.forClass(let x), .forClass(let y)): return x == y
-                case (.atURL(let x), .atURL(let y)): return x == y
-                default: return false
-                }
-            }
-            func hash(into h: inout Hasher) {
-                switch self {
-                case .main: h.combine(0)
-                case .forClass(let c): h.combine(ObjectIdentifier(c))
-                case .atURL(let u): h.combine(u)
-                }
+    public enum BundleDescription: Hashable, @unchecked Sendable {
+        case main
+        case forClass(AnyClass)
+        case atURL(URL)
+        public static func == (a: BundleDescription, b: BundleDescription) -> Bool {
+            switch (a, b) {
+            case (.main, .main): return true
+            case (.forClass(let x), .forClass(let y)): return x == y
+            case (.atURL(let x), .atURL(let y)): return x == y
+            default: return false
             }
         }
-        let _kind: _Kind
-        public static var main: BundleDescription { BundleDescription(_kind: .main) }
-        public static func forClass(_ c: AnyClass) -> BundleDescription { BundleDescription(_kind: .forClass(c)) }
-        public static func atURL(_ url: URL) -> BundleDescription { BundleDescription(_kind: .atURL(url)) }
+        public func hash(into h: inout Hasher) {
+            switch self {
+            case .main: h.combine(0)
+            case .forClass(let c): h.combine(ObjectIdentifier(c))
+            case .atURL(let u): h.combine(u)
+            }
+        }
+        var _kind: BundleDescription { self }
     }
 
     public init(_ keyAndValue: String.LocalizationValue, table: String? = nil, locale: Locale = .current,
@@ -162,4 +157,43 @@ public struct LocalizedStringResource: Equatable, Hashable, Sendable, Expressibl
 /// A type that can say what it is as a localized string.
 public protocol CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource { get }
+}
+
+extension LocalizedStringResource: CustomLocalizedStringResourceConvertible {
+    public var localizedStringResource: LocalizedStringResource { self }
+}
+
+/// A value a localized string can show with a printf-style specifier.
+public protocol _FormatSpecifiable: Equatable {
+    associatedtype _Arg: CVarArg
+    var _arg: _Arg { get }
+    var _specifier: String { get }
+}
+extension Int: _FormatSpecifiable { public var _arg: Int { self }; public var _specifier: String { "%ld" } }
+extension Int8: _FormatSpecifiable { public var _arg: Int32 { Int32(self) }; public var _specifier: String { "%d" } }
+extension Int16: _FormatSpecifiable { public var _arg: Int32 { Int32(self) }; public var _specifier: String { "%d" } }
+extension Int32: _FormatSpecifiable { public var _arg: Int32 { self }; public var _specifier: String { "%d" } }
+extension Int64: _FormatSpecifiable { public var _arg: Int64 { self }; public var _specifier: String { "%lld" } }
+extension UInt: _FormatSpecifiable { public var _arg: UInt { self }; public var _specifier: String { "%lu" } }
+extension UInt8: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) }; public var _specifier: String { "%u" } }
+extension UInt16: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) }; public var _specifier: String { "%u" } }
+extension UInt32: _FormatSpecifiable { public var _arg: UInt32 { self }; public var _specifier: String { "%u" } }
+extension UInt64: _FormatSpecifiable { public var _arg: UInt64 { self }; public var _specifier: String { "%llu" } }
+extension Float: _FormatSpecifiable { public var _arg: Double { Double(self) }; public var _specifier: String { "%f" } }
+extension Double: _FormatSpecifiable { public var _arg: Double { self }; public var _specifier: String { "%lf" } }
+
+extension String.LocalizationValue.StringInterpolation {
+    public mutating func appendInterpolation<T: _FormatSpecifiable>(_ value: T, specifier: String) {
+        _key += specifier
+        _arguments.append(String(format: specifier, value._arg))
+    }
+    public mutating func appendInterpolation<T: CustomLocalizedStringResourceConvertible>(_ value: T) {
+        _key += "%@"
+        _arguments.append(String(localized: value.localizedStringResource))
+    }
+    public mutating func appendInterpolation<Value, Style: FormatStyle>(_ value: Value, format: Style)
+    where Style.FormatInput == Value, Style.FormatOutput: StringProtocol {
+        _key += "%@"
+        _arguments.append(String(format.format(value)))
+    }
 }

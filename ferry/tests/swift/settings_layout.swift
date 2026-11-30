@@ -7,7 +7,8 @@
 // that wraps to the width the row has left, unless .lineLimit(1) or
 // .fixedSize() keeps it on its line; a frame narrower than the text in it
 // is as tall as the text wraps to; and add and remove buttons in a
-// ControlGroup, symbols for their labels, sharing the width they're given;
+// ControlGroup, symbols for their labels, sharing the width they're given,
+// joined as one control whose segments act as the buttons (freemac 1.287);
 // and a GeometryProxy kept past its body reads the size as it is now, as
 // Maccy's popup reads it after a pause to fit its window (freemac 1.284).
 import AppKit
@@ -35,6 +36,7 @@ struct Row<C: View>: View {
     }
 }
 
+nonisolated(unsafe) var added = 0, removed = 0
 let long = "Select with this key pressed to copy the item, clear its formatting, and paste it."
 
 struct Pane: View {
@@ -53,8 +55,8 @@ struct Pane: View {
             Row("Fixed:") { Text("Kept whole").fixedSize() }
             HStack {
                 ControlGroup {
-                    Button("", systemImage: "plus") {}
-                    Button("", systemImage: "minus") {}
+                    Button("", systemImage: "plus") { added += 1 }
+                    Button("", systemImage: "minus") { removed += 1 }
                 }
                 .frame(width: 50)
                 Toggle("Except listed", isOn: .constant(false))
@@ -106,12 +108,15 @@ print("and stays in the pane:", wrapped.count == 2 && wrapped[0].maxX <= 350.5)
 print("lineLimit(1) keeps one line:", wrapped.count == 2 && wrapped[1].height == f("Exact").height)
 print("fixedSize keeps its width:", f("Kept whole").width >= f("Exact").width)
 let buttons = all(host).compactMap { $0 as? NSButton }
-let plus = buttons.first { $0.title == "+" }, minus = buttons.first { $0.title == "\u{2212}" }
-print("symbol buttons:", plus != nil && minus != nil)
-if let plus, let minus {
-    let a = plus.convert(plus.bounds, to: host), b = minus.convert(minus.bounds, to: host)
-    print("they share the group's width:", a.width == 25 && b.width == 25 && a.maxX <= b.minX)
-    print("and stay clear of the toggle:", buttons.first { $0.title == "Except listed" }.map { b.maxX <= $0.convert($0.bounds, to: host).minX - 6 } == true)
+let group = all(host).compactMap { $0 as? NSSegmentedControl }.first
+print("symbol buttons, joined:", group.map { g in (0..<g.segmentCount).map { g.label(forSegment: $0) ?? "" } } == ["+", "\u{2212}"])
+if let group {
+    let a = group.convert(group.bounds, to: host)
+    print("they share the group's width:", a.width == 50)
+    print("and stay clear of the toggle:", buttons.first { $0.title == "Except listed" }.map { a.maxX <= $0.convert($0.bounds, to: host).minX - 6 } == true)
+    group.selectedSegment = 1
+    group.sendAction(group.action, to: group.target)
+    print("a segment acts as its button:", added == 0 && removed == 1)
 }
 let narrow = NSHostingView(rootView: Narrow())
 let fit = narrow.fittingSize

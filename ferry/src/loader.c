@@ -1377,6 +1377,42 @@ static struct image *load_image(const char *path)
     return im;
 }
 
+/* A framework whose Swift side is in the framework itself on a Mac but in
+ * a Swift library of its own in Ferry: a Swift program built against
+ * macOS 26 binds Network's NetworkListener to Network.framework, which in
+ * Ferry is the C library, with the Swift types in libswiftNetwork.dylib
+ * (freemac 1.287, CotEditor). A Swift program that links such a framework
+ * links the library too, as one more weak dependency after its own, so a
+ * symbol the framework lacks is found there. */
+static void add_swift_companions(struct image *im)
+{
+    static const char *const companions[] = {"Network", NULL};
+    const char *self = short_name(im->path);
+    if (!strncmp(self, "libswift", 8))
+        return;
+    int swift = 0;
+    for (int i = 0; i < im->ndylibs && !swift; i++)
+        swift = !strcmp(short_name(im->dylibs[i]), "libswiftCore.dylib");
+    if (!swift)
+        return;
+    int n = im->ndylibs;
+    for (int i = 0; i < n; i++) {
+        if (!strstr(im->dylibs[i], ".framework/"))
+            continue;
+        const char *base = short_name(im->dylibs[i]);
+        for (int k = 0; companions[k]; k++) {
+            if (strcmp(base, companions[k]) || im->ndylibs == MAX_DYLIBS)
+                continue;
+            char lib[96], path[4096];
+            snprintf(lib, sizeof lib, "/usr/lib/swift/libswift%s.dylib", companions[k]);
+            if (!ferry_find_swift_library(lib, path, sizeof path))
+                continue;
+            im->dep_weak[im->ndylibs] = 1;
+            im->dylibs[im->ndylibs++] = strdup(lib);
+        }
+    }
+}
+
 static struct image *map_image(const char *path)
 {
     char real[4096];
@@ -1397,6 +1433,7 @@ static struct image *map_image(const char *path)
         main_image = im;
     parse_commands(im);
     map_segments(im);
+    add_swift_companions(im);
     for (int i = 0; i < im->ndylibs; i++)
         im->deps[i] = load_library(im, im->dylibs[i], im->dep_weak[i]);
     return im;

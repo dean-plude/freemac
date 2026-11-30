@@ -360,6 +360,7 @@ module ExtensionKit [system] {
 
 module Foundation [system] {
     header "Foundation/Foundation.h"
+    header "Foundation/FoundationCotEditor.h"
     header "Foundation/FoundationOlder.h"
     header "Foundation/FoundationVLC.h"
     header "Foundation/NSAffineTransform.h"

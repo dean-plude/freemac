@@ -437,24 +437,6 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     public static func == (a: LocalizedStringKey, b: LocalizedStringKey) -> Bool { a.key == b.key }
 }
 
-/// Numbers an app can write into a key's text with a format of its own.
-public protocol _FormatSpecifiable: Equatable {
-    associatedtype _Arg: CVarArg
-    var _arg: _Arg { get }
-}
-extension Int: _FormatSpecifiable { public var _arg: Int { self } }
-extension Int8: _FormatSpecifiable { public var _arg: Int32 { Int32(self) } }
-extension Int16: _FormatSpecifiable { public var _arg: Int32 { Int32(self) } }
-extension Int32: _FormatSpecifiable { public var _arg: Int32 { self } }
-extension Int64: _FormatSpecifiable { public var _arg: Int64 { self } }
-extension UInt: _FormatSpecifiable { public var _arg: UInt { self } }
-extension UInt8: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) } }
-extension UInt16: _FormatSpecifiable { public var _arg: UInt32 { UInt32(self) } }
-extension UInt32: _FormatSpecifiable { public var _arg: UInt32 { self } }
-extension UInt64: _FormatSpecifiable { public var _arg: UInt64 { self } }
-extension Float: _FormatSpecifiable { public var _arg: Double { Double(self) } }
-extension Double: _FormatSpecifiable { public var _arg: Double { self } }
-
 /// A text's words, when they aren't given verbatim.
 @usableFromInline class AnyTextStorage {
     let string: String

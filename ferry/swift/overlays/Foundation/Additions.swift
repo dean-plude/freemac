@@ -67,6 +67,12 @@ public struct KeyPathComparator<Compared>: SortComparator {
         }
     }
 
+    init(_keyPath: PartialKeyPath<Compared>, order: SortOrder, _ compare: @escaping (Compared, Compared) -> ComparisonResult) {
+        keyPath = _keyPath
+        self.order = order
+        _compare = compare
+    }
+
     public func compare(_ lhs: Compared, _ rhs: Compared) -> ComparisonResult { _compare(lhs, rhs)._reversed(order) }
 
     public static func == (a: Self, b: Self) -> Bool { a.keyPath == b.keyPath && a.order == b.order }

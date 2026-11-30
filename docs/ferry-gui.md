@@ -3396,6 +3396,20 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Newer Swift for newer apps (freemac 1.287, Ferry 0.110.0)
+
+CotEditor, the open source text editor, is built for macOS 26 with Swift 6.2, and its official download asks for more of Swift and its libraries than any app before it. Ferry now has most of what it asks for outside SwiftUI; CotEditor starts, gets through setting itself up, and stops at the SwiftUI it uses for its windows, which is next. What came in:
+
+- **Swift 6.2's Observations.** `Observations { model.value }` is an async sequence of a value read from `@Observable` objects: the first at once, then one each time something it read changes. It is built into Swift's Observation library with Ferry's Swift runtime, and Swift's `Synchronization` library (`Mutex`, `Atomic`) is built alongside it.
+- **Network's newer listeners.** `NetworkListener` with `TCP()` listens on a port and hands each connection to a task, which reads with `receive(exactly:)` or `receive(atLeast:atMost:)` and writes with `send`, as macOS 26's Network declares them. A Swift program that uses Network now finds its Swift side too.
+- **Combine.** `prepend` and `append` of values, sequences and publishers, `Publishers.Concatenate`, merges of five to eight publishers, and two `filter`s in a row joined into one.
+- **Foundation.** `Decimal` with its arithmetic and format style, more format styles and sort comparators, `Locale`'s components, `AttributedString`'s newer parts, and NotificationCenter's typed messages (`UserDefaults.DidChangeMessage` and others), with `notifications(named:)` as an async sequence. Metadata queries, file versions, access intents, user script tasks and scripting's object specifiers are there for apps that ask; a metadata query finds nothing, as there is no Spotlight index or iCloud here.
+- **UTType's tags.** `UTType(tag:tagClass:conformingTo:)` finds a type by its file extension or MIME type, and `tags` gives a type's own, with more of the script types CotEditor opens.
+- **AppKit's Swift side.** `@ViewLoading` properties, which load a view controller's view before they are read; `NSView.LayoutRegion` and `edgeInsets(for:)`; `NSMenuItem.sectionHeader(title:)`; a storyboard's initial controller as a typed view controller; `NSColor(resource:)`; and layout priorities that add and compare as numbers. `NSDocumentController.shared` is an instance of the app's own subclass when the app asks for it first, as CotEditor's is.
+- **Joined buttons.** The buttons in a `ControlGroup` are drawn joined into one control, as Maccy's + and − under its Ignore list are on a Mac.
+
+Not there yet: CotEditor's windows, which are built with SwiftUI pieces Ferry doesn't have yet (tables with sorting, tab views made of tabs, custom layouts, presentation sizing and about four hundred more), and the frameworks it uses beside them (StoreKit for its tip jar, VisionKit and Symbols' effects), which it can run without.
+
 ## Ice sits in the menu bar (freemac 1.286, Ferry 0.109.0)
 
 Ice 0.11.12, the open source menu bar organizer written in Swift, runs from its official download. Its icon sits in the menu bar; a right click on it opens Ice's own menu, with Ice Settings, Search Menu Bar Items, Show the Hidden Section, Check for Updates and Quit Ice. Ice Settings opens its window with a sidebar of panes (General, Menu Bar Layout, Menu Bar Appearance, Hotkeys, Advanced, Updates and About), and a click in the sidebar changes the pane. Its switches, its own pop-up buttons and its colour well change Ice's settings, which are there the next time it starts. What it needed:

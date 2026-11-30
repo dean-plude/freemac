@@ -70,6 +70,8 @@ final class RNode {
     var controlSize: ControlSize = .regular
     var wide = false                    // a button or picker that takes the width it's given
     var segment = false   // a button in a ControlGroup: as wide as it is given, narrower too (freemac 1.283)
+    var momentary = false               // segments that act when clicked, a ControlGroup's buttons (freemac 1.287)
+    var segmentsEnabled: [Bool] = []
     var alpha: CGFloat = 1              // how see-through it is drawn (freemac 1.280)
     var preferences: [ObjectIdentifier: Any] = [:]   // values it passes up to its containers
     var tabLabel: String?               // what a tabItem names its tab (freemac 1.282)
@@ -435,7 +437,11 @@ final class HostCore {
             let b = view(p + "@segments") { NSSegmentedControl(frame: .zero) }
             if b.segmentCount != items.count { b.segmentCount = items.count }
             for (i, t) in items.enumerated() where b.label(forSegment: i) != t { b.setLabel(t, forSegment: i) }
-            b.trackingMode = .selectOne
+            let mode: NSSegmentedControl.SwitchTracking = n.momentary ? .momentary : .selectOne
+            if b.trackingMode != mode { b.trackingMode = mode }
+            for (i, on) in n.segmentsEnabled.enumerated() where i < items.count && b.isEnabled(forSegment: i) != on {
+                b.setEnabled(on, forSegment: i)
+            }
             // as a Mac's SwiftUI draws it, its segments share the width it's given
             if b.segmentDistribution != .fillEqually { b.segmentDistribution = .fillEqually }
             if selected >= 0 && selected < items.count { b.selectedSegment = selected }

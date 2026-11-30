@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.287 "Newer Swift" (done)
+
+Ferry 0.110.0: what CotEditor, built for macOS 26 with Swift 6.2, asks of Swift's libraries, Foundation, Network, Combine and AppKit's Swift side. CotEditor now starts and sets itself up; its windows need more of SwiftUI, which comes next.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Swift 6.2's `Observations`, and Swift's `Synchronization` library (`Mutex`, `Atomic`) | Ferry Swift runtime | done |
+| 2 | Network's `NetworkListener` and connections over TCP, and a Swift program's Network side loaded with it | Ferry Network, loader | done |
+| 3 | Combine's `prepend`, `append` and `Concatenate`, merges of five to eight publishers; Foundation's `Decimal`, format styles, comparators, typed notification messages and more | Ferry Combine, Foundation | done |
+| 4 | UTType's tags; `@ViewLoading`, layout regions, menu section headers, typed storyboard controllers, colours by resource and numeric layout priorities; `NSDocumentController.shared` as the app's subclass | Ferry AppKit, UniformTypeIdentifiers | done |
+| 5 | A `ControlGroup`'s buttons drawn joined; a test builds a program as CotEditor does, for macOS 26 | Ferry SwiftUI, tests | done |
+| 6 | Not yet: the SwiftUI CotEditor's windows use (tables with sorting, tab content, custom layouts, presentation sizing), then its document window | Ferry SwiftUI | next |
+
 ## 1.286 "Ice" (done)
 
 Ferry 0.109.0: Ice 0.11.12, the menu bar organizer, runs from its official download. Its icon sits in the menu bar, a right click opens its menu, and its Settings window opens with every pane, its switches and its own pop-up buttons changing Ice's settings.

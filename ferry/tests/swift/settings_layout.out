@@ -5,9 +5,10 @@ long text wraps: true
 and stays in the pane: true
 lineLimit(1) keeps one line: true
 fixedSize keeps its width: true
-symbol buttons: true
+symbol buttons, joined: true
 they share the group's width: true
 and stay clear of the toggle: true
+a segment acts as its button: true
 a narrow frame is as tall as its text wraps to: true
 a kept proxy reads the size now: true
 exit=0

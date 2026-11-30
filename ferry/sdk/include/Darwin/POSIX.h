@@ -27,3 +27,6 @@
 #include <sys/sysctl.h>
 #include <sys/uio.h>
 #include <sys/utsname.h>
+/* os_unfair_lock, which a Mac's Darwin module brings in and Swift's
+ * Synchronization library locks its Mutex with (freemac 1.287) */
+#include <os/_unfair_lock.h>
