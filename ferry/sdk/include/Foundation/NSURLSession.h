@@ -98,6 +98,7 @@ typedef NS_ENUM(NSUInteger, NSURLRequestNetworkServiceType) {
 @property (readonly, copy) NSDictionary<NSString *, NSString *> *allHTTPHeaderFields;
 - (NSString *)valueForHTTPHeaderField:(NSString *)field;
 @property (readonly, copy) NSData *HTTPBody;
+@property (readonly, retain) NSInputStream *HTTPBodyStream;
 @property (readonly) BOOL HTTPShouldHandleCookies;
 @property (readonly) BOOL HTTPShouldUsePipelining;
 @end
@@ -114,6 +115,7 @@ typedef NS_ENUM(NSUInteger, NSURLRequestNetworkServiceType) {
 - (void)setValue:(NSString *)value forHTTPHeaderField:(NSString *)field;
 - (void)addValue:(NSString *)value forHTTPHeaderField:(NSString *)field;
 @property (copy) NSData *HTTPBody;
+@property (retain) NSInputStream *HTTPBodyStream;
 @property BOOL HTTPShouldHandleCookies;
 @property BOOL HTTPShouldUsePipelining;
 @end

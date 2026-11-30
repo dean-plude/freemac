@@ -17,6 +17,10 @@
 #       UniformTypeIdentifiers  UTType as a Swift value
 #   DeveloperToolsSupport  the names of an asset catalog's images and colours
 #   CryptoKit         the hash functions (swift/CryptoKit), on CommonCrypto
+#   CoreTransferable  what a value is when dragged, copied or exported
+#   Symbols           the effects a symbol image can show
+#   StoreKit          the App Store's products, none found here
+#   _StoreKit_SwiftUI StoreKit's views and the tasks that load products
 #   SwiftUI           Ferry's own SwiftUI, drawn with AppKit (swift/SwiftUI)
 #
 # Each goes into the "swift" folder of Ferry's frameworks, as Swift's own
@@ -46,6 +50,20 @@ cache=$build/module-cache-$(cat "$sdk/include/module.modulemap" "$sdk"/include/*
 # unless it is newer than its sources and the modules before it.
 stamp=$build/.none
 modflags=
+# A module's aliases.txt (freemac 1.288) gives some of its names a second
+# name, as a Mac's library has them: "NAME OTHER-NAME" a line, the names
+# mangled. A Mac's SwiftUI declares some members of its types in another
+# module than the type's own, which their names say.
+deps= aliases=
+aliases_of() {
+    deps= aliases=
+    [ -f "$1" ] || return 0
+    deps=$1
+    while read -r from to; do
+        case $from in ''|'#'*) continue ;; esac
+        aliases="$aliases -Wl,-alias,_$from,_$to"
+    done < "$1"
+}
 # Swift's concurrency library, when build-runtime.sh has built it, is
 # imported by itself, as on a Mac; the modules are rebuilt when it is new.
 noconc=-disable-implicit-concurrency-module-import
@@ -57,7 +75,7 @@ module() {
     shift 2
     mod=$res/macosx/$name.swiftmodule
     lib=$dest/libswift$name.dylib
-    if [ -f "$lib" ] && { [ ! -e "$stamp" ] || [ "$lib" -nt "$stamp" ]; } && [ -z "$(find "$@" -newer "$lib" | head -1)" ] &&
+    if [ -f "$lib" ] && { [ ! -e "$stamp" ] || [ "$lib" -nt "$stamp" ]; } && [ -z "$(find "$@" $deps -newer "$lib" | head -1)" ] &&
        [ -z "$(find "$sdk/include" -newer "$lib" \( -name '*.h' -o -name '*.modulemap' -o -name '*.apinotes' \) | head -1)" ]; then
         stamp=$lib
         return 0
@@ -78,7 +96,7 @@ module() {
         -o "$build/$name.o"
     # shellcheck disable=SC2086
     "$sdk/ferry-cc" -dynamiclib -install_name "/usr/lib/swift/libswift$name.dylib" -o "$lib" "$build/$name.o" \
-        -L"$dest" -F"${FERRY_FRAMEWORKS:-$top/frameworks}" -lobjc $link 2>&1 | grep -v 'which is newer than target minimum' || true
+        -L"$dest" -F"${FERRY_FRAMEWORKS:-$top/frameworks}" -lobjc $link $aliases 2>&1 | grep -v 'which is newer than target minimum' || true
     [ -f "$lib" ] && [ "$lib" -nt "$build/$name.o" ] || { echo "build-modules: $name didn't link" >&2; exit 1; }
     stamp=$lib
 }
@@ -128,8 +146,25 @@ module UniformTypeIdentifiers "-lswiftCore -lswiftObjectiveC -lswiftFoundation -
 module CryptoKit "-lswiftCore -lswiftFoundation -framework Foundation" "$here"/CryptoKit/*.swift
 module ExtensionFoundation "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/ExtensionFoundation/*.swift
 module ExtensionKit "-lswiftCore -lswiftObjectiveC -lswiftAppKit -lswiftExtensionFoundation -framework AppKit -framework ExtensionKit" "$o"/ExtensionKit/*.swift
+# CoreTransferable (freemac 1.288): what a value is when dragged, copied or
+# exported, which SwiftUI's drag and file-export modifiers read; its builder
+# lists representations as a parameter pack, which needs macOS 14
+modflags="-target x86_64-apple-macosx14.0"
+module CoreTransferable "-lswiftCore -lswiftFoundation -lswiftCombine -lswiftUniformTypeIdentifiers -lswift_Concurrency -framework Foundation -framework UniformTypeIdentifiers" "$here"/CoreTransferable/*.swift
+module Symbols "-lswiftCore" "$here"/Symbols/*.swift
+modflags=
 if [ -d "$here/SwiftUI" ]; then
-    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -lswiftUniformTypeIdentifiers -lswiftObservation -lswiftDeveloperToolsSupport -framework AppKit -framework CoreText -framework UniformTypeIdentifiers" "$here"/SwiftUI/*.swift
+    aliases_of "$here/SwiftUI/aliases.txt"
+    module SwiftUI "-lswiftCore -lswiftCoreTransferable -lswiftSymbols -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -lswiftUniformTypeIdentifiers -lswiftObservation -lswiftDeveloperToolsSupport -framework AppKit -framework CoreText -framework UniformTypeIdentifiers" "$here"/SwiftUI/*.swift
+    deps= aliases=
+fi
+# StoreKit and its SwiftUI views (freemac 1.288, CotEditor's tip jar): the
+# App Store's products, which Ferry has no store to find
+if [ -d "$here/StoreKit" ] && [ -f "$dest/libswiftSwiftUI.dylib" ]; then
+    modflags="-target x86_64-apple-macosx14.0"
+    module StoreKit "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/StoreKit/*.swift
+    module _StoreKit_SwiftUI "-lswiftCore -lswiftFoundation -lswiftSwiftUI -lswiftStoreKit -lswift_Concurrency -framework Foundation" "$here"/_StoreKit_SwiftUI/*.swift
+    modflags=
 fi
 # SwiftData (freemac 1.282), whose models are Observable, for macOS 14's SDK
 if [ -d "$here/SwiftData" ] && [ -f "$dest/libswiftObservation.dylib" ]; then

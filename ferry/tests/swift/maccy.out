@@ -6,4 +6,5 @@ picker: ["exact", "fuzzy", "regexp"] chosen exact
 picker after choosing: regexp
 row spans the frame: true
 after the model changed: ["count: 3"]
+rows after the model changed: ["Lines: 7", "Characters: 7"]
 exit=0

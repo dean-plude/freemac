@@ -28,11 +28,19 @@ final class _ObservedHost: @unchecked Sendable {
 /// A body, with what it reads of observable objects followed: when any of
 /// it changes, the host runs its bodies again.
 func _observingBody<V: View>(_ view: V, host: HostCore?) -> V.Body {
+    _observing(host: host) { view.body }
+}
+
+/// Runs work with what it reads of observable objects followed, as
+/// _observingBody does. A body's views are resolved inside it too, so what
+/// a ForEach's rows or a layout's children read is followed, as on a Mac
+/// (freemac 1.288: CotEditor's status bar counts are read in a ForEach).
+func _observing<T>(host: HostCore?, _ work: () -> T) -> T {
     if #available(macOS 14, *) {
         let watcher = _ObservedHost(host)
-        return withObservationTracking { view.body } onChange: { watcher.changed() }
+        return withObservationTracking { work() } onChange: { watcher.changed() }
     }
-    return view.body
+    return work()
 }
 
 // ---- @Bindable

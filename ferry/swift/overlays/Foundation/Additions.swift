@@ -8,8 +8,9 @@
 
 // ---- sorting -------------------------------------------------------------------------
 
-/// Which way a comparator sorts.
-public enum SortOrder: Hashable, Codable, Sendable {
+/// Which way a comparator sorts. Frozen, as on a Mac: apps pass it by
+/// value (freemac 1.288, CotEditor).
+@frozen public enum SortOrder: Hashable, Codable, Sendable {
     case forward
     case reverse
 }

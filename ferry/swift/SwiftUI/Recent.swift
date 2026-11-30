@@ -170,6 +170,13 @@ public struct TabView<SelectionValue: Hashable, Content: View>: View, _Primitive
         self.content = content()
     }
 
+    /// Tabs given as Tab values (macOS 15).
+    public init<C: TabContent>(@TabContentBuilder<Never> content: () -> C)
+        where SelectionValue == Never, Content == TabContentBuilder<Never>.Content<C> {
+        self.selection = nil
+        self.content = TabContentBuilder<Never>.Content(content())
+    }
+
     func _resolve(_ cx: ResolveContext) -> RNode {
         let nodes = _views(of: content).enumerated().map { cx.resolve($0.element, at: $0.offset + 1) }
         guard !nodes.isEmpty else { return RNode(.empty) }

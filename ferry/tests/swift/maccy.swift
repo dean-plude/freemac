@@ -5,7 +5,8 @@
 // key, an onTapGesture around rows that leaves the field and buttons inside
 // it their own clicks, a Picker whose choices are a ForEach's ids with no
 // .tag, a Spacer inside a frame inside an HStack, and an Observable model
-// whose change brings the views up to date.
+// whose change brings the views up to date, also where only a ForEach's
+// rows read it, as CotEditor's status bar counts are (freemac 1.288).
 import AppKit
 import Observation
 import SwiftUI
@@ -55,6 +56,19 @@ struct Popup: View {
         .contentShape(Rectangle())
         .onTapGesture { print("row tapped") }
         .onAppear { searching = true }
+    }
+}
+
+// the model held as a plain property, read only inside a ForEach's rows
+@available(macOS 14, *)
+struct Counts: View {
+    var model: Model
+    var body: some View {
+        HStack {
+            ForEach(["Lines", "Characters"], id: \.self) { name in
+                Text("\(name): \(model.count)")
+            }
+        }
     }
 }
 
@@ -111,6 +125,17 @@ func run() {
     spin()
     host.layoutSubtreeIfNeeded()
     print("after the model changed: \(texts(host).filter { $0.hasPrefix("count") })")
+
+    let bar = NSWindow(contentRect: NSMakeRect(0, 0, 300, 40), styleMask: [.titled], backing: .buffered, defer: false)
+    let counts = NSHostingView(rootView: Counts(model: model))
+    bar.contentView = counts
+    bar.orderFront(nil)
+    counts.layoutSubtreeIfNeeded()
+    spin()
+    model.count = 7
+    spin()
+    counts.layoutSubtreeIfNeeded()
+    print("rows after the model changed: \(texts(counts))")
 }
 
 if #available(macOS 14, *) { run() } else { print("not macOS 14") }

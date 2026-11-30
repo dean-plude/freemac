@@ -853,6 +853,8 @@ const CGFloat NSFontIdentityMatrix[6] = {1, 0, 0, 1, 0, 0};
     CTFontGetAdvancesForGlyphs(CT, kCTFontOrientationHorizontal, &glyph, &s, 1);
     return s;
 }
+/* macOS 10.13's CGGlyph forms (freemac 1.288, CotEditor) */
+- (NSSize)advancementForCGGlyph:(CGGlyph)glyph { return [self advancementForGlyph:glyph]; }
 /* NSFont reference: advances and bounds for several glyphs at once, given
  * as NSGlyphs (32 bits each) or CGGlyphs (16). */
 - (void)getAdvancements:(NSSize *)advancements forCGGlyphs:(const CGGlyph *)glyphs count:(NSUInteger)count

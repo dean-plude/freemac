@@ -93,6 +93,11 @@ public struct LabeledContent<Label, Content> {
     let label: Label
     let content: Content
     @Environment(\._labelsHidden) var _hidden
+    @Environment(\._labeledContentStyle) var _style
+}
+
+extension EnvironmentValues {
+    var _labeledContentStyle: (any LabeledContentStyle)? { self[_LabeledContentStyleKey.self] }
 }
 
 extension LabeledContent: View where Label: View, Content: View {
@@ -103,10 +108,14 @@ extension LabeledContent: View where Label: View, Content: View {
     public var body: some View {
         // the label at the leading edge, taking the room the content leaves;
         // with labels hidden, the content alone (freemac 1.286)
-        HStack(alignment: .firstTextBaseline) {
+        // an app's own style lays them out as it likes (freemac 1.288)
+        if let _style, !_hidden {
+            return AnyView(_makeLabeledContent(_style, AnyView(label), AnyView(content)))
+        }
+        return AnyView(HStack(alignment: .firstTextBaseline) {
             if !_hidden { label.frame(maxWidth: .infinity, alignment: .leading) }
             content
-        }
+        })
     }
 }
 

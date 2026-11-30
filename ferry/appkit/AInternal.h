@@ -203,6 +203,7 @@ BOOL ADragSessionTakes(NSEvent *e);
 NSDraggingSession *ABeginDragSession(NSPasteboard *pb, NSArray *items, id<NSDraggingSource> source, NSEvent *e);
 
 @interface NSWindow (FerryPrivate)
+- (void)_frameCameFromSaved; /* a saved frame, title bar and toolbar in it, NSWindow.m */
 - (void)_appDidResignActive; /* hidesOnDeactivate, NSWindow.m */
 - (void)_appDidBecomeActive;
 - (void)_enableDrops;

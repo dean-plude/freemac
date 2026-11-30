@@ -56,14 +56,41 @@ public class _HostingViewBase: NSView {
         return core.fittingSize(nil)
     }
 
+    /// The most the content can fill: a view of a fixed size fills no more
+    /// than that, as a hosting view's maximum size holds it on a Mac
+    /// (freemac 1.288, CotEditor's navigation bar in a split view).
+    @objc public var _ferryMaximumSize: NSSize {
+        if core.tree == nil { core.update() }
+        let s = core.fittingSize(CGSize(width: CGFloat.infinity, height: CGFloat.infinity))
+        return NSSize(width: s.width.isFinite ? s.width : 1e7, height: s.height.isFinite ? s.height : 1e7)
+    }
+
     /// The content's ideal size, as an NSHostingView gives it to Auto
     /// Layout and to code that sizes a popover or window by it.
     public override var intrinsicContentSize: NSSize { idealSize }
 }
 
 /// An AppKit view showing a SwiftUI view.
+/// Which of its content's sizes a hosting view or controller hands on to
+/// AppKit (freemac 1.288, CotEditor).
+public struct NSHostingSizingOptions: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static var minSize: NSHostingSizingOptions { NSHostingSizingOptions(rawValue: 1 << 0) }
+    public static var intrinsicContentSize: NSHostingSizingOptions { NSHostingSizingOptions(rawValue: 1 << 1) }
+    public static var maxSize: NSHostingSizingOptions { NSHostingSizingOptions(rawValue: 1 << 2) }
+    public static var preferredContentSize: NSHostingSizingOptions { NSHostingSizingOptions(rawValue: 1 << 3) }
+    public static var standardBounds: NSHostingSizingOptions { [.minSize, .intrinsicContentSize, .maxSize] }
+}
+
 public class NSHostingView<Content: View>: _HostingViewBase {
     public var rootView: Content { didSet { core.invalidate() } }
+    /// Which of the content's sizes the view hands to Auto Layout (freemac 1.288).
+    public var sizingOptions: NSHostingSizingOptions = .standardBounds {
+        didSet { invalidateIntrinsicContentSize() }
+    }
+    /// The safe areas the content keeps clear of; Ferry's windows have none.
+    public var safeAreaRegions: SafeAreaRegions = .all
     public init(rootView: Content) {
         self.rootView = rootView
         super.init(root: { EmptyView() })
@@ -81,6 +108,13 @@ public class NSHostingView<Content: View>: _HostingViewBase {
 /// A view controller whose view shows a SwiftUI view.
 public class NSHostingController<Content: View>: NSViewController {
     public var rootView: Content
+    /// Which of the content's sizes the controller hands to AppKit: its
+    /// ideal size as the preferred content size, when asked (freemac 1.288).
+    public var sizingOptions: NSHostingSizingOptions = .standardBounds {
+        didSet { if isViewLoaded { _updatePreferredSize() } }
+    }
+    /// The safe areas the content keeps clear of; Ferry's windows have none.
+    public var safeAreaRegions: SafeAreaRegions = .all
     public init(rootView: Content) {
         self.rootView = rootView
         super.init(nibName: nil, bundle: nil)
@@ -96,6 +130,12 @@ public class NSHostingController<Content: View>: NSViewController {
         let v = _HostingViewBase(root: { [unowned self] in self.rootView })
         v.frameSize = v.idealSize
         view = v
+        _updatePreferredSize()
+    }
+    func _updatePreferredSize() {
+        if sizingOptions.contains(.preferredContentSize), let v = view as? _HostingViewBase {
+            preferredContentSize = v.idealSize
+        }
     }
 }
 

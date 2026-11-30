@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 
 /// What a drop would do.
 public enum DropOperation: Sendable {
-    case cancel, forbidden, copy, move
+    case cancel, forbidden, copy, move, delete
 }
 
 /// What a view would do with a drop over it.

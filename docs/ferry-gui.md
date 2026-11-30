@@ -3396,6 +3396,32 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Apps drawn with OpenGL: PDFsam, JabRef and Kanri (freemac 1.288, Ferry 0.111.0)
+
+Three apps that draw with OpenGL had only been seen opening blank windows, on a test PC with no OpenGL driver. On a PC that has one, their official downloads work:
+
+- **PDFsam Basic 5.3.2** (Java with JavaFX) opens on its home page of tools, and its Split tool's page opens on a click.
+- **JabRef 5.15** (Java with JavaFX and its web view) makes a new library, adds an article whose author and title are typed in, shows the entry's preview drawn by its web view, and saves the library to a `.bib` file with Command-S.
+- **Kanri 0.8.2** (a Tauri app, drawn by WebKit) makes a board named in its dialog, opens it and adds a card, and keeps the board after it quits.
+
+What they needed:
+
+- **Threads a Java runtime can pause.** Java's garbage collector pauses every thread that runs Java code, and JabRef's web view runs some on a thread Ferry's dispatch started. Ferry now keeps every such thread where the runtime can find it, so the pause works instead of stopping the app.
+- **A request's body from a stream.** `NSURLRequest`'s `HTTPBodyStream`, which Kanri's web side sets; the stream is read whole when the request goes out.
+- **`-[NSArray getObjects:]`**, which copies every object of an array into a buffer.
+
+## CotEditor edits and saves text (freemac 1.288, Ferry 0.111.0)
+
+CotEditor 7.2.0, the open source text editor written in Swift for macOS 26, runs from its official download. Its document window opens with the syntax menu in its toolbar, the editor and the status bar with the text's encoding and line endings. Typing goes into the editor, each new line keeping the indentation of the one before, and Command-S opens the save panel and writes the text to the file named there. What it needed:
+
+- **SwiftUI for its windows.** StoreKit's names (CotEditor's tip jar, which finds no products here), Symbols' effects (shown as the symbol's end state), sort orders, custom layouts and the other pieces its views are built from.
+- **Split views as CotEditor builds them.** A split view controller whose view holds its split view gets the split view filling it; a pane holding a SwiftUI bar is no taller than the bar's content; and the panes of a split view are laid out across and along it whether or not they use autoresizing masks.
+- **A window that stays its size.** A window whose frame was saved with its toolbar in it keeps that frame when the toolbar is put on it again before it shows, its content giving the toolbar room, instead of growing by the toolbar's height at each launch.
+- **Text views built from their parts.** A text view made on a text container that already has its layout manager and text storage edits that storage, and follows the container when it is given another layout manager or the manager another storage. A delegate's `textView:shouldChangeTextInRanges:replacementStrings:` is asked before each change, and the user-change ranges and `breakUndoCoalescing` are there.
+- **The rest.** A window's `tab` and `tabGroup` (each window is a group of one, as Ferry's windows don't gather into tabs), a document's `continueAsynchronousWorkOnMainThreadUsingBlock:` and its other serialized work, and a save panel that lists each file extension once.
+
+The status bar's counts of lines and characters, and the cursor's location and line, follow the text as it is typed. Not there yet: the navigation bar above the text is empty.
+
 ## Newer Swift for newer apps (freemac 1.287, Ferry 0.110.0)
 
 CotEditor, the open source text editor, is built for macOS 26 with Swift 6.2, and its official download asks for more of Swift and its libraries than any app before it. Ferry now has most of what it asks for outside SwiftUI; CotEditor starts, gets through setting itself up, and stops at the SwiftUI it uses for its windows, which is next. What came in:

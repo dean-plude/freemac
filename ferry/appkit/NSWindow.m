@@ -93,6 +93,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSView *_toolbarView, *_overlay;
     CGFloat _toolbarHeight;
     BOOL _frameUnsettled; /* a titled window not yet given a frame (see setFrame:display:) */
+    BOOL _savedFrame; /* its frame, toolbar and all, came from the defaults while it was off screen */
     NSWindowToolbarStyle _toolbarStyle;
     /* sheets: the one shown and those waiting their turn; as a sheet, its
      * window (not retained), its handler and whether it is drawn there */
@@ -716,11 +717,27 @@ static char default_cell_key;
 
 /* The strip's height changed: the frame grows or shrinks by as much, its
  * top edge staying put, as a Mac's does, so the content keeps its size. */
+- (void)_frameCameFromSaved
+{
+    if (!_visible)
+        _savedFrame = YES;
+}
 - (void)_toolbarLayoutChanged
 {
     CGFloat h = _toolbar ? [_toolbar _height] : 0;
     CGFloat delta = h - _toolbarHeight;
-    if (delta != 0) {
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p toolbar height %g -> %g, frame %gx%g\n", (void *)self, _toolbarHeight, h,
+                _frame.size.width, _frame.size.height);
+    if (delta != 0 && _savedFrame && !_visible) {
+        /* a frame saved with its toolbar in it is the window's whole frame
+         * again, so a toolbar put on it before it shows comes out of its
+         * content, not on top: without this each launch grew the window by
+         * the toolbar's height (freemac 1.288, CotEditor) */
+        _toolbarHeight = h;
+        /* the frame keeps its size, so _resizedTo: would do nothing */
+        [_contentView setFrameSize:NSMakeSize(_frame.size.width, fmax(_frame.size.height - h, 0))];
+    } else if (delta != 0) {
         NSSize old = _frame.size;
         _toolbarHeight = h;
         _frame.size.height = fmax(_frame.size.height + delta, 1);
@@ -892,6 +909,14 @@ static BOOL places_own_windows(void)
  * gets that frame, its top where the app put it. */
 - (void)setFrame:(NSRect)frame display:(BOOL)display
 {
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p setFrame (%g,%g %gx%g) from %gx%g\n", (void *)self, frame.origin.x, frame.origin.y,
+                frame.size.width, frame.size.height, _frame.size.width, _frame.size.height);
+    if (getenv("FERRY_WINDOW_TRACE") && getenv("FERRY_WINDOW_TRACE")[0] == '2') {
+        void **fp = __builtin_frame_address(0);
+        for (int i = 0; i < 12 && fp; i++, fp = (void **)fp[0])
+            fprintf(stderr, "  pc %p\n", fp[1]);
+    }
     frame.size.width = fmax(frame.size.width, 1);
     frame.size.height = fmax(frame.size.height, 1);
     BOOL moved = !NSEqualPoints(frame.origin, _frame.origin);
@@ -1378,6 +1403,7 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
     if (!was)
         [_contentViewController viewWillAppear];
     _visible = YES;
+    _savedFrame = NO;
     if (!was) {
         if (!_first && _initialFirst)
             [self makeFirstResponder:_initialFirst];

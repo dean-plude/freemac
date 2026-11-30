@@ -16,6 +16,8 @@ NSNotificationName const NSTextViewDidChangeSelectionNotification = @"NSTextView
 
 @interface NSTextView (FerryLayout)
 - (void)_textStorageChanged;
+- (void)_adoptStorage:(NSTextStorage *)s fromManager:(NSLayoutManager *)lm;
+- (void)_adoptManager:(NSLayoutManager *)lm;
 - (NSRect)_usedRect;
 - (NSRect)_rectForRange:(NSRange)range;
 - (NSRange)_rangeForRect:(NSRect)rect;
@@ -208,6 +210,27 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
 - (void)setTextView:(NSTextView *)tv { _textView = tv; }
 - (NSLayoutManager *)layoutManager { return _layoutManager; }
 - (void)setLayoutManager:(NSLayoutManager *)lm { _layoutManager = lm; }
+/* Puts another layout manager in the old one's place: it lays out the old
+ * one's text, in this container, for its text view (an editor's own
+ * layout manager subclass) (freemac 1.288, CotEditor). */
+- (void)replaceLayoutManager:(NSLayoutManager *)lm
+{
+    NSLayoutManager *old = [[_layoutManager retain] autorelease];
+    if (!lm || lm == old)
+        return;
+    NSTextStorage *storage = [old textStorage];
+    if (old) {
+        NSArray *cs = [old textContainers];
+        NSUInteger i = [cs indexOfObjectIdenticalTo:self];
+        if (i != NSNotFound)
+            [old removeTextContainerAtIndex:i];
+        [storage removeLayoutManager:old];
+    }
+    if (storage && [lm textStorage] != storage)
+        [storage addLayoutManager:lm];
+    [lm addTextContainer:self];
+    [_textView _adoptManager:lm];
+}
 - (BOOL)widthTracksTextView { return _tracksWidth; }
 - (void)setWidthTracksTextView:(BOOL)f { _tracksWidth = f; }
 - (BOOL)heightTracksTextView { return _tracksHeight; }
@@ -357,6 +380,10 @@ typedef struct {
 {
     _storage = s;
     _ownValid = NO;
+    /* its text views show the text it now lays out (an editor puts its
+     * document's storage in place this way) */
+    for (NSTextContainer *c in [[_containers copy] autorelease])
+        [[c textView] _adoptStorage:s fromManager:self];
 }
 - (void)replaceTextStorage:(NSTextStorage *)s
 {
@@ -371,6 +398,16 @@ typedef struct {
         [c setLayoutManager:self];
         _ownValid = NO;
     }
+}
+- (void)removeTextContainerAtIndex:(NSUInteger)index
+{
+    if (index >= [_containers count])
+        return;
+    NSTextContainer *c = [_containers objectAtIndex:index];
+    if ([c layoutManager] == self)
+        [c setLayoutManager:nil];
+    [_containers removeObjectAtIndex:index];
+    _ownValid = NO;
 }
 - (NSTextView *)firstTextView
 {
@@ -624,9 +661,22 @@ typedef struct {
 
 - (void)_setUpWithContainer:(NSTextContainer *)c
 {
-    _storage = [[NSTextStorage alloc] init];
-    _manager = [[NSLayoutManager alloc] init];
-    [_storage addLayoutManager:_manager];
+    if ([c layoutManager]) {
+        /* a container that already has a layout manager, with its text:
+         * the text view shows that text, laid out by that manager, as on a
+         * Mac (CotEditor makes its own and puts its document's storage in
+         * it) (freemac 1.288) */
+        _manager = [[c layoutManager] retain];
+        _storage = [[_manager textStorage] retain];
+        if (!_storage) {
+            _storage = [[NSTextStorage alloc] init];
+            [_storage addLayoutManager:_manager];
+        }
+    } else {
+        _storage = [[NSTextStorage alloc] init];
+        _manager = [[NSLayoutManager alloc] init];
+        [_storage addLayoutManager:_manager];
+    }
     [self setTextContainer:c ?: [[[NSTextContainer alloc] initWithSize:NSMakeSize([self frame].size.width, 1e7)]
                                      autorelease]];
     if (!c)
@@ -939,6 +989,25 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
 {
     _laidOut = NO;
     [self setNeedsDisplay:YES];
+}
+- (void)_adoptStorage:(NSTextStorage *)s fromManager:(NSLayoutManager *)lm
+{
+    if (lm != _manager || !s || s == _storage)
+        return;
+    [s retain];
+    [_storage release];
+    _storage = s;
+    [self _textStorageChanged];
+}
+- (void)_adoptManager:(NSLayoutManager *)lm
+{
+    if (lm == _manager)
+        return;
+    [lm retain];
+    [_manager release];
+    _manager = lm;
+    if ([lm textStorage])
+        [self _adoptStorage:[lm textStorage] fromManager:lm];
 }
 - (void)_textStorageChanged
 {
@@ -1294,7 +1363,7 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
     NSUInteger n = [_storage length];
     NSRange r = _rich ? _selection : NSMakeRange(0, n);
     if (r.length && NSMaxRange(r) <= n) {
-        if (![self shouldChangeTextInRange:r replacementString:nil])
+        if (![self _mayChange:r to:nil])
             return;
         NSFont *fallback = [_typing objectForKey:NSFontAttributeName] ?: ADefaultFont();
         [_storage beginEditing];
@@ -1337,6 +1406,7 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
     r.location = MIN(r.location, n);
     r.length = MIN(r.length, n - r.location);
     BOOL changed = !NSEqualRanges(r, _selection);
+    NSRange old = _selection;
     if (r.location != _typingAt || r.length)
         _typingAt = NSNotFound; /* typing attributes set for another place */
     _selection = r;
@@ -1344,7 +1414,11 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
     if (changed && !still)
         [self _tellFontManager];
     if (changed && !still) {
-        NSNotification *note = [NSNotification notificationWithName:NSTextViewDidChangeSelectionNotification object:self];
+        /* with the range it had before, as a Mac's says */
+        NSNotification *note = [NSNotification
+            notificationWithName:NSTextViewDidChangeSelectionNotification
+                          object:self
+                        userInfo:@{ @"NSOldSelectedCharacterRange" : [NSValue valueWithRange:old] }];
         if ([_delegate respondsToSelector:@selector(textViewDidChangeSelection:)])
             [_delegate textViewDidChangeSelection:note];
         [[NSNotificationCenter defaultCenter] postNotification:note];
@@ -1469,7 +1543,14 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
 {
     if (!_editable)
         return NO;
-    if ([_delegate respondsToSelector:@selector(textView:shouldChangeTextInRange:replacementString:)] &&
+    /* a delegate that answers for several ranges at once is asked that way,
+     * as on a Mac (freemac 1.288, CotEditor) */
+    SEL many = @selector(textView:shouldChangeTextInRanges:replacementStrings:);
+    if ([_delegate respondsToSelector:many]) {
+        BOOL (*ask)(id, SEL, id, NSArray *, NSArray *) = (BOOL (*)(id, SEL, id, NSArray *, NSArray *))objc_msgSend;
+        if (!ask(_delegate, many, self, @[ [NSValue valueWithRange:r] ], s ? @[ s ] : nil))
+            return NO;
+    } else if ([_delegate respondsToSelector:@selector(textView:shouldChangeTextInRange:replacementString:)] &&
         ![_delegate textView:self shouldChangeTextInRange:r replacementString:s])
         return NO;
     if (!_began) {
@@ -1477,6 +1558,63 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
         [self _post:NSTextDidBeginEditingNotification selector:@selector(textDidBeginEditing:)];
     }
     return YES;
+}
+/* Several ranges at once: each in turn, the way one range is asked. The
+ * text view asks itself this way, so a subclass that answers here is
+ * asked as it is on a Mac. */
+- (BOOL)shouldChangeTextInRanges:(NSArray *)ranges replacementStrings:(NSArray *)strings
+{
+    if (!_editable)
+        return NO;
+    if ([ranges count] != 1) {
+        for (NSUInteger i = 0; i < [ranges count]; i++) {
+            NSString *s = i < [strings count] ? [strings objectAtIndex:i] : nil;
+            if (![self shouldChangeTextInRange:[[ranges objectAtIndex:i] rangeValue] replacementString:s])
+                return NO;
+        }
+        return YES;
+    }
+    return [self shouldChangeTextInRange:[[ranges firstObject] rangeValue]
+                       replacementString:[strings count] ? [strings firstObject] : nil];
+}
+- (BOOL)_mayChange:(NSRange)r to:(NSString *)s
+{
+    return [self shouldChangeTextInRanges:@[ [NSValue valueWithRange:r] ] replacementStrings:s ? @[ s ] : nil];
+}
+/* Where a change the user makes goes: the selection, while the text can
+ * be edited (and, for its looks, while it is rich). */
+- (NSRange)rangeForUserTextChange
+{
+    return _editable && NSMaxRange(_selection) <= [_storage length] ? _selection : NSMakeRange(NSNotFound, 0);
+}
+- (NSArray *)rangesForUserTextChange
+{
+    NSRange r = [self rangeForUserTextChange];
+    return r.location == NSNotFound ? nil : @[ [NSValue valueWithRange:r] ];
+}
+- (NSRange)rangeForUserCharacterAttributeChange
+{
+    if (!_editable)
+        return NSMakeRange(NSNotFound, 0);
+    return _rich ? _selection : NSMakeRange(0, [_storage length]);
+}
+- (NSArray *)rangesForUserCharacterAttributeChange
+{
+    NSRange r = [self rangeForUserCharacterAttributeChange];
+    return r.location == NSNotFound ? nil : @[ [NSValue valueWithRange:r] ];
+}
+- (NSRange)rangeForUserParagraphAttributeChange
+{
+    if (!_editable)
+        return NSMakeRange(NSNotFound, 0);
+    if (!_rich)
+        return NSMakeRange(0, [_storage length]);
+    return [[_storage string] paragraphRangeForRange:_selection];
+}
+- (NSArray *)rangesForUserParagraphAttributeChange
+{
+    NSRange r = [self rangeForUserParagraphAttributeChange];
+    return r.location == NSNotFound ? nil : @[ [NSValue valueWithRange:r] ];
 }
 - (void)didChangeText
 {
@@ -1490,7 +1628,7 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
 }
 - (void)_typeIn:(NSString *)s
 {
-    if (![self shouldChangeTextInRange:_selection replacementString:s])
+    if (![self _mayChange:_selection to:s])
         return;
     NSRange r = _selection;
     /* text typed after a run takes that run's look, as on a Mac */

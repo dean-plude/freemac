@@ -1333,3 +1333,39 @@ static NSMenu *revert_to_menu(void)
                 [NSStringFromClass([self class]) UTF8String], [[e localizedDescription] UTF8String] ?: "no reason given");
 }
 @end
+
+/* A document's work that the Mac serializes across threads: Ferry saves
+ * and reads a document on the main thread, so each block simply runs, on
+ * the main thread where Apple's documentation says it does (freemac 1.288,
+ * CotEditor finishing a save). */
+@implementation NSDocument (FerrySerializedWork)
+- (void)continueAsynchronousWorkOnMainThreadUsingBlock:(void (^)(void))block
+{
+    if (!block)
+        return;
+    if ([NSThread isMainThread])
+        block();
+    else
+        dispatch_sync(dispatch_get_main_queue(), block);
+}
+- (void)performActivityWithSynchronousWaiting:(BOOL)wait usingBlock:(void (^)(void (^)(void)))block
+{
+    if (block)
+        block(^{});
+}
+- (void)continueActivityUsingBlock:(void (^)(void))block
+{
+    if (block)
+        block();
+}
+- (void)performSynchronousFileAccessUsingBlock:(void (^)(void))block
+{
+    if (block)
+        block();
+}
+- (void)performAsynchronousFileAccessUsingBlock:(void (^)(void (^)(void)))block
+{
+    if (block)
+        block(^{});
+}
+@end

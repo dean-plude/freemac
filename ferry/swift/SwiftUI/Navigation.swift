@@ -245,6 +245,11 @@ public struct DisclosureGroup<Label: View, Content: View>: View, _PrimitiveView 
         let toggle = {
             if let binding { binding.wrappedValue.toggle() } else { own.value.toggle(); host.invalidate() }
         }
+        if let style = cx.environment[_DisclosureGroupStyleKey.self] {
+            // an app's own style shows the group (freemac 1.288)
+            let open = binding ?? Binding(get: { own.value }, set: { own.value = $0; host.invalidate() })
+            return cx.resolve(_makeDisclosureGroup(style, AnyView(label), AnyView(content()), open), at: 2)
+        }
         let labelNode = cx.resolve(label, at: 0)
         let row = RNode(.stack(.horizontal, 4, alignment: 0), children: [
             RNode(.text(open ? "\u{25BE}" : "\u{25B8}")), labelNode,

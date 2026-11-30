@@ -54,6 +54,7 @@ final class RNode {
         case shape(ShapeSpec)
         case layered(primary: Int, alignment: Alignment)   // an overlay or background: the primary child sets the size
         case geometry((CGSize) -> Void)                    // a GeometryReader, told the size it is given
+        case custom(_CustomLayout)                         // an app's own Layout (freemac 1.288)
     }
 
     var kind: Kind
@@ -84,6 +85,11 @@ final class RNode {
     var menuIndicator = true            // a pop-up's arrows, gone with .menuIndicator(.hidden) (1.286)
     var borderless = false              // a pop-up drawn as its title alone, as a plain button (1.286)
     var hitTesting = true               // takes clicks; .allowsHitTesting(false) lets them through (1.286)
+    var layoutValues: [ObjectIdentifier: Any] = [:]   // what .layoutValue gave an app's layout (1.288)
+    var layoutPriority: Double = 0
+    var gridRow = false                 // a Grid's row, whose views are its cells (1.288)
+    var gridSpan = 1                    // how many of a grid's columns a cell takes
+    var gridColumnAlign: Int?           // how a grid cell lines up in its column
 
     init(_ kind: Kind, children: [RNode] = []) {
         self.kind = kind
@@ -166,7 +172,8 @@ final class ResolveContext {
     }
 
     private func resolveBody<V: View>(of view: V) -> RNode {
-        resolve(_observingBody(attached(view), host: host))
+        let v = attached(view)
+        return _observing(host: host) { resolve(v.body) }
     }
 
     var hostIfAny: HostCore? { host }
@@ -256,6 +263,7 @@ final class HostCore {
 
     /// State changed: run the bodies again, soon (once for many changes).
     func invalidate() {
+        if _traceInvalidate { fputs("swiftui: invalidate \(ObjectIdentifier(self)) pending \(pending)\n", stderr) }
         if pending { return }
         pending = true
         Scheduler.shared.later { [weak self] in
@@ -613,12 +621,15 @@ final class Scheduler: NSObject {
         }
     }
     @objc private func drain() {
+        if _traceInvalidate { fputs("swiftui: drain \(queue.count)\n", stderr) }
         let q = queue
         queue = []
         for f in q { f() }
     }
 }
 
+// FERRY_SWIFTUI_INVALIDATE=1: each time state changes and the bodies are run again
+nonisolated(unsafe) let _traceInvalidate = getenv("FERRY_SWIFTUI_INVALIDATE") != nil
 // FERRY_SWIFTUI_DUMP=1: each hosting view's resolved tree and where its
 // views landed, for finding where an app's layout went (freemac 1.280)
 nonisolated(unsafe) let _traceDump = getenv("FERRY_SWIFTUI_DUMP") != nil

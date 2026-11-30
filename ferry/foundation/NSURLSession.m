@@ -38,6 +38,7 @@
  * until the network thread has finished the exchange. */
 #import "FURLInternal.h"
 #include "FCurl.h"
+#include <objc/runtime.h>
 #include <ctype.h>
 #include <dispatch/dispatch.h>
 #include <fcntl.h>
@@ -156,6 +157,8 @@ static NSString *trimmed(NSString *s)
 
 /* ---- NSURLRequest ------------------------------------------------------------------------ */
 
+static char kBodyStream; /* a request's HTTPBodyStream */
+
 @interface NSURLRequest () {
 @package
     NSURL *_url, *_mainDocumentURL;
@@ -167,6 +170,7 @@ static NSString *trimmed(NSString *s)
     NSMutableDictionary *_fields;
     NSData *_body;
 }
+- (NSData *)_ferryBodyFromStream;
 @end
 
 @implementation NSURLRequest
@@ -213,6 +217,7 @@ static NSString *trimmed(NSString *s)
     r->_method = [_method copy];
     [r->_fields setDictionary:_fields];
     r->_body = [_body copy];
+    objc_setAssociatedObject(r, &kBodyStream, [self HTTPBodyStream], OBJC_ASSOCIATION_RETAIN);
     ferry_url_request_copy_properties(self, r);
     return r;
 }
@@ -235,6 +240,25 @@ static NSString *trimmed(NSString *s)
     return k ? [_fields objectForKey:k] : nil;
 }
 - (NSData *)HTTPBody { return _body; }
+/* A body to be read from a stream, as Tauri's web views send their calls
+ * (freemac 1.288, Kanri). It and HTTPBody replace each other, as on a Mac;
+ * it is read whole when the request is sent. */
+- (NSInputStream *)HTTPBodyStream { return objc_getAssociatedObject(self, &kBodyStream); }
+- (NSData *)_ferryBodyFromStream
+{
+    NSInputStream *s = [self HTTPBodyStream];
+    if (!s)
+        return nil;
+    NSMutableData *d = [NSMutableData data];
+    if ([s streamStatus] == NSStreamStatusNotOpen)
+        [s open];
+    uint8_t buf[16384];
+    NSInteger n;
+    while ((n = [s read:buf maxLength:sizeof buf]) > 0)
+        [d appendBytes:buf length:(NSUInteger)n];
+    [s close];
+    return d;
+}
 - (BOOL)HTTPShouldHandleCookies { return _cookies; }
 - (BOOL)HTTPShouldUsePipelining { return _pipelining; }
 - (BOOL)isEqual:(id)other
@@ -309,6 +333,16 @@ static NSString *trimmed(NSString *s)
     body = [body copy];
     [_body release];
     _body = body;
+    if (body)
+        objc_setAssociatedObject(self, &kBodyStream, nil, OBJC_ASSOCIATION_RETAIN);
+}
+- (void)setHTTPBodyStream:(NSInputStream *)stream
+{
+    objc_setAssociatedObject(self, &kBodyStream, stream, OBJC_ASSOCIATION_RETAIN);
+    if (stream) {
+        [_body release];
+        _body = nil;
+    }
 }
 - (void)setHTTPShouldHandleCookies:(BOOL)b { _cookies = b; }
 - (void)setHTTPShouldUsePipelining:(BOOL)b { _pipelining = b; }
@@ -955,7 +989,7 @@ static FURLLoad *start_load(NSURLRequest *request, NSDictionary *extra, NSDictio
         C.easy_setopt(e, CURLOPT_TIMEOUT_MS, (long)(total * 1000));
 
     NSString *method = [[request HTTPMethod] uppercaseString] ?: @"GET";
-    NSData *payload = body ?: [request HTTPBody];
+    NSData *payload = body ?: [request HTTPBody] ?: [request _ferryBodyFromStream];
     if (web) {
         if ([method isEqualToString:@"HEAD"])
             C.easy_setopt(e, CURLOPT_NOBODY, 1L);

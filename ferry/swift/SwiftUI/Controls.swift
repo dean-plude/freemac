@@ -195,9 +195,6 @@ extension Gesture where Value: Equatable {
 
 // ---- layouts
 
-/// A way of placing views, which a view can be laid out with.
-public protocol Layout {}
-
 /// How Ferry lays out a layout's views.
 protocol _FerryLayout { func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode }
 
@@ -235,10 +232,7 @@ protocol _FerryLayout { func _resolve(_ content: RNode, _ cx: ResolveContext) ->
 public struct AnyLayout: Layout, _FerryLayout {
     let base: any Layout
     public init<L: Layout>(_ layout: L) { base = layout }
-    func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode {
-        if let l = base as? _FerryLayout { return l._resolve(content, cx) }
-        return RNode(.stack(.vertical, _LayoutEngine.defaultSpacing, alignment: 0), children: [content])
-    }
+    func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode { _resolveAnyLayout(base, content, cx) }
 }
 
 /// The root that lays a layout's views out.
@@ -248,7 +242,7 @@ public struct AnyLayout: Layout, _FerryLayout {
     @inlinable public init(_ layout: L) { self.layout = layout }
     func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode {
         if let l = layout as? _FerryLayout { return l._resolve(content, cx) }
-        return RNode(.stack(.vertical, _LayoutEngine.defaultSpacing, alignment: 0), children: [content])
+        return _customLayoutNode(layout, content)
     }
 }
 

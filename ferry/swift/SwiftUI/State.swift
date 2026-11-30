@@ -559,4 +559,10 @@ extension AppStorage where Value: ExpressibleByNilLiteral {
     public init(_ key: String, store: NSUserDefaults? = nil) where Value == String? {
         self.init(nil, key, store, read: { $0 as? String }, save: { $0 })
     }
+    public init(_ key: String, store: NSUserDefaults? = nil) where Value == Data? {
+        self.init(nil, key, store, read: { $0 as? Data }, save: { $0 })
+    }
+    public init(_ key: String, store: NSUserDefaults? = nil) where Value == URL? {
+        self.init(nil, key, store, read: { ($0 as? String).flatMap { URL(string: $0) } }, save: { $0?.absoluteString })
+    }
 }
