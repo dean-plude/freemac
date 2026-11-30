@@ -398,7 +398,10 @@ class Extra(Gtk.Button):
         if self._menu_path() and wants_menu:
             self.open_menu(event)
         elif event.button == 3:
-            self._item_call("ContextMenu", GLib.Variant("(ii)", (0, 0)))
+            # where the click was, so that the app can open its own menu
+            # under the item (Ice)
+            at = (int(event.x_root), int(event.y_root))
+            self._item_call("ContextMenu", GLib.Variant("(ii)", at))
         else:
             # No menu, or an app that opens its window on a click; if it
             # doesn't answer Activate, its menu opens instead. Where the

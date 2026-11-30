@@ -671,4 +671,7 @@ void ATrackingViewMoving(NSView *view, NSWindow *from, NSWindow *to);
 void ACursorApply(NSWindow *window);
 BOOL ACursorMouseMoved(void);
 
+/* An item's key equivalent as a menu row shows it ("\u2318,"), or nil. */
+NSString *AMenuShortcut(NSMenuItem *item);
+
 #endif

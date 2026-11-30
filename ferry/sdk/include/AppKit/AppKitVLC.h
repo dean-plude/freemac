@@ -200,7 +200,9 @@ typedef NS_ENUM(NSInteger, NSImageResizingMode) { NSImageResizingModeTile = 0, N
 + (NSScreen *)deepestScreen;
 /* a PC's screen has no notch */
 @property (readonly) NSEdgeInsets safeAreaInsets;
-@property (readonly) NSRect auxiliaryTopLeftArea, auxiliaryTopRightArea;
+/* in Swift, CGRect? as on a Mac (the AppKit overlay); Swift sees these as __auxiliary... */
+@property (readonly) NSRect auxiliaryTopLeftArea __attribute__((swift_private));
+@property (readonly) NSRect auxiliaryTopRightArea __attribute__((swift_private));
 @end
 
 /* ---- the visual effect view --------------------------------------------------------- */

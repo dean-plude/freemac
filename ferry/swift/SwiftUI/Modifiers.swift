@@ -269,6 +269,10 @@ extension View {
     }
 }
 
+/// A view with an identity given by .id(...).
+protocol _ExplicitID { var _explicitID: AnyHashable { get } }
+extension IDView: _ExplicitID {}
+
 /// A view told apart from the one it was by an identity of the app's own.
 @frozen public struct IDView<Content: View, ID: Hashable>: View, _PrimitiveView {
     public typealias Body = Never
@@ -279,6 +283,7 @@ extension View {
         self.id = id
     }
     func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+    var _explicitID: AnyHashable { AnyHashable(id) }
 }
 
 // ---- layout
@@ -366,7 +371,10 @@ extension View {
             return n
         }
     }
-    public func labelsHidden() -> some View { self }
+    /// Controls inside show no label of their own (freemac 1.286), as
+    /// Ice's settings rows put a switch or a menu beside a label of the
+    /// row's own; the label is still the control's name for VoiceOver.
+    public func labelsHidden() -> some View { _environment { $0[_LabelsHiddenKey.self] = true } }
     /// The switch style shows a switch after the label (freemac 1.231);
     /// the others a checkbox.
     public func toggleStyle<S: ToggleStyle>(_ style: S) -> some View {
@@ -382,9 +390,18 @@ extension View {
     /// Plain, borderless and link buttons show their label's views with no
     /// bezel (freemac 1.231); the others are push buttons.
     public func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> some View {
-        let name = style is PlainButtonStyle ? "plain" : style is BorderlessButtonStyle || style is AccessoryBarActionButtonStyle ? "borderless"
-            : style is LinkButtonStyle ? "link" : style is BorderedProminentButtonStyle ? "prominent" : ""
-        return _environment { $0[_ButtonStyleKey.self] = name; $0[_CustomButtonStyleKey.self] = nil }
+        _environment {
+            if let builtin = style as? _BuiltinButtonStyle {
+                $0[_ButtonStyleKey.self] = builtin._styleName
+                $0[_CustomPrimitiveButtonStyleKey.self] = nil
+            } else {
+                // a style of the app's own makes the button's body (freemac 1.286)
+                $0[_CustomPrimitiveButtonStyleKey.self] = {
+                    AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomPrimitiveButtonStyleKey.self] = nil })
+                }
+            }
+            $0[_CustomButtonStyleKey.self] = nil
+        }
     }
     /// A style of the app's own draws its buttons from their labels (freemac 1.280).
     public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View {
@@ -487,6 +504,11 @@ extension EnvironmentValues {
 }
 struct _ButtonStyleKey: EnvironmentKey { static let defaultValue = "" }
 struct _ToggleStyleKey: EnvironmentKey { static let defaultValue = "" }
+struct _LabelsHiddenKey: EnvironmentKey { static let defaultValue = false }
+struct _MenuStyleKey: EnvironmentKey { static let defaultValue = "" }
+extension EnvironmentValues {
+    var _labelsHidden: Bool { self[_LabelsHiddenKey.self] }
+}
 
 extension EventModifiers {
     /// AppKit's flags for these keys.
@@ -513,20 +535,43 @@ extension ToggleStyle where Self == CheckboxToggleStyle { public static var chec
 public struct ButtonToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == ButtonToggleStyle { public static var button: ButtonToggleStyle { .init() } }
 
-/// A style that makes a button whole, as Apple's built-in styles do; on a
-/// Mac the built-in styles are these (freemac 1.279).
-public protocol PrimitiveButtonStyle {}
-public struct DefaultButtonStyle: PrimitiveButtonStyle { public init() {} }
+/// A style that makes a button whole, from its label and a trigger that
+/// presses it: one of the app's own (freemac 1.286, Ice), or one of the
+/// built-in styles a Mac's SwiftUI names (freemac 1.279), which Ferry draws.
+public protocol PrimitiveButtonStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = PrimitiveButtonStyleConfiguration
+}
+public struct DefaultButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
+}
 extension PrimitiveButtonStyle where Self == DefaultButtonStyle { public static var automatic: DefaultButtonStyle { .init() } }
-public struct BorderedButtonStyle: PrimitiveButtonStyle { public init() {} }
+public struct BorderedButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
+}
 extension PrimitiveButtonStyle where Self == BorderedButtonStyle { public static var bordered: BorderedButtonStyle { .init() } }
-public struct BorderedProminentButtonStyle: PrimitiveButtonStyle { public init() {} }
+public struct BorderedProminentButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
+}
 extension PrimitiveButtonStyle where Self == BorderedProminentButtonStyle { public static var borderedProminent: BorderedProminentButtonStyle { .init() } }
-public struct BorderlessButtonStyle: PrimitiveButtonStyle { public init() {} }
+public struct BorderlessButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
+}
 extension PrimitiveButtonStyle where Self == BorderlessButtonStyle { public static var borderless: BorderlessButtonStyle { .init() } }
-public struct PlainButtonStyle: PrimitiveButtonStyle { public init() {} }
+public struct PlainButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
+}
 extension PrimitiveButtonStyle where Self == PlainButtonStyle { public static var plain: PlainButtonStyle { .init() } }
-public struct LinkButtonStyle: PrimitiveButtonStyle { public init() {} }
+public struct LinkButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
+}
 extension PrimitiveButtonStyle where Self == LinkButtonStyle { public static var link: LinkButtonStyle { .init() } }
 
 public protocol PickerStyle {}

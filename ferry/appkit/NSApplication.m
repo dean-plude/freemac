@@ -851,6 +851,15 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     return 0;
 }
 - (NSEvent *)currentEvent { return _current; }
+/* An event that didn't come through the queue, as current while its
+ * action is sent: a click on a menu bar item, which the desktop's menu bar
+ * reports (freemac 1.286, Ice reads its type). Returns the one it replaced. */
+- (NSEvent *)_setCurrentEvent:(NSEvent *)e
+{
+    NSEvent *old = _current;
+    _current = e;
+    return old;
+}
 - (id)applicationIconImage { return _icon ?: [NSImage imageNamed:NSImageNameApplicationIcon]; }
 - (void)setApplicationIconImage:(id)image
 {

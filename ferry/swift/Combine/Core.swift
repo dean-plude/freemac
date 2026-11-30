@@ -86,14 +86,18 @@ public enum Subscribers {}
 public enum Publishers {}
 
 extension Subscribers {
-    /// How a publisher's sending ends.
-    public enum Completion<Failure: Error> {
+    /// How a publisher's sending ends. Frozen, as Apple's is, so that a
+    /// Mac app's code passes it the way this module takes it.
+    @frozen public enum Completion<Failure: Error> {
         case finished
         case failure(Failure)
     }
 
-    /// How many more values a subscriber wants.
-    public struct Demand: Equatable, Comparable, Hashable, Sendable, CustomStringConvertible {
+    /// How many more values a subscriber wants. Frozen, as Apple's is: a
+    /// Mac app takes one back in a register, where a resilient one goes
+    /// through memory the caller never gave (freemac 1.286: Ice's event
+    /// monitor crashed in Sink.receive on its first click).
+    @frozen public struct Demand: Equatable, Comparable, Hashable, Sendable, CustomStringConvertible {
         @usableFromInline let rawValue: UInt
         init(rawValue: UInt) { self.rawValue = rawValue }
 

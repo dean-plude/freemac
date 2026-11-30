@@ -21,6 +21,7 @@
  * Apple code was read. A nib that names them differently loads with the
  * defaults. */
 #import "AInternal.h"
+#include <ctype.h>
 
 NSNotificationName const NSPopUpButtonWillPopUpNotification = @"NSPopUpButtonWillPopUpNotification";
 NSNotificationName const NSPopUpButtonCellWillPopUpNotification = @"NSPopUpButtonCellWillPopUpNotification";
@@ -98,6 +99,45 @@ enum { MENU_ARROW = 18, MENU_SUB_OVERLAP = 4 };
 
 @interface AMenuView () <AMenuOwner>
 @end
+
+/* An item's key equivalent as a Mac's menus show it at the row's right,
+ * as "⌘," (freemac 1.286, Ice's menu); nil when it has none. */
+NSString *AMenuShortcut(NSMenuItem *item)
+{
+    NSString *key = [item keyEquivalent];
+    if (![key length])
+        return nil;
+    NSEventModifierFlags m = [item keyEquivalentModifierMask];
+    NSMutableString *s = [NSMutableString string];
+    if (m & NSEventModifierFlagControl)
+        [s appendString:@"\u2303"];
+    if (m & NSEventModifierFlagOption)
+        [s appendString:@"\u2325"];
+    unichar c = [key characterAtIndex:0];
+    BOOL upper = c < 128 && isupper(c);
+    if ((m & NSEventModifierFlagShift) || upper)
+        [s appendString:@"\u21E7"];
+    if (m & NSEventModifierFlagCommand)
+        [s appendString:@"\u2318"];
+    switch (c) {
+    case '\r': case 3: [s appendString:@"\u21A9"]; break;
+    case '\t': [s appendString:@"\u21E5"]; break;
+    case 27: [s appendString:@"\u238B"]; break;
+    case 8: case 127: [s appendString:@"\u232B"]; break;
+    case ' ': [s appendString:@"Space"]; break;
+    case NSUpArrowFunctionKey: [s appendString:@"\u2191"]; break;
+    case NSDownArrowFunctionKey: [s appendString:@"\u2193"]; break;
+    case NSLeftArrowFunctionKey: [s appendString:@"\u2190"]; break;
+    case NSRightArrowFunctionKey: [s appendString:@"\u2192"]; break;
+    case NSDeleteFunctionKey: [s appendString:@"\u2326"]; break;
+    default:
+        if (c >= NSF1FunctionKey && c <= NSF35FunctionKey)
+            [s appendFormat:@"F%d", (int)(c - NSF1FunctionKey + 1)];
+        else
+            [s appendString:[key uppercaseString]];
+    }
+    return s;
+}
 
 @implementation AMenuView {
     NSMenu *_menu;
@@ -202,6 +242,9 @@ enum { MENU_ARROW = 18, MENU_SUB_OVERLAP = 4 };
                 w += 10 * [item indentationLevel];
                 if ([item hasSubmenu])
                     w += 14;
+                NSString *keys = AMenuShortcut(item);
+                if (keys)
+                    w += 24 + ceil(ALineSize(AAttributed(keys, _font, nil), NULL, NULL).width);
                 width = fmax(width, w);
             }
         }
@@ -726,6 +769,13 @@ enum { MENU_ARROW = 18, MENU_SUB_OVERLAP = 4 };
         CGContextClipToRect(cg, NSMakeRect(row.origin.x, row.origin.y, row.size.width - 8, row.size.height));
         ADrawLine(t, x, floor(NSMidY(row) - (a + d) / 2 + d));
         CGContextRestoreGState(cg);
+        NSString *keys = [item hasSubmenu] ? nil : AMenuShortcut(item);
+        if (keys) {
+            NSColor *dim = lit ? text : [NSColor colorWithWhite:0 alpha:enabled ? 0.45 : 0.25];
+            NSAttributedString *k = AAttributed(keys, _font, dim);
+            CGFloat ka, kd, kw = ALineSize(k, &ka, &kd).width;
+            ADrawLine(k, NSMaxX(row) - 10 - kw, floor(NSMidY(row) - (ka + kd) / 2 + kd));
+        }
         if ([item hasSubmenu]) {
             NSBezierPath *p = [NSBezierPath bezierPath];
             CGFloat cx = NSMaxX(row) - 10, cy = NSMidY(row);
@@ -1362,6 +1412,11 @@ enum { MENU_ARROW = 18, MENU_SUB_OVERLAP = 4 };
     /* a small or mini pop-up is shorter, as Interface Builder sizes it
      * (freemac 1.NEXT: VLC's small profile pop-ups) */
     NSControlSize size = [self controlSize];
+    /* with no border it is its title and its arrows alone (freemac 1.286) */
+    if (![self isBordered]) {
+        BOOL arrows = [[self _popUpCell] arrowPosition] != NSPopUpNoArrow;
+        return NSMakeSize(ceil(w) + (arrows ? 16 : 4), size == NSControlSizeRegular ? 20 : 16);
+    }
     if (size == NSControlSizeSmall)
         return NSMakeSize(fmax(ceil(w) + 36, 44), 22);
     if (size == NSControlSizeMini)

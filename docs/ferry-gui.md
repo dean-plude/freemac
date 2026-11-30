@@ -3396,6 +3396,19 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Ice sits in the menu bar (freemac 1.286, Ferry 0.109.0)
+
+Ice 0.11.12, the open source menu bar organizer written in Swift, runs from its official download. Its icon sits in the menu bar; a right click on it opens Ice's own menu, with Ice Settings, Search Menu Bar Items, Show the Hidden Section, Check for Updates and Quit Ice. Ice Settings opens its window with a sidebar of panes (General, Menu Bar Layout, Menu Bar Appearance, Hotkeys, Advanced, Updates and About), and a click in the sidebar changes the pane. Its switches, its own pop-up buttons and its colour well change Ice's settings, which are there the next time it starts. What it needed:
+
+- **Menu bar items that act as an app says.** An app can have a right click on its item send the item's action, as Ice does to open its menu there, and a menu an app gives its item for one click opens under the item, as on a Mac. The click is the current event while the action runs, so the app can tell a left click from a right one.
+- **A window closed and opened again.** Ice closes its Settings window as it starts and shows it again from its menu. A window closed but not released now opens again when it is shown, as on a Mac.
+- **Run loops and Swift classes.** A run-loop observer is no longer called again while its own call is running, which kept Ice's start-up going round in circles. A Swift class, whose root isn't NSObject, is asked to resolve a method only when it has a resolver of its own.
+- **SwiftUI as Ice builds its settings.** `.labelsHidden()` hides a control's own label, a toggle's, a picker's and LabeledContent's, so a row's label shows once. A `List(selection:)` row chooses its pane when clicked, and a Section header keeps its own font. A `Menu` among views is a pull-down button whose items are its views, an inline picker's choices among them with the chosen one checked. `allowsHitTesting(false)` lets clicks through to what is under a view, and `blendMode(.destinationOver)`, `menuIndicator(.hidden)` and the plain and borderless button styles draw Ice's own pop-up buttons as Ice draws them, with the choice and Ice's own arrows. `_VariadicView` gives each child the id its `.id()` set, as Ice uses to find the chosen choice.
+- **More of SwiftUI, Combine and Core Graphics.** `Animatable` and the newer `Shape` requirements, `Image(size:renderer:)` with a `GraphicsContext`, `ImageResource` and `ColorResource` (with DeveloperToolsSupport, where Xcode keeps an asset catalogue's names), shadow and blend shape styles, `dismissWindow` and `sidebarRowSize`; Combine's connectable publishers and `autoconnect`, `map` with a key path, `encode` and merges of three and four publishers; and the window-server calls Ice makes to list windows, answered from the window list.
+- **Symbols.** The gear pair, the top-third rectangle, the swatch and paint palettes, the paintbrush and the slider symbols, for Ice's sidebar and panes.
+
+Not there yet: Ice's main job, hiding other apps' menu bar items behind its own, needs those items to be windows, as they are on a Mac; freemac's menu bar items aren't, so Ice finds none to move, and its Menu Bar Layout pane asks for screen recording permission, as a Mac does before it is given.
+
 ## Keka extracts and compresses archives (freemac 1.285, Ferry 0.108.0)
 
 Keka 1.6.8, the file archiver, runs from its official download. Opening a zip, 7z or tar.gz archive with it extracts the archive into a folder beside it, named after the archive, with " 2" added when that folder is already there, as on a Mac. Opening a folder with it makes a zip of the folder beside it. Its main window, where you pick the format and the compression method, and its Preferences open as on a Mac. Keka asks once for the folder it may write in and remembers the answer. What it needed:

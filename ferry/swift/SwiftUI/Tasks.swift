@@ -92,6 +92,7 @@ extension View {
 public struct LabeledContent<Label, Content> {
     let label: Label
     let content: Content
+    @Environment(\._labelsHidden) var _hidden
 }
 
 extension LabeledContent: View where Label: View, Content: View {
@@ -100,9 +101,10 @@ extension LabeledContent: View where Label: View, Content: View {
         self.label = label()
     }
     public var body: some View {
-        // the label at the leading edge, taking the room the content leaves
+        // the label at the leading edge, taking the room the content leaves;
+        // with labels hidden, the content alone (freemac 1.286)
         HStack(alignment: .firstTextBaseline) {
-            label.frame(maxWidth: .infinity, alignment: .leading)
+            if !_hidden { label.frame(maxWidth: .infinity, alignment: .leading) }
             content
         }
     }

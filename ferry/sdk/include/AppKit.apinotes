@@ -662,6 +662,10 @@ Globals:
 # strings and numbers that are types of their own in Swift (freemac 1.230);
 # AppKit's Swift overlay gives them their members' Swift names
 Typedefs:
+# a window's level, a number of its own as on a Mac (freemac 1.286, Ice)
+- Name: NSWindowLevel
+  SwiftWrapper: struct
+  SwiftName: NSWindow.Level
 - Name: NSImageName
   SwiftWrapper: struct
   SwiftName: NSImage.Name

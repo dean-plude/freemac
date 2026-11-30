@@ -216,6 +216,71 @@ CFArrayRef CGSCopySpacesForWindows(int connection, int mask, CFArrayRef windows)
     CFRelease(space);
     return r;
 }
+/* The window lists Ice asks the window server for (freemac 1.286), private
+ * calls answered from the public window list: every window, the ones on
+ * screen, and the windows of a process's menu bar items. A target
+ * connection of 0 means every program's windows and 1, this program's own
+ * connection, its windows alone. Ferry's menu bar items aren't windows, so
+ * that list is empty. */
+#include <unistd.h>
+static int cgs_windows(int target, BOOL onscreen, int max, uint32_t *list, int *count)
+{
+    CFArrayRef ids = CGWindowListCreate(onscreen ? kCGWindowListOptionOnScreenOnly : kCGWindowListOptionAll, kCGNullWindowID);
+    NSArray *info = target == 1 ? [(NSArray *)CGWindowListCreateDescriptionFromArray(ids) autorelease] : nil;
+    int n = 0;
+    for (CFIndex i = 0; ids && i < CFArrayGetCount(ids); i++) {
+        if (info) {
+            BOOL mine = NO;
+            for (NSDictionary *w in info)
+                if ([w[(NSString *)kCGWindowNumber] unsignedIntValue] == (uint32_t)(uintptr_t)CFArrayGetValueAtIndex(ids, i))
+                    mine = [w[(NSString *)kCGWindowOwnerPID] intValue] == getpid();
+            if (!mine)
+                continue;
+        }
+        if (list && n < max)
+            list[n] = (uint32_t)(uintptr_t)CFArrayGetValueAtIndex(ids, i);
+        n++;
+    }
+    if (ids)
+        CFRelease(ids);
+    if (count)
+        *count = list && n > max ? max : n;
+    return 0;
+}
+int CGSGetWindowCount(int connection, int target, int *count) { return cgs_windows(target, NO, 0, NULL, count); }
+int CGSGetWindowList(int connection, int target, int max, uint32_t *list, int *count)
+{
+    return cgs_windows(target, NO, max, list, count);
+}
+int CGSGetOnScreenWindowCount(int connection, int target, int *count) { return cgs_windows(target, YES, 0, NULL, count); }
+int CGSGetOnScreenWindowList(int connection, int target, int max, uint32_t *list, int *count)
+{
+    return cgs_windows(target, YES, max, list, count);
+}
+int CGSGetProcessMenuBarWindowList(int connection, int target, int max, uint32_t *list, int *count)
+{
+    if (count)
+        *count = 0;
+    return 0;
+}
+/* A window's frame on screen, top-left origin, as the window list gives it. */
+int CGSGetScreenRectForWindow(int connection, uint32_t window, CGRect *rect)
+{
+    CFArrayRef one = CFArrayCreate(NULL, (const void **)&(uintptr_t){window}, 1, NULL);
+    NSArray *info = [(NSArray *)CGWindowListCreateDescriptionFromArray(one) autorelease];
+    CFRelease(one);
+    if (![info count])
+        return kCGErrorIllegalArgument;
+    if (rect && !CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)info[0][(NSString *)kCGWindowBounds], rect))
+        return kCGErrorFailure;
+    return 0;
+}
+/* A property of a connection, such as Ice's request to keep getting
+ * events while it is in the background: taken, as nothing here needs it. */
+int CGSSetConnectionProperty(int connection, int target, CFStringRef key, CFTypeRef value) { return 0; }
+/* Ferry's one Space is a user's desktop, type 0. */
+int CGSSpaceGetType(int connection, uint64_t space) { return 0; }
+
 /* A blur of what shows through a window's transparent background (Zed asks
  * for one under its translucent themes). Ferry's windows draw no blur yet,
  * so the request is accepted and the background stays as the app drew it

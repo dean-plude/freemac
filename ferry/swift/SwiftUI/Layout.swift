@@ -198,7 +198,7 @@ enum _LayoutEngine {
             }
             return s
         case .menu:
-            return .zero
+            return natural(n.view)
         }
     }
 
@@ -404,7 +404,8 @@ enum _LayoutEngine {
 
     static func place(_ n: RNode, _ r: CGRect) {
         switch n.kind {
-        case .empty, .menu: return
+        case .empty: return
+        case .menu: set(n.view, r)   // its pull-down button; its views are its items
         case .group:
             placeStack(n.children.flatMap { $0.flattened }, .vertical, defaultSpacing, 0, r)
         case .stack(let axis, let spacing, let alignment):

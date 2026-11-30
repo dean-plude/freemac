@@ -95,7 +95,9 @@ extension _VariadicView_Children: RandomAccessCollection {
         public typealias Body = Never
         let view: any View
         let index: Int
-        public var id: AnyHashable { AnyHashable(index) }
+        /// Its .id(...) when it has one, as Ice's pickers find the chosen
+        /// view by (freemac 1.286); otherwise its place.
+        public var id: AnyHashable { _explicitID(of: view) ?? AnyHashable(index) }
         public func id<ID: Hashable>(as _: ID.Type = ID.self) -> ID? { id.base as? ID }
         func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
     }
@@ -127,13 +129,38 @@ func _bodyOfRoot<R: _VariadicView_ViewRoot>(_ root: R, children: _VariadicView_C
 /// The views a list of views is made of, one by one: a tuple's views, a
 /// group's and a ForEach's are taken apart, and an if's chosen view.
 func _views(of view: any View) -> [any View] {
-    if let l = view as? _ViewList { return l._listedViews.flatMap { _views(of: $0) } }
+    if let l = view as? _ViewList, l._isList { return l._listedViews.flatMap { _views(of: $0) } }
     if view is EmptyView { return [] }
     return [view]
 }
 
 /// Views that are a list of views, as a view builder makes them.
-protocol _ViewList { var _listedViews: [any View] { get } }
+protocol _ViewList {
+    var _listedViews: [any View] { get }
+    var _isList: Bool { get }
+}
+extension _ViewList { var _isList: Bool { true } }
+
+/// A style or environment set on a list of views is set on each of them, as
+/// a root of an app's own is given them (freemac 1.286): Ice gives its
+/// pickers' choices a label style, then picks the chosen one by its .id.
+extension _Modified: _ViewList {
+    var _isList: Bool { wrap == nil && content is _ViewList }
+    var _listedViews: [any View] {
+        _views(of: content).map { _Modified<AnyView>(content: AnyView(_fromValue: $0) ?? AnyView(EmptyView()), environment: environment) }
+    }
+}
+
+/// The identity a view was given with .id(...), under the styles and
+/// environment set on it, if it was given one.
+func _explicitID(of view: any View) -> AnyHashable? {
+    if let e = view as? _ExplicitID { return e._explicitID }
+    if let w = view as? _WrapsView { return _explicitID(of: w._wrapped) }
+    return nil
+}
+protocol _WrapsView { var _wrapped: any View { get } }
+extension _Modified: _WrapsView { var _wrapped: any View { content } }
+extension AnyView: _WrapsView { var _wrapped: any View { view } }
 extension TupleView: _ViewList { var _listedViews: [any View] { children } }
 extension Optional: _ViewList where Wrapped: View {
     var _listedViews: [any View] { self.map { [$0] } ?? [] }

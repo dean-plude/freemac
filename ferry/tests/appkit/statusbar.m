@@ -2,9 +2,30 @@
 // Menu bar items (NSStatusBar): two items, one with a menu and one that is
 // a button, read and clicked over D-Bus by statusbar.sh, as the desktop's
 // menu bar would. The button's click shows a popover from it, in a window
-// of the popover's own (freemac 1.230), and closes it.
+// of the popover's own (freemac 1.230), and closes it. A right click on it
+// sends the action too, as the app asked with sendActionOn:, with a right
+// click as the current event, and the app opens a menu from it for that
+// click, as Ice does, in a window under the item (freemac 1.286).
 #import <Cocoa/Cocoa.h>
 #include <stdio.h>
+
+@interface Opened : NSObject <NSMenuDelegate>
+@end
+@implementation Opened
+- (void)menuWillOpen:(NSMenu *)menu
+{
+    NSWindow *w = nil;
+    for (NSWindow *x in [NSApp windows])
+        if (x.isVisible && x.level == NSPopUpMenuWindowLevel)
+            w = x;
+    NSRect full = [[NSScreen mainScreen] frame];
+    printf("menu opens in a window under the menu bar %d, as wide as the menu with its shortcut %d\n",
+           w && NSMaxY(w.frame) == NSMaxY(full) - 24, w && w.frame.size.width >= menu.size.width);
+    fflush(stdout);
+    NSTimer *t = [NSTimer timerWithTimeInterval:0.1 repeats:NO block:^(NSTimer *timer) { [menu cancelTracking]; }];
+    [[NSRunLoop currentRunLoop] addTimer:t forMode:NSRunLoopCommonModes];
+}
+@end
 
 @interface Helper : NSObject <NSMenuDelegate, NSApplicationDelegate>
 @property (strong) NSStatusItem *weather, *timer;
@@ -50,6 +71,7 @@
     self.timer.button.image = dot;
     self.timer.button.target = self;
     self.timer.button.action = @selector(clicked:);
+    [self.timer.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
     printf("items made, menu %s, timer length %g\n", self.weather.menu ? "yes" : "no", self.timer.length);
     fflush(stdout);
 }
@@ -65,7 +87,23 @@
 }
 - (void)clicked:(id)sender
 {
-    printf("clicked: %s\n", sender == self.timer.button ? "the timer's button" : "something else");
+    if (NSApp.currentEvent.type == NSEventTypeRightMouseUp) {
+        printf("right click: the timer's button %d\n", sender == self.timer.button);
+        fflush(stdout);
+        NSMenu *menu = [[NSMenu alloc] initWithTitle:@""];
+        NSMenuItem *settings = [menu addItemWithTitle:@"Settings" action:@selector(open:) keyEquivalent:@","];
+        settings.target = self;
+        Opened *opened = [Opened new];
+        menu.delegate = opened;
+        self.timer.menu = menu;
+        [self.timer.button performClick:nil];
+        self.timer.menu = nil;
+        printf("menu closed, nothing chosen\n");
+        fflush(stdout);
+        return;
+    }
+    printf("clicked: %s, left %d\n", sender == self.timer.button ? "the timer's button" : "something else",
+           NSApp.currentEvent.type == NSEventTypeLeftMouseUp);
     NSPopover *popover = [[NSPopover alloc] init];
     NSViewController *vc = [[NSViewController alloc] init];
     vc.view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 200, 120)];

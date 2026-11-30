@@ -273,10 +273,19 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     }
 }
 
-@frozen public struct _BlendModeEffect: ViewModifier, Equatable, _PassThroughModifier {
+@frozen public struct _BlendModeEffect: ViewModifier, Equatable, _PrimitiveModifier {
     public typealias Body = Never
     public var blendMode: BlendMode
     @inlinable public init(blendMode: BlendMode) { self.blendMode = blendMode }
+    /// A view drawn under what is already there, .destinationOver, is
+    /// hidden under what covers it; Ice draws a picker so, under its own
+    /// look of it, and the picker still takes the clicks (freemac 1.286).
+    /// The other modes draw the view as it is.
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        if blendMode == .destinationOver { _eachNode(n) { $0.alpha = 0 } }
+        return n
+    }
 }
 
 /// A view kept in its place but not drawn.
@@ -332,7 +341,13 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     public typealias Body = Never
     public var allowsHitTesting: Bool
     @inlinable public init(allowsHitTesting: Bool) { self.allowsHitTesting = allowsHitTesting }
-    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+    /// Clicks go through to what is under it (freemac 1.286), as on Ice's
+    /// titles drawn over the pickers they name.
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        if !allowsHitTesting { _eachNode(n) { $0.hitTesting = false } }
+        return n
+    }
 }
 
 /// Runs an action when the view is first shown, and another when it goes.

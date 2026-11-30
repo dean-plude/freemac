@@ -64,6 +64,7 @@ extern void ferry_dispatch_set_main_wakeup(void (*fn)(void));
 @public
     CFOptionFlags activities;
     BOOL repeats, valid;
+    BOOL firing; /* its callout is running: a run inside it doesn't call it again */
     CFIndex order;
     CFRunLoopObserverCallBack callout;
     void (^block)(CFRunLoopObserverRef, CFRunLoopActivity);
@@ -238,14 +239,22 @@ static void wake_main_loop(void) { [main_loop _wakeUp]; }
     NSArray *now = [_observers count] ? [_observers copy] : nil;
     os_unfair_lock_unlock(&_lock);
     for (FRunLoopObserver *o in now) {
-        if (!(o->activities & activity) || !o->valid)
+        /* As on a Mac, an observer isn't called again while its own call
+         * is still running, as when it runs the loop itself to take the
+         * next event (freemac 1.286, Ice): it would call itself without
+         * end. */
+        if (!(o->activities & activity) || !o->valid || o->firing)
             continue;
+        [o retain];
+        o->firing = YES;
         @autoreleasepool {
             if (o->block)
                 o->block((CFRunLoopObserverRef)o, activity);
             else if (o->callout)
                 o->callout((CFRunLoopObserverRef)o, activity, o->context.info);
         }
+        o->firing = NO;
+        [o release];
         if (!o->repeats)
             [o invalidate];
     }

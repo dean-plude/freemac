@@ -221,7 +221,11 @@ static char min_width_key, font_key;
             continue;
         h += [item isSeparatorItem] ? 11 : 22;
         NSSize t = [[item title] sizeWithAttributes:@{NSFontAttributeName : font}];
-        w = MAX(w, t.width + 22 + 18 + 10);
+        CGFloat extra = 0;
+        NSString *keys = [item hasSubmenu] ? nil : AMenuShortcut(item);
+        if (keys)
+            extra = 24 + [keys sizeWithAttributes:@{NSFontAttributeName : font}].width;
+        w = MAX(w, t.width + 22 + 18 + 10 + extra);
     }
     return NSMakeSize(w, h);
 }

@@ -18,21 +18,43 @@ import AppKit
 
 /// The outline of a shape: lines, rectangles, ellipses and rounded
 /// rectangles, in the coordinates of the room the shape is given.
-public struct Path {
+///
+/// An app built for a Mac makes, copies and lets go of paths in its own
+/// code, as a Mac's SwiftUI lays a Path out (freemac 1.286, Ice): 33
+/// bytes, the last saying which kind of outline the path holds, and the
+/// kind that holds a reference to a box at the start. So Ferry's path is
+/// laid out that way, with its outline always in a box: an app's copy
+/// keeps the box, and letting go of it lets go of the box.
+@frozen public struct Path {
     enum Element {
         case move(CGPoint), line(CGPoint), close
         case rect(CGRect), ellipse(CGRect), rounded(CGRect, CGFloat)
         case quad(CGPoint, CGPoint), curve(CGPoint, CGPoint, CGPoint)
     }
-    var elements: [Element] = []
-
-    public init() {}
-    public init(_ rect: CGRect) { elements = [.rect(rect)] }
-    public init(ellipseIn rect: CGRect) { elements = [.ellipse(rect)] }
-    public init(roundedRect rect: CGRect, cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) {
-        elements = [.rounded(rect, cornerRadius)]
+    @usableFromInline final class _Box {
+        var elements: [Element]
+        init(_ elements: [Element]) { self.elements = elements }
     }
-    public init(_ build: (inout Path) -> Void) { build(&self) }
+    @usableFromInline var _box: _Box
+    @usableFromInline var _rest: (Int, Int, Int) = (0, 0, 0)
+    @usableFromInline var _kind: UInt8 = 5
+
+    var elements: [Element] {
+        get { _box.elements }
+        _modify {
+            if !isKnownUniquelyReferenced(&_box) { _box = _Box(_box.elements) }
+            yield &_box.elements
+        }
+    }
+
+    init(_elements: [Element]) { _box = _Box(_elements) }
+    public init() { self.init(_elements: []) }
+    public init(_ rect: CGRect) { self.init(_elements: [.rect(rect)]) }
+    public init(ellipseIn rect: CGRect) { self.init(_elements: [.ellipse(rect)]) }
+    public init(roundedRect rect: CGRect, cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) {
+        self.init(_elements: [.rounded(rect, cornerRadius)])
+    }
+    public init(_ build: (inout Path) -> Void) { self.init(); build(&self) }
 
     public mutating func move(to p: CGPoint) { elements.append(.move(p)) }
     public mutating func addLine(to p: CGPoint) { elements.append(.line(p)) }
@@ -121,9 +143,15 @@ extension Color: ShapeStyle {}
     }
 }
 
-/// A view that is an outline, drawn in the room it is given.
-public protocol Shape: View {
+/// A view that is an outline, drawn in the room it is given. As on a
+/// Mac it is animatable, and says what it is drawn as, whether it is
+/// mirrored right to left, and what size it takes (freemac 1.286; the
+/// defaults are in Animatable.swift).
+public protocol Shape: Animatable, View {
     func path(in rect: CGRect) -> Path
+    static var role: ShapeRole { get }
+    var layoutDirectionBehavior: LayoutDirectionBehavior { get }
+    func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize
 }
 
 extension Shape {

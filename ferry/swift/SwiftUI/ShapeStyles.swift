@@ -19,6 +19,7 @@ import AppKit
     public static var secondary: HierarchicalShapeStyle { HierarchicalShapeStyle(id: 1) }
     public static var tertiary: HierarchicalShapeStyle { HierarchicalShapeStyle(id: 2) }
     public static var quaternary: HierarchicalShapeStyle { HierarchicalShapeStyle(id: 3) }
+    public static var quinary: HierarchicalShapeStyle { HierarchicalShapeStyle(id: 4) }
 }
 
 extension HierarchicalShapeStyle: _ColorStyle {
@@ -28,6 +29,7 @@ extension HierarchicalShapeStyle: _ColorStyle {
         case 0: return base
         case 1: return env.foreground == nil ? Color.secondary : base.opacity(0.5)
         case 2: return Color(nsColor: NSColor.tertiaryLabelColor)
+        case 4: return Color(nsColor: NSColor.labelColor.withAlphaComponent(0.05))
         default: return Color(nsColor: NSColor.labelColor.withAlphaComponent(0.1))
         }
     }
@@ -38,6 +40,7 @@ extension ShapeStyle where Self == HierarchicalShapeStyle {
     @_alwaysEmitIntoClient public static var secondary: HierarchicalShapeStyle { .secondary }
     @_alwaysEmitIntoClient public static var tertiary: HierarchicalShapeStyle { .tertiary }
     @_alwaysEmitIntoClient public static var quaternary: HierarchicalShapeStyle { .quaternary }
+    @_alwaysEmitIntoClient public static var quinary: HierarchicalShapeStyle { .quinary }
 }
 
 // ---- a style at a lower opacity

@@ -7,6 +7,7 @@
 // them.
 @_exported import AppKit
 import Foundation
+import DeveloperToolsSupport
 
 // MARK: - the program's start
 
@@ -376,4 +377,56 @@ extension AttributeDynamicLookup {
     public subscript<T: AttributedStringKey>(dynamicMember keyPath: KeyPath<AttributeScopes.AppKitAttributes, T>) -> T {
         fatalError("an attribute key is a type, not a value")
     }
+}
+
+// MARK: - freemac 1.286 (Ice)
+
+/// A number that is a type of its own, which can be compared and moved up
+/// or down by a number: a window's level, as NSWindow.Level.statusBar + 1.
+public protocol _AppKitKitNumericRawRepresentable: RawRepresentable, Comparable where RawValue: Comparable & Numeric {}
+
+extension _AppKitKitNumericRawRepresentable {
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+    public static func + (lhs: Self, rhs: RawValue) -> Self { Self(rawValue: lhs.rawValue + rhs)! }
+    public static func + (lhs: RawValue, rhs: Self) -> Self { Self(rawValue: lhs + rhs.rawValue)! }
+    public static func - (lhs: Self, rhs: RawValue) -> Self { Self(rawValue: lhs.rawValue - rhs)! }
+    public static func - (lhs: Self, rhs: Self) -> RawValue { lhs.rawValue - rhs.rawValue }
+    public static func += (lhs: inout Self, rhs: RawValue) { lhs = lhs + rhs }
+    public static func -= (lhs: inout Self, rhs: RawValue) { lhs = lhs - rhs }
+}
+
+extension NSWindow.Level: _AppKitKitNumericRawRepresentable {
+    public static var normal: NSWindow.Level { .init(rawValue: 0) }
+    public static var floating: NSWindow.Level { .init(rawValue: 3) }
+    public static var submenu: NSWindow.Level { .init(rawValue: 3) }
+    public static var tornOffMenu: NSWindow.Level { .init(rawValue: 3) }
+    public static var modalPanel: NSWindow.Level { .init(rawValue: 8) }
+    public static var mainMenu: NSWindow.Level { .init(rawValue: 24) }
+    public static var statusBar: NSWindow.Level { .init(rawValue: 25) }
+    public static var popUpMenu: NSWindow.Level { .init(rawValue: 101) }
+    public static var screenSaver: NSWindow.Level { .init(rawValue: 1000) }
+}
+
+extension CGRect {
+    /// Draws only inside this rectangle from now on, as NSRectClip does.
+    public func clip() { NSRectClip(self) }
+}
+
+extension NSImage {
+    /// The image an asset catalog's ImageResource names, from its bundle.
+    public convenience init(resource: ImageResource) {
+        let found = resource.bundle.image(forResource: NSImage.Name(resource.name))
+        self.init(size: found?.size ?? .zero)
+        if let found {
+            for rep in found.representations { addRepresentation(rep) }
+            isTemplate = found.isTemplate
+        }
+    }
+}
+
+extension NSScreen {
+    /// The parts of the menu bar either side of a camera housing; a PC's
+    /// screen has none, so there is no such area.
+    public var auxiliaryTopLeftArea: CGRect? { nil }
+    public var auxiliaryTopRightArea: CGRect? { nil }
 }
