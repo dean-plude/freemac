@@ -42,6 +42,15 @@ static char menu_key;
 - (void)restoreStateWithCoder:(NSCoder *)coder {}
 + (NSArray<NSString *> *)restorableStateKeyPaths { return @[]; }
 @end
+/* a document's state too, which CotEditor marks changed (freemac 1.288) */
+@implementation NSDocument (NSRestorableState)
+- (void)invalidateRestorableState {}
+- (void)encodeRestorableStateWithCoder:(NSCoder *)coder {}
+- (void)encodeRestorableStateWithCoder:(NSCoder *)coder backgroundQueue:(NSOperationQueue *)queue {}
+- (void)restoreStateWithCoder:(NSCoder *)coder {}
++ (NSArray<NSString *> *)restorableStateKeyPaths { return @[]; }
++ (NSArray<NSString *> *)allowedClassesForRestorableStateKeyPath:(NSString *)keyPath { return @[]; }
+@end
 
 /* Waits for a pop-up menu to close, then sends the chosen item's action. */
 @interface AContextMenuOwner : NSObject <AMenuOwner> {

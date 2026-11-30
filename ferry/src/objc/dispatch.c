@@ -583,6 +583,7 @@ static void *worker_main(void *unused)
     }
     workers--;
     pthread_mutex_unlock(&dq);
+    ferry_thread_forget_self();
     return NULL;
 }
 

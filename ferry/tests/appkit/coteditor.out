@@ -1,0 +1,16 @@
+the view's storage is the container's: yes
+its manager too: yes, text 'abc'
+typed into: storage 'abcd'
+manager replaced: view follows yes, old manager has 0 containers, storage keeps 1 managers
+still the same storage: yes, text 'abcd'
+storage replaced: the view shows 'other'
+asked 2 times, text 'other!'
+shouldChangeTextInRanges: no
+range for a user change: 1+2, 1 ranges
+not editable: range none, ranges none
+undo coalescing broken; coalescing: no
+tab 'Untitled' (a new document); group of 1, selected is the window: yes, tab bar shown: no
+same tab each time: yes
+document blocks run: 3 of 3
+saved frame 500x400, with its toolbar 500x400; content shorter than the frame: yes
+exit=0

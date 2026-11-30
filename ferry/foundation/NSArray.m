@@ -106,6 +106,8 @@ id FCollectionOwnValue(id collection, NSString *key);
     for (NSUInteger i = 0; i < range.length; i++)
         objects[i] = [self objectAtIndex:range.location + i];
 }
+/* the older form, all of them (freemac 1.288: Tauri's web view calls it) */
+- (void)getObjects:(id *)objects { [self getObjects:objects range:NSMakeRange(0, [self count])]; }
 + (instancetype)array { return [[[self alloc] init] autorelease]; }
 + (instancetype)arrayWithObject:(id)obj { return [[[self alloc] initWithObjects:&obj count:1] autorelease]; }
 + (instancetype)arrayWithObjects:(const id[])objects count:(NSUInteger)count

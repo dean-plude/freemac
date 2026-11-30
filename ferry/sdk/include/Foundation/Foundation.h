@@ -709,6 +709,7 @@ FOUNDATION_EXPORT NSStringTransform const NSStringTransformToXMLHex, NSStringTra
 - (instancetype FERRY_SWIFT_NONNULL)initWithArray:(NSArray<ObjectType> *)array copyItems:(BOOL)flag;
 - (ObjectType)objectAtIndexedSubscript:(NSUInteger)index;
 - (void)getObjects:(ObjectType __unsafe_unretained[])objects range:(NSRange)range;
+- (void)getObjects:(ObjectType __unsafe_unretained[])objects;
 @property (readonly) ObjectType firstObject;
 @property (readonly) ObjectType lastObject;
 - (BOOL)containsObject:(ObjectType)obj;

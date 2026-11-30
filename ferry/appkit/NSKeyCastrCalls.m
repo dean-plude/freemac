@@ -100,6 +100,7 @@ static NSString *frame_key(NSString *name) { return [@"NSWindow Frame " stringBy
     if (![s length])
         return NO;
     [self setFrameFromString:s];
+    [self _frameCameFromSaved];
     return YES;
 }
 - (void)saveFrameUsingName:(NSString *)name

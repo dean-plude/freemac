@@ -407,7 +407,10 @@ static const char **cstrings(NSArray *strings)
     NSMutableArray *patterns = [NSMutableArray array];
     for (NSString *t in _types)
         for (NSString *e in AExtensionsForType(t) ?: @[])
-            [patterns addObject:e];
+            /* each once, though two types share it (CotEditor's plain
+             * text and its own text type both list .txt) */
+            if (![patterns containsObject:[e lowercaseString]])
+                [patterns addObject:[e lowercaseString]];
     if ([patterns count] && action != GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER) {
         GtkFileFilter *filter = gtk_file_filter_new();
         NSMutableArray *names = [NSMutableArray array];

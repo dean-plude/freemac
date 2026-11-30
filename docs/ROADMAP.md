@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.288 "CotEditor" (done)
+
+Ferry 0.111.0: CotEditor 7.2.0, the text editor built for macOS 26 with Swift 6.2, runs from its official download. Its document window opens with its toolbar, editor and status bar; typing goes in, keeping each line's indentation, and Command-S saves the text to a file through the save panel. PDFsam, JabRef and Kanri, which need OpenGL, are confirmed on a machine that has it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | SwiftUI pieces CotEditor's windows use: StoreKit's and Symbols' names, sort orders, custom layouts and more | Ferry SwiftUI, StoreKit, Symbols | done |
+| 2 | Split view controllers whose view holds the split view, a SwiftUI bar as tall as its content, and panes laid out across and along a split view | Ferry AppKit | done |
+| 3 | A window whose saved frame includes its toolbar keeps that frame, its content giving the toolbar room, instead of growing each launch | Ferry AppKit | done |
+| 4 | A text view made on a container that already has its layout manager and storage edits that storage; `replaceLayoutManager:`; `shouldChangeTextInRanges:`; the user-change ranges; undo coalescing | Ferry AppKit | done |
+| 5 | A window's tab and tab group; a document's work continued on the main thread; the save panel lists each file extension once | Ferry AppKit | done |
+| 6 | Test, guide topic, README row and screenshots | Tests, Docs | done |
+| 7 | The status bar's counts of lines and characters, and where the cursor is, follow the text as it is typed: what a ForEach's rows read of an observable object is now followed, as on a Mac | Ferry SwiftUI | done |
+| 8 | Not yet: the navigation bar above the text is empty | Ferry AppKit | next |
+| 9 | Apps drawn with OpenGL, checked on a PC whose graphics driver has it: PDFsam Basic 5.3.2 (JavaFX) opens its tools; JabRef 5.15 (JavaFX with a web view) adds an entry and saves the library; Kanri 0.8.2 (Tauri) makes a board and adds a card | Tests | done |
+| 10 | A thread Ferry's dispatch started can be paused by a Java runtime's garbage collector, as JabRef's web view needs; a request's body can come from a stream (`HTTPBodyStream`); `-[NSArray getObjects:]` | Ferry runtime, Foundation | done |
+
 ## 1.287 "Newer Swift" (done)
 
 Ferry 0.110.0: what CotEditor, built for macOS 26 with Swift 6.2, asks of Swift's libraries, Foundation, Network, Combine and AppKit's Swift side. CotEditor now starts and sets itself up; its windows need more of SwiftUI, which comes next.
@@ -1194,7 +1211,7 @@ Ferry 0.110.0: what CotEditor, built for macOS 26 with Swift 6.2, asks of Swift'
 | 3 | Combine's `prepend`, `append` and `Concatenate`, merges of five to eight publishers; Foundation's `Decimal`, format styles, comparators, typed notification messages and more | Ferry Combine, Foundation | done |
 | 4 | UTType's tags; `@ViewLoading`, layout regions, menu section headers, typed storyboard controllers, colours by resource and numeric layout priorities; `NSDocumentController.shared` as the app's subclass | Ferry AppKit, UniformTypeIdentifiers | done |
 | 5 | A `ControlGroup`'s buttons drawn joined; a test builds a program as CotEditor does, for macOS 26 | Ferry SwiftUI, tests | done |
-| 6 | Not yet: the SwiftUI CotEditor's windows use (tables with sorting, tab content, custom layouts, presentation sizing), then its document window | Ferry SwiftUI | next |
+| 6 | Not yet: the SwiftUI CotEditor's windows use (tables with sorting, tab content, custom layouts, presentation sizing), then its document window | Ferry SwiftUI | done in 1.288 |
 
 ## 1.286 "Ice" (done)
 

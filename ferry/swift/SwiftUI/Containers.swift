@@ -107,36 +107,6 @@ public struct LazyVGrid<Content: View>: View, _PrimitiveView {
     }
 }
 
-/// Views in rows, each a GridRow, their columns lined up (as far as Ferry's
-/// stacks line them up).
-public struct Grid<Content: View>: View, _PrimitiveView {
-    public typealias Body = Never
-    let alignment: Alignment
-    let horizontalSpacing: CGFloat?
-    let verticalSpacing: CGFloat?
-    let content: Content
-    public init(alignment: Alignment = .center, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil,
-                @ViewBuilder content: () -> Content) {
-        self.alignment = alignment
-        self.horizontalSpacing = horizontalSpacing
-        self.verticalSpacing = verticalSpacing
-        self.content = content()
-    }
-    func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.vertical, verticalSpacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.h), children: [cx.resolve(content, at: 0)])
-    }
-}
-
-/// A row of a Grid.
-public struct GridRow<Content: View>: View, _PrimitiveView {
-    public typealias Body = Never
-    let content: Content
-    public init(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> Content) { self.content = content() }
-    func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [cx.resolve(content, at: 0)])
-    }
-}
-
 // ---- gestures: a tap, or a tap's end, acts as a plain button does (freemac
 // 1.279); the others are taken, not yet acted on
 

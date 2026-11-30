@@ -198,6 +198,21 @@ static NSString *attribute_name(NSLayoutAttribute a)
     ((NSLayoutAnchor *)d)->_minusAttr = _attr;
     return d;
 }
+/* System spacing (freemac 1.288, CotEditor): this anchor is the standard
+ * gap between views, 8 points times the multiplier, after or below the
+ * other. */
+- (NSLayoutConstraint *)constraintEqualToSystemSpacingAfterAnchor:(NSLayoutAnchor *)a multiplier:(CGFloat)m
+{
+    return [self _to:a relation:NSLayoutRelationEqual multiplier:1 constant:8 * m];
+}
+- (NSLayoutConstraint *)constraintGreaterThanOrEqualToSystemSpacingAfterAnchor:(NSLayoutAnchor *)a multiplier:(CGFloat)m
+{
+    return [self _to:a relation:NSLayoutRelationGreaterThanOrEqual multiplier:1 constant:8 * m];
+}
+- (NSLayoutConstraint *)constraintLessThanOrEqualToSystemSpacingAfterAnchor:(NSLayoutAnchor *)a multiplier:(CGFloat)m
+{
+    return [self _to:a relation:NSLayoutRelationLessThanOrEqual multiplier:1 constant:8 * m];
+}
 @end
 @implementation NSLayoutYAxisAnchor
 - (NSLayoutDimension *)anchorWithOffsetToAnchor:(NSLayoutYAxisAnchor *)other
@@ -206,6 +221,18 @@ static NSString *attribute_name(NSLayoutAttribute a)
     ((NSLayoutAnchor *)d)->_minusItem = _item;
     ((NSLayoutAnchor *)d)->_minusAttr = _attr;
     return d;
+}
+- (NSLayoutConstraint *)constraintEqualToSystemSpacingBelowAnchor:(NSLayoutAnchor *)a multiplier:(CGFloat)m
+{
+    return [self _to:a relation:NSLayoutRelationEqual multiplier:1 constant:8 * m];
+}
+- (NSLayoutConstraint *)constraintGreaterThanOrEqualToSystemSpacingBelowAnchor:(NSLayoutAnchor *)a multiplier:(CGFloat)m
+{
+    return [self _to:a relation:NSLayoutRelationGreaterThanOrEqual multiplier:1 constant:8 * m];
+}
+- (NSLayoutConstraint *)constraintLessThanOrEqualToSystemSpacingBelowAnchor:(NSLayoutAnchor *)a multiplier:(CGFloat)m
+{
+    return [self _to:a relation:NSLayoutRelationLessThanOrEqual multiplier:1 constant:8 * m];
 }
 @end
 @implementation NSLayoutDimension
@@ -1782,9 +1809,35 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
             A(b, 2 * i + 1) = 1, A(b, 2 * pi + 1) = -1;
             continue;
         }
+        if ([item isKindOfClass:[NSView class]] && [[(NSView *)item superview] isKindOfClass:[NSSplitView class]]) {
+            NSView *sv = [(NSView *)item superview];
+            {
+                /* a split view's pane fills it across, as the split view
+                 * tiles it, whether or not it translates its mask (a
+                 * collapsed pane's margins held a window at its old size);
+                 * along the split it keeps where it was put only
+                 * below the window's hold on its size, so a window made
+                 * smaller isn't held at its panes' old sizes: each launch
+                 * grew CotEditor's window by its toolbar (freemac 1.288) */
+                int x = 2 * i, wv = 2 * i + 1;
+                if ([(NSSplitView *)sv isVertical] == vertical) {
+                    pending *a = new_row(p, NSLayoutPriorityRequired, NSLayoutRelationEqual, nil);
+                    A(a, x) = 1, A(a, 2 * pi) = -1;
+                    pending *b = new_row(p, NSLayoutPriorityRequired, NSLayoutRelationEqual, nil);
+                    A(b, wv) = 1, A(b, 2 * pi + 1) = -1;
+                } else {
+                    NSLayoutPriority hold = fitting ? NSLayoutPriorityRequired : NSLayoutPriorityWindowSizeStayPut - 10;
+                    pending *a = new_row(p, hold, NSLayoutRelationEqual, nil);
+                    A(a, x) = 1, A(a, 2 * pi) = -1, a->rhs = start - pstart;
+                    pending *b = new_row(p, hold, NSLayoutRelationEqual, nil);
+                    A(b, wv) = 1, b->rhs = size;
+                }
+                continue;
+            }
+        }
         if ([item isKindOfClass:[NSView class]] && ![(NSView *)item translatesAutoresizingMaskIntoConstraints] &&
             in_container(item)) {
-            /* a split view's pane, a stack view's view: where it was put */
+            /* a stack view's view: where it was put */
             mask_rows(p, item, pi, start - pstart, size, psize - (start - pstart) - size, NO, NO, NO, psize);
             continue;
         }
@@ -2065,6 +2118,16 @@ static NSSize solve_once(NSView *root, BOOL fitting, BOOL *again)
             NSWindow *w = [root window];
             NSSize now = [root frame].size;
             if (w && [w contentView] == root && (fabs(hx[1] - now.width) >= 0.5 || fabs(vx[1] - now.height) >= 0.5)) {
+                if (getenv("FERRY_LAYOUT_TRACE")) {
+                    fprintf(stderr, "layout: window content to %gx%g\n", hx[1], vx[1]);
+                    for (NSUInteger k = 0; k < n; k++) {
+                        id it = p.items[k];
+                        NSRect cr = [it isKindOfClass:[NSView class]] ? [(NSView *)it frame] : NSZeroRect;
+                        fprintf(stderr, "  %s %p y %g h %g (now %g) tr %d\n", class_getName([it class]), (void *)it,
+                                vx[2 * k], vx[2 * k + 1], cr.size.height,
+                                [it isKindOfClass:[NSView class]] ? (int)[(NSView *)it translatesAutoresizingMaskIntoConstraints] : -1);
+                    }
+                }
                 NSRect f = [w frame];
                 NSRect c = [w contentRectForFrameRect:f];
                 c.size = NSMakeSize(round(fmax(1, hx[1])), round(fmax(1, vx[1])));

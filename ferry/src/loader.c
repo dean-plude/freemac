@@ -1159,9 +1159,13 @@ static struct image *load_library(struct image *loader, const char *install_name
          * swift/CryptoKit (freemac 1.278, NetNewsWire); SwiftUI and Combine,
          * so that an app built against a Mac's SwiftUI finds Ferry's (freemac
          * 1.279, CodeEdit and TomatoBar's own downloads); DeveloperToolsSupport, the
-         * names of an asset catalog's images (freemac 1.286, Ice). */
+         * names of an asset catalog's images (freemac 1.286, Ice); CoreTransferable,
+         * what a value is when dragged or shared, and Symbols, the effects a symbol
+         * image can show, and StoreKit with its SwiftUI views, the App Store's
+ * products, none found here (freemac 1.288, CotEditor). */
         static const char *const swift_frameworks[] = {"CryptoKit", "SwiftUI", "SwiftUICore", "Combine", "SwiftData", "AppIntents",
-                                                      "DeveloperToolsSupport", NULL};
+                                                      "DeveloperToolsSupport", "CoreTransferable", "Symbols", "StoreKit",
+                                                      "_StoreKit_SwiftUI", NULL};
         int swift_fw = 0;
         for (int i = 0; fw && base && swift_frameworks[i]; i++)
             if (!strcmp(base + 1, swift_frameworks[i]))

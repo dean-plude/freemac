@@ -74,3 +74,13 @@ static char activity_key;
 }
 - (void)updateUserActivityState:(id)activity {}
 @end
+
+/* A document has one too (freemac 1.288, CotEditor), kept the same way. */
+@implementation NSDocument (FerryUserActivity)
+- (id)userActivity { return objc_getAssociatedObject(self, &activity_key); }
+- (void)setUserActivity:(id)activity
+{
+    objc_setAssociatedObject(self, &activity_key, activity, OBJC_ASSOCIATION_RETAIN);
+}
+- (void)updateUserActivityState:(id)activity {}
+@end

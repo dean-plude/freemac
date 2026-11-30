@@ -89,6 +89,11 @@ enum _LayoutEngine {
         switch n.kind {
         case .spacer: return a == parentAxis(n)
         case .color, .scroll, .shape, .geometry: return true
+        case .custom(let layout):
+            // a layout that takes all the room it is offered along the axis
+            let kids = n.children.flatMap { $0.flattened }
+            let big: CGFloat = 100_000
+            return layout.size(a == .horizontal ? Proposal(big, nil) : Proposal(nil, big), kids)[a] >= big * 0.99
         case .layered(let primary, _):
             return primary < n.children.count && flexible(n.children[primary], a)
         case .hosted:
@@ -150,6 +155,8 @@ enum _LayoutEngine {
                                               : CGSize(width: 1, height: p.height ?? 1)
         case .color, .shape, .geometry:
             return CGSize(width: p.width ?? 10, height: p.height ?? 10)
+        case .custom(let layout):
+            return layout.size(p, n.children.flatMap { $0.flattened })
         case .layered(let primary, _):
             return primary < n.children.count ? size(n.children[primary], p) : .zero
         case .stack(let axis, let spacing, _):
@@ -443,6 +450,8 @@ enum _LayoutEngine {
                                 y: r.minY + (r.height - s.height) * CGFloat(alignment.v + 1) / 2,
                                 width: s.width, height: s.height))
             }
+        case .custom(let layout):
+            layout.place(r, n.children.flatMap { $0.flattened })
         case .geometry(let told):
             told(r.size)
             for c in n.children.flatMap({ $0.flattened }) {
@@ -474,7 +483,7 @@ enum _LayoutEngine {
         if v.frame != f { v.frame = f }
     }
 
-    private static func placeStack(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ alignment: Int, _ r: CGRect,
+    static func placeStack(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ alignment: Int, _ r: CGRect,
                                    key: AlignmentKey? = nil) {
         let (total, sizes) = stackSize(kids, axis, spacing, Proposal(r.width, r.height), key: key)
         let crossExtent = max(total[axis.other], r.size[axis.other])

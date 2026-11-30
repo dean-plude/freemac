@@ -218,13 +218,23 @@ static void run_cleanup_handlers(void)
 #define MAC_TSD_SLOTS 768
 static __thread void *mac_tsd[MAC_TSD_SLOTS];
 
+/* Each thread that runs Mac code is also remembered with its kernel id, so
+ * that pthread_mach_thread_np gives a Mach thread port thread_suspend and
+ * thread_get_state can use, also for dispatch's worker threads and threads
+ * a Linux library started (freemac 1.288: JavaFX's WebKit suspends a
+ * dispatch worker for its garbage collector, and stopped when that failed). */
 void ferry_thread_tsd_init(void)
 {
     if (mac_tsd[0])
         return;
     mac_tsd[0] = (void *)pthread_self();
     syscall(SYS_arch_prctl, ARCH_SET_GS, (unsigned long)mac_tsd);
+    if (!pthread_equal(pthread_self(), main_thread))
+        remember(pthread_self(), gettid_now());
 }
+
+/* A thread Ferry's dispatch started is ending. */
+void ferry_thread_forget_self(void) { forget(pthread_self()); }
 
 static void *thread_main(void *p)
 {

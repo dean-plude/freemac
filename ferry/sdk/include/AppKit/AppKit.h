@@ -2464,6 +2464,7 @@ APPKIT_EXTERN NSAttributedStringDocumentType const NSPlainTextDocumentType, NSRT
 @property NSSize size, containerSize;
 @property (assign) NSTextView *textView;
 @property (assign) NSLayoutManager *layoutManager;
+- (void)replaceLayoutManager:(NSLayoutManager *)newLayoutManager;
 @property BOOL widthTracksTextView, heightTracksTextView;
 @property CGFloat lineFragmentPadding;
 @property NSUInteger maximumNumberOfLines;
@@ -2484,6 +2485,21 @@ APPKIT_EXTERN NSAttributedStringDocumentType const NSPlainTextDocumentType, NSRT
 - (void)ensureLayoutForTextContainer:(NSTextContainer *)container;
 - (CGFloat)defaultLineHeightForFont:(NSFont *)font;
 - (NSUInteger)numberOfGlyphs;
+@end
+/* glyph properties and the layout manager's delegate (freemac 1.288) */
+typedef NS_OPTIONS(NSInteger, NSGlyphProperty) {
+    NSGlyphPropertyNull = (1 << 0), NSGlyphPropertyControlCharacter = (1 << 1),
+    NSGlyphPropertyElastic = (1 << 2), NSGlyphPropertyNonBaseCharacter = (1 << 3)
+};
+@protocol NSLayoutManagerDelegate <NSObject>
+@end
+@interface NSLayoutManager (FerryTextKit1)
+@property (assign) id delegate;
+@property (readonly) NSRect extraLineFragmentRect, extraLineFragmentUsedRect;
+@property (readonly) NSTextContainer *extraLineFragmentTextContainer;
+- (void)invalidateDisplayForCharacterRange:(NSRange)range;
+- (void)invalidateLayoutForCharacterRange:(NSRange)range actualCharacterRange:(NSRangePointer)actual;
+- (void)enumerateLineFragmentsForGlyphRange:(NSRange)range usingBlock:(void (^)(NSRect rect, NSRect usedRect, NSTextContainer *container, NSRange glyphRange, BOOL *stop))block;
 @end
 
 @interface NSText : NSView
@@ -4776,6 +4792,12 @@ typedef NS_ENUM(NSInteger, NSTitlebarSeparatorStyle) {
     NSTitlebarSeparatorStyleAutomatic = 0, NSTitlebarSeparatorStyleNone = 1, NSTitlebarSeparatorStyleLine = 2,
     NSTitlebarSeparatorStyleShadow = 3,
 };
+/* macOS 26: a view controller whose view sits along the top or bottom of
+ * a split view item's pane (freemac 1.288). */
+@interface NSSplitViewItemAccessoryViewController : NSViewController
+@property BOOL automaticallyAppliesContentInsets;
+@property (getter=isHidden) BOOL hidden;
+@end
 @interface NSSplitViewItem : NSObject <NSCoding>
 + (instancetype FERRY_SWIFT_NONNULL)splitViewItemWithViewController:(NSViewController *)vc;
 + (instancetype FERRY_SWIFT_NONNULL)sidebarWithViewController:(NSViewController *)vc;
@@ -4792,6 +4814,14 @@ typedef NS_ENUM(NSInteger, NSTitlebarSeparatorStyle) {
 @property CGFloat minimumThickness, maximumThickness, preferredThicknessFraction, automaticMaximumThickness;
 @property BOOL allowsFullHeightLayout, automaticallyAdjustsSafeAreaInsets;
 @property NSTitlebarSeparatorStyle titlebarSeparatorStyle;
+@property (copy) NSArray<NSSplitViewItemAccessoryViewController *> *topAlignedAccessoryViewControllers;
+@property (copy) NSArray<NSSplitViewItemAccessoryViewController *> *bottomAlignedAccessoryViewControllers;
+- (void)addTopAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc;
+- (void)insertTopAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc atIndex:(NSInteger)index;
+- (void)removeTopAlignedAccessoryViewControllerAtIndex:(NSInteger)index;
+- (void)addBottomAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc;
+- (void)insertBottomAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc atIndex:(NSInteger)index;
+- (void)removeBottomAlignedAccessoryViewControllerAtIndex:(NSInteger)index;
 @end
 @interface NSSplitViewController : NSViewController <NSSplitViewDelegate, NSUserInterfaceValidations>
 @property (retain) NSSplitView *splitView;
@@ -4968,6 +4998,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 #import <AppKit/AppKitTextMate.h>
 /* freemac 1.286: what Ice, the menu bar organizer, calls (AppKitIce.m) */
 #import <AppKit/AppKitIce.h>
+/* freemac 1.288: what CotEditor, the text editor, calls */
+#import <AppKit/AppKitCotEditor.h>
 
 __FERRY_END
 #endif

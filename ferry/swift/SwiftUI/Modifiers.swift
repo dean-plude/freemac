@@ -254,6 +254,7 @@ public struct TagValueTraitKey<V: Hashable>: _ViewTraitKey {
         let n = cx.resolve(content, at: 0)
         // the innermost tag is the choice's own; one round it adds its optional
         if n.tag == nil, let tag = (value as? _TagValue)?._tag { n.tag = tag }
+        if Trait.self == LayoutPriorityTraitKey.self, let p = value as? Double { n.layoutPriority = p }
         return n
     }
 }
@@ -414,7 +415,7 @@ extension View {
     /// The segmented style shows a picker as a segmented control; the
     /// others as a pop-up button.
     public func pickerStyle<S: PickerStyle>(_ style: S) -> some View {
-        _environment { $0[_PickerStyleKey.self] = style is SegmentedPickerStyle ? "segmented" : "" }
+        _environment { $0[_PickerStyleKey.self] = (style is SegmentedPickerStyle || style is TabsPickerStyle) ? "segmented" : "" }
     }
     public func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View { self }
     public func listStyle<S: ListStyle>(_ style: S) -> some View { self }

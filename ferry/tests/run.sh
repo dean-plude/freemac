@@ -57,7 +57,7 @@ run_one() {
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         appkit_document_presenter|appkit_quicklook|appkit_apps_more|appkit_keycastr|appkit_textmate|\
-        appkit_quicksilver|appkit_netnewswire)
+        appkit_quicksilver|appkit_netnewswire|appkit_coteditor)
             # its files in a home of its own
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \
@@ -1491,6 +1491,7 @@ else
     echo "FAIL appkit_gradients message"; sed 's/^/    stderr: /' "$build/appkit_gradients.err"; fail=$((fail + 1))
 fi
 run_one appkit_split_controller "$here/appkit/split_controller.m" "$here/appkit/split_controller.out" -fobjc-arc -fblocks -framework Cocoa
+run_one appkit_coteditor "$here/appkit/coteditor.m" "$here/appkit/coteditor.out" -fobjc-arc -fblocks -framework Cocoa
 run_one appkit_tab_controller "$here/appkit/tab_controller.m" "$here/appkit/tab_controller.out" -fobjc-arc -fblocks -framework Cocoa
 # NSExpression, NSComparisonPredicate, MATCHES and substitution variables;
 # NSDecimalNumber and the NSDecimal functions; and in Core Data, decimal

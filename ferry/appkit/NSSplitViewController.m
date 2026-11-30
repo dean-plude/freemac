@@ -16,6 +16,11 @@
  * ARC. */
 #import "AInternal.h"
 
+/* a SwiftUI hosting view's most size, from Ferry's SwiftUI */
+@interface NSView (FerryHostingMaximum)
+- (NSSize)_ferryMaximumSize;
+@end
+
 @interface NSSplitViewController (FerryItems)
 - (void)_itemDidChangeCollapsed:(NSSplitViewItem *)item;
 - (void)_itemDidChangeHolding:(NSSplitViewItem *)item;
@@ -25,6 +30,36 @@
 - (void)_noteCollapsed:(BOOL)f;
 - (CGFloat)_leastThickness;
 - (void)_setContentThickness:(CGFloat)t;
+- (void)_setContentMaximum:(CGFloat)t;
+- (CGFloat)_mostThickness;
+- (void)_placeAccessories;
+@end
+
+/* ---- NSSplitViewItemAccessoryViewController ------------------------------------------- */
+
+/* macOS 26's accessory for a split view item (freemac 1.288, CotEditor):
+ * a view controller whose view runs along the top or bottom of the item's
+ * pane, above the pane's content. Ferry lays it over the pane's edge, its
+ * own height high and the pane's width wide. */
+@implementation NSSplitViewItemAccessoryViewController {
+    BOOL _insets;
+}
+- (instancetype)initWithNibName:(NSNibName)name bundle:(NSBundle *)bundle
+{
+    if ((self = [super initWithNibName:name bundle:bundle]))
+        _insets = YES;
+    return self;
+}
+- (instancetype)initWithCoder:(NSCoder *)coder
+{
+    if ((self = [super initWithCoder:coder]))
+        _insets = YES;
+    return self;
+}
+- (BOOL)automaticallyAppliesContentInsets { return _insets; }
+- (void)setAutomaticallyAppliesContentInsets:(BOOL)f { _insets = f; }
+- (BOOL)isHidden { return [[self viewIfLoaded] isHidden]; }
+- (void)setHidden:(BOOL)f { [[self view] setHidden:f]; }
 @end
 
 /* ---- NSSplitViewItem ----------------------------------------------------------------- */
@@ -38,6 +73,8 @@
     NSLayoutPriority _holding;
     CGFloat _min, _max, _fraction, _automaticMax;
     CGFloat _content; /* the thickness its view's constraints need, or 0 */
+    CGFloat _contentMax; /* the most its content can fill, or -1 */
+    NSMutableArray *_top, *_bottom; /* accessory view controllers */
     BOOL _collapsed, _canCollapse, _springLoaded, _fromResize, _fullHeight, _safeArea;
 }
 - (instancetype)init
@@ -45,7 +82,10 @@
     if ((self = [super init])) {
         _holding = NSLayoutPriorityDefaultLow;
         _min = _max = _fraction = _automaticMax = NSSplitViewItemUnspecifiedDimension;
+        _contentMax = -1;
         _safeArea = YES;
+        _top = [NSMutableArray new];
+        _bottom = [NSMutableArray new];
     }
     return self;
 }
@@ -109,7 +149,94 @@
 - (void)dealloc
 {
     [_viewController release];
+    [_top release];
+    [_bottom release];
     [super dealloc];
+}
+
+/* Accessories, macOS 26 (1.288): each list runs from the pane's edge
+ * inward, the first one nearest the edge. */
+- (NSArray *)topAlignedAccessoryViewControllers { return [[_top copy] autorelease]; }
+- (NSArray *)bottomAlignedAccessoryViewControllers { return [[_bottom copy] autorelease]; }
+- (void)_setAccessories:(NSArray *)vcs in:(NSMutableArray *)list
+{
+    for (NSViewController *vc in list)
+        [[vc viewIfLoaded] removeFromSuperview];
+    [list setArray:vcs ?: @[]];
+    [self _placeAccessories];
+}
+- (void)setTopAlignedAccessoryViewControllers:(NSArray *)vcs { [self _setAccessories:vcs in:_top]; }
+- (void)setBottomAlignedAccessoryViewControllers:(NSArray *)vcs { [self _setAccessories:vcs in:_bottom]; }
+- (void)_insert:(NSViewController *)vc at:(NSInteger)index in:(NSMutableArray *)list
+{
+    if (!vc)
+        return;
+    if (index < 0 || (NSUInteger)index > [list count])
+        [NSException raise:NSRangeException format:@"NSSplitViewItem: accessory index %ld out of range", (long)index];
+    [list insertObject:vc atIndex:(NSUInteger)index];
+    [self _placeAccessories];
+}
+- (void)_removeAt:(NSInteger)index in:(NSMutableArray *)list
+{
+    if (index < 0 || (NSUInteger)index >= [list count])
+        [NSException raise:NSRangeException format:@"NSSplitViewItem: accessory index %ld out of range", (long)index];
+    [[[list objectAtIndex:(NSUInteger)index] viewIfLoaded] removeFromSuperview];
+    [list removeObjectAtIndex:(NSUInteger)index];
+    [self _placeAccessories];
+}
+- (void)addTopAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc { [self _insert:vc at:(NSInteger)[_top count] in:_top]; }
+- (void)insertTopAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc atIndex:(NSInteger)i { [self _insert:vc at:i in:_top]; }
+- (void)removeTopAlignedAccessoryViewControllerAtIndex:(NSInteger)i { [self _removeAt:i in:_top]; }
+- (void)addBottomAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc { [self _insert:vc at:(NSInteger)[_bottom count] in:_bottom]; }
+- (void)insertBottomAlignedAccessoryViewController:(NSSplitViewItemAccessoryViewController *)vc atIndex:(NSInteger)i { [self _insert:vc at:i in:_bottom]; }
+- (void)removeBottomAlignedAccessoryViewControllerAtIndex:(NSInteger)i { [self _removeAt:i in:_bottom]; }
+
+/* Lays the accessories' views over the pane's edges, once the pane's view
+ * is loaded: each its own height (or what its constraints need) and the
+ * pane's full width, kept there as the pane resizes. */
+static CGFloat accessory_height(NSView *v)
+{
+    NSSize fit;
+    CGFloat h = [v frame].size.height;
+    /* a SwiftUI bar is as tall as its content, whatever frame it was
+     * made with (CotEditor's status bar came out 100 tall) */
+    if ([v respondsToSelector:@selector(_ferryMaximumSize)]) {
+        CGFloat m = [v _ferryMaximumSize].height;
+        if (m > 0 && m < 1e6)
+            return ceil(m);
+    }
+    if (h <= 0 && AConstraintFittingSize(v, &fit))
+        h = ceil(fit.height);
+    return h > 0 ? h : 28;
+}
+- (void)_placeAccessories
+{
+    NSView *pane = [_viewController viewIfLoaded];
+    if (!pane)
+        return;
+    NSRect b = [pane bounds];
+    BOOL flipped = [pane isFlipped];
+    CGFloat fromTop = 0, fromBottom = 0;
+    for (int side = 0; side < 2; side++) {
+        NSArray *list = side ? _bottom : _top;
+        for (NSViewController *vc in list) {
+            NSView *v = [vc view];
+            CGFloat h = accessory_height(v);
+            CGFloat offset = side ? fromBottom : fromTop;
+            BOOL atTop = (side == 0);
+            CGFloat y = (atTop != flipped) ? NSMaxY(b) - offset - h : NSMinY(b) + offset;
+            [v setFrame:NSMakeRect(NSMinX(b), y, b.size.width, h)];
+            [v setAutoresizingMask:NSViewWidthSizable | ((atTop != flipped) ? NSViewMinYMargin : NSViewMaxYMargin)];
+            if ([v superview] != pane)
+                [pane addSubview:v];
+            if (![v isHidden]) {
+                if (side)
+                    fromBottom += h;
+                else
+                    fromTop += h;
+            }
+        }
+    }
 }
 - (NSString *)description
 {
@@ -122,6 +249,16 @@
  * needs when that is more */
 - (CGFloat)_leastThickness { return fmax(_min >= 0 ? _min : 0, _content); }
 - (void)_setContentThickness:(CGFloat)t { _content = t; }
+- (void)_setContentMaximum:(CGFloat)t { _contentMax = t; }
+/* the thickest the pane may be: the item's maximum, or the most its
+ * content can fill when that is less (a SwiftUI bar of a fixed height) */
+- (CGFloat)_mostThickness
+{
+    CGFloat m = _max;
+    if (_contentMax > 0 && (m < 0 || _contentMax < m))
+        m = fmax(_contentMax, _content);
+    return m;
+}
 - (NSViewController *)viewController { return _viewController; }
 - (void)setViewController:(NSViewController *)vc
 {
@@ -288,6 +425,30 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t);
             [[sv topAnchor] constraintEqualToAnchor:[v topAnchor]],
             [[sv bottomAnchor] constraintEqualToAnchor:[v bottomAnchor]],
         ]];
+    } else if (sv != v && [sv superview] == v) {
+        /* an app that loads its own view and adds the split view to it
+         * itself, with its mask off and no constraints of its own, has it
+         * fill the view all the same, as on a Mac */
+        BOOL held = NO;
+        if (![sv translatesAutoresizingMaskIntoConstraints]) {
+            for (NSLayoutConstraint *c in [v constraints])
+                if ([c firstItem] == sv || [c secondItem] == sv) {
+                    held = YES;
+                    break;
+                }
+            if (!held) {
+                [sv setFrame:[v bounds]];
+                [NSLayoutConstraint activateConstraints:@[
+                    [[sv leadingAnchor] constraintEqualToAnchor:[v leadingAnchor]],
+                    [[sv trailingAnchor] constraintEqualToAnchor:[v trailingAnchor]],
+                    [[sv topAnchor] constraintEqualToAnchor:[v topAnchor]],
+                    [[sv bottomAnchor] constraintEqualToAnchor:[v bottomAnchor]],
+                ]];
+            }
+        } else if (NSIsEmptyRect([sv frame])) {
+            [sv setFrame:[v bounds]];
+            [sv setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+        }
     }
     [sv setDelegate:self];
     _installed = YES;
@@ -415,9 +576,21 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t);
 }
 static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t)
 {
-    if ([item maximumThickness] >= 0)
-        t = fmin(t, [item maximumThickness]);
+    if ([item _mostThickness] >= 0)
+        t = fmin(t, [item _mostThickness]);
     return fmax(t, [item _leastThickness]);
+}
+
+/* The most a pane's content can fill along the axis: a SwiftUI view of a
+ * fixed size says so, as its hosting view's maximum size on a Mac; any
+ * other view can fill what it is given. */
+- (CGFloat)_contentMaximumOf:(NSView *)v
+{
+    if (!v || ![v respondsToSelector:@selector(_ferryMaximumSize)])
+        return -1;
+    NSSize m = [v _ferryMaximumSize];
+    CGFloat t = [self _vertical] ? m.width : m.height;
+    return (t > 0 && t < 1e6) ? ceil(t) : -1;
 }
 
 /* What each pane's content needs along the split view's axis: the fitting
@@ -432,6 +605,7 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t)
         if (v && AConstraintFittingSize(v, &fit))
             t = ceil([self _vertical] ? fit.width : fit.height);
         [item _setContentThickness:t];
+        [item _setContentMaximum:[self _contentMaximumOf:v]];
     }
 }
 
@@ -445,6 +619,7 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t)
     [v setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     NSSize fit;
     [item _setContentThickness:AConstraintFittingSize(v, &fit) ? ceil([self _vertical] ? fit.width : fit.height) : 0];
+    [item _setContentMaximum:[self _contentMaximumOf:v]];
     CGFloat len = [self _length], t;
     if ([item preferredThicknessFraction] > 0)
         t = len * [item preferredThicknessFraction];
@@ -461,6 +636,7 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t)
             before++;
     }
     [_splitView insertArrangedSubview:v atIndex:before];
+    [item _placeAccessories];
 }
 
 /* Holding priorities go to the split view by pane, then the panes share
@@ -655,8 +831,8 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t)
     CGFloat start = [self _edgeOf:i in:sv start:YES], end = [self _edgeOf:i + 1 in:sv start:NO];
     if ([a _leastThickness] > 0)
         p = fmax(p, start + [a _leastThickness]);
-    if ([b maximumThickness] >= 0)
-        p = fmax(p, end - [b maximumThickness] - [sv dividerThickness]);
+    if ([b _mostThickness] >= 0)
+        p = fmax(p, end - [b _mostThickness] - [sv dividerThickness]);
     return p;
 }
 - (CGFloat)splitView:(NSSplitView *)sv constrainMaxCoordinate:(CGFloat)p ofSubviewAt:(NSInteger)i
@@ -667,8 +843,8 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t)
     NSSplitViewItem *a = [self _itemForView:[subviews objectAtIndex:i]];
     NSSplitViewItem *b = [self _itemForView:[subviews objectAtIndex:i + 1]];
     CGFloat start = [self _edgeOf:i in:sv start:YES], end = [self _edgeOf:i + 1 in:sv start:NO];
-    if ([a maximumThickness] >= 0)
-        p = fmin(p, start + [a maximumThickness]);
+    if ([a _mostThickness] >= 0)
+        p = fmin(p, start + [a _mostThickness]);
     if ([b _leastThickness] > 0)
         p = fmin(p, end - [b _leastThickness] - [sv dividerThickness]);
     return p;
