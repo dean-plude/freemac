@@ -353,9 +353,16 @@ final class ShapeView: NSView {
 
 // ---- GeometryReader
 
-/// The size a GeometryReader was given.
+/// The size a GeometryReader was given. As on a Mac, a proxy kept past its
+/// body (in a task that reads it after a pause, as Maccy's popup sizes
+/// itself) reads the reader's size as it is now, not as it was when the
+/// body ran (freemac 1.284).
 public struct GeometryProxy {
-    public let size: CGSize
+    let box: _GeometryBox?
+    let fixed: CGSize
+    init(size: CGSize) { box = nil; fixed = size }
+    init(_ box: _GeometryBox) { self.box = box; fixed = box.size }
+    public var size: CGSize { box?.size ?? fixed }
     public var safeAreaInsets: EdgeInsets { EdgeInsets() }
     public func frame(in space: CoordinateSpace) -> CGRect { CGRect(origin: .zero, size: size) }
 }
@@ -381,7 +388,7 @@ final class _GeometryBox {
         cx.host.visited.insert(cx.path)
         let box = (slot.values[-5] as? _GeometryBox) ?? _GeometryBox()
         slot.values[-5] = box
-        let inner = cx.resolve(content(GeometryProxy(size: box.size)), at: 0)
+        let inner = cx.resolve(content(GeometryProxy(box)), at: 0)
         let host = cx.host
         return RNode(.geometry({ [weak host] size in
             if size != box.size {

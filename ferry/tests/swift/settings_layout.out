@@ -9,4 +9,5 @@ symbol buttons: true
 they share the group's width: true
 and stay clear of the toggle: true
 a narrow frame is as tall as its text wraps to: true
+a kept proxy reads the size now: true
 exit=0
