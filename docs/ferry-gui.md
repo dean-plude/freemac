@@ -3461,6 +3461,24 @@ failed, for three reasons:
   instead (`src/kqueue.c`); `libsystem_kqueue_vnode` failed as a user
   before and passes now, as a user and as root.
 
+The second run, after those fixes (the run still going when #388 merged),
+gave 414 passed and 12 failed, all still about how text and symbols look:
+
+- **Two font settings of the test machine's own.** Besides its fonts, the
+  test machine has two fontconfig files no package installs: one makes
+  Inter the plain sans-serif (and stands it in for `system-ui`,
+  `-apple-system`, SF Pro and the like), the other draws text without
+  hinting and without colour fringes. Without them the runner chose
+  another sans-serif and hinted it, so widths and wraps moved by a pixel
+  or two, and a ruler's label left a coloured fringe where a test reads
+  the background. The workflow now writes the same two files. (freemac
+  itself also prefers Inter, in `build/overlay/etc/fonts/local.conf`.)
+- **SVG icons.** System symbols without a drawing of Ferry's own come from
+  Adwaita's symbolic icons, which are SVG files; GTK loads them through
+  gdk-pixbuf's SVG loader, in `librsvg2-common`, which the runner lacked,
+  so `appkit_toolbar_symbols` got the stand-in. The workflow installs it
+  (and `ubuntu-mono`, the other icon theme the test machine has).
+
 ## Apps update themselves (freemac 1.289, Ferry 0.112.0)
 
 Many Mac apps update themselves with Sparkle, an open source updater. Under Ferry it now works end to end: Hammerspoon 1.0, from its official download, finds version 1.1.1 when asked to check, downloads it, shows Ready to Install, and on Install and Relaunch replaces itself and starts version 1.1.1. What it needed:
