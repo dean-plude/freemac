@@ -19,7 +19,7 @@ Linux with clang and lld. GUI apps need four more layers, built in order:
 | M5 | Nibs (compiled .nib) | **done**, merged (#37) |
 | M6 | Real apps, with a compatibility table in `docs/ferry-compat.md` | **done**, merged (#136) |
 | M7 | What the apps needed first (`NSImage`, exceptions, window and view controllers), then polish: Dock icons, Open/Save panels, clipboard, drag and drop, scaling | **done**, merged (#171) |
-| After M7 | More apps, and a graphical installer: Ferry's Installer, scroll and text views, key-value observing, Carbon answers | **in review** (see "More apps, and the Installer" below) |
+| After M7 | More apps, and a graphical installer: Ferry's Installer, scroll and text views, key-value observing, Carbon answers | **done**, merged (#174); real apps since, see `docs/ferry-compat.md` |
 
 ## Ground rules
 
@@ -3395,6 +3395,49 @@ uses that Ferry didn't have:
 Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
+
+## Tests on pull requests, and four failing tests (2026-11-30)
+
+`.github/workflows/ferry-tests.yml` builds Ferry and runs `make check` on
+every pull request that touches `ferry/` (and on pushes to Main), on
+GitHub's Ubuntu 24.04 runner, with the packages the tests use installed
+first. The Swift tests are skipped there (a Swift toolchain takes about 45
+minutes to build; the release does that) and so is `ffmpeg_decode`, which
+needs FFmpeg built by `apps/ffmpeg.sh`. A failing run keeps the tests'
+`.got`, `.err` and `.diff` files as an artifact. Before this, nothing ran
+the tests on a pull request.
+
+On a cloud machine with only clang, lld and llvm, Main at freemac 1.290
+gave 389 passed and 4 failed. What each was:
+
+- `libsystem_dotnet` (its "unwinder walks" line) and `unwind_backtrace`:
+  `unw_getcontext` and the rest are served from LLVM's libunwind, which
+  comes with this system's libc++ (libc++1, libc++abi1). freemac and
+  Ferry's package bring it; that machine didn't have it. Both tests now
+  print "skip" without it, as the C++ tests already did.
+- `installer links`: the Installer opens disk images with 7-Zip, which
+  wasn't installed. It now skips without `7z` or `7zz`.
+- `appkit_window_watching`: a fault in the test, not in Ferry. It asked
+  for Accessibility and then waited for the stand-in asker's answer with
+  `-[NSRunLoop runUntilDate:]` in a loop of fifty tenths of a second. With
+  no timer or source on it yet, a run loop returns from that at once, as
+  a Mac's does (Ferry's has since 1.230), so the loop took no time at all
+  and the answer, written a moment later by a Python program, came too
+  late: "trusted 0" and every call after it refused. It only passed where
+  something else happened to keep the main run loop busy. It now waits
+  with `usleep`, as `appkit_accessibility` does.
+
+Installing the workflow's packages also brought in the tests that had
+always been skipped in the cloud. One of them, `screencapture_portal`,
+failed: its private WirePlumber quit at once, because its Bluetooth
+monitors load a logind module and WirePlumber 0.4 stops when logind can't
+be reached (a container without systemd), so nothing linked Ferry's
+stream to the test's producer. Ferry was fine. `portal_test.sh` now turns
+Bluetooth off in the test's own WirePlumber settings.
+
+With the workflow's packages installed, a clean build on that machine
+runs 422 tests, all passing; only the Swift tests and `ffmpeg_decode` are
+skipped.
 
 ## Apps update themselves (freemac 1.289, Ferry 0.112.0)
 
