@@ -3396,6 +3396,10 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Maccy's popup fits its list (freemac 1.284, Ferry 0.107.0)
+
+Typing in Maccy's search now shrinks its popup to the items left, with no blank space under them, and clearing the search grows it back. Maccy measures its list with a `GeometryReader` and, after a short pause, reads the size from the proxy it was given. Ferry's proxy held the size from before the list was laid out again; it now reads the reader's size as it is at that moment, as on a Mac.
+
 ## Settings panes (freemac 1.283, Ferry 0.106.0)
 
 Maccy's Preferences window, built with SwiftUI and the open source Settings package many Mac apps use, now looks as it does on a Mac, and all five of its panes open: General, Storage, Appearance, Ignore and Advanced. What it needed:
@@ -3408,7 +3412,7 @@ Maccy's Preferences window, built with SwiftUI and the open source Settings pack
 - **Buttons and symbols.** The buttons in a `ControlGroup` share the width it is given, and `Button("", systemImage: "plus")` shows its symbol, as Maccy's add and remove buttons need. The toolbar's drive and palette symbols are drawn, and a symbol asked for with ".component" after its name finds the symbol.
 - **No hex boxes.** A string with a character from plane 16's private use area, where an app may put a symbol from its own font, draws nothing there rather than a box of hex digits.
 
-Not there yet: the ControlGroup's buttons are drawn as two buttons rather than joined, and Maccy's popup doesn't shrink when a search leaves few items.
+Not there yet: the ControlGroup's buttons are drawn as two buttons rather than joined. (Maccy's popup shrinking came in 1.284.)
 
 ## Maccy keeps a clipboard history (freemac 1.282, Ferry 0.105.0)
 
@@ -3421,7 +3425,7 @@ Maccy 2.8.0, the open source clipboard manager written in Swift, runs from its o
 - **Typing goes where the app says.** `@FocusState` puts the typing in the search field as the popup opens, and the field's binding changes with each key, so the list filters as you type. A tap gesture around the rows no longer takes the clicks meant for the field and the buttons inside it, and an app's key monitors see the key being sent as the current event, which is how Maccy hears Return.
 - **Layout and drawing.** A Picker over a `ForEach` takes each row's id as its choice, as Maccy's search mode picker does. A Spacer inside a frame inside an HStack spreads the row, so the footer lines up and the window no longer grows each time Maccy starts. Text whose opacity is 0 draws nothing, as Maccy's hidden shortcut labels need.
 
-Not there yet (1.283 lined up the labels and drew the missing symbols): the window doesn't shrink when a search leaves few items. Opening Preferences shows "Unable to Check For Updates": Ferry reports code it didn't make as unsigned, so Sparkle, Maccy's updater, refuses to update. That is kept on purpose, so that nothing installs an update Ferry can't verify.
+Not there yet (1.283 lined up the labels and drew the missing symbols, and 1.284 made the popup shrink to fit a search): opening Preferences shows "Unable to Check For Updates": Ferry reports code it didn't make as unsigned, so Sparkle, Maccy's updater, refuses to update. That is kept on purpose, so that nothing installs an update Ferry can't verify.
 
 ## Regex and tables (freemac 1.281, Ferry 0.104.0)
 
