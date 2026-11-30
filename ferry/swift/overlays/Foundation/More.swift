@@ -11,8 +11,10 @@
 extension String {
     /// A text encoding, by NSStringEncoding's number.
     public struct Encoding: RawRepresentable, Hashable, Sendable, CustomStringConvertible {
-        public let rawValue: UInt
+        public var rawValue: UInt
         public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static func == (a: Encoding, b: Encoding) -> Bool { a.rawValue == b.rawValue }
+        public func hash(into h: inout Hasher) { h.combine(rawValue) }
 
         public static let ascii = Encoding(rawValue: 1)
         public static let nextstep = Encoding(rawValue: 2)

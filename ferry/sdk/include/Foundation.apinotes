@@ -113,7 +113,36 @@ Classes:
   Properties:
   - Name: unsignedIntegerValue
     SwiftName: uintValue
+- Name: NSDecimalNumber
+  Properties:
+  - Name: maximumDecimalNumber
+    PropertyKind: Class
+    SwiftName: maximum
+  - Name: minimumDecimalNumber
+    PropertyKind: Class
+    SwiftName: minimum
+  - Name: notANumber
+    PropertyKind: Class
+    SwiftName: notANumber
 Enumerators:
+- Name: NSRoundPlain
+  SwiftName: plain
+- Name: NSRoundDown
+  SwiftName: down
+- Name: NSRoundUp
+  SwiftName: up
+- Name: NSRoundBankers
+  SwiftName: bankers
+- Name: NSCalculationNoError
+  SwiftName: noError
+- Name: NSCalculationLossOfPrecision
+  SwiftName: lossOfPrecision
+- Name: NSCalculationUnderflow
+  SwiftName: underflow
+- Name: NSCalculationOverflow
+  SwiftName: overflow
+- Name: NSCalculationDivideByZero
+  SwiftName: divideByZero
 - Name: NSPropertyListOpenStepFormat
   SwiftName: openStep
 - Name: NSPropertyListXMLFormat_v1_0
@@ -170,7 +199,15 @@ Globals:
 # A run loop's mode is RunLoop.Mode in Swift and a notification's name
 # Notification.Name, strings wrapped in structs (freemac 1.230); the
 # overlay gives the modes their short member names.
+Tags:
+- Name: NSRoundingMode
+  SwiftName: NSDecimalNumber.RoundingMode
+- Name: NSCalculationError
+  SwiftName: NSDecimalNumber.CalculationError
 Typedefs:
+- Name: NSStringTransform
+  SwiftWrapper: struct
+  SwiftName: StringTransform
 - Name: NSURLResourceKey
   SwiftWrapper: struct
   SwiftName: URLResourceKey

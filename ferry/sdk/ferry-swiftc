@@ -23,7 +23,9 @@
 # be .swift files, and objects (.o) to link with them.
 #
 # The toolchain: FERRY_SWIFT_TOOLCHAIN (a folder holding usr/bin/
-# swift-frontend), or swift-frontend on PATH.
+# swift-frontend), or swift-frontend on PATH. FERRY_SWIFT_MACOS is the
+# oldest macOS the program runs on (14.0 when unset); an app built for a
+# newer one, as CotEditor is for macOS 26, has no checks for what is older.
 set -eu
 here=$(dirname "$(readlink -f "$0")")
 if [ -n "${FERRY_SDK:-}" ]; then sdk=$FERRY_SDK
@@ -119,7 +121,7 @@ if [ -n "$sources" ]; then
     # The SDK's headers are system headers, whose clang modules clang doesn't
     # check against them unless told to.
     # shellcheck disable=SC2086
-    "$frontend" -frontend -c $sources -target x86_64-apple-macosx14.0 -resource-dir "$res" -sdk "$sdk" \
+    "$frontend" -frontend -c $sources -target x86_64-apple-macosx"${FERRY_SWIFT_MACOS:-14.0}" -resource-dir "$res" -sdk "$sdk" \
         -module-name "$module" $asmain $opt -enable-objc-interop -swift-version 5 \
         -Xcc -nostdlibinc -Xcc -isystem -Xcc "$sdk/include" -Xcc -fmodules-validate-system-headers -I "$res/macosx" \
         -module-cache-path "$cache" -runtime-compatibility-version none \
@@ -137,4 +139,4 @@ fi
 kind=
 [ -z "$emit_lib" ] || kind="-dynamiclib -install_name @rpath/$(basename "$out")"
 # shellcheck disable=SC2086
-FERRY_MACOS_MIN=14.0 "$here/ferry-cc" $kind -o "$out" $objects -L"$fw/swift" -F"$fw" -lobjc $lflags
+FERRY_MACOS_MIN="${FERRY_SWIFT_MACOS:-14.0}" "$here/ferry-cc" $kind -o "$out" $objects -L"$fw/swift" -F"$fw" -lobjc $lflags

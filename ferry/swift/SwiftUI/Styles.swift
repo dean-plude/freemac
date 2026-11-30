@@ -178,6 +178,32 @@ public struct ControlGroup<Content: View>: View, _PrimitiveView {
         // its buttons share the width the group is given, as a Mac's
         // segments do (Maccy's add and remove buttons, freemac 1.283)
         let inside = cx.resolve(content, at: 0)
+        // a group of buttons alone is drawn as a Mac draws it: one joined
+        // control, each button a segment that acts when clicked (freemac
+        // 1.287)
+        var buttons: [RNode] = []
+        func collect(_ n: RNode) -> Bool {
+            switch n.kind {
+            case .empty: return true
+            case .group, .stack: return n.children.allSatisfy(collect)
+            case .button: buttons.append(n); return true
+            default: return false
+            }
+        }
+        if collect(inside), buttons.count >= 2 {
+            let actions = buttons.map { b -> () -> Void in
+                if case .button(_, let act) = b.kind { return act }
+                return {}
+            }
+            let n = RNode(.picker("", buttons.map { b in
+                if case .button(let t, _) = b.kind { return t }
+                return ""
+            }, -1, { i in if i >= 0 && i < actions.count { actions[i]() } }, segmented: true))
+            n.momentary = true
+            n.segmentsEnabled = buttons.map { $0.enabled }
+            n.help = buttons.compactMap { $0.help }.first
+            return n
+        }
         _eachNode(inside) { if case .button = $0.kind { $0.wide = true; $0.segment = true } }
         return RNode(.stack(.horizontal, 0, alignment: 0), children: [inside])
     }

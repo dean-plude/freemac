@@ -301,10 +301,11 @@ done
 omod=$res/macosx/Observation.swiftmodule
 mkdir -p "$omod"
 if [ ! -f "$obj/Observation.o" ] || [ "$obj/Swift.o" -nt "$obj/Observation.o" ] || [ "$obj/_Concurrency.o" -nt "$obj/Observation.o" ] ||
-   [ -n "$(find "$obs" -newer "$obj/Observation.o" -name '*.swift' | head -1)" ]; then
+   [ -n "$(find "$obs" "$here/Observation" -newer "$obj/Observation.o" -name '*.swift' | head -1)" ]; then
     echo "build-runtime: compiling Observation"
+    # with Ferry's Observations (freemac 1.287), which is Swift 6.2's
     # shellcheck disable=SC2086
-    eval "\"$frontend\" -frontend -c $(echo "$obs"/*.swift) $common $avail \
+    eval "\"$frontend\" -frontend -c $(echo "$obs"/*.swift "$here"/Observation/*.swift) $common $avail \
         -enable-experimental-feature Macros -enable-experimental-feature ExtensionMacros \
         -module-name Observation -module-link-name swiftObservation -library-level api \
         -runtime-compatibility-version none -I $res/macosx -D SWIFT_ENABLE_REFLECTION \
@@ -316,6 +317,33 @@ fi
 # shellcheck disable=SC2086
 "$cc" -dynamiclib -install_name /usr/lib/swift/libswiftObservation.dylib \
     -o "$dest/libswiftObservation.dylib" "$obj/Observation.o" $oobjs "$obj/concurrency/Pthreads.cpp.o" -L"$dest" -lswiftCore -lswift_Concurrency -lc++
+# Synchronization (freemac 1.287): Mutex and Atomic, which CotEditor and
+# other apps for macOS 15 use (stdlib/public/Synchronization). Built
+# unchanged, as Swift's build does for macOS: its mutex is an
+# os_unfair_lock, which Ferry's libSystem has.
+syn=$src/stdlib/public/Synchronization
+smod=$res/macosx/Synchronization.swiftmodule
+mkdir -p "$smod" "$build/gen/synchronization"
+for g in AtomicIntegers AtomicStorage; do
+    [ "$build/gen/synchronization/$g.swift" -nt "$syn/Atomics/$g.swift.gyb" ] ||
+        gyb "$syn/Atomics/$g.swift.gyb" "$build/gen/synchronization/$g.swift"
+done
+if [ ! -f "$obj/Synchronization.o" ] || [ "$obj/Swift.o" -nt "$obj/Synchronization.o" ] ||
+   [ -n "$(find "$syn" -newer "$obj/Synchronization.o" -name '*.swift*' | head -1)" ]; then
+    echo "build-runtime: compiling Synchronization"
+    # shellcheck disable=SC2086
+    eval "\"$frontend\" -frontend -c $(echo "$syn"/Atomics/*.swift) $syn/Cell.swift $syn/Mutex/DarwinImpl.swift \
+        $syn/Mutex/Mutex.swift $(echo "$build"/gen/synchronization/*.swift) $common $avail \
+        -enable-builtin-module -enable-experimental-feature RawLayout -enable-experimental-feature StaticExclusiveOnly \
+        -module-name Synchronization -module-link-name swiftSynchronization -library-level api \
+        -runtime-compatibility-version none -I $res/macosx -D SWIFT_ENABLE_REFLECTION \
+        -disable-autolinking-runtime-compatibility-dynamic-replacements \
+        -emit-module-path $smod/x86_64-apple-macos.swiftmodule \
+        -emit-module-interface-path $smod/x86_64-apple-macos.swiftinterface -o $obj/Synchronization.o"
+fi
+# shellcheck disable=SC2086
+"$cc" -dynamiclib -install_name /usr/lib/swift/libswiftSynchronization.dylib \
+    -o "$dest/libswiftSynchronization.dylib" "$obj/Synchronization.o" -L"$dest" -lswiftCore -lswiftDarwin
 # Swift's regular expressions (freemac 1.281): _RegexParser, the parser;
 # _StringProcessing, Regex and string matching, which every Swift file
 # imports by itself as on a Mac; and RegexBuilder, the Regex { } DSL.

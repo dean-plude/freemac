@@ -76,6 +76,13 @@
 #                      a header keeping its font, .labelsHidden() on a
 #                      switch and on LabeledContent, and a Menu as a
 #                      pull-down whose items are an inline picker's choices
+#   coteditor          what CotEditor asks of the overlays and AppKit
+#                      (freemac 1.287): Combine's prepend and append, five
+#                      publishers merged, UTType's tags, typed notification
+#                      messages, a document controller subclass made shared,
+#                      @ViewLoading, layout priorities as numbers, Swift
+#                      6.2's Observations and a TCP listener answering a
+#                      connection over loopback; built for macOS 26
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -85,7 +92,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_ice_settings swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_ice_settings swift_coteditor swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -104,7 +111,9 @@ else
         sname=$1; shift
         exe="$build/swift_$sname"
         rm -f "$exe"
-        if ! FERRY_SWIFT_TOOLCHAIN="$swift_tc" "$top/sdk/ferry-swiftc" -o "$exe" "$here/swift/$sname.swift" \
+        # a test's "// macOS: 26.0" line: the oldest macOS it is built for
+        smacos=$(sed -n 's|^// macOS: \([0-9.]*\)$|\1|p' "$here/swift/$sname.swift")
+        if ! FERRY_SWIFT_MACOS="${smacos:-14.0}" FERRY_SWIFT_TOOLCHAIN="$swift_tc" "$top/sdk/ferry-swiftc" -o "$exe" "$here/swift/$sname.swift" \
                 > "$build/swift_$sname.cc.log" 2>&1 || [ ! -x "$exe" ]; then
             echo "FAIL swift_$sname (did not compile)"; sed 's/^/    /' "$build/swift_$sname.cc.log"
             fail=$((fail + 1)); return
@@ -152,6 +161,7 @@ else
     # ice_settings: a sidebar's rows choosing the pane, hidden labels and a
     # Menu whose items are a picker's choices
     swift_one ice_settings
+    swift_one coteditor
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links

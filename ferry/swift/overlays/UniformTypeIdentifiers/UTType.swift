@@ -183,3 +183,47 @@ extension NSItemProvider {
         hasItemConforming(toTypeIdentifier: contentType.identifier)
     }
 }
+
+// ---- freemac 1.287 (CotEditor): tag classes, a type's tags, and more of
+// the system's script and text types, as Apple documents them
+
+/// A kind of tag a type is known by: a file name extension or a MIME type.
+public struct UTTagClass: Hashable, Sendable, RawRepresentable, CustomStringConvertible {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public var description: String { rawValue }
+
+    public static var filenameExtension: UTTagClass { UTTagClass(rawValue: "public.filename-extension") }
+    public static var mimeType: UTTagClass { UTTagClass(rawValue: "public.mime-type") }
+}
+
+extension UTType {
+    /// The type's tags, by their class.
+    public var tags: [UTTagClass: [String]] {
+        var out: [UTTagClass: [String]] = [:]
+        for (k, v) in _ref.tags as [String: [String]] {
+            out[UTTagClass(rawValue: k)] = v
+        }
+        return out
+    }
+
+    /// The type with this tag, if one is declared or can be made.
+    public init?(tag: String, tagClass: UTTagClass, conformingTo supertype: UTType?) {
+        switch tagClass {
+        case .filenameExtension: self.init(filenameExtension: tag, conformingTo: supertype ?? .data)
+        case .mimeType: self.init(mimeType: tag, conformingTo: supertype ?? .data)
+        default: return nil
+        }
+    }
+
+    public static var javaScript: UTType { system("com.netscape.javascript-source") }
+    public static var perlScript: UTType { system("public.perl-script") }
+    public static var rubyScript: UTType { system("public.ruby-script") }
+    public static var phpScript: UTType { system("public.php-script") }
+    public static var appleScript: UTType { system("com.apple.applescript.text") }
+    public static var osaScript: UTType { system("com.apple.applescript.script") }
+    public static var osaScriptBundle: UTType { system("com.apple.applescript.script-bundle") }
+    public static var unixExecutable: UTType { system("public.unix-executable") }
+    public static var tabSeparatedText: UTType { system("public.tab-separated-values-text") }
+    public static var mpeg2TransportStream: UTType { system("public.mpeg-2-transport-stream") }
+}

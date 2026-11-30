@@ -112,8 +112,11 @@ static NSArray *parse_types(void)
 
 + (id)sharedDocumentController
 {
+    /* Sent to a subclass, it makes one of the subclass, as on a Mac: an app
+     * asks for DocumentController.shared to set its own up (freemac 1.287,
+     * CotEditor) */
     if (!shared)
-        [[[NSDocumentController alloc] init] release];   /* becomes the shared one, and stays */
+        [[[self alloc] init] release];   /* becomes the shared one, and stays */
     return shared;
 }
 + (NSDocumentController *)_existingSharedController { return shared; }

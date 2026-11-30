@@ -119,7 +119,11 @@ if [ -d "$o/AppKit" ] && [ -n "$(ls "$o/AppKit")" ]; then
 fi
 module os "-lswiftCore -lswiftFoundation -framework Foundation" "$o"/os/*.swift
 module IOKit "-lswiftCore -framework IOKit" "$o"/IOKit/*.swift
-module Network "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -framework Foundation -framework Network" "$o"/Network/*.swift
+# Network's listeners and connections (freemac 1.287) are macOS 26's, async
+# and built on task groups that macOS 14 brought
+modflags="-target x86_64-apple-macosx15.0"
+module Network "-lswiftCore -lswiftObjectiveC -lswiftDispatch -lswiftFoundation -lswift_Concurrency -framework Foundation -framework Network" "$o"/Network/*.swift
+modflags=
 module UniformTypeIdentifiers "-lswiftCore -lswiftObjectiveC -lswiftFoundation -framework Foundation -framework UniformTypeIdentifiers" "$o"/UniformTypeIdentifiers/*.swift
 module CryptoKit "-lswiftCore -lswiftFoundation -framework Foundation" "$here"/CryptoKit/*.swift
 module ExtensionFoundation "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/ExtensionFoundation/*.swift

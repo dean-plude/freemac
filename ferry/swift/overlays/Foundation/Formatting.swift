@@ -145,7 +145,7 @@ public struct IntegerFormatStyle<Value: BinaryInteger>: FormatStyle {
 }
 
 extension IntegerFormatStyle: ParseableFormatStyle {
-    public var parseStrategy: _NumberParseStrategy<Value> { _NumberParseStrategy(locale: locale) }
+    public var parseStrategy: IntegerParseStrategy<IntegerFormatStyle<Value>> { IntegerParseStrategy(format: self) }
 }
 
 /// Reads a number a number style wrote.
@@ -175,11 +175,11 @@ public struct _NumberParseStrategy<Value>: ParseStrategy {
 /// Writes a number with a fraction out, in a locale's way.
 public struct FloatingPointFormatStyle<Value: BinaryFloatingPoint>: FormatStyle {
     public var locale: Locale
+    var _precision: NumberFormatStyleConfiguration.Precision?
     public init(locale: Locale = .autoupdatingCurrent) { self.locale = locale }
 
     public func format(_ value: Value) -> String {
-        _numberFormatter(locale, grouping: true, maxFraction: 6).string(from: NSNumber(value: Double(value)))
-            ?? "\(Double(value))"
+        _formatNumber(Double(value), locale: locale, style: 1, precision: _precision, defaultMaxFraction: 6)
     }
     public func locale(_ locale: Locale) -> FloatingPointFormatStyle {
         var s = self
@@ -190,13 +190,18 @@ public struct FloatingPointFormatStyle<Value: BinaryFloatingPoint>: FormatStyle 
     /// The number as a percentage: 0.25 is 25%.
     public struct Percent: FormatStyle {
         public var locale: Locale
+        var _precision: NumberFormatStyleConfiguration.Precision?
         public init(locale: Locale = .autoupdatingCurrent) { self.locale = locale }
         public func format(_ value: Value) -> String {
-            _numberFormatter(locale, grouping: true, style: 3).string(from: NSNumber(value: Double(value)))
-                ?? "\(Double(value) * 100)%"
+            _formatNumber(Double(value), locale: locale, style: 3, precision: _precision)
         }
-        public static func == (a: Self, b: Self) -> Bool { a.locale == b.locale }
-        public func hash(into h: inout Hasher) { h.combine(locale) }
+        public func locale(_ locale: Locale) -> Percent {
+            var s = self
+            s.locale = locale
+            return s
+        }
+        public static func == (a: Self, b: Self) -> Bool { a.locale == b.locale && a._precision == b._precision }
+        public func hash(into h: inout Hasher) { h.combine(locale); h.combine(_precision) }
         public init(from decoder: Decoder) throws { locale = try decoder.singleValueContainer().decode(Locale.self) }
         public func encode(to encoder: Encoder) throws {
             var c = encoder.singleValueContainer()
@@ -204,8 +209,8 @@ public struct FloatingPointFormatStyle<Value: BinaryFloatingPoint>: FormatStyle 
         }
     }
 
-    public static func == (a: Self, b: Self) -> Bool { a.locale == b.locale }
-    public func hash(into h: inout Hasher) { h.combine(locale) }
+    public static func == (a: Self, b: Self) -> Bool { a.locale == b.locale && a._precision == b._precision }
+    public func hash(into h: inout Hasher) { h.combine(locale); h.combine(_precision) }
     public init(from decoder: Decoder) throws { locale = try decoder.singleValueContainer().decode(Locale.self) }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()
@@ -214,7 +219,7 @@ public struct FloatingPointFormatStyle<Value: BinaryFloatingPoint>: FormatStyle 
 }
 
 extension FloatingPointFormatStyle: ParseableFormatStyle {
-    public var parseStrategy: _NumberParseStrategy<Value> { _NumberParseStrategy(locale: locale) }
+    public var parseStrategy: FloatingPointParseStrategy<FloatingPointFormatStyle<Value>> { FloatingPointParseStrategy(format: self) }
 }
 
 extension FormatStyle where Self == FloatingPointFormatStyle<Double> {
