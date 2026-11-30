@@ -3,7 +3,9 @@
  * Chromium 91's certificate checks make, in Electron 13 apps such as Kap:
  * a certificate from a CSSM_DATA, its DER bytes back, its subject and
  * issuer as CSSM_X509_NAME structures (type OID, value type, value), and
- * the normalized name content. The certificate is the test server's own,
+ * the normalized name content, and a trust's older results: the chain
+ * with each certificate's status bits, and the CSSM code (freemac 1.292).
+ * The certificate is the test server's own,
  * self-signed for CN=127.0.0.1, so its issuer is its subject. */
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
@@ -70,6 +72,34 @@ int main(void)
             CFRelease(list);
         SecKeychainRef other = NULL;
         printf("opening another keychain: %d\n", (int)SecKeychainOpen("/nowhere.keychain", &other));
+        SecTrustRef trust = NULL;
+        SecPolicyRef ssl = SecPolicyCreateSSL(true, CFSTR("127.0.0.1"));
+        SecTrustCreateWithCertificates(cert, ssl, &trust);
+        printf("parameters set: %d\n", (int)SecTrustSetParameters(trust, 0, NULL));
+        int32_t code = 1;
+        SecTrustGetCssmResultCode(trust, &code);
+        printf("not trusted yet, CSSM code: 0x%08x\n", (unsigned)code);
+        SecTrustSetAnchorCertificates(trust, (__bridge CFArrayRef) @[ (__bridge id)cert ]);
+        SecTrustResultType result = 0;
+        CFArrayRef chain = NULL;
+        CSSM_TP_APPLE_EVIDENCE_INFO *ev = NULL;
+        st = SecTrustGetResult(trust, &result, &chain, &ev);
+        long n = chain ? (long)CFArrayGetCount(chain) : -1L;
+        printf("with it as the anchor: %d, result %u, %ld in the chain\n", (int)st, (unsigned)result, n);
+        for (long i = 0; ev && i < n; i++)
+            printf("  %ld: index %u, bits 0x%x, %u code(s)\n", i, ev[i].Index, ev[i].StatusBits, ev[i].NumStatusCodes);
+        SecTrustGetCssmResultCode(trust, &code);
+        printf("CSSM code: 0x%08x\n", (unsigned)code);
+        if (chain)
+            CFRelease(chain);
+        CFRelease(trust);
+        CFRelease(ssl);
+        CFArrayRef roots = NULL;
+        st = SecTrustSettingsCopyCertificates(kSecTrustSettingsDomainSystem, &roots);
+        printf("the system's trust settings: %d, authorities: %s\n", (int)st,
+               roots && CFArrayGetCount(roots) > 10 ? "some" : "none");
+        if (roots)
+            CFRelease(roots);
         CFRelease(cert);
     }
     return 0;

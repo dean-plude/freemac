@@ -265,6 +265,7 @@ S_EXPORT SecPolicyRef SecPolicyCreateRevocation(CFOptionFlags revocationFlags)
     [fetchHost release];
     [chain release];
     [error release];
+    free(evidence);
     [super dealloc];
 }
 - (void)invalidate
@@ -275,6 +276,8 @@ S_EXPORT SecPolicyRef SecPolicyCreateRevocation(CFOptionFlags revocationFlags)
     chain = nil;
     [error release];
     error = nil;
+    free(evidence);
+    evidence = NULL;
 }
 - (NSString *)description
 {
@@ -902,16 +905,132 @@ S_EXPORT OSStatus SecPolicySearchCreate(uint32_t certType, const void *policyOID
 }
 S_EXPORT OSStatus SecPolicySearchCopyNext(void *searchRef, SecPolicyRef *policyRef) { return errSecUnimplemented; }
 S_EXPORT OSStatus SecPolicySetValue(SecPolicyRef policyRef, const CSSM_DATA *value) { return errSecUnimplemented; }
+/* The older (CDSA) results, as Chromium 91's certificate checks read them
+ * (Electron 13): the result, the chain, and for each certificate in it a
+ * CSSM_TP_APPLE_EVIDENCE_INFO whose status bits say whether it came with
+ * the trust, is an anchor, is self-signed, or is out of date. The layout
+ * and the numbers are those of the public cssmapple.h and cssmerr.h. */
+typedef struct {
+    uint32_t statusBits, numStatusCodes;
+    int32_t *statusCodes;
+    uint32_t index;
+    intptr_t dlHandle, dbHandle;
+    void *uniqueRecord;
+} Evidence;
+_Static_assert(sizeof(Evidence) == sizeof(CSSM_TP_APPLE_EVIDENCE_INFO), "the evidence layout");
+enum {
+    kStatusExpired = 0x1,
+    kStatusNotValidYet = 0x2,
+    kStatusInInputCerts = 0x4,
+    kStatusInAnchors = 0x8,
+    kStatusIsRoot = 0x10,
+};
+#define CSSMERR_TP_NOT_TRUSTED ((int32_t)0x8001212A)
+#define CSSMERR_TP_CERT_EXPIRED ((int32_t)0x8001210A)
+#define CSSMERR_TP_CERT_NOT_VALID_YET ((int32_t)0x8001210B)
+#define CSSMERR_TP_INVALID_CERTIFICATE ((int32_t)0x80012106)
+#define CSSMERR_APPLETP_HOSTNAME_MISMATCH ((int32_t)0x80012400)
+#define CSSMERR_TP_INTERNAL_ERROR ((int32_t)0x80012001)
+
+static CFDataRef name_content(SecCertificateRef certificate, BOOL issuer);
+
+/* the CSSM code for why the trust failed; 0 when trusted */
+static int32_t cssm_code(STrust *t)
+{
+    if (t->trusted)
+        return 0;
+    switch ([t->error code]) {
+    case errSecCertificateExpired: return CSSMERR_TP_CERT_EXPIRED;
+    case errSecCertificateNotValidYet: return CSSMERR_TP_CERT_NOT_VALID_YET;
+    case errSecHostNameMismatch: return CSSMERR_APPLETP_HOSTNAME_MISMATCH;
+    case errSecDecode: return CSSMERR_TP_INVALID_CERTIFICATE;
+    case errSecInternalComponent: return CSSMERR_TP_INTERNAL_ERROR;
+    default: return CSSMERR_TP_NOT_TRUSTED;
+    }
+}
+
+/* called with the trust locked and evaluated */
+static Evidence *evidence_of(STrust *t)
+{
+    if (t->evidence)
+        return t->evidence;
+    NSUInteger n = [t->chain count];
+    /* the entries, then one status code each */
+    Evidence *e = calloc(n ? n : 1, sizeof(Evidence) + sizeof(int32_t));
+    if (!e)
+        return NULL;
+    int32_t *codes = (int32_t *)(e + (n ? n : 1));
+    int32_t why = cssm_code(t);
+    for (NSUInteger i = 0; i < n; i++) {
+        SCertificate *c = [t->chain objectAtIndex:i];
+        Evidence *x = &e[i];
+        x->index = (uint32_t)i;
+        x->statusCodes = &codes[i];
+        BOOL given = [t->certificates containsObject:c];
+        if (given)
+            x->statusBits |= kStatusInInputCerts;
+        CFDataRef subj = name_content((SecCertificateRef)c, NO), iss = name_content((SecCertificateRef)c, YES);
+        BOOL root = subj && iss && CFEqual(subj, iss);
+        if (subj)
+            CFRelease(subj);
+        if (iss)
+            CFRelease(iss);
+        if (root)
+            x->statusBits |= kStatusIsRoot;
+        /* the chain ends at an anchor when it was trusted, or at one the caller gave */
+        if (i == n - 1 && ((t->trusted && (root || !given)) || [t->anchors containsObject:c]))
+            x->statusBits |= kStatusInAnchors;
+        /* the failure belongs to the server's own certificate */
+        if (i == 0 && why) {
+            if (why == CSSMERR_TP_CERT_EXPIRED)
+                x->statusBits |= kStatusExpired;
+            else if (why == CSSMERR_TP_CERT_NOT_VALID_YET)
+                x->statusBits |= kStatusNotValidYet;
+            codes[i] = why;
+            x->numStatusCodes = 1;
+        }
+    }
+    t->evidence = e;
+    return e;
+}
+
+/* CSSM_TP_ACTION_DEFAULT and Apple's TLS flags: Ferry's check has nothing to set */
 S_EXPORT OSStatus SecTrustSetParameters(SecTrustRef trust, uint32_t action, CFDataRef actionData)
 {
-    return errSecUnimplemented;
+    return trust_of(trust) ? errSecSuccess : errSecParam;
 }
 S_EXPORT OSStatus SecTrustGetResult(SecTrustRef trust, SecTrustResultType *result, CFArrayRef *chain,
-                                    const void **statusChain)
+                                    CSSM_TP_APPLE_EVIDENCE_INFO **statusChain)
 {
-    return errSecUnimplemented;
+    STrust *t = trust_of(trust);
+    if (!t)
+        return errSecParam;
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    @synchronized(t) {
+        evaluate(t);
+        if (result)
+            *result = t->result;
+        if (chain)
+            *chain = (CFArrayRef)[t->chain copy];
+        if (statusChain)
+            *statusChain = (CSSM_TP_APPLE_EVIDENCE_INFO *)evidence_of(t);
+    }
+    [pool drain];
+    return errSecSuccess;
 }
-S_EXPORT OSStatus SecTrustGetCssmResultCode(SecTrustRef trust, int32_t *resultCode) { return errSecUnimplemented; }
+S_EXPORT OSStatus SecTrustGetCssmResultCode(SecTrustRef trust, int32_t *resultCode)
+{
+    STrust *t = trust_of(trust);
+    if (!t || !resultCode)
+        return errSecParam;
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    @synchronized(t) {
+        evaluate(t);
+        *resultCode = cssm_code(t);
+    }
+    [pool drain];
+    return errSecSuccess;
+}
 /* the keychains to look in for the chain: Ferry's trust looks in the system's authorities */
 S_EXPORT OSStatus SecTrustSetKeychains(SecTrustRef trust, CFTypeRef keychainOrArray) { return errSecSuccess; }
 /* stapled revocation answers and certificate transparency: not checked here (see the top) */

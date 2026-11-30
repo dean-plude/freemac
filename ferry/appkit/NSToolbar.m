@@ -362,6 +362,29 @@ static void give_button_image(NSView *view, NSImage *image)
 }
 @end
 
+/* The space items' own classes, which nibs name (Syncthing's preferences
+ * toolbar, freemac 1.292): toolbar items whose identifier is the space's. */
+@interface NSToolbarFlexibleSpaceItem : NSToolbarItem
+@end
+@interface NSToolbarSpaceItem : NSToolbarItem
+@end
+@interface NSToolbarSeparatorItem : NSToolbarItem
+@end
+#define SPACE_ITEM(cls, ident)                                                                  \
+    @implementation cls                                                                         \
+    -(instancetype)init { return [self initWithItemIdentifier:ident]; }                         \
+    -(instancetype)initWithCoder : (NSCoder *)c                                                 \
+    {                                                                                           \
+        if ([c containsValueForKey:@"NSToolbarItemIdentifier"])                                 \
+            return [super initWithCoder:c];                                                     \
+        [self release];                                                                         \
+        return [[[self class] alloc] initWithItemIdentifier:ident];                             \
+    }                                                                                           \
+    @end
+SPACE_ITEM(NSToolbarFlexibleSpaceItem, NSToolbarFlexibleSpaceItemIdentifier)
+SPACE_ITEM(NSToolbarSpaceItem, NSToolbarSpaceItemIdentifier)
+SPACE_ITEM(NSToolbarSeparatorItem, NSToolbarSeparatorItemIdentifier)
+
 @implementation NSToolbarItemGroup {
     NSArray *_subitems;
     NSSegmentedControl *_control; /* for a group made from titles or images */

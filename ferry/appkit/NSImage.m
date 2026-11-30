@@ -360,6 +360,50 @@ static NSImage *app_icon(void)
     });
 }
 
+/* The full-colour system pictures that preferences windows and sidebars
+ * name (NSImageNamePreferencesGeneral, NSImageNameComputer...), drawn from
+ * the desktop's icon theme's icon for the same idea (freemac 1.292, for
+ * Syncthing's preferences toolbar). The names pair the image's meaning,
+ * as AppKit's documentation gives it, with freedesktop icon names, the
+ * first the theme has being used, its one-colour form after the others;
+ * no picture is copied. */
+static NSImage *themed_standard_image(NSString *name)
+{
+    static NSDictionary *icons;
+    if (!icons)
+        icons = [@{
+            @"NSPreferencesGeneral" : @[ @"preferences-system", @"preferences-desktop", @"emblem-system" ],
+            @"NSAdvanced" : @[ @"preferences-other", @"applications-system", @"preferences-system" ],
+            @"NSComputer" : @[ @"computer", @"computer-laptop" ],
+            @"NSNetwork" : @[ @"network-workgroup", @"network-server", @"network-wired" ],
+            @"NSBonjour" : @[ @"network-workgroup", @"network-wired" ],
+            @"NSUser" : @[ @"avatar-default", @"system-users", @"user-info" ],
+            @"NSUserGuest" : @[ @"avatar-default", @"system-users" ],
+            @"NSUserGroup" : @[ @"system-users", @"avatar-default" ],
+            @"NSEveryone" : @[ @"system-users", @"avatar-default" ],
+            @"NSUserAccounts" : @[ @"system-users", @"preferences-desktop-user" ],
+            @"NSFontPanel" : @[ @"preferences-desktop-font", @"font-x-generic" ],
+            @"NSColorPanel" : @[ @"preferences-desktop-theme", @"applications-graphics" ],
+            @"NSMultipleDocuments" : @[ @"document-multiple", @"text-x-generic" ],
+            @"NSTrashEmpty" : @[ @"user-trash" ],
+            @"NSTrashFull" : @[ @"user-trash-full", @"user-trash" ],
+            @"NSHomeTemplate" : @[ @"user-home", @"go-home" ],
+            @"NSMobileMe" : @[ @"folder-remote", @"network-server" ],
+            @"NSDotMac" : @[ @"folder-remote", @"network-server" ],
+            @"NSFolderBurnable" : @[ @"media-optical", @"folder" ],
+            @"NSFolderSmart" : @[ @"folder-saved-search", @"folder" ],
+        } retain];
+    NSArray *names = [icons objectForKey:name];
+    if (!names)
+        return nil;
+    /* a theme with only one-colour icons (Adwaita, which freemac's own
+     * builds on) has them under the symbolic names */
+    NSMutableArray *all = [NSMutableArray arrayWithArray:names];
+    for (NSString *n in names)
+        [all addObject:[n stringByAppendingString:@"-symbolic"]];
+    return AThemeIcon(all);
+}
+
 static NSImage *standard_image(NSString *name)
 {
     /* names drawn from the symbol stand-ins, at a toolbar's size (freemac 1.275) */
@@ -559,7 +603,7 @@ static NSImage *standard_image(NSString *name)
         });
     if ([name isEqualToString:NSImageNameApplicationIcon])
         return app_icon();
-    return nil;
+    return themed_standard_image(name);
 }
 
 /* ---- NSImage --------------------------------------------------------------------------- */

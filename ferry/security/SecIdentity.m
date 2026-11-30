@@ -145,13 +145,29 @@ S_EXPORT OSStatus SecKeychainRemoveCallback(SecKeychainCallback callbackFunction
     return errSecSuccess;
 }
 
-/* ---- trust settings: none are set ---------------------------------------------------- */
+/* ---- trust settings: none are set by the user or an admin ---------------------------- */
 
+/* The system's domain (2) holds the system's trusted authorities, as on a
+ * Mac, where Chromium reads them to tell a known root from one the user
+ * added (freemac 1.292); the user's and the admin's domains hold none. */
 S_EXPORT OSStatus SecTrustSettingsCopyCertificates(uint32_t domain, CFArrayRef *certArray)
 {
     if (certArray)
         *certArray = NULL;
-    return errSecNoTrustSettings;
+    if (domain != 2)
+        return errSecNoTrustSettings;
+    CFArrayRef roots = NULL;
+    OSStatus st = SecTrustCopyAnchorCertificates(&roots);
+    if (st != errSecSuccess || !roots || !CFArrayGetCount(roots)) {
+        if (roots)
+            CFRelease(roots);
+        return errSecNoTrustSettings;
+    }
+    if (certArray)
+        *certArray = roots;
+    else
+        CFRelease(roots);
+    return errSecSuccess;
 }
 
 S_EXPORT OSStatus SecTrustSettingsCopyTrustSettings(SecCertificateRef certRef, uint32_t domain, CFArrayRef *trustSettings)

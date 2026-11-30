@@ -1215,6 +1215,113 @@ static int mac_getifaddrs(struct mac_ifaddrs **out)
     return 0;
 }
 
+/* The interface list a Mac's routing sysctl gives (sysctl {CTL_NET,
+ * PF_ROUTE, 0, family, NET_RT_IFLIST, index}), as route(4) and the BSD
+ * net/route.h describe it: for each interface an RTM_IFINFO message (an
+ * if_msghdr and its link address), then an RTM_NEWADDR message (an
+ * ifa_msghdr, then the netmask, the address and the broadcast address,
+ * each sockaddr rounded to 4 bytes) for each of its addresses of the
+ * family asked for. Go programs list interfaces this way (net.Interfaces),
+ * not with getifaddrs. A malloc'd buffer and its size; -1 on failure. */
+struct mac_if_msghdr {
+    uint16_t msglen;
+    uint8_t version, type;
+    int32_t addrs, flags;
+    uint16_t index, pad;
+    struct mac_if_data data;
+};
+_Static_assert(sizeof(struct mac_if_msghdr) == 112, "struct if_msghdr");
+struct mac_ifa_msghdr {
+    uint16_t msglen;
+    uint8_t version, type;
+    int32_t addrs, flags;
+    uint16_t index, pad;
+    int32_t metric;
+};
+_Static_assert(sizeof(struct mac_ifa_msghdr) == 20, "struct ifa_msghdr");
+
+static size_t rt_round(size_t n) { return n ? (n + 3) & ~(size_t)3 : 4; }
+
+static size_t rt_put(uint8_t *buf, size_t at, size_t cap, const void *sa)
+{
+    size_t n = sa ? ((const uint8_t *)sa)[0] : 0;
+    if (!sa || !n)
+        return at;
+    if (buf && at + rt_round(n) <= cap) {
+        memset(buf + at, 0, rt_round(n));
+        memcpy(buf + at, sa, n);
+    }
+    return at + rt_round(n);
+}
+
+static size_t rt_list(const struct mac_ifaddrs *list, int family, int index, uint8_t *buf, size_t cap)
+{
+    size_t at = 0;
+    for (const struct mac_ifaddrs *a = list; a; a = a->next) {
+        if (!a->addr)
+            continue;
+        const uint8_t *sa = a->addr;
+        unsigned idx = if_nametoindex(a->name);
+        if (index && (int)idx != index)
+            continue;
+        if (sa[1] == MAC_AF_LINK) {
+            struct mac_if_msghdr m = {0};
+            size_t start = at;
+            at += sizeof m;
+            at = rt_put(buf, at, cap, sa);
+            m.msglen = (uint16_t)(at - start);
+            m.version = 5;    /* RTM_VERSION */
+            m.type = 0xe;     /* RTM_IFINFO */
+            m.addrs = 0x10;   /* RTA_IFP */
+            m.flags = (int32_t)a->flags;
+            m.index = (uint16_t)idx;
+            if (a->data)
+                m.data = *(const struct mac_if_data *)a->data;
+            if (buf && at <= cap)
+                memcpy(buf + start, &m, sizeof m);
+        } else if (!family || sa[1] == family) {
+            struct mac_ifa_msghdr m = {0};
+            size_t start = at;
+            at += sizeof m;
+            if (a->netmask)
+                m.addrs |= 0x4; /* RTA_NETMASK */
+            at = rt_put(buf, at, cap, a->netmask);
+            m.addrs |= 0x20;    /* RTA_IFA */
+            at = rt_put(buf, at, cap, sa);
+            if (a->dstaddr && (a->flags & (IFF_BROADCAST | IFF_POINTOPOINT))) {
+                m.addrs |= 0x80; /* RTA_BRD */
+                at = rt_put(buf, at, cap, a->dstaddr);
+            }
+            m.msglen = (uint16_t)(at - start);
+            m.version = 5;
+            m.type = 0xc;       /* RTM_NEWADDR */
+            m.flags = (int32_t)a->flags;
+            m.index = (uint16_t)idx;
+            if (buf && at <= cap)
+                memcpy(buf + start, &m, sizeof m);
+        }
+    }
+    return at;
+}
+
+int ferry_route_iflist(int family, int index, uint8_t **out, size_t *size)
+{
+    struct mac_ifaddrs *list;
+    if (mac_getifaddrs(&list) < 0)
+        return -1;
+    size_t n = rt_list(list, family, index, NULL, 0);
+    uint8_t *buf = malloc(n ? n : 1);
+    if (!buf) {
+        mac_freeifaddrs(list);
+        return -1;
+    }
+    rt_list(list, family, index, buf, n);
+    mac_freeifaddrs(list);
+    *out = buf;
+    *size = n;
+    return 0;
+}
+
 /* ---- helpers ------------------------------------------------------------------------ */
 
 /* Newer Mac headers' FD_SET and FD_ISSET check the descriptor fits the set. */

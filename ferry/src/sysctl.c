@@ -866,6 +866,30 @@ static int do_sysctl(const int *mib, unsigned len, void *old, size_t *oldlen, co
         size_t n = process_arguments(args, sizeof args);
         return n ? copy_out(args, n, old, oldlen) : ENOMEM;
     }
+    if (mib[0] == 4 && mib[1] == 17) {
+        /* CTL_NET, PF_ROUTE: {.., 0, family, what, index}. The interface
+         * list (NET_RT_IFLIST) is served; the second form (NET_RT_IFLIST2,
+         * with multicast memberships) answers with nothing; the routing
+         * table itself (NET_RT_DUMP, NET_RT_FLAGS) isn't served. */
+        if (len != 6 || mib[2] != 0)
+            return EINVAL;
+        if (new)
+            return EPERM;
+        if (mib[4] == 6) {
+            if (oldlen)
+                *oldlen = 0;
+            return 0;
+        }
+        if (mib[4] != 3)
+            return ENOTSUP;
+        unsigned char *buf;
+        size_t n;
+        if (ferry_route_iflist(mib[3], mib[5], &buf, &n) < 0)
+            return errno ? errno : ENOMEM;
+        int rc = copy_out(buf, n, old, oldlen);
+        free(buf);
+        return rc;
+    }
     const struct entry *e = by_mib(mib, len);
     if (!e)
         return ENOENT;
