@@ -1,0 +1,13 @@
+made from a CSSM_DATA: 0, a certificate
+from bytes that aren't one: refused
+its data: 0, the same bytes: yes
+subject: 0, issuer: 0
+subject: 1 part(s)
+  oid 55 04 03, value type 12, value '127.0.0.1'
+issuer: 1 part(s)
+  oid 55 04 03, value type 12, value '127.0.0.1'
+asked twice, the same name: yes
+normalized subject: 20 bytes, starts with a SET: yes, issuer the same: yes
+keychain search list: 0, 1 keychain(s)
+opening another keychain: -25294
+exit=0

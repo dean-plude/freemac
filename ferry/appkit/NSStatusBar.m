@@ -87,6 +87,8 @@ static const char *const MENU_XML =
 - (void)_setClickedAt:(NSPoint)p;
 - (NSWindow *)_barWindow;
 - (void)_click:(NSEventType)type;
+- (NSView *)_viewOverButton;
+- (void)_pressView:(NSView *)view down:(NSEventType)down up:(NSEventType)up;
 - (GVariant *)_layoutFrom:(int)parent depth:(int)depth;
 - (BOOL)_aboutToShow:(int)ident;
 - (BOOL)_event:(int)ident;
@@ -750,12 +752,55 @@ static void menu_will_open(NSMenu *menu)
     return NULL;
 }
 
+/* A view the app put over the item's button, under the click: on a Mac
+ * the click goes to it, and the button's action is never sent. Electron's
+ * tray icon is such a view, which tells the app of the click from its
+ * mouseUp: (freemac 1.291, Kap: it starts and stops a recording). */
+- (NSView *)_viewOverButton
+{
+    NSView *sup = [_button superview];
+    NSRect f = [_button frame];
+    NSPoint p = NSMakePoint(NSMidX(f), NSMidY(f));
+    NSView *hit = sup ? [sup hitTest:p] : [_button hitTest:NSMakePoint(NSMidX([_button bounds]), NSMidY([_button bounds]))];
+    return hit && hit != _button && [hit isDescendantOf:_button] ? hit : nil;
+}
+
+- (void)_pressView:(NSView *)view down:(NSEventType)down up:(NSEventType)up
+{
+    NSWindow *w = [view window];
+    NSRect r = [view convertRect:[view bounds] toView:nil];
+    NSPoint at = NSMakePoint(NSMidX(r), NSMidY(r));
+    NSTimeInterval now = [[NSProcessInfo processInfo] systemUptime];
+    NSEvent *d = [NSEvent mouseEventWithType:down location:at modifierFlags:0 timestamp:now
+                                windowNumber:[w windowNumber] context:nil eventNumber:0 clickCount:1 pressure:1];
+    NSEvent *u = [NSEvent mouseEventWithType:up location:at modifierFlags:0 timestamp:now + 0.05
+                                windowNumber:[w windowNumber] context:nil eventNumber:0 clickCount:1 pressure:0];
+    [view retain];
+    NSEvent *old = [NSApp _setCurrentEvent:d];
+    if (down == NSEventTypeRightMouseDown)
+        [view rightMouseDown:d];
+    else
+        [view mouseDown:d];
+    [NSApp _setCurrentEvent:u];
+    if (up == NSEventTypeRightMouseUp)
+        [view rightMouseUp:u];
+    else
+        [view mouseUp:u];
+    [NSApp _setCurrentEvent:old];
+    [view release];
+}
+
 /* A click on an item without a menu: its button's action, as a click on a
- * Mac's menu bar item sends it. */
+ * Mac's menu bar item sends it, or the press of the view over the button. */
 - (void)_activate
 {
     if (_menu || ![_button isEnabled])
         return;
+    NSView *over = [self _viewOverButton];
+    if (over) {
+        [self _pressView:over down:NSEventTypeLeftMouseDown up:NSEventTypeLeftMouseUp];
+        return;
+    }
     NSInteger mask = [_button _actionMask];
     [self _click:(mask & NSEventMaskLeftMouseUp) || !(mask & NSEventMaskLeftMouseDown) ? NSEventTypeLeftMouseUp
                                                                                       : NSEventTypeLeftMouseDown];
@@ -767,6 +812,11 @@ static void menu_will_open(NSMenu *menu)
 {
     if (_menu || ![_button isEnabled])
         return;
+    NSView *over = [self _viewOverButton];
+    if (over) {
+        [self _pressView:over down:NSEventTypeRightMouseDown up:NSEventTypeRightMouseUp];
+        return;
+    }
     NSInteger mask = [_button _actionMask];
     if (mask & NSEventMaskRightMouseUp)
         [self _click:NSEventTypeRightMouseUp];

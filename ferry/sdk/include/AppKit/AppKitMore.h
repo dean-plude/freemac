@@ -147,6 +147,7 @@ void NSRectFillListWithColorsUsingOperation(const NSRect *rects, NSColor *const 
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL controlLightHighlightColor, * FERRY_SWIFT_NONNULL controlShadowColor, * FERRY_SWIFT_NONNULL controlDarkShadowColor;
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL selectedMenuItemColor, * FERRY_SWIFT_NONNULL selectedMenuItemTextColor, * FERRY_SWIFT_NONNULL quaternaryLabelColor;
 @property (class, readonly) NSColor * FERRY_SWIFT_NONNULL unemphasizedSelectedTextBackgroundColor, * FERRY_SWIFT_NONNULL findHighlightColor;
+@property (class, readonly) NSColor * FERRY_SWIFT_NONNULL scrubberTexturedBackgroundColor;
 + (NSColor *)colorNamed:(NSString *)name;
 + (NSColor *)colorNamed:(NSString *)name bundle:(NSBundle *)bundle;
 @end

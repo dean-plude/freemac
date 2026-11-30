@@ -7,12 +7,20 @@
  * output, whose delegate gets each picture as a CMSampleBuffer of a
  * CVPixelBuffer, in the camera's own pixel format or the one the output's
  * videoSettings ask for (32BGRA, 420v, 420f, yuvs or 2vuy). Sound from a
- * camera, movie file outputs and photo outputs aren't here: an audio data
- * output can be added and gets nothing. */
+ * camera and photo outputs aren't here: an audio data output can be added
+ * and gets nothing.
+ *
+ * Screen recording (freemac 1.291, Ferry 0.114.0; appkit/AVCaptureMovie.m):
+ * an AVCaptureScreenInput takes a display, or a part of it, through
+ * Ferry's screen capture, to a video data output or to an
+ * AVCaptureMovieFileOutput, which writes an H.264 movie (an MP4 file,
+ * encoded by the system's FFmpeg), as Kap's recorder (aperture) and other
+ * screen recorders do. */
 #ifndef _FERRY_AVCAPTURESESSION_H_
 #define _FERRY_AVCAPTURESESSION_H_
 #import <Foundation/Foundation.h>
 #import <AVFoundation/AVCaptureDevice.h>
+#include <CoreGraphics/CoreGraphics.h>
 #include <CoreMedia/CoreMedia.h>
 #include <CoreVideo/CoreVideo.h>
 #include <dispatch/dispatch.h>
@@ -48,6 +56,11 @@ typedef NS_ENUM(NSInteger, AVError) {
     AVErrorSessionNotRunning = -11803,
     AVErrorDeviceIsNotAvailableInBackground = -11837,
     AVErrorApplicationIsNotAuthorizedToUseDevice = -11852,
+    AVErrorNoDataCaptured = -11805,
+    AVErrorDiskFull = -11807,
+    AVErrorMaximumDurationReached = -11810,
+    AVErrorMaximumFileSizeReached = -11811,
+    AVErrorSessionConfigurationChanged = -11806,
 };
 
 @class AVCaptureSession, AVCaptureOutput, AVCaptureConnection;
@@ -121,6 +134,98 @@ typedef NS_ENUM(NSInteger, AVError) {
 @property (readonly) dispatch_queue_t sampleBufferCallbackQueue;
 - (void)setSampleBufferDelegate:(id<AVCaptureAudioDataOutputSampleBufferDelegate>)delegate
                           queue:(dispatch_queue_t)queue;
+@end
+
+/* ---- screens and movie files (freemac 1.291) ---- */
+
+FOUNDATION_EXPORT NSString *const AVErrorRecordingSuccessfullyFinishedKey;
+FOUNDATION_EXPORT NSString *const AVErrorDeviceKey;
+FOUNDATION_EXPORT NSString *const AVErrorTimeKey;
+FOUNDATION_EXPORT NSString *const AVErrorFileSizeKey;
+
+typedef NSString *AVVideoCodecType _FERRY_AV_STRING_ENUM;
+FOUNDATION_EXPORT AVVideoCodecType const AVVideoCodecTypeH264;
+FOUNDATION_EXPORT AVVideoCodecType const AVVideoCodecTypeHEVC;
+FOUNDATION_EXPORT AVVideoCodecType const AVVideoCodecTypeJPEG;
+FOUNDATION_EXPORT AVVideoCodecType const AVVideoCodecTypeAppleProRes422;
+FOUNDATION_EXPORT AVVideoCodecType const AVVideoCodecTypeAppleProRes4444;
+FOUNDATION_EXPORT NSString *const AVVideoCodecH264; /* the older name */
+FOUNDATION_EXPORT NSString *const AVVideoCodecKey;
+FOUNDATION_EXPORT NSString *const AVVideoWidthKey;
+FOUNDATION_EXPORT NSString *const AVVideoHeightKey;
+FOUNDATION_EXPORT NSString *const AVVideoCompressionPropertiesKey;
+FOUNDATION_EXPORT NSString *const AVVideoAverageBitRateKey;
+FOUNDATION_EXPORT NSString *const AVVideoMaxKeyFrameIntervalKey;
+FOUNDATION_EXPORT NSString *const AVVideoExpectedSourceFrameRateKey;
+
+/* A display (by its CGDirectDisplayID), or the part of it in cropRect, in
+ * points from the display's bottom left as on a Mac. */
+@interface AVCaptureScreenInput : AVCaptureInput
+- (instancetype)init; /* the main display */
+- (instancetype)initWithDisplayID:(CGDirectDisplayID)displayID;
+@property CGDirectDisplayID displayID;
+@property CMTime minFrameDuration;
+@property CGRect cropRect;
+@property CGFloat scaleFactor;
+@property BOOL capturesCursor;
+@property BOOL capturesMouseClicks;
+@property BOOL removesDuplicateFrames;
+@end
+
+@class AVCaptureFileOutput;
+
+@protocol AVCaptureFileOutputRecordingDelegate <NSObject>
+@optional
+- (void)captureOutput:(AVCaptureFileOutput *)output
+    didStartRecordingToOutputFileAtURL:(NSURL *)fileURL
+                       fromConnections:(NSArray<AVCaptureConnection *> *)connections;
+- (void)captureOutput:(AVCaptureFileOutput *)output
+    didPauseRecordingToOutputFileAtURL:(NSURL *)fileURL
+                       fromConnections:(NSArray<AVCaptureConnection *> *)connections;
+- (void)captureOutput:(AVCaptureFileOutput *)output
+    didResumeRecordingToOutputFileAtURL:(NSURL *)fileURL
+                        fromConnections:(NSArray<AVCaptureConnection *> *)connections;
+- (void)captureOutput:(AVCaptureFileOutput *)output
+    willFinishRecordingToOutputFileAtURL:(NSURL *)fileURL
+                         fromConnections:(NSArray<AVCaptureConnection *> *)connections
+                                   error:(NSError *)error;
+@required
+- (void)captureOutput:(AVCaptureFileOutput *)output
+    didFinishRecordingToOutputFileAtURL:(NSURL *)outputFileURL
+                        fromConnections:(NSArray<AVCaptureConnection *> *)connections
+                                  error:(NSError *)error;
+@end
+
+@protocol AVCaptureFileOutputDelegate <NSObject>
+@optional
+- (BOOL)captureOutputShouldProvideSampleAccurateRecordingStart:(AVCaptureOutput *)output;
+@end
+
+@interface AVCaptureFileOutput : AVCaptureOutput
+@property (assign) id<AVCaptureFileOutputDelegate> delegate;
+@property (readonly) NSURL *outputFileURL;
+- (void)startRecordingToOutputFileURL:(NSURL *)outputFileURL
+                    recordingDelegate:(id<AVCaptureFileOutputRecordingDelegate>)delegate;
+- (void)stopRecording;
+@property (readonly, getter=isRecording) BOOL recording;
+@property (readonly, getter=isRecordingPaused) BOOL recordingPaused;
+- (void)pauseRecording;
+- (void)resumeRecording;
+@property (readonly) CMTime recordedDuration;
+@property (readonly) int64_t recordedFileSize;
+@property CMTime maxRecordedDuration;
+@property int64_t maxRecordedFileSize;
+@property int64_t minFreeDiskSpaceLimit;
+@end
+
+@interface AVCaptureMovieFileOutput : AVCaptureFileOutput
+@property CMTime movieFragmentInterval;
+@property (copy) NSArray *metadata;
+@property (readonly) NSArray<AVVideoCodecType> *availableVideoCodecTypes;
+- (NSDictionary<NSString *, id> *)outputSettingsForConnection:(AVCaptureConnection *)connection;
+- (void)setOutputSettings:(NSDictionary<NSString *, id> *)outputSettings
+            forConnection:(AVCaptureConnection *)connection;
+- (NSArray<NSString *> *)supportedOutputSettingsKeysForConnection:(AVCaptureConnection *)connection;
 @end
 
 @interface AVCaptureSession : NSObject

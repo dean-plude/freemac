@@ -57,7 +57,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSView *_frameView;               /* AMakeWindowFrameView, made when asked */
     id _delegate;
     NSInteger _number;
-    BOOL _visible, _released, _acceptsMoved, _needsDisplay, _miniaturized, _zoomed, _closing, _opaque, _shadow;
+    BOOL _visible, _released, _acceptsMoved, _needsDisplay, _miniaturized, _zoomed, _closing, _opaque, _shadow, _seeThrough;
     BOOL _closed;   /* closed and kept: shown again, it opens again, as on a Mac */
     BOOL _autoKeyLoop, _movable, _transparentTitle;
     NSInteger _titleVisibility;
@@ -1281,6 +1281,20 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     [self _constrainToScreen];
     _gtk = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+    if (!_opaque) {
+        /* A window that isn't opaque shows what is behind it wherever it
+         * draws nothing, as Kap's cropper does over the whole screen: it
+         * needs a visual with alpha, and GTK must leave its background
+         * unpainted. Without a compositor there is no blending to do, and
+         * the window keeps the ordinary visual. */
+        GdkScreen *screen = gtk_widget_get_screen(_gtk);
+        GdkVisual *rgba = screen ? gdk_screen_get_rgba_visual(screen) : NULL;
+        if (rgba && gdk_screen_is_composited(screen)) {
+            gtk_widget_set_visual(_gtk, rgba);
+            gtk_widget_set_app_paintable(_gtk, 1);
+            _seeThrough = YES;
+        }
+    }
     if (_sheetParent && _sheetParent->_gtk) {
         /* a sheet too big for its window: modal for it, which a compositor
          * may show attached to it */
@@ -2193,6 +2207,10 @@ static int on_draw(GtkWidget *w, cairo_t *cr, void *data)
         int width = gtk_widget_get_allocated_width(w), height = gtk_widget_get_allocated_height(w);
         A_REPORTING([win _allocated:NSMakeSize(width, height)]; [win _ensureBacking]; [win displayIfNeeded];)
         if (win->_backing) {
+            /* a see-through window's backing replaces what is there,
+             * alpha and all */
+            if (win->_seeThrough)
+                cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
             cairo_set_source_surface(cr, win->_backing, 0, 0);
             cairo_paint(cr);
         }

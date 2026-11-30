@@ -110,6 +110,14 @@ int ferry_acodec_info(struct ferry_acodec *h, int *frame_size, int *padding, uin
 int ferry_acodec_send(struct ferry_acodec *h, const void *data, int count);
 int ferry_acodec_receive(struct ferry_acodec *h, void *out, int cap, int *channels);
 void ferry_acodec_close(struct ferry_acodec *h);
+/* H.264 video encoding through it too, for movie files (codec.c, 1.291) */
+struct ferry_vcodec;
+struct ferry_vcodec *ferry_vcodec_open(int width, int height, int timescale, int fps, int bit_rate);
+int ferry_vcodec_config(struct ferry_vcodec *h, uint8_t *out, int cap);
+int ferry_vcodec_send(struct ferry_vcodec *h, const uint8_t *y, int ystride, const uint8_t *uv, int uvstride,
+                      int64_t pts);
+int ferry_vcodec_receive(struct ferry_vcodec *h, const uint8_t **data, int *size, int64_t *pts, int64_t *dts, int *key);
+void ferry_vcodec_close(struct ferry_vcodec *h);
 
 /* servercerts.c: the certificates an https server presents, for Security */
 int ferry_server_certificates(const char *host, int port, int timeout_ms,

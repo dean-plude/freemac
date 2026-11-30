@@ -420,6 +420,12 @@ const struct ferry_symbol ferry_core_symbols[] = {
     {"ferry_acodec_send", ferry_acodec_send},
     {"ferry_acodec_receive", ferry_acodec_receive},
     {"ferry_acodec_close", ferry_acodec_close},
+    /* Ferry's own: H.264 encoding through it, for AVFoundation's movie files (codec.c, freemac 1.291) */
+    {"ferry_vcodec_open", ferry_vcodec_open},
+    {"ferry_vcodec_config", ferry_vcodec_config},
+    {"ferry_vcodec_send", ferry_vcodec_send},
+    {"ferry_vcodec_receive", ferry_vcodec_receive},
+    {"ferry_vcodec_close", ferry_vcodec_close},
     {NULL, NULL},
 };
 

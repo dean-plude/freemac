@@ -868,6 +868,27 @@ S_EXPORT OSStatus SecKeychainCopyDefault(SecKeychainRef *keychain)
     return errSecSuccess;
 }
 
+/* The keychains searched: the one keychain there is (freemac 1.291: Chromium
+ * asks for the list when it reads the system's certificates). */
+S_EXPORT OSStatus SecKeychainCopySearchList(CFArrayRef *searchList)
+{
+    if (!searchList)
+        return errSecParam;
+    SecKeychainRef only = NULL;
+    SecKeychainCopyDefault(&only);
+    *searchList = (CFArrayRef)[[NSArray alloc] initWithObjects:(id)only, nil];
+    CFRelease(only);
+    return errSecSuccess;
+}
+
+/* A keychain file by its path: only the one keychain is kept */
+S_EXPORT OSStatus SecKeychainOpen(const char *pathName, SecKeychainRef *keychain)
+{
+    if (keychain)
+        *keychain = NULL;
+    return errSecNoSuchKeychain;
+}
+
 /* The keychain an item is kept in: the one keychain for a stored item, and
  * none for a certificate, key or identity that was only made in memory
  * (freemac 1.NEXT: .NET asks of each certificate it loads). */

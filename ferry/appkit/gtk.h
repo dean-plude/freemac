@@ -105,6 +105,15 @@ int gdk_display_get_n_monitors(GdkDisplay *display);
 GdkMonitor *gdk_display_get_monitor(GdkDisplay *display, int n);
 GdkMonitor *gdk_display_get_primary_monitor(GdkDisplay *display);
 void gdk_display_beep(GdkDisplay *display);
+/* a window that can be see-through: an RGBA visual, where the display has
+ * a compositor to blend it */
+typedef struct _GdkScreen GdkScreen;
+typedef struct _GdkVisual GdkVisual;
+GdkScreen *gtk_widget_get_screen(GtkWidget *widget);
+GdkVisual *gdk_screen_get_rgba_visual(GdkScreen *screen);
+gboolean gdk_screen_is_composited(GdkScreen *screen);
+void gtk_widget_set_visual(GtkWidget *widget, GdkVisual *visual);
+void gtk_widget_set_app_paintable(GtkWidget *widget, gboolean app_paintable);
 void gdk_monitor_get_geometry(GdkMonitor *monitor, GdkRectangle *geometry);
 void gdk_monitor_get_workarea(GdkMonitor *monitor, GdkRectangle *workarea);
 int gdk_monitor_get_scale_factor(GdkMonitor *monitor);

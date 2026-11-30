@@ -279,6 +279,9 @@ CFDataRef CGColorSpaceCopyICCData(CGColorSpaceRef space)
     return (CFDataRef)[icc_profile(model == kCGColorSpaceModelMonochrome) copy];
 }
 
+/* the older name for the same (freemac 1.291: Electron's GPU helper asks with it) */
+CFDataRef CGColorSpaceCopyICCProfile(CGColorSpaceRef space) { return CGColorSpaceCopyICCData(space); }
+
 CFPropertyListRef CGColorSpaceCopyPropertyList(CGColorSpaceRef space)
 {
     if (!space)

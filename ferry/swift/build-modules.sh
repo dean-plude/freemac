@@ -15,6 +15,7 @@
 #       AppKit         what AppKit's Swift side adds
 #       Network        the path monitor's Swift side (NWPathMonitor)
 #       UniformTypeIdentifiers  UTType as a Swift value
+#       CoreMedia      CMTime and CMTimeRange's Swift side
 #   DeveloperToolsSupport  the names of an asset catalog's images and colours
 #   CryptoKit         the hash functions (swift/CryptoKit), on CommonCrypto
 #   CoreTransferable  what a value is when dragged, copied or exported
@@ -137,6 +138,8 @@ if [ -d "$o/AppKit" ] && [ -n "$(ls "$o/AppKit")" ]; then
 fi
 module os "-lswiftCore -lswiftFoundation -framework Foundation" "$o"/os/*.swift
 module IOKit "-lswiftCore -framework IOKit" "$o"/IOKit/*.swift
+# CoreMedia (freemac 1.291): CMTime and CMTimeRange in Swift
+module CoreMedia "-lswiftCore -framework CoreMedia" "$o"/CoreMedia/*.swift
 # Network's listeners and connections (freemac 1.287) are macOS 26's, async
 # and built on task groups that macOS 14 brought
 modflags="-target x86_64-apple-macosx15.0"

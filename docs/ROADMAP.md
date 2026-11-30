@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.291 "Kap" (done)
+
+Ferry 0.114.0: Kap 3.6.0, the screen recorder built on Electron 13, runs from its official download. It asks for screen recording permission, shows its cropper bar, records the whole screen to an H.264 movie, stops from its menu bar icon and opens the recording in its editor, ready to export as a GIF. Mac apps can now record the screen to a movie file, and see-through windows are drawn clear wherever the desktop's compositor can blend them.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `AVCaptureScreenInput` (a display, or a part of it) and `AVCaptureMovieFileOutput`, writing an H.264 MP4 movie encoded by the system's FFmpeg; the recording delegate told when it starts and finishes | Ferry AVFoundation | done |
+| 2 | A program that links CoreGraphics alone and calls its display functions gets Ferry's display calls loaded for it, as Kap's permissions helper needs | Ferry loader | done |
+| 3 | The older certificate calls Chromium 91 makes: certificates from a `CSSM_DATA`, their data, subject and issuer as CSSM names, normalized name content, the keychain search list | Ferry Security | done |
+| 4 | A click on a menu bar item whose button has a view over it goes to that view's mouse methods, as Electron's tray icon expects | Ferry AppKit | done |
+| 5 | Windows that aren't opaque use a visual with alpha where a compositor runs, so their clear parts show what is behind them | Ferry AppKit | done |
+| 6 | Screen recording permission asked in the app's own name from its helper programs; `CGColorSpaceCopyICCProfile`, window autodisplay and the Touch Bar's scrubber colour | Ferry AppKit, Core Graphics | done |
+| 7 | Ferry's notes on missing parts only show on a terminal (or with verbose output), so they no longer appear in Kap's error messages when it runs a Mac copy of ffmpeg | Ferry loader | done |
+| 8 | Tests: screen recording to a movie, the display calls, the certificate calls, the tray icon click and the rest of Kap's calls | Tests | done |
+| 9 | Electron 13's own HTTPS checks still fail (Kap's update and plugin checks); recording and exporting don't need them | Ferry Security | later |
+
 ## 1.290 "Masks" (done)
 
 Ferry 0.113.0: drawing through a mask picture works, so TextMate's fold arrows show as arrows, and TextMate opens again after the web view added in 1.287 had stopped it.

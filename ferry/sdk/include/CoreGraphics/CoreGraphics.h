@@ -187,6 +187,7 @@ CGColorSpaceRef CGColorSpaceCreateWithICCData(CFTypeRef data);
 CGColorSpaceRef CGColorSpaceCreateICCBased(size_t nComponents, const CGFloat *range, CGDataProviderRef profile,
                                            CGColorSpaceRef alternate);
 CFDataRef CGColorSpaceCopyICCData(CGColorSpaceRef space);
+CFDataRef CGColorSpaceCopyICCProfile(CGColorSpaceRef space); /* the older name */
 /* A space as a property list, to keep or send: its name when it has one,
  * otherwise its ICC profile; and back again. */
 CFPropertyListRef CGColorSpaceCopyPropertyList(CGColorSpaceRef space);

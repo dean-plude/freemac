@@ -1,0 +1,10 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ x86_64-macos ]
+install-name:    '/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics'
+current-version: 1.0.0
+exports:
+  - targets:     [ x86_64-macos ]
+    symbols:     [ _CGMainDisplayID, _CGDisplayPixelsWide, _CGDisplayPixelsHigh, _CGColorSpaceCreateDeviceRGB,
+                   _CGColorSpaceRelease ]
+...
