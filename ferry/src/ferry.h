@@ -103,6 +103,7 @@ void *ferry_sound_symbol(const char *name);         /* libpulse, for Ferry's Cor
 void *ferry_synth_symbol(const char *name);         /* FluidSynth, for Core Audio's synth units */
 void *ferry_pcsc_lookup(const char *name);          /* PCSC.framework over pcsc-lite (pcsc.c) */
 void *ferry_gl_symbol(const char *name);            /* EGL and OpenGL, for Ferry's OpenGL (opengl/) */
+void *ferry_vk_symbol(const char *name);            /* Vulkan, for Metal on the graphics card (metal/) */
 void *ferry_capture_symbol(const char *name);       /* Xlib and its extensions, for screen capture (1.238) */
 void *ferry_camera_symbol(const char *name);        /* cameras, for AVFoundation's capture (camera.c, 1.257) */
 /* sound codecs through this system's FFmpeg, for Core Audio (codec.c, 1.264) */

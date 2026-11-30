@@ -4068,3 +4068,119 @@ official download, built with a newer Xcode, needed four more things:
   folders are made when first asked for, as they always exist on a Mac, and
   `VTCopyVideoEncoderList` gives an empty list, there being no hardware
   encoder, so OBS offers its own.
+
+## Metal on the graphics card (freemac 1.NEXT, step G1)
+
+Dean asked whether Metal apps can draw with the PC's real graphics card.
+Until now Ferry's Metal ran everything on the processor: `ferry-mslc` and
+`ferry-airc` compile shaders to x86-64 code, and `fw/MTLRaster.c`
+rasterizes and runs kernels in software. That works on any PC but is slow
+for anything heavy. Nothing in Ubuntu turns Metal shaders into GPU code
+(LLVM 18 and 19 there have no SPIR-V back end, and the Khronos translator
+only makes OpenCL-style SPIR-V that Vulkan can't use), so the core of the
+work is a shader translator of our own.
+
+**The path chosen:** Metal on Vulkan, through Mesa (radv, anv, NVK) or a
+vendor's driver. Ferry already turns each shader into LLVM IR on the way
+to x86-64 code, so the translator starts from that IR, the one place that
+both shader source and precompiled `.metallib` files pass through. It
+writes GLSL and lets `glslangValidator` make SPIR-V.
+
+**What step G1 does** (see `metal/README.md`, "On the graphics card"):
+compute kernels built from shader source run on the card with
+`FERRY_METAL_GPU=1`. Tested in the cloud on Mesa's software Vulkan
+(lavapipe, there being no graphics card there): the four kernels in
+`tests/metal/gpu.m` (threadgroup memory in the body and from the encoder,
+barriers in loops, 8- and 16-bit stores, halves, signed division, vectors,
+maths, atomics, `setBytes:`, unaligned buffer offsets, ragged grids) give
+the same results on Vulkan as on the processor, and the kernels of the
+shader tests translate to valid SPIR-V. It is off by default because it
+hasn't been tried on a real card yet, and because a dispatch waits for the
+card and lends its buffers each time, which may cost more than it saves for
+small kernels.
+
+**Which apps benefit today: none noticeably.** The apps that use Metal
+under Ferry (Zed, LocalSend and other Flutter apps, Neovide, Blender's
+`bpy` Workbench and EEVEE, Java 2D without OpenGL) spend their time
+drawing, and their kernels mostly use textures; both still run on the
+processor. Apps that link OpenGL (OBS, VLC, Qt apps) already draw on the
+card through this system's OpenGL and don't change.
+
+**The plan from here, one pull request each:**
+
+- **G2. Textures in kernels, and precompiled kernels.** Metal textures as
+  Vulkan images (storage images and sampled images with samplers), and
+  `.metallib` kernels through `ferry-airc`'s IR (its `air.*` calls mapped
+  to GLSL).
+- **G3. Drawing.** Vertex and fragment functions translated the same way
+  (vertex fetch read from buffers in the shader, varyings, `dfdx`/`dfdy`
+  as GLSL derivatives, `discard`), render pipelines with blending, depth
+  and stencil state, and render passes with Metal's load and store
+  actions. This is the step apps feel.
+- **G4. Keeping things on the card.** Buffers and textures that stay on
+  the card between command buffers, copied back only when the processor
+  reads them (`contents`, `getBytes:`, a blit to a shared buffer), and a
+  whole command buffer sent to the card at once, with completion handlers
+  called when the card finishes rather than waiting after each dispatch.
+- **G5. Frames straight to the screen.** A `CAMetalLayer`'s drawables
+  shown on the window's Wayland surface (a Vulkan swapchain, or a dmabuf
+  handed to the compositor), so a frame never comes back through the
+  processor.
+- **G6. On by default** when there is a hardware Vulkan device, with the
+  processor kept as the fallback for anything not translated;
+  `glslang-tools` (or SPIR-V written directly) on the ISO; a compatibility
+  table of which apps draw on the card.
+
+**Limits.** It needs a Vulkan driver for the card: Mesa's for AMD, Intel
+and (NVK) newer NVIDIA cards, or NVIDIA's own. In a virtual machine
+without the card passed through, Vulkan is software, which is no faster
+than Ferry's own renderer. Cloud test machines have no graphics card, so
+results on a real card come from Dean's PC. Kernels need 64-bit integers
+on the card when they index with them (nearly every card has them).
+
+
+### Step G3: drawing on the card (freemac 1.NEXT)
+
+G3 came before G2 because drawing is what apps feel, and drawing needed
+only the parts of G2 that a fragment function uses: reading and sampling
+2D textures.
+
+**What it does** (see `metal/README.md`, "On the graphics card"): with
+`FERRY_METAL_GPU=1`, a render pipeline whose vertex and fragment functions
+come from shader source draws on the card. `ferry-gpuc` translates both
+functions with what the pipeline says about them (the vertex layout, each
+varying's interpolation, the color formats); the vertex function fetches
+its attributes from the bound buffers itself. Draws into the same
+attachments are gathered into one Vulkan rendering pass, which runs when
+any other command comes (a clear, a blit, a dispatch, the end of the
+command buffer), and its pixels come back into the textures' memory, so the
+rest of Metal (blits, `getBytes:`, a `CAMetalLayer`'s drawable) sees them
+as before. Textures are sampled the way Ferry samples them on the
+processor, with each texel read by `texelFetch`; derivatives come from
+Vulkan's quad operations. A draw the card can't do yet goes to the
+processor, after what the card drew so far.
+
+**Tested** in the cloud on Mesa's software Vulkan (lavapipe):
+`tests/metal/gpudraw.m` draws eight scenes on the processor and on the
+card in one run and compares every pixel (blending with a write mask,
+scissors, an indexed strip with a restart, instances with a per-instance
+attribute, flat values and a depth test, culling by winding, a texture
+filtered with repeat and mirrored repeat, mipmaps picked by derivatives,
+an A8 texture with border addressing and `read()`, `fwidth`, `dfdx` and
+`discard`): all eight are the same, pixel for pixel. The draw, kernel,
+layer, queue and IOSurface tests give the same output with the card on.
+One difference is known: where blending lands exactly halfway between two
+8-bit values, lavapipe rounds down and Ferry rounds up (127 against 128 in
+`tests/metal/lanes.m`).
+
+**Which apps benefit: not measured yet.** No app was run with it in this
+step, and there is no real graphics card in the cloud. Apps whose shaders
+come as source at run time (Skia's Metal back end in Neovide, Blender's
+`bpy`) are the ones this step can move to the card; apps that ship
+precompiled `.metallib` shaders (Zed, Flutter's Impeller, Java 2D) still
+draw on the processor until G2's `.metallib` part. Argument buffers, cube
+and 3D textures, stencil, multisampling and texture writes also stay on the
+processor for now (the full list is in `metal/README.md`). It stays off by
+default: each pass still sends its attachments and textures to the card
+and back (G4 keeps them there), so it may not be faster than the
+processor until G4 and G5, and it needs trying on Dean's PC first.

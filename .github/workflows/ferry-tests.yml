@@ -48,6 +48,7 @@ jobs:
             zlib1g libbz2-1.0 liblzma5 libcurl4-openssl-dev \
             libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
             libfluidsynth3 fluid-soundfont-gm pulseaudio pulseaudio-utils \
+            libvulkan1 libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools \
             libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri \
             pipewire wireplumber libpipewire-0.3-dev \
             adwaita-icon-theme hicolor-icon-theme humanity-icon-theme ubuntu-mono
