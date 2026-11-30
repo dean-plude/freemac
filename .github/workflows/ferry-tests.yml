@@ -49,7 +49,33 @@ jobs:
             libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
             libfluidsynth3 fluid-soundfont-gm pulseaudio pulseaudio-utils \
             libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri \
-            pipewire wireplumber libpipewire-0.3-dev
+            pipewire wireplumber libpipewire-0.3-dev \
+            adwaita-icon-theme hicolor-icon-theme humanity-icon-theme
+
+      - name: Use the same fonts as the machine the tests were written on
+        # Text measures and wraps by its font, so many AppKit tests' expected
+        # sizes hold only with this set of fonts (the fonts freemac's test
+        # machine has). The runner's other fonts are taken away; Ferry reads
+        # /usr/share/fonts itself as well as through fontconfig.
+        env:
+          FONT_PKGS: >-
+            fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-dejavu-mono
+            fonts-freefont-ttf fonts-inter fonts-ipafont-gothic fonts-jetbrains-mono fonts-liberation
+            fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont
+            fonts-wqy-zenhei
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $FONT_PKGS
+          keep="$RUNNER_TEMP/fonts-kept"
+          for p in $FONT_PKGS; do dpkg -L "$p"; done | sort -u > "$keep"
+          find /usr/share/fonts /usr/local/share/fonts \( -type f -o -type l \) 2> /dev/null |
+            while read -r f; do
+              grep -qxF "$f" "$keep" && continue
+              # a link (an alternative) to a kept font stays
+              [ -L "$f" ] && grep -qxF "$(readlink -f "$f")" "$keep" && continue
+              case "$f" in *.ttf|*.otf|*.ttc|*.otc|*.pfb|*.pcf|*.pcf.gz|*.woff|*.woff2) sudo rm -f "$f" ;; esac
+            done
+          sudo fc-cache -f
+          fc-list : family | sort -u
 
       - name: Build Ferry
         run: make -C ferry -j"$(nproc)"

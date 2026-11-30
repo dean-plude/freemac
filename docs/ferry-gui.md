@@ -3439,6 +3439,28 @@ With the workflow's packages installed, a clean build on that machine
 runs 422 tests, all passing; only the Swift tests and `ffmpeg_decode` are
 skipped.
 
+The workflow's first run on GitHub's runner gave 410 passed and 16
+failed, for three reasons:
+
+- **Fonts.** Text is measured by its font, and fourteen AppKit and WebKit
+  tests expect the sizes, wraps and font lists of the fonts freemac's test
+  machine has (Inter, DejaVu core without its extra faces, Liberation and
+  a few more). The runner has many others. The workflow now installs that
+  set and takes the runner's other fonts away (Ferry reads
+  `/usr/share/fonts` itself, so fontconfig alone can't be told), and
+  installs the icon themes the system symbols are drawn from.
+- **A socket path too long.** `appkit_open_running` put its runtime folder
+  inside the build folder; on the runner the socket's path came to 110
+  bytes, past the 107 a socket address holds. It now uses a short folder
+  in /tmp, as a user's `/run/user/N` is.
+- **A real bug, seen only as a user.** The runner runs the tests as a
+  user, the cloud machines as root. kqueue's `EVFILT_VNODE` on a file
+  opened with `O_EVTONLY` that the user can't read failed with `EACCES`:
+  inotify watches only a file one may read, while a Mac's `O_EVTONLY` needs
+  no read permission. Ferry now watches the file's folder for that name
+  instead (`src/kqueue.c`); `libsystem_kqueue_vnode` failed as a user
+  before and passes now, as a user and as root.
+
 ## Apps update themselves (freemac 1.289, Ferry 0.112.0)
 
 Many Mac apps update themselves with Sparkle, an open source updater. Under Ferry it now works end to end: Hammerspoon 1.0, from its official download, finds version 1.1.1 when asked to check, downloads it, shows Ready to Install, and on Install and Relaunch replaces itself and starts version 1.1.1. What it needed:

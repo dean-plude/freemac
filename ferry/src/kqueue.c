@@ -123,6 +123,7 @@ struct knote {
     uint32_t vpend;        /* the NOTE_ changes seen and not yet reported */
     int64_t vsize;         /* its size and links when last seen, for NOTE_EXTEND and NOTE_LINK */
     int64_t vnlink;
+    char *vname;           /* set when its folder is watched for it, by this name (no read permission) */
 };
 
 struct kq {
@@ -297,6 +298,7 @@ static void free_knote(struct kq *kq, struct knote *kn)
             close(kn->ino);
         if (kn->sticky >= 0)
             close(kn->sticky);
+        free(kn->vname);
     }
     if (is_fd_filter(kn->kev.filter))
         __atomic_sub_fetch(&fd_knotes, 1, __ATOMIC_SEQ_CST);
@@ -387,6 +389,41 @@ static int fd_events(const struct knote *kn)
 #define VNODE_WATCH (IN_MODIFY | IN_ATTRIB | IN_MOVE_SELF | IN_DELETE_SELF | IN_CREATE | IN_DELETE | IN_MOVED_FROM | \
                      IN_MOVED_TO)
 
+/* inotify watches only a file the user may read, but a Mac watches any file
+ * the program opened with O_EVTONLY, which needs no permission to read it.
+ * For a file the user can't read, its folder is watched instead, for the
+ * changes to that one name (renaming it then loses track, as watching by
+ * name does). Root reads every file, so this is only seen as a user. */
+static int vnode_watch_folder(struct knote *kn, const char *fdpath)
+{
+    char target[4096];
+    ssize_t n = readlink(fdpath, target, sizeof target - 1);
+    if (n <= 0 || target[0] != '/' || kn->isdir) {
+        errno = EACCES;
+        return -1;
+    }
+    target[n] = 0;
+    char *slash = strrchr(target, '/');
+    char *name = strdup(slash + 1);
+    if (!name || !*name) {
+        free(name);
+        errno = EACCES;
+        return -1;
+    }
+    if (slash == target)
+        slash[1] = 0;
+    else
+        *slash = 0;
+    if (inotify_add_watch(kn->ino, target, IN_MODIFY | IN_ATTRIB | IN_DELETE | IN_MOVED_FROM | IN_UNMOUNT) < 0) {
+        int e = errno;
+        free(name);
+        errno = e;
+        return -1;
+    }
+    kn->vname = name;
+    return 0;
+}
+
 static int vnode_setup(struct knote *kn)
 {
     struct stat st;
@@ -402,7 +439,7 @@ static int vnode_setup(struct knote *kn)
     int e = 0;
     if ((kn->ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC)) < 0)
         e = errno;
-    else if (inotify_add_watch(kn->ino, path, VNODE_WATCH) < 0)
+    else if (inotify_add_watch(kn->ino, path, VNODE_WATCH) < 0 && (errno != EACCES || vnode_watch_folder(kn, path) < 0))
         e = errno == ENOENT ? EBADF : errno;
     else if ((kn->sticky = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) < 0 || (kn->pfd = epoll_create1(EPOLL_CLOEXEC)) < 0)
         e = errno;
@@ -410,6 +447,8 @@ static int vnode_setup(struct knote *kn)
              (b.data.fd = kn->sticky, epoll_ctl(kn->pfd, EPOLL_CTL_ADD, kn->sticky, &b)) < 0)
         e = errno;
     if (e) { /* the caller closes pfd */
+        free(kn->vname);
+        kn->vname = NULL;
         if (kn->ino >= 0)
             close(kn->ino);
         if (kn->sticky >= 0)
@@ -432,6 +471,22 @@ static void vnode_read(struct knote *kn)
         for (char *p = buf; p < buf + n;) {
             const struct inotify_event *ie = (const struct inotify_event *)p;
             uint32_t m = ie->mask;
+            if (kn->vname) { /* its folder, watched for it: only its own name counts, as the file itself */
+                p += sizeof *ie + ie->len;
+                if (m & IN_UNMOUNT)
+                    seen |= NOTE_REVOKE_;
+                if (!ie->len || strcmp(ie->name, kn->vname))
+                    continue;
+                if (m & IN_MODIFY)
+                    seen |= NOTE_WRITE_;
+                if (m & IN_ATTRIB)
+                    seen |= NOTE_ATTRIB_;
+                if (m & IN_DELETE)
+                    seen |= NOTE_DELETE_;
+                if (m & IN_MOVED_FROM)
+                    seen |= NOTE_RENAME_;
+                continue;
+            }
             if (ie->len) /* a directory's entry: only its coming and going count */
                 m &= IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_ISDIR;
             if (m & IN_MODIFY)

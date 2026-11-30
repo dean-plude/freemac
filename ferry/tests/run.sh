@@ -1270,16 +1270,21 @@ fi
 # freemac-mac-app would, and the socket is gone once it has quit.
 app="$build/OpenApp.app"
 home="$build/home_open_running"
-rm -rf "$app" "$home"; cp -r "$here/appkit/OpenApp.app" "$app"; mkdir -p "$app/Contents/MacOS" "$home/work" "$home/run"
-chmod 700 "$home/run"
+# The runtime folder is a short one in /tmp, as a user's /run/user/N is: the
+# socket's path has to fit in a socket address (about 107 bytes), and the
+# build folder can be deep (GitHub's runner).
+run=$(mktemp -d /tmp/ferry-or.XXXXXX)
+rm -rf "$app" "$home"; cp -r "$here/appkit/OpenApp.app" "$app"; mkdir -p "$app/Contents/MacOS" "$home/work"
+chmod 700 "$run"
 for f in First Second Relative; do printf '%s' "$f" > "$home/work/$f.txt"; done
 if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/OpenApp" "$here/appkit/open_running.m" -framework Cocoa \
         2> "$build/appkit_open_running.cc.log"; then
-    (cd "$home/work" && env -u WAYLAND_DISPLAY -u DISPLAY HOME="$home" XDG_RUNTIME_DIR="$home/run" \
+    (cd "$home/work" && env -u WAYLAND_DISPLAY -u DISPLAY HOME="$home" XDG_RUNTIME_DIR="$run" \
         "$top/ferry" "$app/Contents/MacOS/OpenApp") > "$build/appkit_open_running.got" \
         2> "$build/appkit_open_running.err"
     status=$?
-    left=no; [ -e "$home/run/ferry/org.freemac.ferry.openapp.open" ] && left=yes
+    left=no; [ -e "$run/ferry/org.freemac.ferry.openapp.open" ] && left=yes
+    rm -rf "$run"
     printf 'socket left behind: %s\nexit=%s\n' "$left" "$status" >> "$build/appkit_open_running.got"
     if diff -u "$here/appkit/open_running.out" "$build/appkit_open_running.got" > "$build/appkit_open_running.diff"; then
         echo "ok   appkit_open_running"; pass=$((pass + 1))
@@ -1289,6 +1294,7 @@ if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/OpenApp" "$here/ap
         fail=$((fail + 1))
     fi
 else
+    rm -rf "$run"
     echo "FAIL appkit_open_running (did not compile)"; sed 's/^/    /' "$build/appkit_open_running.cc.log"
     fail=$((fail + 1))
 fi
