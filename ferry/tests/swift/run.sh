@@ -52,6 +52,13 @@
 #                      OSAllocatedUnfairLock, a file's dispatch source,
 #                      words of a string, ranges in a Substring, and a Set
 #                      from an NSArray handed where an NSSet was declared
+#   codeedit           what CodeEdit asks of the overlays and AppKit (freemac
+#                      1.280): Task.sleep(for:) on the continuous clock,
+#                      NSLock's withLock, DispatchData, a queue as a Combine
+#                      scheduler, a text storage's delegate colouring text
+#                      as it is told of an edit, layout anchors by their
+#                      Swift names, and a view nothing outside it holds
+#                      keeping its width
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -61,7 +68,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -116,6 +123,7 @@ else
     swift_one swiftui_styles "FERRY_SWIFTUI_CLICK=Start 0,segment:Three,up:1,up:1,down:1,Stop after break,About ⌘ A"
     swift_one flutter_plugins
     swift_one netnewswire
+    swift_one codeedit
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links

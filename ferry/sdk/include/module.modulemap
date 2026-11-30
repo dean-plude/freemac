@@ -351,6 +351,12 @@ module EventKit [system] {
     link framework "EventKit"
 }
 
+module ExtensionKit [system] {
+    header "ExtensionKit/ExtensionKit.h"
+    export *
+    link framework "ExtensionKit"
+}
+
 module Foundation [system] {
     header "Foundation/Foundation.h"
     header "Foundation/FoundationOlder.h"
@@ -383,6 +389,7 @@ module Foundation [system] {
     header "Foundation/NSHTTPCookie.h"
     header "Foundation/NSHTTPCookieStorage.h"
     header "Foundation/NSHost.h"
+    header "Foundation/NSItemProvider.h"
     header "Foundation/NSMeasurement.h"
     header "Foundation/NSNetServices.h"
     header "Foundation/NSNotification.h"
@@ -577,6 +584,12 @@ module QuickLook [system] {
     header "QuickLook/QuickLook.h"
     export *
     link framework "QuickLook"
+}
+
+module QuickLookUI [system] {
+    header "QuickLookUI/QuickLookUI.h"
+    export *
+    link framework "QuickLookUI"
 }
 
 module ScreenCaptureKit [system] {

@@ -16,6 +16,7 @@ import Combine
 final class _ViewWork {
     var task: Task<Void, Never>?
     var id: AnyHashable?
+    var value: Any?
     var cancellable: AnyCancellable?
     deinit { task?.cancel() }
 
@@ -43,35 +44,6 @@ extension Slot {
 }
 
 extension View {
-    /// Runs an async action when the view appears, and cancels it when the view goes.
-    public func task(priority: TaskPriority = .userInitiated,
-                     _ action: @escaping @Sendable () async -> Void) -> some View {
-        _wrap { n, cx in
-            let work = cx.host.slot(cx.path).work(-3)
-            cx.host.visited.insert(cx.path)
-            if work.task == nil {
-                cx.host.appearHandlers.append { work.start(priority, action) }
-            }
-            return n
-        }
-    }
-
-    /// Runs an async action when the view appears and again, after
-    /// cancelling the last run, each time the id differs.
-    public func task<T: Equatable & Hashable>(id value: T, priority: TaskPriority = .userInitiated,
-                                              _ action: @escaping @Sendable () async -> Void) -> some View {
-        _wrap { n, cx in
-            let work = cx.host.slot(cx.path).work(-3)
-            cx.host.visited.insert(cx.path)
-            let id = AnyHashable(value)
-            if work.task == nil || work.id != id {
-                work.id = id
-                cx.host.appearHandlers.append { work.start(priority, action) }
-            }
-            return n
-        }
-    }
-
     /// Calls the action with each value the publisher sends while the view is there.
     @inlinable public func onReceive<P: Publisher>(_ publisher: P, perform action: @escaping (P.Output) -> Void) -> some View
         where P.Failure == Never {
@@ -117,9 +89,12 @@ extension View {
 }
 
 /// A label beside what it labels: a value, or a control.
-public struct LabeledContent<Label: View, Content: View>: View {
+public struct LabeledContent<Label, Content> {
     let label: Label
     let content: Content
+}
+
+extension LabeledContent: View where Label: View, Content: View {
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.content = content()
         self.label = label()
@@ -133,15 +108,25 @@ public struct LabeledContent<Label: View, Content: View>: View {
     }
 }
 
-extension LabeledContent where Label == Text {
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
+extension LabeledContent where Label == Text, Content: View {
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.label = Text(titleKey)
+        self.content = content()
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
         self.label = Text(title)
         self.content = content()
     }
 }
 
 extension LabeledContent where Label == Text, Content == Text {
-    public init(_ title: String, value: String) {
+    public init<S: StringProtocol>(_ titleKey: LocalizedStringKey, value: S) {
+        self.label = Text(titleKey)
+        self.content = Text(value)
+    }
+    @_disfavoredOverload
+    public init<S1: StringProtocol, S2: StringProtocol>(_ title: S1, value: S2) {
         self.label = Text(title)
         self.content = Text(value)
     }

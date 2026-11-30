@@ -88,8 +88,8 @@ typedef enum {
 } CGPathElementType;
 typedef struct CGPathElement { CGPathElementType type; CGPoint *points; } CGPathElement;
 typedef void (*CGPathApplierFunction)(void *info, const CGPathElement *element);
-typedef enum { kCGLineJoinMiter, kCGLineJoinRound, kCGLineJoinBevel } CGLineJoin;
-typedef enum { kCGLineCapButt, kCGLineCapRound, kCGLineCapSquare } CGLineCap;
+typedef CF_ENUM(int32_t, CGLineJoin) { kCGLineJoinMiter, kCGLineJoinRound, kCGLineJoinBevel };
+typedef CF_ENUM(int32_t, CGLineCap) { kCGLineCapButt, kCGLineCapRound, kCGLineCapSquare };
 
 CGMutablePathRef CGPathCreateMutable(void);
 CGPathRef CGPathCreateCopy(CGPathRef path);

@@ -185,31 +185,52 @@ public enum ViewBuilder {
 }
 
 /// A view for each element of a collection, told apart by an identifier.
-public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: View, _PrimitiveView {
-    public typealias Body = Never
+/// As on a Mac, its content need not be a view (a table's rows and a
+/// toolbar's items are made with it too); it is a view when its content is.
+public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content> {
     public var data: Data
     public var content: (Data.Element) -> Content
     let id: (Data.Element) -> ID
-
-    public init(_ data: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder content: @escaping (Data.Element) -> Content) {
+    init(_data data: Data, id: @escaping (Data.Element) -> ID, content: @escaping (Data.Element) -> Content) {
         self.data = data
-        self.id = { $0[keyPath: id] }
+        self.id = id
         self.content = content
     }
+}
 
+extension ForEach: View where Content: View {
+    public typealias Body = Never
+}
+
+extension ForEach: _PrimitiveView where Content: View {
     func _resolve(_ cx: ResolveContext) -> RNode {
         RNode(.group, children: data.map { cx.resolve(content($0), key: AnyHashable(id($0))) })
     }
 }
 
-extension ForEach where Data.Element: Identifiable, ID == Data.Element.ID {
+extension ForEach: _ViewList where Content: View {
+    var _listedViews: [any View] { data.map { content($0) } }
+}
+
+extension ForEach where Content: View {
+    public init(_ data: Data, id: KeyPath<Data.Element, ID>, @ViewBuilder content: @escaping (Data.Element) -> Content) {
+        self.init(_data: data, id: { $0[keyPath: id] }, content: content)
+    }
+}
+
+extension ForEach where ID == Data.Element.ID, Content: View, Data.Element: Identifiable {
     public init(_ data: Data, @ViewBuilder content: @escaping (Data.Element) -> Content) {
         self.init(data, id: \.id, content: content)
     }
 }
 
-extension ForEach where Data == Range<Int>, ID == Int {
+extension ForEach where Data == Range<Int>, ID == Int, Content: View {
     public init(_ data: Range<Int>, @ViewBuilder content: @escaping (Int) -> Content) {
         self.init(data, id: \.self, content: content)
     }
+}
+
+extension ForEach {
+    /// The elements' views as plain values, for a container of another kind.
+    var _elements: [(AnyHashable, Content)] { data.map { (AnyHashable(id($0)), content($0)) } }
 }

@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.280 "CodeEdit" (done)
+
+Ferry 0.103.0: CodeEdit 0.3.6, the code editor written in Swift and SwiftUI, from its official download, opens its welcome window, makes a new file through the save panel and edits it: typed code takes Swift's syntax colours as it goes, Return indents the next line, a closing brace steps back out, the minimap and line numbers follow, and Ctrl+S saves. CodeEdit leans on Swift's concurrency, Combine, Dispatch's data and I/O channels, Auto Layout and the text system all at once, so it tested more of Ferry together than any app before it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `Task.sleep(for:)` and the continuous clock's sleeps wake: Swift marks their deadlines as continuous-clock time, which Ferry's dispatch read as a wall-clock time decades away, so CodeEdit's highlighter waited forever and then re-queried in a loop | Ferry Dispatch | done |
+| 2 | Dispatch's data objects and I/O channels, process sources and a queue as a Combine scheduler, as a Mac-built Swift app calls them; `NSLock.withLock` | Ferry Swift overlays | done |
+| 3 | A text storage's delegate that colours text while it is told of an edit joins that edit, as on a Mac, instead of starting another round (typing recursed until the stack ran out) | Ferry AppKit | done |
+| 4 | A view whose constraints tie it only to what is inside it keeps the size it was given; CodeEdit's minimap, a low-priority share of the editor's width, had shrunk the editor | Ferry AppKit | done |
+| 5 | Text laid out as one line draws no return arrow for a line's end | Ferry CoreText | done |
+| 6 | ViewThatFits, a view controller's own empty view, scroll views' floating subviews, a file's content type, ExtensionKit and QuickLookUI as modules | Ferry SwiftUI / AppKit | done |
+| 7 | Swift programs built with Ferry's SDK call layout anchors by their Mac names, `constraint(equalTo:)` and the rest | Ferry SDK | done |
+| 8 | CodeEdit's download runs: welcome window, new file, typing with colours and indentation, saving | Ferry / CodeEdit | done |
+
 ## 1.279 "TomatoBar's download" (done)
 
 Ferry 0.102.0: TomatoBar 3.6.1, the Pomodoro timer, from its official release rather than built from its source, is the first SwiftUI app from a real Mac download to run under Ferry. Its menu bar item opens its panel; the arrows change the intervals, the tabs switch with the chosen one marked, its switches turn, and Start runs the countdown in the menu bar and on the button.

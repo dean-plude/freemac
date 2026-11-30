@@ -159,7 +159,7 @@ extension _ConditionalContent: _ViewList where TrueContent: View, FalseContent: 
         self.spacing = spacing
     }
     func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode {
-        RNode(.stack(.vertical, spacing ?? Layout.defaultSpacing, alignment: alignment.value), children: [content])
+        RNode(.stack(.vertical, spacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.value), children: [content])
     }
 }
 
@@ -173,7 +173,7 @@ extension _ConditionalContent: _ViewList where TrueContent: View, FalseContent: 
         self.spacing = spacing
     }
     func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode {
-        RNode(.stack(.horizontal, spacing ?? Layout.defaultSpacing, alignment: alignment.value), children: [content])
+        RNode(.stack(.horizontal, spacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.value), children: [content])
     }
 }
 
@@ -182,7 +182,7 @@ extension _ConditionalContent: _ViewList where TrueContent: View, FalseContent: 
     public typealias Body = Never
     public var alignment: Alignment
     @inlinable public init(alignment: Alignment = .center) { self.alignment = alignment }
-    func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode { RNode(.zstack, children: [content]) }
+    func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode { RNode(.zstack(alignment), children: [content]) }
 }
 
 /// Views one above the other.

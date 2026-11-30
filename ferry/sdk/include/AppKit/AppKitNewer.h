@@ -154,6 +154,17 @@ typedef NS_OPTIONS(NSUInteger, NSEventSwipeTrackingOptions) {
                       usingHandler:(void (^)(CGFloat gestureAmount, NSEventPhase phase, BOOL isComplete, BOOL *stop))handler;
 @end
 
+/* The axis a gesture or a floating subview is along. */
+typedef NS_ENUM(NSInteger, NSEventGestureAxis) {
+    NSEventGestureAxisNone = 0,
+    NSEventGestureAxisHorizontal,
+    NSEventGestureAxisVertical,
+};
+@interface NSScrollView (FerryFloating)
+/* A subview of the document view that stays put along an axis as it scrolls. */
+- (void)addFloatingSubview:(NSView *)view forAxis:(NSEventGestureAxis)axis;
+@end
+
 /* ---- controls ------------------------------------------------------------------------------ */
 @interface NSControl (FerryRefusesFirstResponder)
 @property BOOL refusesFirstResponder;

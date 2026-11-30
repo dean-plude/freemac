@@ -97,6 +97,7 @@ final class SceneSpec {
     var image: String?
     var content: () -> any View
     var size: CGSize?
+    var id: String?
     var menus: [(String, () -> any View)] = []
     init(_ kind: Kind, title: String, image: String? = nil, content: @escaping () -> any View) {
         self.kind = kind
@@ -173,25 +174,122 @@ public struct SceneBuilder {
     }
 }
 
-/// A window, of the app's main kind.
+/// A window, of the app's main kind. As on a Mac its content is made once
+/// and kept, and its body worked out again as its state changes.
 public struct WindowGroup<Content: View>: Scene, _PrimitiveScene {
     public typealias Body = Never
     let title: String
-    let content: () -> Content
-    public init(@ViewBuilder content: @escaping () -> Content) { title = ""; self.content = content }
-    public init(_ title: String, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.content = content }
-    public init(_ title: String, id: String, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.content = content }
-    public init(id: String, @ViewBuilder content: @escaping () -> Content) { title = ""; self.content = content }
-    func _specs() -> [SceneSpec] { [SceneSpec(.window, title: title, content: content)] }
+    let id: String?
+    let content: Content
+    public init(@ViewBuilder content: () -> Content) { title = ""; id = nil; self.content = content() }
+    public init(id: String, @ViewBuilder content: () -> Content) { title = ""; self.id = id; self.content = content() }
+    public init(_ title: Text, @ViewBuilder content: () -> Content) { self.title = title.string; id = nil; self.content = content() }
+    public init(_ title: Text, id: String, @ViewBuilder content: () -> Content) { self.title = title.string; self.id = id; self.content = content() }
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(Text(titleKey), content: content)
+    }
+    public init(_ titleKey: LocalizedStringKey, id: String, @ViewBuilder content: () -> Content) {
+        self.init(Text(titleKey), id: id, content: content)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) { self.init(Text(title), content: content) }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, id: String, @ViewBuilder content: () -> Content) {
+        self.init(Text(title), id: id, content: content)
+    }
+    func _specs() -> [SceneSpec] {
+        let c = content
+        let s = SceneSpec(.window, title: title, content: { c })
+        s.id = id
+        return [s]
+    }
 }
 
-/// One window, of its own kind.
+/// One window, of its own kind, opened by its id.
 public struct Window<Content: View>: Scene, _PrimitiveScene {
     public typealias Body = Never
     let title: String
-    let content: () -> Content
-    public init(_ title: String, id: String, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.content = content }
-    func _specs() -> [SceneSpec] { [SceneSpec(.window, title: title, content: content)] }
+    let id: String
+    let content: Content
+    public init(_ title: Text, id: String, @ViewBuilder content: () -> Content) {
+        self.title = title.string; self.id = id; self.content = content()
+    }
+    public init(_ titleKey: LocalizedStringKey, id: String, @ViewBuilder content: () -> Content) {
+        self.init(Text(titleKey), id: id, content: content)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, id: String, @ViewBuilder content: () -> Content) {
+        self.init(Text(title), id: id, content: content)
+    }
+    func _specs() -> [SceneSpec] {
+        let c = content
+        let s = SceneSpec(.window, title: title, content: { c })
+        s.id = id
+        return [s]
+    }
+}
+
+// Scenes grouped, as a view's views are (freemac 1.280).
+extension Group: Scene, _PrimitiveScene where Content: Scene {
+    @inlinable public init(@SceneBuilder content: () -> Content) { self.content = content() }
+    func _specs() -> [SceneSpec] { specs(content) }
+}
+
+/// Something done to a scene: a Mac's SwiftUI writes environment(_:_:) on a
+/// scene as one of these around it.
+public protocol _SceneModifier {
+    associatedtype Body: Scene
+    typealias SceneContent = _SceneModifier_Content<Self>
+    @SceneBuilder func body(content: SceneContent) -> Body
+    static func _makeScene(modifier: _GraphValue<Self>, inputs: _SceneInputs,
+                           body: @escaping (_Graph, _SceneInputs) -> _SceneOutputs) -> _SceneOutputs
+}
+
+/// The scene a scene modifier is given.
+public struct _SceneModifier_Content<Modifier: _SceneModifier>: Scene {
+    public typealias Body = Never
+}
+
+extension _SceneModifier where Body == Never {
+    public func body(content: SceneContent) -> Never { fatalError("\(Self.self) is applied by Ferry") }
+}
+
+extension _SceneModifier {
+    public static func _makeScene(modifier: _GraphValue<Self>, inputs: _SceneInputs,
+                                  body: @escaping (_Graph, _SceneInputs) -> _SceneOutputs) -> _SceneOutputs {
+        _SceneOutputs()
+    }
+}
+
+/// The scene modifiers Ferry carries out: each changes the scene's windows.
+protocol _PrimitiveSceneModifier { func _apply(_ spec: SceneSpec) }
+
+extension _EnvironmentKeyWritingModifier: _SceneModifier, _PrimitiveSceneModifier {
+    func _apply(_ spec: SceneSpec) {
+        let content = spec.content, keyPath = keyPath, value = value
+        spec.content = { AnyView(content()).environment(keyPath, value) }
+    }
+}
+
+extension ModifiedContent: Scene, _PrimitiveScene where Content: Scene, Modifier: _SceneModifier {
+    public typealias Body = Never
+    func _specs() -> [SceneSpec] {
+        let s = specs(content)
+        if let m = modifier as? _PrimitiveSceneModifier { s.forEach(m._apply) }
+        return s
+    }
+}
+
+extension Scene {
+    @inlinable public func modifier<T: _SceneModifier>(_ modifier: T) -> ModifiedContent<Self, T> {
+        ModifiedContent(content: self, modifier: modifier)
+    }
+    @inlinable public func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some Scene {
+        modifier(_EnvironmentKeyWritingModifier(keyPath: keyPath, value: value))
+    }
+    @inlinable public func environmentObject<T: ObservableObject>(_ object: T) -> some Scene {
+        environment(T.environmentStore, object)
+    }
 }
 
 /// The app's settings window, opened from its menu.
@@ -253,18 +351,37 @@ extension WindowStyle where Self == DefaultWindowStyle { public static var autom
 extension WindowStyle where Self == HiddenTitleBarWindowStyle { public static var hiddenTitleBar: Self { .init() } }
 extension WindowStyle where Self == TitleBarWindowStyle { public static var titleBar: Self { .init() } }
 
+/// How a window's toolbar sits with its title.
+public protocol WindowToolbarStyle {}
+public struct DefaultWindowToolbarStyle: WindowToolbarStyle { public init() {} }
+public struct UnifiedWindowToolbarStyle: WindowToolbarStyle {
+    public init() {}
+    public init(showsTitle: Bool) {}
+}
+public struct UnifiedCompactWindowToolbarStyle: WindowToolbarStyle { public init() {} }
+public struct ExpandedWindowToolbarStyle: WindowToolbarStyle { public init() {} }
+extension WindowToolbarStyle where Self == DefaultWindowToolbarStyle { public static var automatic: Self { .init() } }
+extension WindowToolbarStyle where Self == UnifiedWindowToolbarStyle {
+    public static var unified: Self { .init() }
+    public static func unified(showsTitle: Bool) -> Self { .init(showsTitle: showsTitle) }
+}
+extension WindowToolbarStyle where Self == UnifiedCompactWindowToolbarStyle { public static var unifiedCompact: Self { .init() } }
+extension WindowToolbarStyle where Self == ExpandedWindowToolbarStyle { public static var expanded: Self { .init() } }
+
 extension Scene {
-    public func menuBarExtraStyle<S: MenuBarExtraStyle>(_ style: S) -> _ModifiedScene<Self> {
+    public func menuBarExtraStyle<S: MenuBarExtraStyle>(_ style: S) -> some Scene {
         _ModifiedScene(base: self) { s in
             if case .menuBarExtra = s.kind { s.kind = .menuBarExtra(menu: style._kind == .menu) }
         }
     }
-    public func defaultSize(width: CGFloat, height: CGFloat) -> _ModifiedScene<Self> {
+    public func defaultSize(width: CGFloat, height: CGFloat) -> some Scene {
         _ModifiedScene(base: self) { $0.size = CGSize(width: width, height: height) }
     }
-    public func windowResizability(_ r: WindowResizability) -> _ModifiedScene<Self> { _ModifiedScene(base: self) { _ in } }
-    public func windowStyle<S: WindowStyle>(_ style: S) -> _ModifiedScene<Self> { _ModifiedScene(base: self) { _ in } }
-    public func commands<C: Commands>(@CommandsBuilder content: () -> C) -> _ModifiedScene<Self> {
+    public func defaultSize(_ size: CGSize) -> some Scene { defaultSize(width: size.width, height: size.height) }
+    public func windowResizability(_ resizability: WindowResizability) -> some Scene { _ModifiedScene(base: self) { _ in } }
+    public func windowStyle<S: WindowStyle>(_ style: S) -> some Scene { _ModifiedScene(base: self) { _ in } }
+    public func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> some Scene { _ModifiedScene(base: self) { _ in } }
+    public func commands<C: Commands>(@CommandsBuilder content: () -> C) -> some Scene {
         let menus = commandMenus(content())
         return _ModifiedScene(base: self) { $0.menus += menus }
     }
@@ -287,35 +404,109 @@ extension Commands where Body == Never {
 }
 
 public struct _TupleCommands: Commands { public typealias Body = Never; let items: [any Commands] }
+
+/// Commands listed one after another, as a commands builder makes them;
+/// as on a Mac it holds the tuple.
+public struct TupleCommandContent<T>: Commands {
+    public typealias Body = Never
+    let value: T
+    public init(_ value: T) { self.value = value }
+    var items: [any Commands] {
+        if let c = value as? any Commands { return [c] }
+        return Mirror(reflecting: value).children.compactMap { $0.value as? any Commands }
+    }
+}
 public struct EmptyCommands: Commands { public typealias Body = Never; public init() {} }
 
 @resultBuilder
 public struct CommandsBuilder {
     public static func buildBlock() -> EmptyCommands { EmptyCommands() }
     public static func buildBlock<C: Commands>(_ c: C) -> C { c }
-    public static func buildBlock(_ cs: any Commands...) -> _TupleCommands { _TupleCommands(items: cs) }
+    public static func buildBlock<C0: Commands, C1: Commands>(_ c0: C0, _ c1: C1) -> TupleCommandContent<(C0, C1)> {
+        TupleCommandContent((c0, c1))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands>(_ c0: C0, _ c1: C1, _ c2: C2) -> TupleCommandContent<(C0, C1, C2)> {
+        TupleCommandContent((c0, c1, c2))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3) -> TupleCommandContent<(C0, C1, C2, C3)> {
+        TupleCommandContent((c0, c1, c2, c3))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands, C4: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4) -> TupleCommandContent<(C0, C1, C2, C3, C4)> {
+        TupleCommandContent((c0, c1, c2, c3, c4))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands, C4: Commands, C5: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4, _ c5: C5) -> TupleCommandContent<(C0, C1, C2, C3, C4, C5)> {
+        TupleCommandContent((c0, c1, c2, c3, c4, c5))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands, C4: Commands, C5: Commands, C6: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4, _ c5: C5, _ c6: C6) -> TupleCommandContent<(C0, C1, C2, C3, C4, C5, C6)> {
+        TupleCommandContent((c0, c1, c2, c3, c4, c5, c6))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands, C4: Commands, C5: Commands, C6: Commands, C7: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4, _ c5: C5, _ c6: C6, _ c7: C7) -> TupleCommandContent<(C0, C1, C2, C3, C4, C5, C6, C7)> {
+        TupleCommandContent((c0, c1, c2, c3, c4, c5, c6, c7))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands, C4: Commands, C5: Commands, C6: Commands, C7: Commands, C8: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4, _ c5: C5, _ c6: C6, _ c7: C7, _ c8: C8) -> TupleCommandContent<(C0, C1, C2, C3, C4, C5, C6, C7, C8)> {
+        TupleCommandContent((c0, c1, c2, c3, c4, c5, c6, c7, c8))
+    }
+    public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands, C4: Commands, C5: Commands, C6: Commands, C7: Commands, C8: Commands, C9: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4, _ c5: C5, _ c6: C6, _ c7: C7, _ c8: C8, _ c9: C9) -> TupleCommandContent<(C0, C1, C2, C3, C4, C5, C6, C7, C8, C9)> {
+        TupleCommandContent((c0, c1, c2, c3, c4, c5, c6, c7, c8, c9))
+    }
 }
 
 /// A menu of the app's own, in the menu bar.
 public struct CommandMenu<Content: View>: Commands {
     public typealias Body = Never
     let name: String
-    let content: () -> Content
-    public init(_ name: String, @ViewBuilder content: @escaping () -> Content) {
-        self.name = name
-        self.content = content
+    let content: Content
+    public init(_ name: Text, @ViewBuilder content: () -> Content) {
+        self.name = name.string
+        self.content = content()
     }
+    public init(_ nameKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(Text(nameKey), content: content)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ name: S, @ViewBuilder content: () -> Content) { self.init(Text(name), content: content) }
 }
 
-public enum CommandGroupPlacement { case appInfo, appSettings, appTermination, newItem, saveItem, undoRedo, pasteboard, toolbar, sidebar, help }
+/// Where in the standard menus a group of commands goes.
+public struct CommandGroupPlacement {
+    let name: String
+    public static let appInfo = CommandGroupPlacement(name: "appInfo")
+    public static let appSettings = CommandGroupPlacement(name: "appSettings")
+    public static let systemServices = CommandGroupPlacement(name: "systemServices")
+    public static let appVisibility = CommandGroupPlacement(name: "appVisibility")
+    public static let appTermination = CommandGroupPlacement(name: "appTermination")
+    public static let newItem = CommandGroupPlacement(name: "newItem")
+    public static let saveItem = CommandGroupPlacement(name: "saveItem")
+    public static let importExport = CommandGroupPlacement(name: "importExport")
+    public static let printItem = CommandGroupPlacement(name: "printItem")
+    public static let undoRedo = CommandGroupPlacement(name: "undoRedo")
+    public static let pasteboard = CommandGroupPlacement(name: "pasteboard")
+    public static let textEditing = CommandGroupPlacement(name: "textEditing")
+    public static let textFormatting = CommandGroupPlacement(name: "textFormatting")
+    public static let toolbar = CommandGroupPlacement(name: "toolbar")
+    public static let sidebar = CommandGroupPlacement(name: "sidebar")
+    public static let windowSize = CommandGroupPlacement(name: "windowSize")
+    public static let windowList = CommandGroupPlacement(name: "windowList")
+    public static let singleWindowList = CommandGroupPlacement(name: "singleWindowList")
+    public static let windowArrangement = CommandGroupPlacement(name: "windowArrangement")
+    public static let help = CommandGroupPlacement(name: "help")
+}
 
 /// Items added to one of the standard menus. (Ferry takes them, and does
 /// not show them yet.)
 public struct CommandGroup<Content: View>: Commands {
     public typealias Body = Never
-    public init(replacing: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {}
-    public init(after: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {}
-    public init(before: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {}
+    let placement: CommandGroupPlacement
+    let content: Content
+    public init(replacing group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        placement = group; content = addition()
+    }
+    public init(after group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        placement = group; content = addition()
+    }
+    public init(before group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
+        placement = group; content = addition()
+    }
 }
 
 public struct SidebarCommands: Commands { public typealias Body = Never; public init() {} }
@@ -323,6 +514,7 @@ public struct ToolbarCommands: Commands { public typealias Body = Never; public 
 
 func commandMenus(_ c: any Commands) -> [(String, () -> any View)] {
     if let t = c as? _TupleCommands { return t.items.flatMap { commandMenus($0) } }
+    if let t = c as? _TupleCommandItems { return t._items.flatMap { commandMenus($0) } }
     if let m = c as? _CommandMenuItem { return [m._menu] }
     return commandBodyMenus(c)
 }
@@ -334,21 +526,45 @@ private func commandBodyMenus<C: Commands>(_ c: C) -> [(String, () -> any View)]
 
 protocol _CommandMenuItem { var _menu: (String, () -> any View) { get } }
 extension CommandMenu: _CommandMenuItem {
-    var _menu: (String, () -> any View) { (name, content) }
+    var _menu: (String, () -> any View) { let c = content; return (name, { c }) }
 }
+protocol _TupleCommandItems { var _items: [any Commands] { get } }
+extension TupleCommandContent: _TupleCommandItems { var _items: [any Commands] { items } }
 
 /// A menu of buttons, shown from a pull-down.
 public struct Menu<Label: View, Content: View>: View, _PrimitiveView {
     public typealias Body = Never
     let title: String
     let content: Content
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.menu(title), children: [cx.resolve(content, at: 0)]) }
-}
-
-extension Menu where Label == Text {
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
+    let primaryAction: (() -> Void)?
+    init(_title title: String, content: Content, primaryAction: (() -> Void)?) {
         self.title = title
-        self.content = content()
+        self.content = content
+        self.primaryAction = primaryAction
+    }
+    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.menu(title), children: [cx.resolve(content, at: 0)]) }
+
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.init(_title: titleOf(label()), content: content(), primaryAction: nil)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label, primaryAction: @escaping () -> Void) {
+        self.init(_title: titleOf(label()), content: content(), primaryAction: primaryAction)
+    }
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) where Label == Text {
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), content: content(), primaryAction: nil)
+    }
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content,
+                primaryAction: @escaping () -> Void) where Label == Text {
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), content: content(), primaryAction: primaryAction)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) where Label == Text {
+        self.init(_title: String(title), content: content(), primaryAction: nil)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content,
+                                   primaryAction: @escaping () -> Void) where Label == Text {
+        self.init(_title: String(title), content: content(), primaryAction: primaryAction)
     }
 }
 
@@ -457,6 +673,13 @@ public struct NSApplicationDelegateAdaptor<DelegateType: NSObject & NSApplicatio
     public var wrappedValue: DelegateType { adaptedDelegate as! DelegateType }
 }
 
+extension NSApplicationDelegateAdaptor where DelegateType: ObservableObject {
+    public init(_ type: DelegateType.Type = DelegateType.self) {
+        if adaptedDelegate == nil { adaptedDelegate = DelegateType() }
+    }
+    public var projectedValue: ObservedObject<DelegateType>.Wrapper { ObservedObject(wrappedValue: wrappedValue).projectedValue }
+}
+
 final class AppRunner: NSObject, NSApplicationDelegate {
     static var current: AppRunner?
 
@@ -477,6 +700,7 @@ final class AppRunner: NSObject, NSApplicationDelegate {
     var menuBuilders: [MenuBuilder] = []
     var targets: [ActionTarget] = []
     var extraWindows: [NSWindow] = []
+    var windowsByID: [String: NSWindow] = [:]
 
     init(_ scenes: [SceneSpec], name: String) {
         self.scenes = scenes
@@ -496,7 +720,11 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         for s in scenes {
             switch s.kind {
             case .window:
-                if windows.isEmpty { windows.append(window(for: s)) }
+                if windows.isEmpty {
+                    let w = window(for: s)
+                    windows.append(w)
+                    if let id = s.id { windowsByID[id] = w }
+                }
             case .menuBarExtra(let menu):
                 addStatusItem(s, menu: menu)
             case .settings:
@@ -504,6 +732,7 @@ final class AppRunner: NSObject, NSApplicationDelegate {
             }
         }
         for w in windows { w.makeKeyAndOrderFront(nil) }
+        _openWindowHandler = { [unowned self] id, _ in self.openWindow(id: id) }
         if let d = adaptedDelegate as? NSApplicationDelegate {
             d.applicationDidFinishLaunching?(n)
         }
@@ -522,6 +751,19 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         // as SwiftUI's: an app with windows of its own only, once they are closed
         return statusItems.isEmpty && adaptedDelegate == nil
             && scenes.contains { if case .window = $0.kind { return true }; return false }
+    }
+
+    /// Opens the window of the scene with this id, or brings it to the front.
+    func openWindow(id: String?) {
+        if let id, let w = windowsByID[id] { w.makeKeyAndOrderFront(nil); return }
+        guard let s = scenes.first(where: { $0.id == id }) else {
+            fputs("ferry: openWindow(id: \(id ?? "?")): no window with that id\n", stderr)
+            return
+        }
+        let w = window(for: s)
+        if let id { windowsByID[id] = w }
+        extraWindows.append(w)
+        w.makeKeyAndOrderFront(nil)
     }
 
     func window(for s: SceneSpec) -> NSWindow {

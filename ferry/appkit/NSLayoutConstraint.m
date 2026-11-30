@@ -1695,6 +1695,37 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
         r->rhs += [c constant];
     }
 
+    /* A view that no constraint on this axis ties to anything but what is
+     * inside it, a view an NSViewRepresentable hands SwiftUI say, is placed
+     * by whoever set its frame: its own constraints, against its subviews,
+     * lay those out inside it but don't size it, as on a Mac, unless they
+     * must (freemac 1.280: CodeEdit's editor, whose minimap is 17% of the
+     * editor's width at a low priority, shrank the editor to fit it). */
+    char *tied = calloc(n ? n : 1, 1);
+    for (NSLayoutConstraint *c in constraints) {
+        id its[4];
+        NSLayoutAttribute a[4];
+        [c _getFirst:&its[0] attr:&a[0] minus:&its[1] attr:&a[1] second:&its[2] attr:&a[2] minus:&its[3] attr:&a[3]];
+        if (horizontal(a[0]) == vertical)
+            continue;
+        for (int x = 0; x < 4; x++) {
+            int xi = its[x] ? item_index(p, its[x]) : -1;
+            if (xi < 0 || tied[xi])
+                continue;
+            for (int y = 0; y < 4; y++) {
+                if (!its[y] || its[y] == its[x])
+                    continue;
+                id up = parent_of(its[y]);
+                while (up && up != its[x])
+                    up = parent_of(up);
+                if (!up) {
+                    tied[xi] = 1;
+                    break;
+                }
+            }
+        }
+    }
+
     /* each item's place against its parent */
     for (NSUInteger k = 0; k < n; k++) {
         id item = p->items[k];
@@ -1800,15 +1831,18 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
                 A(resist, 2 * i + 1) = 1, resist->rhs = want;
             }
         }
-        pending *stayStart = new_row(p, 0.02, NSLayoutRelationEqual, nil);
+        BOOL held = !fitting && !tied[i] && [item isKindOfClass:[NSView class]];
+        pending *stayStart = new_row(p, held ? NSLayoutPriorityRequired - 1 : 0.02, NSLayoutRelationEqual, nil);
         A(stayStart, 2 * i) = 1;
         if (pi >= 0)
             A(stayStart, 2 * pi) = -1;
         stayStart->rhs = pi >= 0 ? start - pstart : start;
-        pending *staySize = new_row(p, fitting ? 0.01 : 0.03, NSLayoutRelationEqual, nil);
+        pending *staySize = new_row(p, held ? NSLayoutPriorityRequired - 1 : fitting ? 0.01 : 0.03,
+                                    NSLayoutRelationEqual, nil);
         A(staySize, 2 * i + 1) = 1;
         staySize->rhs = fitting ? 0 : size;
     }
+    free(tied);
     /* a size is never negative */
     for (NSUInteger k = 0; k < n; k++) {
         pending *r = new_row(p, NSLayoutPriorityRequired, NSLayoutRelationGreaterThanOrEqual, nil);

@@ -298,18 +298,12 @@ extension View {
                                   alignment: alignment))
     }
 
-    public func fixedSize() -> some View { self }
-    public func fixedSize(horizontal: Bool, vertical: Bool) -> some View { self }
-    public func layoutPriority(_ p: Double) -> some View { self }
 }
 
 // ---- what views inherit
 
 extension View {
-    public func font(_ font: Font?) -> some View { _environment { $0.font = font } }
-    public func foregroundColor(_ color: Color?) -> some View { _environment { $0.foreground = color } }
-    public func foregroundStyle(_ color: Color) -> some View { _environment { $0.foreground = color } }
-    public func disabled(_ disabled: Bool) -> some View { _environment { if disabled { $0.isEnabled = false } } }
+    @inlinable public func font(_ font: Font?) -> some View { environment(\.font, font) }
     @inlinable public func environment<V>(_ keyPath: WritableKeyPath<EnvironmentValues, V>, _ value: V) -> some View {
         modifier(_EnvironmentKeyWritingModifier(keyPath: keyPath, value: value))
     }
@@ -317,39 +311,16 @@ extension View {
         environment(T.environmentStore, object)
     }
     public func tint(_ color: Color?) -> some View { self }
-    public func accentColor(_ color: Color?) -> some View { self }
 }
 
 // ---- drawing
 
 extension View {
-    public func background(_ color: Color) -> some View {
-        _wrap { n, _ in RNode(.background(color), children: [n]) }
-    }
-    public func opacity(_ o: Double) -> some View { self }
-    public func cornerRadius(_ r: CGFloat) -> some View { self }
-    public func shadow(radius: CGFloat) -> some View { self }
-    public func lineLimit(_ n: Int?) -> some View { self }
-    public func multilineTextAlignment(_ a: Any?) -> some View { self }
 }
 
 // ---- behaviour
 
 extension View {
-    /// Runs once, after the view is first shown.
-    public func onAppear(perform action: (() -> Void)? = nil) -> some View {
-        _wrap { n, cx in
-            let slot = cx.host.slot(cx.path)
-            cx.host.visited.insert(cx.path)
-            if !slot.appeared, let action {
-                slot.appeared = true
-                cx.host.appearHandlers.append(action)
-            }
-            return n
-        }
-    }
-    public func onDisappear(perform action: (() -> Void)? = nil) -> some View { self }
-
     /// Runs when a value is seen to differ from the last pass.
     @inlinable public func onChange<V: Equatable>(of value: V, perform action: @escaping (V) -> Void) -> some View {
         modifier(_ValueActionModifier(value: value, action: action))
@@ -369,10 +340,6 @@ extension View {
     }
     @inlinable public func id<ID: Hashable>(_ id: ID) -> some View { IDView(self, id: id) }
 
-    public func navigationTitle(_ title: String) -> some View {
-        _wrap { n, cx in cx.host.title = title; return n }
-    }
-    public func navigationTitle(_ title: Text) -> some View { navigationTitle(title.string) }
 
     /// A button's keyboard shortcut is its key equivalent (freemac 1.231),
     /// so .defaultAction (Return) makes it the window's default button,
@@ -397,17 +364,30 @@ extension View {
     /// The switch style shows a switch after the label (freemac 1.231);
     /// the others a checkbox.
     public func toggleStyle<S: ToggleStyle>(_ style: S) -> some View {
-        _environment { $0[_ToggleStyleKey.self] = style is SwitchToggleStyle ? "switch" : "" }
+        _environment {
+            if style is _BuiltinToggleStyle {
+                $0[_ToggleStyleKey.self] = style is SwitchToggleStyle ? "switch" : ""
+                $0[_CustomToggleStyleKey.self] = nil
+            } else {
+                $0[_CustomToggleStyleKey.self] = { AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomToggleStyleKey.self] = nil }) }
+            }
+        }
     }
     /// Plain, borderless and link buttons show their label's views with no
     /// bezel (freemac 1.231); the others are push buttons.
     public func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> some View {
         let name = style is PlainButtonStyle ? "plain" : style is BorderlessButtonStyle ? "borderless"
             : style is LinkButtonStyle ? "link" : style is BorderedProminentButtonStyle ? "prominent" : ""
-        return _environment { $0[_ButtonStyleKey.self] = name }
+        return _environment { $0[_ButtonStyleKey.self] = name; $0[_CustomButtonStyleKey.self] = nil }
     }
-    /// (A style of the app's own is not drawn yet; its buttons stay push buttons.)
-    public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View { self }
+    /// A style of the app's own draws its buttons from their labels (freemac 1.280).
+    public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View {
+        _environment {
+            $0[_CustomButtonStyleKey.self] = {
+                AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomButtonStyleKey.self] = nil })
+            }
+        }
+    }
     /// The segmented style shows a picker as a segmented control; the
     /// others as a pop-up button.
     public func pickerStyle<S: PickerStyle>(_ style: S) -> some View {
@@ -518,17 +498,15 @@ extension EventModifiers {
 
 // The styles Ferry accepts by name, and draws one way.
 
-public protocol ToggleStyle {}
-public struct DefaultToggleStyle: ToggleStyle { public init() {} }
+public struct DefaultToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == DefaultToggleStyle { public static var automatic: DefaultToggleStyle { .init() } }
-public struct SwitchToggleStyle: ToggleStyle { public init() {} }
+public struct SwitchToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == SwitchToggleStyle { public static var `switch`: SwitchToggleStyle { .init() } }
-public struct CheckboxToggleStyle: ToggleStyle { public init() {} }
+public struct CheckboxToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == CheckboxToggleStyle { public static var checkbox: CheckboxToggleStyle { .init() } }
-public struct ButtonToggleStyle: ToggleStyle { public init() {} }
+public struct ButtonToggleStyle: ToggleStyle, _BuiltinToggleStyle { public init() {} }
 extension ToggleStyle where Self == ButtonToggleStyle { public static var button: ButtonToggleStyle { .init() } }
 
-public protocol ButtonStyle {}
 /// A style that makes a button whole, as Apple's built-in styles do; on a
 /// Mac the built-in styles are these (freemac 1.279).
 public protocol PrimitiveButtonStyle {}

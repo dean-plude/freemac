@@ -132,3 +132,54 @@ extension UTType: _ObjectiveCBridgeable {
         UTType(_ref: r!)
     }
 }
+
+// ---- freemac 1.280 (CodeEdit): the type calls Foundation's URL and
+// NSItemProvider gain with UniformTypeIdentifiers, as Apple documents them
+
+extension UTType {
+    public static var aliasFile: UTType { system("com.apple.alias-file") }
+    public static var resolvable: UTType { system("com.apple.resolvable") }
+    public static var swiftSource: UTType { system("public.swift-source") }
+    public static var script: UTType { system("public.script") }
+    public static var shellScript: UTType { system("public.shell-script") }
+    public static var pythonScript: UTType { system("public.python-script") }
+    public static var yaml: UTType { system("public.yaml") }
+    public static var log: UTType { system("public.log") }
+}
+
+extension URL {
+    /// The URL with a name added, and the type's name extension if the name has none.
+    public func appendingPathComponent(_ partialName: String, conformingTo contentType: UTType) -> URL {
+        var u = appendingPathComponent(partialName)
+        if u.pathExtension.isEmpty, let ext = contentType.preferredFilenameExtension {
+            u.appendPathExtension(ext)
+        }
+        return u
+    }
+    public mutating func appendPathComponent(_ partialName: String, conformingTo contentType: UTType) {
+        self = appendingPathComponent(partialName, conformingTo: contentType)
+    }
+    public func appendingPathExtension(for contentType: UTType) -> URL {
+        guard let ext = contentType.preferredFilenameExtension else { return self }
+        return appendingPathExtension(ext)
+    }
+}
+
+extension URLResourceValues {
+    /// The file's type.
+    public var contentType: UTType? {
+        if let r = allValues[.contentTypeKey] as? UTTypeReference { return UTType(_ref: r) }
+        return typeIdentifier.flatMap { UTType($0) }
+    }
+}
+
+extension NSItemProvider {
+    public func loadDataRepresentation(for contentType: UTType,
+                                       completionHandler: @escaping @Sendable (Data?, Error?) -> Void) -> NSProgress {
+        loadDataRepresentation(forTypeIdentifier: contentType.identifier, completionHandler: completionHandler)
+    }
+    public func registeredContentTypes() -> [UTType] { registeredTypeIdentifiers.compactMap { UTType($0) } }
+    public func hasItemConformingTo(_ contentType: UTType) -> Bool {
+        hasItemConforming(toTypeIdentifier: contentType.identifier)
+    }
+}

@@ -57,8 +57,18 @@ typedef NSObject *dispatch_io_t;
 @end
 @protocol OS_dispatch_source_vnode <OS_dispatch_source>   /* a file's changes (freemac 1.278) */
 @end
+@protocol OS_dispatch_source_proc <OS_dispatch_source>    /* a process's exit and the like (freemac 1.280) */
+@end
 @interface OS_dispatch_source : OS_dispatch_object <OS_dispatch_source_timer, OS_dispatch_source_memorypressure,
-    OS_dispatch_source_vnode>
+    OS_dispatch_source_vnode, OS_dispatch_source_proc>
+@end
+/* Data objects and I/O channels, which a Mac's Swift sees as the classes
+ * OS_dispatch_data and OS_dispatch_io (freemac 1.280, CodeEdit) */
+@interface OS_dispatch_data : NSObject
+@end
+@interface OS_dispatch_io : NSObject
+/* the channel given, in place of the one +alloc made, for Swift's DispatchIO(type:...) */
+- (instancetype)initWithFerryIO:(NSObject *)io __attribute__((swift_name("init(__ferryIO:)")));
 @end
 #elif defined(__OBJC__)
 /* As a Mac's os/object.h does: dispatch objects are NSObjects, so anything

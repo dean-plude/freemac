@@ -749,11 +749,40 @@ static int wait_event(uint64_t deadline, const char *what)
 
 #define TIME_NOW 0ull
 #define TIME_FOREVER (~0ull)
+/* As on a Mac, a time with its top bit set and the next one clear is on
+ * the continuous clock (the Mac's CLOCK_MONOTONIC_RAW, which counts on
+ * through sleep): Swift's concurrency runtime asks for ContinuousClock
+ * deadlines, Task.sleep(for:)'s, this way. A wall-clock time has both bits
+ * set, being a time stored negated (freemac 1.280: CodeEdit's highlighter,
+ * whose tasks' Task.sleep(for:) never woke). */
+#define MONO_MASK (1ull << 63)
+#define WALL_BIT (1ull << 62)
+
+static int is_mono(uint64_t when) { return when != TIME_FOREVER && (when & (MONO_MASK | WALL_BIT)) == MONO_MASK; }
+
+static uint64_t mono_now_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec;
+}
 
 uint64_t dispatch_time(uint64_t when, int64_t delta)
 {
     if (when == TIME_FOREVER)
         return TIME_FOREVER;
+    if (is_mono(when)) {
+        uint64_t v = when & ~MONO_MASK;
+        int64_t base = (int64_t)(v ? v : mono_now_ns());
+        int64_t r = base + delta;
+        if (delta > 0 && r < base)
+            return TIME_FOREVER;
+        if (r < 1)
+            r = 1;
+        if ((uint64_t)r >= WALL_BIT)
+            return TIME_FOREVER;
+        return (uint64_t)r | MONO_MASK;
+    }
     uint64_t base = when == TIME_NOW ? now_ns() : (int64_t)when < 0 ? (uint64_t)-(int64_t)when : when;
     int64_t r = (int64_t)base + delta;
     if (delta > 0 && r < (int64_t)base)
@@ -782,6 +811,10 @@ static uint64_t deadline_of(uint64_t when)
         return TIME_FOREVER;
     if (when == TIME_NOW)
         return now_ns();
+    if (is_mono(when)) {
+        int64_t left = (int64_t)(when & ~MONO_MASK) - (int64_t)mono_now_ns();
+        return now_ns() + (left > 0 ? (uint64_t)left : 0);
+    }
     if ((int64_t)when < 0) {
         struct timespec ts;
         clock_gettime(CLOCK_REALTIME, &ts);

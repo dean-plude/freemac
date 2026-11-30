@@ -1005,6 +1005,8 @@ static const struct { const char *name, *served_by; } framework_aliases[] = {
     {"AVFoundation", "AppKit"},      /* AVAudioPlayer over NSSound, appkit/AVAudioPlayer.m (1.230) */
     {"Quartz", "AppKit"},            /* Quick Look's panel and QCView, appkit/QuickLook.m */
     {"QuickLook", "AppKit"},         /* the generator calls and thumbnails, appkit/QuickLook.m */
+    {"QuickLookUI", "AppKit"},       /* the same panel and view, under their newer framework (1.280) */
+    {"ExtensionKit", "AppKit"},      /* extension hosts that show their placeholder, appkit/ExtensionKit.m (1.280) */
     {"PDFKit", "AppKit"},            /* documents, pages, notes and PDFView on Poppler, appkit/PDF*.m (freemac 1.NEXT, Skim) */
     {"CoreImage", "AppKit"},         /* images, CIAffineTransform and detectors, appkit/CoreImage.m (1.225) */
     {"ScriptingBridge", "AppKit"},   /* apps that can't be scripted here, appkit/ScriptingBridge.m */

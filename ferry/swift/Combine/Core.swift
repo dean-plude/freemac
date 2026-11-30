@@ -9,13 +9,13 @@
 // along by the operators, and nothing here is thread-safe beyond what a
 // lock around each subject gives.
 
-import Foundation
+import Darwin
 
 // ---- the protocols ---------------------------------------------------------------------
 
 /// An identifier for a subscriber, unique for as long as it lives.
 public struct CombineIdentifier: Hashable, CustomStringConvertible, Sendable {
-    private static let lock = NSLock()
+    private static let lock = _Lock()
     nonisolated(unsafe) private static var next: UInt64 = 0
     private let value: UInt64
 
@@ -183,7 +183,7 @@ final class _SubjectConduit<Output, Failure: Error>: Subscription {
     weak var subject: _SubjectBase<Output, Failure>?
     var downstream: AnySubscriber<Output, Failure>?
     var demand: Subscribers.Demand = .none
-    let lock = NSRecursiveLock()
+    let lock = _RecursiveLock()
 
     init(_ subject: _SubjectBase<Output, Failure>, _ s: AnySubscriber<Output, Failure>) {
         self.subject = subject
@@ -230,7 +230,7 @@ public class _SubjectBase<Output, Failure: Error> {
     var conduits: [_SubjectConduit<Output, Failure>] = []
     var completion: Subscribers.Completion<Failure>?
     var upstream: [Subscription] = []
-    let lock = NSRecursiveLock()
+    let lock = _RecursiveLock()
 
     func attach<S: Subscriber>(_ subscriber: S) where S.Input == Output, S.Failure == Failure {
         lock.lock()
@@ -284,6 +284,8 @@ public final class PassthroughSubject<Output, Failure: Error>: _SubjectBase<Outp
     public override init() {}
 
     public func send(_ value: Output) { broadcast(value) }
+    public override func send(completion: Subscribers.Completion<Failure>) { super.send(completion: completion) }
+    public override func send(subscription: Subscription) { super.send(subscription: subscription) }
 
     public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
         attach(subscriber)
@@ -312,6 +314,8 @@ public final class CurrentValueSubject<Output, Failure: Error>: _SubjectBase<Out
         lock.unlock()
         broadcast(value)
     }
+    public override func send(completion: Subscribers.Completion<Failure>) { super.send(completion: completion) }
+    public override func send(subscription: Subscription) { super.send(subscription: subscription) }
 
     public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
         attach(subscriber)
@@ -370,22 +374,46 @@ public struct AnySubscriber<Input, Failure: Error>: Subscriber, CustomStringConv
     public func receive(completion: Subscribers.Completion<Failure>) { onCompletion(completion) }
 }
 
-/// Any publisher of an output and failure.
-public struct AnyPublisher<Output, Failure: Error>: Publisher, CustomStringConvertible {
-    private let subscribe: (AnySubscriber<Output, Failure>) -> Void
+/// Any publisher of an output and failure. As on a Mac it is one reference
+/// to a box (freemac 1.280): apps keep it in their own stored properties,
+/// laid out as one word.
+@frozen public struct AnyPublisher<Output, Failure: Error>: Publisher, CustomStringConvertible {
+    @usableFromInline internal let box: PublisherBoxBase<Output, Failure>
 
-    public init<P: Publisher>(_ publisher: P) where P.Output == Output, P.Failure == Failure {
-        if let any = publisher as? AnyPublisher<Output, Failure> {
-            self = any
-            return
+    @inlinable public init<P: Publisher>(_ publisher: P) where P.Output == Output, P.Failure == Failure {
+        if let erased = publisher as? AnyPublisher<Output, Failure> {
+            box = erased.box
+        } else {
+            box = PublisherBox(base: publisher)
         }
-        subscribe = { publisher.receive(subscriber: $0) }
     }
 
     public var description: String { "AnyPublisher" }
 
-    public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
-        subscribe(AnySubscriber(subscriber))
+    @inlinable public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
+        box.receive(subscriber: subscriber)
+    }
+}
+
+/// The class an AnyPublisher's box is, whatever publisher it holds.
+@usableFromInline internal class PublisherBoxBase<Output, Failure: Error>: Publisher {
+    @usableFromInline internal init() {}
+    @usableFromInline internal func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
+        fatalError("PublisherBoxBase.receive is abstract")
+    }
+}
+
+/// The box that holds one publisher.
+@usableFromInline internal final class PublisherBox<PublisherType: Publisher>:
+    PublisherBoxBase<PublisherType.Output, PublisherType.Failure> {
+    @usableFromInline internal let base: PublisherType
+    @usableFromInline internal init(base: PublisherType) {
+        self.base = base
+        super.init()
+    }
+    @inlinable override internal func receive<S: Subscriber>(subscriber: S)
+        where S.Input == PublisherType.Output, S.Failure == PublisherType.Failure {
+        base.receive(subscriber: subscriber)
     }
 }
 
@@ -401,7 +429,7 @@ extension Subscribers {
         public let receiveValue: (Input) -> Void
         public let receiveCompletion: (Subscribers.Completion<Failure>) -> Void
         private var subscription: Subscription?
-        private let lock = NSLock()
+        private let lock = _Lock()
 
         public init(receiveCompletion: @escaping (Subscribers.Completion<Failure>) -> Void,
                     receiveValue: @escaping (Input) -> Void) {

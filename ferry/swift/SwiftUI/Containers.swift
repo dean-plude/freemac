@@ -33,8 +33,16 @@ extension GroupBox where Label == Text {
 }
 
 /// A VStack whose views Apple's SwiftUI makes as they scroll into sight;
-/// Ferry makes them all.
-public typealias LazyVStack = VStack
+/// Ferry makes them all, as a VStack does.
+public struct LazyVStack<Content: View>: View, _PrimitiveView {
+    public typealias Body = Never
+    let stack: VStack<Content>
+    public init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil,
+                pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> Content) {
+        stack = VStack(alignment: alignment, spacing: spacing, content: content)
+    }
+    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(stack, at: 0) }
+}
 /// An HStack whose views are made as they scroll into sight.
 public typealias LazyHStack = HStack
 
@@ -92,10 +100,10 @@ public struct LazyVGrid<Content: View>: View, _PrimitiveView {
                 return RNode(.frame(width: nil, height: nil, minWidth: nil, maxWidth: .infinity, minHeight: nil,
                                     maxHeight: nil, alignment: Alignment(horizontal: alignment, vertical: .center)), children: [cell])
             }
-            rows.append(RNode(.stack(.horizontal, columns.first?.spacing ?? Layout.defaultSpacing, alignment: 0), children: row))
+            rows.append(RNode(.stack(.horizontal, columns.first?.spacing ?? _LayoutEngine.defaultSpacing, alignment: 0), children: row))
             i += n
         }
-        return RNode(.stack(.vertical, spacing ?? Layout.defaultSpacing, alignment: alignment.value), children: rows)
+        return RNode(.stack(.vertical, spacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.value), children: rows)
     }
 }
 
@@ -115,7 +123,7 @@ public struct Grid<Content: View>: View, _PrimitiveView {
         self.content = content()
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.vertical, verticalSpacing ?? Layout.defaultSpacing, alignment: alignment.h), children: [cx.resolve(content, at: 0)])
+        RNode(.stack(.vertical, verticalSpacing ?? _LayoutEngine.defaultSpacing, alignment: alignment.h), children: [cx.resolve(content, at: 0)])
     }
 }
 
@@ -125,7 +133,7 @@ public struct GridRow<Content: View>: View, _PrimitiveView {
     let content: Content
     public init(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> Content) { self.content = content() }
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.horizontal, Layout.defaultSpacing, alignment: 0), children: [cx.resolve(content, at: 0)])
+        RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [cx.resolve(content, at: 0)])
     }
 }
 
@@ -232,13 +240,6 @@ extension View {
     @inlinable public func onHover(perform action: @escaping (Bool) -> Void) -> some View {
         modifier(_HoverRegionModifier(callback: action))
     }
-    public func contentShape<S>(_ shape: S) -> some View { self }
-    public func accessibilityLabel(_ label: String) -> some View { self }
-    public func accessibilityLabel(_ label: Text) -> some View { self }
-    public func accessibilityIdentifier(_ id: String) -> some View { self }
-    public func truncationMode(_ mode: Text.TruncationMode) -> some View { self }
-    public func allowsHitTesting(_ enabled: Bool) -> some View { self }
-    public func zIndex(_ value: Double) -> some View { self }
 }
 
 /// Calls back when the pointer comes over a view, or leaves it; taken, not
@@ -257,27 +258,67 @@ extension Text {
 // ---- focus: kept, not yet given to the views
 
 /// Which view has the keyboard focus. Ferry keeps the value it is given;
-/// it doesn't yet move AppKit's focus to match, or follow it.
-@propertyWrapper
-public struct FocusState<Value: Hashable>: DynamicProperty {
-    final class Box { var value: Value; init(_ v: Value) { value = v } }
-    let box: Box
-    public init() where Value == Bool { box = Box(false) }
-    public init<T: Hashable>() where Value == T? { box = Box(nil) }
-    public var wrappedValue: Value {
-        get { box.value }
-        nonmutating set { box.value = newValue }
-    }
-    public var projectedValue: Binding { Binding(box: box) }
+/// it doesn't yet move AppKit's focus to match, or follow it. Laid out as
+/// a Mac's is (freemac 1.280): the value, where it is kept once the view
+/// is in place, and the value it goes back to, as an app copies it.
+@frozen @propertyWrapper
+public struct FocusState<Value: Hashable>: DynamicProperty, _AttachableProperty {
+    @usableFromInline var value: Value
+    @usableFromInline var location: AnyLocation<Value>?
+    @usableFromInline var resetValue: Value
 
-    /// The focus state, passed to the views that may take focus.
-    public struct Binding {
-        let box: Box
-        public var wrappedValue: Value {
-            get { box.value }
-            nonmutating set { box.value = newValue }
+    public init() where Value == Bool {
+        value = false
+        location = nil
+        resetValue = false
+    }
+    public init<T: Hashable>() where Value == T? {
+        value = nil
+        location = nil
+        resetValue = nil
+    }
+
+    var _kept: _FocusLocation<Value> {
+        if let l = location { return unsafeDowncast(l, to: _FocusLocation<Value>.self) }
+        return _FocusLocation(value)
+    }
+
+    public var wrappedValue: Value {
+        get { location?.get() ?? value }
+        nonmutating set { location?.set(newValue) }
+    }
+    public var projectedValue: Binding { Binding(location: _kept) }
+
+    mutating func _attach(to slot: Slot, key: Int, cx: ResolveContext) {
+        if let kept = slot.values[key] as? _FocusLocation<Value> {
+            location = kept
+        } else {
+            let loc = _FocusLocation(value)
+            slot.values[key] = loc
+            location = loc
         }
     }
+
+    /// The focus state, passed to the views that may take focus.
+    /// Laid out as a Mac's: it wraps a SwiftUI binding, which apps copy
+    /// field by field (freemac 1.280).
+    @frozen public struct Binding {
+        @usableFromInline let binding: SwiftUI.Binding<Value>
+        init(location: _FocusLocation<Value>) { binding = SwiftUI.Binding(_location: location) }
+        public var wrappedValue: Value {
+            get { binding.location.get() }
+            nonmutating set { binding.location.set(newValue) }
+        }
+        public var projectedValue: FocusState<Value>.Binding { self }
+    }
+}
+
+/// Where a focus state's value is kept.
+final class _FocusLocation<Value>: AnyLocation<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+    override func get() -> Value { value }
+    override func set(_ v: Value) { value = v }
 }
 
 extension View {

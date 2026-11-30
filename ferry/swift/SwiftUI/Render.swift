@@ -42,7 +42,7 @@ final class RNode {
         case color(Color)
         case image(String)
         case stack(Axis2, CGFloat, alignment: Int)    // alignment: -1 leading/top, 0 center, 1 trailing/bottom
-        case zstack
+        case zstack(Alignment)
         case scroll
         case padding(NSEdgeInsets)
         case frame(width: CGFloat?, height: CGFloat?, minWidth: CGFloat?, maxWidth: CGFloat?,
@@ -69,6 +69,8 @@ final class RNode {
     var keyModifiers: NSEvent.ModifierFlags = []
     var controlSize: ControlSize = .regular
     var wide = false                    // a button or picker that takes the width it's given
+    var alpha: CGFloat = 1              // how see-through it is drawn (freemac 1.280)
+    var preferences: [ObjectIdentifier: Any] = [:]   // values it passes up to its containers
 
     init(_ kind: Kind, children: [RNode] = []) {
         self.kind = kind
@@ -136,6 +138,8 @@ final class ResolveContext {
         if let p = view as? _PrimitiveView {
             node = p._resolve(cx)
         } else if let r = view as? any NSViewRepresentable {
+            node = r._hostedNode(cx)
+        } else if let r = view as? any NSViewControllerRepresentable {
             node = r._hostedNode(cx)
         } else {
             node = cx.resolveBody(of: view)
@@ -278,15 +282,16 @@ final class HostCore {
     func fittingSize(_ proposal: CGSize?) -> CGSize {
         if tree == nil, container != nil { update() }
         guard let tree else { return .zero }
-        return Layout.size(tree, Proposal(proposal?.width, proposal?.height))
+        return _LayoutEngine.size(tree, Proposal(proposal?.width, proposal?.height))
     }
 
     func layout() {
         guard let container, let tree else { return }
         let bounds = container.bounds
-        let size = Layout.size(tree, Proposal(bounds.width, bounds.height))
+        let size = _LayoutEngine.size(tree, Proposal(bounds.width, bounds.height))
         let origin = CGPoint(x: max(0, (bounds.width - size.width) / 2), y: max(0, (bounds.height - size.height) / 2))
-        Layout.place(tree, CGRect(origin: origin, size: size))
+        _LayoutEngine.place(tree, CGRect(origin: origin, size: size))
+        if _traceDump { _dumpTree(tree, 0) }
     }
 
     // ---- views for nodes
@@ -459,6 +464,7 @@ final class HostCore {
             used.insert(views.first(where: { $0.value === v })?.key ?? p)
             if let c = v as? NSControl { c.isEnabled = n.enabled }
             if let h = n.help { v.toolTip = h }
+            if v.alphaValue != n.alpha { v.alphaValue = n.alpha }
             order.append(v)
         }
         for c in n.children { reconcile(c, used: &used, order: &order) }
@@ -489,4 +495,17 @@ final class Scheduler: NSObject {
         queue = []
         for f in q { f() }
     }
+}
+
+// FERRY_SWIFTUI_DUMP=1: each hosting view's resolved tree and where its
+// views landed, for finding where an app's layout went (freemac 1.280)
+nonisolated(unsafe) let _traceDump = getenv("FERRY_SWIFTUI_DUMP") != nil
+func _dumpTree(_ n: RNode, _ d: Int) {
+    let k = String(describing: n.kind).prefix(260).replacingOccurrences(of: "\n", with: " ")
+    let f = n.view.map { v -> String in
+        let r = v.superview != nil ? v.convert(v.bounds, to: nil) : v.frame
+        return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))"
+    } ?? "-"
+    fputs(String(repeating: "  ", count: d) + "\(k) [\(f)]\n", stderr)
+    for c in n.children { _dumpTree(c, d + 1) }
 }

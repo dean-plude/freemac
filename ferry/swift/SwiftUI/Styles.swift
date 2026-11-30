@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Styles an app writes for its own controls (freemac 1.280): a button,
+// toggle, label or control group style of the app's own, which makes the
+// control's body from a configuration, as on a Mac; and the built-in
+// styles a Mac's SwiftUI names, which Ferry takes and draws its own way.
+// Written from Apple's public SwiftUI documentation and OpenSwiftUI (MIT).
+
+import AppKit
+
+// ---- buttons
+
+/// A style of the app's own that draws a button from its label.
+public protocol ButtonStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = ButtonStyleConfiguration
+}
+
+/// What a button style is given: the button's label, and whether it is pressed.
+public struct ButtonStyleConfiguration {
+    /// The button's label, as a view.
+    public struct Label: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        init(_ view: AnyView) { self.view = view }
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public let role: ButtonRole?
+    public let label: Label
+    public let isPressed: Bool
+}
+
+struct _CustomButtonStyleKey: EnvironmentKey {
+    static var defaultValue: ((ButtonStyleConfiguration) -> AnyView)? { nil }
+}
+
+// ---- toggles
+
+/// A style that draws a toggle from its label and whether it is on.
+public protocol ToggleStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = ToggleStyleConfiguration
+}
+
+/// What a toggle style is given.
+public struct ToggleStyleConfiguration {
+    public struct Label: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        init(_ view: AnyView) { self.view = view }
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public let label: Label
+    @Binding public var isOn: Bool
+    public var isMixed: Bool { false }
+    init(label: Label, isOn: Binding<Bool>) {
+        self.label = label
+        self._isOn = isOn
+    }
+}
+
+struct _CustomToggleStyleKey: EnvironmentKey {
+    static var defaultValue: ((ToggleStyleConfiguration) -> AnyView)? { nil }
+}
+
+/// The styles Ferry draws itself; a toggle given one is drawn as Ferry's own.
+protocol _BuiltinToggleStyle {}
+
+/// A built-in style's body: the toggle as Ferry draws it.
+public struct _BuiltinToggleBody: View, _PrimitiveView {
+    public typealias Body = Never
+    let configuration: ToggleStyleConfiguration
+    let style: String
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        var env = cx.environment
+        env[_CustomToggleStyleKey.self] = nil
+        env[_ToggleStyleKey.self] = style
+        return cx.child("toggle").resolve(Toggle(isOn: configuration.$isOn) { configuration.label }._environment { $0 = env })
+    }
+}
+
+extension DefaultToggleStyle {
+    public func makeBody(configuration: Configuration) -> some View { _BuiltinToggleBody(configuration: configuration, style: "") }
+}
+extension SwitchToggleStyle {
+    public func makeBody(configuration: Configuration) -> some View { _BuiltinToggleBody(configuration: configuration, style: "switch") }
+}
+extension CheckboxToggleStyle {
+    public func makeBody(configuration: Configuration) -> some View { _BuiltinToggleBody(configuration: configuration, style: "") }
+}
+extension ButtonToggleStyle {
+    public func makeBody(configuration: Configuration) -> some View { _BuiltinToggleBody(configuration: configuration, style: "") }
+}
+
+// ---- labels
+
+/// A style that lays out a label's title and icon.
+public protocol LabelStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = LabelStyleConfiguration
+}
+
+public struct LabelStyleConfiguration {
+    public struct Title: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        init(_ view: AnyView) { self.view = view }
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public struct Icon: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        init(_ view: AnyView) { self.view = view }
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public var title: Title
+    public var icon: Icon
+}
+
+struct _LabelStyleKey: EnvironmentKey { static let defaultValue = "" }
+struct _CustomLabelStyleKey: EnvironmentKey {
+    static var defaultValue: ((LabelStyleConfiguration) -> AnyView)? { nil }
+}
+protocol _BuiltinLabelStyle { var _name: String { get } }
+
+public struct DefaultLabelStyle: LabelStyle, _BuiltinLabelStyle {
+    public init() {}
+    var _name: String { "" }
+    public func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; configuration.title }
+    }
+}
+public struct IconOnlyLabelStyle: LabelStyle, _BuiltinLabelStyle {
+    public init() {}
+    var _name: String { "iconOnly" }
+    public func makeBody(configuration: Configuration) -> some View { configuration.icon }
+}
+public struct TitleOnlyLabelStyle: LabelStyle, _BuiltinLabelStyle {
+    public init() {}
+    var _name: String { "titleOnly" }
+    public func makeBody(configuration: Configuration) -> some View { configuration.title }
+}
+public struct TitleAndIconLabelStyle: LabelStyle, _BuiltinLabelStyle {
+    public init() {}
+    var _name: String { "" }
+    public func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; configuration.title }
+    }
+}
+extension LabelStyle where Self == DefaultLabelStyle {
+    @_alwaysEmitIntoClient public static var automatic: DefaultLabelStyle { DefaultLabelStyle() }
+}
+extension LabelStyle where Self == IconOnlyLabelStyle {
+    @_alwaysEmitIntoClient public static var iconOnly: IconOnlyLabelStyle { IconOnlyLabelStyle() }
+}
+extension LabelStyle where Self == TitleOnlyLabelStyle {
+    @_alwaysEmitIntoClient public static var titleOnly: TitleOnlyLabelStyle { TitleOnlyLabelStyle() }
+}
+extension LabelStyle where Self == TitleAndIconLabelStyle {
+    @_alwaysEmitIntoClient public static var titleAndIcon: TitleAndIconLabelStyle { TitleAndIconLabelStyle() }
+}
+
+// ---- control groups
+
+/// Controls shown together, as one bordered group.
+public struct ControlGroup<Content: View>: View, _PrimitiveView {
+    public typealias Body = Never
+    let content: Content
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        if let custom = cx.environment[_CustomControlGroupStyleKey.self] {
+            let config = ControlGroupStyleConfiguration(content: .init(AnyView(content)))
+            return cx.child("style").resolve(custom(config))
+        }
+        return RNode(.stack(.horizontal, 0, alignment: 0), children: [cx.resolve(content, at: 0)])
+    }
+}
+
+public protocol ControlGroupStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = ControlGroupStyleConfiguration
+}
+
+public struct ControlGroupStyleConfiguration {
+    public struct Content: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        init(_ view: AnyView) { self.view = view }
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public let content: Content
+}
+
+struct _CustomControlGroupStyleKey: EnvironmentKey {
+    static var defaultValue: ((ControlGroupStyleConfiguration) -> AnyView)? { nil }
+}
+protocol _BuiltinControlGroupStyle {}
+
+public struct AutomaticControlGroupStyle: ControlGroupStyle, _BuiltinControlGroupStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { HStack(spacing: 0) { configuration.content } }
+}
+public struct NavigationControlGroupStyle: ControlGroupStyle, _BuiltinControlGroupStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { HStack(spacing: 0) { configuration.content } }
+}
+extension ControlGroupStyle where Self == AutomaticControlGroupStyle {
+    @_alwaysEmitIntoClient public static var automatic: AutomaticControlGroupStyle { AutomaticControlGroupStyle() }
+}
+extension ControlGroupStyle where Self == NavigationControlGroupStyle {
+    @_alwaysEmitIntoClient public static var navigation: NavigationControlGroupStyle { NavigationControlGroupStyle() }
+}
+
+// ---- progress views, menus and forms: taken, and drawn Ferry's way
+
+public protocol ProgressViewStyle {}
+struct _ProgressViewStyleKey: EnvironmentKey { static let defaultValue = "" }
+public struct DefaultProgressViewStyle: ProgressViewStyle { public init() {} }
+public struct LinearProgressViewStyle: ProgressViewStyle { public init() {} }
+public struct CircularProgressViewStyle: ProgressViewStyle { public init() {} }
+extension ProgressViewStyle where Self == DefaultProgressViewStyle {
+    @_alwaysEmitIntoClient public static var automatic: DefaultProgressViewStyle { DefaultProgressViewStyle() }
+}
+extension ProgressViewStyle where Self == LinearProgressViewStyle {
+    @_alwaysEmitIntoClient public static var linear: LinearProgressViewStyle { LinearProgressViewStyle() }
+}
+extension ProgressViewStyle where Self == CircularProgressViewStyle {
+    @_alwaysEmitIntoClient public static var circular: CircularProgressViewStyle { CircularProgressViewStyle() }
+}
+
+public protocol MenuStyle {}
+public struct DefaultMenuStyle: MenuStyle { public init() {} }
+public struct ButtonMenuStyle: MenuStyle { public init() {} }
+public struct BorderlessButtonMenuStyle: MenuStyle { public init() {} }
+extension MenuStyle where Self == DefaultMenuStyle {
+    @_alwaysEmitIntoClient public static var automatic: DefaultMenuStyle { DefaultMenuStyle() }
+}
+extension MenuStyle where Self == ButtonMenuStyle {
+    @_alwaysEmitIntoClient public static var button: ButtonMenuStyle { ButtonMenuStyle() }
+}
+extension MenuStyle where Self == BorderlessButtonMenuStyle {
+    @_alwaysEmitIntoClient public static var borderlessButton: BorderlessButtonMenuStyle { BorderlessButtonMenuStyle() }
+}
+
+public protocol FormStyle {}
+public struct AutomaticFormStyle: FormStyle { public init() {} }
+public struct ColumnsFormStyle: FormStyle { public init() {} }
+public struct GroupedFormStyle: FormStyle { public init() {} }
+extension FormStyle where Self == AutomaticFormStyle {
+    public static var automatic: AutomaticFormStyle { AutomaticFormStyle() }
+}
+extension FormStyle where Self == ColumnsFormStyle {
+    public static var columns: ColumnsFormStyle { ColumnsFormStyle() }
+}
+extension FormStyle where Self == GroupedFormStyle {
+    public static var grouped: GroupedFormStyle { GroupedFormStyle() }
+}
+
+// ---- the modifiers that set them
+
+extension View {
+    public func labelStyle<S: LabelStyle>(_ style: S) -> some View {
+        _environment {
+            if let b = style as? _BuiltinLabelStyle {
+                $0[_LabelStyleKey.self] = b._name
+                $0[_CustomLabelStyleKey.self] = nil
+            } else {
+                $0[_CustomLabelStyleKey.self] = {
+                    AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomLabelStyleKey.self] = nil })
+                }
+            }
+        }
+    }
+    public func controlGroupStyle<S: ControlGroupStyle>(_ style: S) -> some View {
+        _environment {
+            if style is _BuiltinControlGroupStyle { $0[_CustomControlGroupStyleKey.self] = nil }
+            else {
+                $0[_CustomControlGroupStyleKey.self] = {
+                    AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomControlGroupStyleKey.self] = nil })
+                }
+            }
+        }
+    }
+    public func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View {
+        _environment { $0[_ProgressViewStyleKey.self] = style is CircularProgressViewStyle ? "circular" : "" }
+    }
+    public func menuStyle<S: MenuStyle>(_ style: S) -> some View { self }
+    public func formStyle<S: FormStyle>(_ style: S) -> some View { self }
+}

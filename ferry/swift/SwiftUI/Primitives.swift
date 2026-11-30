@@ -5,6 +5,7 @@
 // into an RNode (Render.swift), which becomes an AppKit control.
 
 import AppKit
+import CoreText
 
 // ---- fonts, colors, alignment -----------------------------------------------------------
 
@@ -74,9 +75,23 @@ struct _FontSpec: Hashable {
     public static let caption = Font(size: 10, weight: .regular)
     public static let caption2 = Font(size: 10, weight: .regular)
 
+    @_disfavoredOverload
     public static func system(size: CGFloat, weight: Weight = .regular, design: Design = .default) -> Font {
         Font(size: size, weight: weight, design: design)
     }
+    public static func system(size: CGFloat, weight: Weight? = nil, design: Design? = nil) -> Font {
+        Font(size: size, weight: weight ?? .regular, design: design ?? .default)
+    }
+    public static func system(_ style: TextStyle, design: Design? = nil, weight: Weight? = nil) -> Font {
+        var f = system(style, design: design ?? .default)
+        if let weight { f.weight = weight }
+        return f
+    }
+    /// A font made from a Core Text font: Ferry keeps its size.
+    public init(_ font: CTFont) {
+        self.init(size: CTFontGetSize(font), weight: .regular)
+    }
+    @_disfavoredOverload
     public static func system(_ style: TextStyle, design: Design = .default) -> Font {
         var f: Font
         switch style {
@@ -135,7 +150,6 @@ struct _FontSpec: Hashable {
         self.init(kind: .rgb(red, green, blue, opacity))
     }
     public init(white: Double, opacity: Double = 1) { self.init(kind: .rgb(white, white, white, opacity)) }
-    public init(_ name: String) { self.init(kind: .named(name)) }
     public init(nsColor: NSColor) { self.init(kind: .ns(nsColor)) }
     init(named: String) { self.init(kind: .named(named)) }
 
@@ -161,7 +175,9 @@ struct _FontSpec: Hashable {
 
     public func opacity(_ o: Double) -> Color {
         if case .rgb(let r, let g, let b, let a) = kind { return Color(red: r, green: g, blue: b, opacity: a * o) }
-        return self
+        // a named or AppKit color keeps adapting to light and dark, at a fraction of its alpha
+        let c = nsColor
+        return Color(nsColor: c.withAlphaComponent(c.alphaComponent * CGFloat(o)))
     }
 
     var nsColor: NSColor {
@@ -450,6 +466,12 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
     @inlinable public init(verbatim content: String) { storage = .verbatim(content) }
     public init(_ s: String) { storage = .verbatim(s) }
     public init<S: StringProtocol>(_ s: S) { storage = .verbatim(String(s)) }
+    /// Text with styled runs: Ferry draws its characters.
+    public init(_ attributedContent: AttributedString) { storage = .verbatim(String(attributedContent)) }
+    /// A value put into words by a format style.
+    public init<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String {
+        storage = .verbatim(format.format(input))
+    }
     /// The text a key gives in a strings table of the bundle (the main
     /// one unless another is given), or the key itself.
     public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil) {
@@ -484,8 +506,15 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
     func adding(_ m: Modifier) -> Text { var t = self; t.modifiers.append(m); return t }
     public func font(_ f: Font?) -> Text { adding(.font(f)) }
     public func bold() -> Text { adding(.weight(.bold)) }
+    public func bold(_ isActive: Bool) -> Text { isActive ? bold() : self }
     public func fontWeight(_ w: Font.Weight?) -> Text { adding(.weight(w)) }
+    public func fontDesign(_ design: Font.Design?) -> Text { self }
     public func italic() -> Text { adding(.italic) }
+    public func italic(_ isActive: Bool) -> Text { isActive ? italic() : self }
+    public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
+    public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
+    public func accessibilityLabel(_ label: LocalizedStringKey) -> Text { self }
+    public func accessibilityLabel(_ label: Text) -> Text { self }
     public func monospacedDigit() -> Text { self }
     public func foregroundColor(_ c: Color?) -> Text { adding(.color(c)) }
 
@@ -510,13 +539,45 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
     @usableFromInline let provider: AnyImageProviderBox
     var name: String { provider.name }
     public init(systemName: String) { provider = AnyImageProviderBox(systemName) }
-    public init(_ name: String) { provider = AnyImageProviderBox(name) }
+    public init(_ name: String, bundle: Bundle? = nil) {
+        provider = AnyImageProviderBox(name, picture: (bundle ?? Bundle.main).image(forResource: NSImage.Name(name)) ?? NSImage(named: NSImage.Name(name)))
+    }
+    public init(nsImage: NSImage) { provider = AnyImageProviderBox("", picture: nsImage) }
+    public init(_ cgImage: CGImage, scale: CGFloat, orientation: Orientation = .up, label: Text) {
+        provider = AnyImageProviderBox("", picture: NSImage(cgImage: cgImage, size: .zero))
+    }
+    init(provider: AnyImageProviderBox) { self.provider = provider }
 
     var _title: String { "" }
 
-    public func resizable() -> Image { self }
-    public func renderingMode(_ m: Any?) -> Image { self }
-    public func imageScale(_ s: Any?) -> Image { self }
+    /// How big a symbol is drawn beside text.
+    public enum Scale: Hashable, Sendable { case small, medium, large }
+    /// How a resizable image fills its room.
+    public enum ResizingMode: Hashable, Sendable { case tile, stretch }
+    /// Whether an image is drawn in its own colours or as a shape in the foreground colour.
+    public enum TemplateRenderingMode: Hashable, Sendable { case template, original }
+    /// How an image is smoothed when it is scaled.
+    public enum Interpolation: Hashable, Sendable { case none, low, medium, high }
+    @frozen public enum Orientation: UInt8, CaseIterable, Hashable {
+        case up, upMirrored, down, downMirrored, left, leftMirrored, right, rightMirrored
+    }
+
+    func with(_ f: (AnyImageProviderBox) -> Void) -> Image {
+        let b = AnyImageProviderBox(provider.name, picture: provider.picture)
+        b.resizable = provider.resizable
+        b.template = provider.template
+        f(b)
+        return Image(provider: b)
+    }
+    public func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: ResizingMode = .stretch) -> Image {
+        with { $0.resizable = true }
+    }
+    public func renderingMode(_ renderingMode: TemplateRenderingMode?) -> Image {
+        with { $0.template = renderingMode == .template }
+    }
+    public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Image { self }
+    public func interpolation(_ interpolation: Interpolation) -> Image { self }
+    public func antialiased(_ isAntialiased: Bool) -> Image { self }
 
     static func glyph(_ name: String) -> String {
         let map: [String: String] = [
@@ -529,17 +590,54 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
             "info.circle": "\u{24D8}", "exclamationmark.triangle": "\u{26A0}", "magnifyingglass": "\u{2315}",
             "pencil": "\u{270E}", "doc": "\u{25A4}", "folder": "\u{25A3}", "bolt": "\u{26A1}",
             "sun.max": "\u{2600}", "moon": "\u{263E}", "cloud": "\u{2601}", "bell": "\u{237E}",
+            "plus.square": "\u{229E}", "plus.circle": "\u{2295}", "minus.circle": "\u{2296}",
+            "xmark.circle": "\u{2297}", "checkmark.circle": "\u{2713}", "questionmark.circle": "?",
+            "square.and.arrow.down": "\u{21E9}", "square.and.arrow.up": "\u{21E7}",
+            "play": "\u{25B6}", "pause": "\u{23F8}", "stop": "\u{25A0}", "house": "\u{2302}",
+            "ellipsis": "\u{2026}", "line.3.horizontal": "\u{2630}", "list.bullet": "\u{2630}",
+            "arrow.clockwise": "\u{21BB}", "arrow.counterclockwise": "\u{21BA}",
+            "chevron.up": "\u{02C4}", "chevron.down": "\u{02C5}", "sidebar.left": "\u{25E7}",
+            "sidebar.right": "\u{25E8}", "lock": "\u{26BF}", "person": "\u{263A}", "tag": "\u{2302}",
+            "clock": "\u{25F7}", "calendar": "\u{25A6}", "terminal": "\u{2318}", "command": "\u{2318}",
+            "keyboard": "\u{2328}", "printer": "\u{2399}", "envelope": "\u{2709}", "flag": "\u{2691}",
+            "eye": "\u{25C9}", "hammer": "\u{2692}", "wrench": "\u{2692}", "globe": "\u{25CE}",
+            "photo": "\u{25A8}", "music.note": "\u{266A}", "paperclip": "\u{2702}",
+            "scissors": "\u{2702}", "bookmark": "\u{2691}", "book": "\u{25A4}", "text.alignleft": "\u{2261}",
         ]
-        return map[name] ?? ""
+        // a symbol's variants (".fill", ".circle", "...on.square") fall back to its nearest base name
+        var parts = name.split(separator: ".").map(String.init)
+        while !parts.isEmpty {
+            let key = parts.joined(separator: ".")
+            if let g = map[key] { return g }
+            if parts.last == "fill" || parts.last == "slash" { parts.removeLast(); continue }
+            parts.removeLast()
+        }
+        return ""
     }
 
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.image(name)) }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        guard let picture = provider.picture else { return RNode(.image(name)) }
+        let resizable = provider.resizable, template = provider.template
+        return RNode(.hosted(make: {
+            let v = NSImageView(image: picture) ?? NSImageView(frame: .zero)
+            v.imageScaling = resizable ? .scaleProportionallyUpOrDown : .scaleNone
+            return v
+        }, update: { v in
+            guard let v = v as? NSImageView else { return }
+            v.image = picture
+            picture.isTemplate = template
+        }))
+    }
 }
 
-/// An image's box: as on a Mac an image is one reference to one (freemac 1.279).
+/// An image's box: as on a Mac an image is one reference to one (freemac
+/// 1.279); a picture of its own, where it has one (freemac 1.280).
 @usableFromInline class AnyImageProviderBox {
     let name: String
-    init(_ name: String) { self.name = name }
+    let picture: NSImage?
+    var resizable = false
+    var template = false
+    init(_ name: String, picture: NSImage? = nil) { self.name = name; self.picture = picture }
 }
 
 /// A title with an icon.
@@ -553,13 +651,33 @@ public struct Label<Title: View, Icon: View>: View, _PrimitiveView, _TitleView {
     }
     var _title: String { titleOf(title) }
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.horizontal, 4, alignment: 0), children: [cx.resolve(icon, at: 0), cx.resolve(title, at: 1)])
+        if let custom = cx.environment[_CustomLabelStyleKey.self] {
+            let config = LabelStyleConfiguration(title: .init(AnyView(title)), icon: .init(AnyView(icon)))
+            return cx.child("style").resolve(custom(config))
+        }
+        switch cx.environment[_LabelStyleKey.self] {
+        case "iconOnly": return cx.resolve(icon, at: 0)
+        case "titleOnly": return cx.resolve(title, at: 1)
+        default:
+            return RNode(.stack(.horizontal, 4, alignment: 0), children: [cx.resolve(icon, at: 0), cx.resolve(title, at: 1)])
+        }
     }
 }
 
 extension Label where Title == Text, Icon == Image {
-    public init(_ title: String, systemImage: String) {
+    public init(_ titleKey: LocalizedStringKey, systemImage: String) {
+        self.init(title: { Text(titleKey) }, icon: { Image(systemName: systemImage) })
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, systemImage: String) {
         self.init(title: { Text(title) }, icon: { Image(systemName: systemImage) })
+    }
+    public init(_ titleKey: LocalizedStringKey, image name: String) {
+        self.init(title: { Text(titleKey) }, icon: { Image(name) })
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, image name: String) {
+        self.init(title: { Text(title) }, icon: { Image(name) })
     }
 }
 
@@ -570,16 +688,32 @@ public struct Button<Label: View>: View, _PrimitiveView {
     public typealias Body = Never
     let label: Label
     let action: () -> Void
+    let role: ButtonRole?
     public init(action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.action = action
         self.label = label()
+        role = nil
+    }
+    public init(role: ButtonRole?, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.action = action
+        self.label = label()
+        self.role = role
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
+        if let custom = cx.environment[_CustomButtonStyleKey.self] {
+            // the app's own style draws the button; a click anywhere on it presses it
+            let config = ButtonStyleConfiguration(role: role, label: .init(AnyView(label)), isPressed: false)
+            let body = cx.child("style").resolve(custom(config))
+            let area = RNode(.clickArea((label as? _TitleView)?._title ?? body.allText, action))
+            area.path = cx.path + "/click"
+            area.enabled = cx.environment.isEnabled
+            return RNode(.layered(primary: 0, alignment: .center), children: [body, area])
+        }
         var labelNode = cx.child("label").resolve(label)
         let title = (label as? _TitleView)?._title ?? labelNode.allText
         // a label of several views lays them out side by side, as a Mac's does
         if labelNode.flattened.count > 1 {
-            labelNode = RNode(.stack(.horizontal, Layout.defaultSpacing, alignment: 0), children: [labelNode])
+            labelNode = RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [labelNode])
         }
         switch cx.environment[_ButtonStyleKey.self] {
         case "plain", "borderless", "link":
@@ -592,18 +726,36 @@ public struct Button<Label: View>: View, _PrimitiveView {
             let n = RNode(.button(title, action))
             n.controlSize = cx.environment[_ControlSizeKey.self]
             // a label that takes the width it's given gives it to the button
-            n.wide = Layout.flexible(labelNode, .horizontal)
+            n.wide = _LayoutEngine.flexible(labelNode, .horizontal)
             return n
         }
     }
 }
 
 extension Button where Label == Text {
-    public init(_ title: String, action: @escaping () -> Void) {
-        self.init(action: action) { Text(title) }
+    public init(_ titleKey: LocalizedStringKey, action: @escaping () -> Void) {
+        self.init(action: action) { Text(titleKey) }
     }
+    @_disfavoredOverload
     public init<S: StringProtocol>(_ title: S, action: @escaping () -> Void) {
         self.init(action: action) { Text(title) }
+    }
+    public init(_ titleKey: LocalizedStringKey, role: ButtonRole?, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { Text(titleKey) }
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, role: ButtonRole?, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { Text(title) }
+    }
+}
+
+extension Button where Label == SwiftUI.Label<Text, Image> {
+    public init(_ titleKey: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) {
+        self.init(action: action) { SwiftUI.Label(titleKey, systemImage: systemImage) }
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, systemImage: String, action: @escaping () -> Void) {
+        self.init(action: action) { SwiftUI.Label(title, systemImage: systemImage) }
     }
 }
 
@@ -613,11 +765,6 @@ public struct ButtonRole: Hashable, Sendable {
     public static let cancel = ButtonRole(name: "cancel")
 }
 
-extension Button where Label == Text {
-    public init(_ title: String, role: ButtonRole?, action: @escaping () -> Void) {
-        self.init(action: action) { Text(title) }
-    }
-}
 
 /// A checkbox, on or off.
 public struct Toggle<Label: View>: View, _PrimitiveView {
@@ -629,18 +776,33 @@ public struct Toggle<Label: View>: View, _PrimitiveView {
         self.label = label()
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
+        if let custom = cx.environment[_CustomToggleStyleKey.self] {
+            let config = ToggleStyleConfiguration(label: .init(AnyView(label)), isOn: isOn)
+            return cx.child("style").resolve(custom(config))
+        }
         guard cx.environment[_ToggleStyleKey.self] == "switch" else { return RNode(.toggle(titleOf(label, in: cx), isOn)) }
         // the switch style: the label's views, and a switch after them (freemac 1.231)
         let labelNode = cx.child("label").resolve(label)
         let control = RNode(.switchToggle(labelNode.allText, isOn))
         control.path = cx.path + "/control"
-        return RNode(.stack(.horizontal, Layout.defaultSpacing, alignment: 0), children: [labelNode, control])
+        return RNode(.stack(.horizontal, _LayoutEngine.defaultSpacing, alignment: 0), children: [labelNode, control])
     }
 }
 
 extension Toggle where Label == Text {
-    public init(_ title: String, isOn: Binding<Bool>) {
+    public init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.init(isOn: isOn) { Text(titleKey) }
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, isOn: Binding<Bool>) {
         self.init(isOn: isOn) { Text(title) }
+    }
+}
+
+extension Toggle {
+    /// A toggle as a style draws it from its configuration.
+    public init(_ configuration: ToggleStyleConfiguration) where Label == ToggleStyleConfiguration.Label {
+        self.init(isOn: configuration.$isOn) { configuration.label }
     }
 }
 
@@ -811,6 +973,17 @@ extension Optional: _OptionalHashable where Wrapped: Hashable {
     var _wrappedHashable: AnyHashable? { map { AnyHashable($0) } }
 }
 
+extension Picker {
+    public init(selection: Binding<SelectionValue>, label: Label, @ViewBuilder content: () -> Content) {
+        self.title = titleOf(label)
+        self.selection = selection
+        self.content = content()
+    }
+    public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        self.init(selection: selection, label: label(), content: content)
+    }
+}
+
 extension Picker where Label == Text {
     public init<S: StringProtocol>(_ title: S, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {
         self.title = String(title)
@@ -828,17 +1001,38 @@ extension Picker where Label == Text {
 public struct ProgressView<Label: View, CurrentValueLabel: View>: View, _PrimitiveView {
     public typealias Body = Never
     let value: Double?
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.progress(value)) }
+    init(_value value: Double?) { self.value = value }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        let n = RNode(.progress(value))
+        if cx.environment[_ProgressViewStyleKey.self] == "circular" { n.controlSize = .small }
+        return n
+    }
+    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label,
+                                        @ViewBuilder currentValueLabel: () -> CurrentValueLabel) {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0) where Label == EmptyView, CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label) where CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<S: StringProtocol, V: BinaryFloatingPoint>(_ title: S, value: V?, total: V = 1.0)
+        where Label == Text, CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
+    public init<V: BinaryFloatingPoint>(_ titleKey: LocalizedStringKey, value: V?, total: V = 1.0)
+        where Label == Text, CurrentValueLabel == EmptyView {
+        self.init(_value: value.map { Double($0) / Double(total) })
+    }
 }
 
-extension ProgressView where Label == EmptyView, CurrentValueLabel == EmptyView {
-    public init() { value = nil }
-    public init<V: BinaryFloatingPoint>(value: V?, total: V = 1) {
-        self.value = value.map { Double($0) / Double(total) }
-    }
-    public init<V: BinaryFloatingPoint>(_ title: String, value: V?, total: V = 1) {
-        self.value = value.map { Double($0) / Double(total) }
-    }
+extension ProgressView where CurrentValueLabel == EmptyView {
+    public init() where Label == EmptyView { self.init(_value: nil) }
+    public init(@ViewBuilder label: () -> Label) { self.init(_value: nil) }
+    public init(_ titleKey: LocalizedStringKey) where Label == Text { self.init(_value: nil) }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S) where Label == Text { self.init(_value: nil) }
 }
 
 /// Room that grows along its stack.
@@ -884,7 +1078,8 @@ public struct List<SelectionValue: Hashable, Content: View>: View, _PrimitiveVie
     public typealias Body = Never
     let content: Content
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.vertical, 4, alignment: -1), children: [cx.resolve(content, at: 0)])
+        // a list fills the room it's given and scrolls, as on a Mac
+        RNode(.scroll, children: [RNode(.stack(.vertical, 4, alignment: -1), children: [cx.resolve(content, at: 0)])])
     }
 }
 
@@ -912,29 +1107,76 @@ public struct Form<Content: View>: View, _PrimitiveView {
     }
 }
 
-/// Views under a header, in a list or a form.
-public struct Section<Parent: View, Content: View, Footer: View>: View, _PrimitiveView {
-    public typealias Body = Never
-    let header: String?
+/// Views under a header, and over a footer, in a list or a form. As on a
+/// Mac its parts need not be views; it is a view when they are.
+public struct Section<Parent, Content, Footer> {
+    let header: Parent?
     let content: Content
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.section(header), children: [cx.resolve(content, at: 0)]) }
-}
-
-extension Section where Parent == Text, Footer == EmptyView {
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
-        header = title
-        self.content = content()
-    }
-    public init(header: Text, @ViewBuilder content: () -> Content) {
-        self.header = header.string
-        self.content = content()
+    let footer: Footer?
+    init(_header header: Parent?, content: Content, footer: Footer?) {
+        self.header = header
+        self.content = content
+        self.footer = footer
     }
 }
 
-extension Section where Parent == EmptyView, Footer == EmptyView {
+extension Section: View where Parent: View, Content: View, Footer: View {
+    public typealias Body = Never
+}
+
+extension Section: _PrimitiveView where Parent: View, Content: View, Footer: View {
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        var title: String? = nil
+        if let header {
+            if let t = header as? Text { title = t.string } else { title = cx.child("header").resolve(header).allText }
+            if title?.isEmpty == true { title = nil }
+        }
+        var children = [cx.resolve(content, at: 0)]
+        if let footer, !(footer is EmptyView) { children.append(cx.child("footer").resolve(footer)) }
+        return RNode(.section(title), children: children)
+    }
+}
+
+extension Section where Parent == Text, Content: View, Footer == EmptyView {
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(_header: Text(titleKey), content: content(), footer: nil)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
+        self.init(_header: Text(title), content: content(), footer: nil)
+    }
+}
+
+extension Section where Parent: View, Content: View, Footer == EmptyView {
+    public init(header: Parent, @ViewBuilder content: () -> Content) {
+        self.init(_header: header, content: content(), footer: nil)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) {
+        self.init(_header: header(), content: content(), footer: nil)
+    }
+}
+
+extension Section where Parent: View, Content: View, Footer: View {
+    public init(header: Parent, footer: Footer, @ViewBuilder content: () -> Content) {
+        self.init(_header: header, content: content(), footer: footer)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent, @ViewBuilder footer: () -> Footer) {
+        self.init(_header: header(), content: content(), footer: footer())
+    }
+}
+
+extension Section where Parent == EmptyView, Content: View, Footer == EmptyView {
     public init(@ViewBuilder content: () -> Content) {
-        header = nil
-        self.content = content()
+        self.init(_header: nil, content: content(), footer: nil)
+    }
+}
+
+extension Section where Parent == EmptyView, Content: View, Footer: View {
+    public init(footer: Footer, @ViewBuilder content: () -> Content) {
+        self.init(_header: nil, content: content(), footer: footer)
+    }
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(_header: nil, content: content(), footer: footer())
     }
 }
 
@@ -950,4 +1192,3 @@ public struct NavigationView<Content: View>: View, _PrimitiveView {
     }
 }
 
-public typealias NavigationStack = NavigationView

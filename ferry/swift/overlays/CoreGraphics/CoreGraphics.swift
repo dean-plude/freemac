@@ -244,3 +244,55 @@ extension CGMutablePath {
     }
     public func closeSubpath() { CGPathCloseSubpath(self) }
 }
+
+// ---- freemac 1.280 (CodeEdit): the Swift calls an editor's views draw with,
+// as Apple's documentation of CGContext, CGPath and CGColor gives them
+
+/// How a path's inside is worked out where it crosses itself.
+public enum CGPathFillRule: Int, Sendable {
+    case winding = 0
+    case evenOdd = 1
+}
+
+extension CGContext {
+    /// Where the next run of text is drawn.
+    public var textPosition: CGPoint {
+        get { CGContextGetTextPosition(self) }
+        set { CGContextSetTextPosition(self, newValue.x, newValue.y) }
+    }
+    public func fill(_ rects: [CGRect]) {
+        rects.withUnsafeBufferPointer { CGContextFillRects(self, $0.baseAddress!, $0.count) }
+    }
+    public func clip(to rects: [CGRect]) {
+        rects.withUnsafeBufferPointer { CGContextClipToRects(self, $0.baseAddress!, $0.count) }
+    }
+    public func clip(using rule: CGPathFillRule = .winding) {
+        if rule == .evenOdd { CGContextEOClip(self) } else { CGContextClip(self) }
+    }
+    public func fillPath(using rule: CGPathFillRule = .winding) {
+        if rule == .evenOdd { CGContextEOFillPath(self) } else { CGContextFillPath(self) }
+    }
+}
+
+extension CGColor {
+    /// The color's components, alpha last.
+    public var components: [CGFloat]? {
+        let n = CGColorGetNumberOfComponents(self)
+        guard n > 0, let p = CGColorGetComponents(self) else { return nil }
+        return Array(UnsafeBufferPointer(start: p, count: n))
+    }
+}
+
+extension CGMutablePath {
+    public func addPath(_ path: CGPath, transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddPath(self, &t, path)
+    }
+}
+
+extension CGPath {
+    /// Whether two paths overlap. Ferry compares their bounding boxes.
+    public func intersects(_ other: CGPath, using rule: CGPathFillRule = .winding) -> Bool {
+        CGPathGetPathBoundingBox(self).intersects(CGPathGetPathBoundingBox(other))
+    }
+}

@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// What views present and the commands they take (freemac 1.280): alerts,
+// confirmation dialogs, popovers, context menus, toolbars, search fields,
+// submit and copy commands, and text selection, with the names and
+// signatures Apple's SwiftUI documentation gives them. Alerts and dialogs
+// are shown as AppKit alerts; the rest are taken and, where Ferry has no
+// place for them yet, left out of the window.
+
+import AppKit
+
+// ---- text selection
+
+/// Whether a view's text can be selected.
+public protocol TextSelectability {
+    static var allowsSelection: Bool { get }
+}
+
+public struct EnabledTextSelectability: TextSelectability {
+    public init() {}
+    public static var allowsSelection: Bool { true }
+}
+
+public struct DisabledTextSelectability: TextSelectability {
+    public init() {}
+    public static var allowsSelection: Bool { false }
+}
+
+extension TextSelectability where Self == EnabledTextSelectability {
+    public static var enabled: EnabledTextSelectability { .init() }
+}
+
+extension TextSelectability where Self == DisabledTextSelectability {
+    public static var disabled: DisabledTextSelectability { .init() }
+}
+
+// ---- submitting
+
+/// Which fields' Return calls onSubmit's action.
+public struct SubmitTriggers: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static var text: SubmitTriggers { .init(rawValue: 1) }
+    public static var search: SubmitTriggers { .init(rawValue: 2) }
+}
+
+// ---- context menus
+
+/// A menu shown when a view is clicked with the right button.
+public struct ContextMenu<MenuItems: View> {
+    let menuItems: MenuItems
+    public init(@ViewBuilder menuItems: () -> MenuItems) { self.menuItems = menuItems() }
+}
+
+// ---- alerts
+
+/// An alert, the older way: a title, a message and up to two buttons.
+public struct Alert {
+    /// One of an alert's buttons.
+    public struct Button {
+        enum Style { case `default`, cancel, destructive }
+        let label: Text
+        let style: Style
+        let action: (() -> Void)?
+        public static func `default`(_ label: Text, action: (() -> Void)? = {}) -> Alert.Button {
+            Button(label: label, style: .default, action: action)
+        }
+        public static func cancel(_ label: Text, action: (() -> Void)? = {}) -> Alert.Button {
+            Button(label: label, style: .cancel, action: action)
+        }
+        public static func cancel(_ action: (() -> Void)? = {}) -> Alert.Button {
+            Button(label: Text("Cancel"), style: .cancel, action: action)
+        }
+        public static func destructive(_ label: Text, action: (() -> Void)? = {}) -> Alert.Button {
+            Button(label: label, style: .destructive, action: action)
+        }
+    }
+    let title: Text
+    let message: Text?
+    let buttons: [Button]
+    public init(title: Text, message: Text? = nil, dismissButton: Alert.Button? = nil) {
+        self.title = title
+        self.message = message
+        buttons = dismissButton.map { [$0] } ?? []
+    }
+    public init(title: Text, message: Text? = nil, primaryButton: Alert.Button, secondaryButton: Alert.Button) {
+        self.title = title
+        self.message = message
+        buttons = [primaryButton, secondaryButton]
+    }
+}
+
+/// Where an alert that is showing is kept, for its place.
+final class _AlertShown {
+    var alert: NSAlert?
+    weak var parent: NSWindow?
+}
+
+extension View {
+    /// Shows an AppKit alert while isPresented is true; its buttons are
+    /// worked out when it is shown.
+    func _alertNode(isPresented: Binding<Bool>, key: Int,
+                    content: @escaping (ResolveContext) -> (String, String, [(String, () -> Void)])) -> some View {
+        _wrap { n, cx in
+            let slot = cx.host.slot(cx.path)
+            let shown: _AlertShown
+            if let s = slot.values[key] as? _AlertShown { shown = s } else { shown = _AlertShown(); slot.values[key] = shown }
+            cx.host.visited.insert(cx.path)
+            let wanted = isPresented.wrappedValue
+            if wanted && shown.alert == nil {
+                let (title, text, found) = content(cx)
+                let host = cx.host
+                cx.host.appearHandlers.append {
+                    let alert = NSAlert()
+                    alert.messageText = title
+                    alert.informativeText = text
+                    let all = found.isEmpty ? [("OK", {})] : found
+                    for (t, _) in all { alert.addButton(withTitle: t) }
+                    shown.alert = alert
+                    let done: (NSApplication.ModalResponse) -> Void = { response in
+                        let i = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+                        shown.alert = nil
+                        isPresented.wrappedValue = false
+                        if i >= 0 && i < all.count { all[i].1() }
+                    }
+                    if let w = host.container?.window {
+                        shown.parent = w
+                        alert.beginSheetModal(for: w, completionHandler: done)
+                    } else {
+                        done(alert.runModal())
+                    }
+                }
+            } else if !wanted, let alert = shown.alert {
+                shown.alert = nil
+                if let w = shown.parent, let sheet = alert.window as NSWindow? { w.endSheet(sheet) }
+            }
+            return n
+        }
+    }
+
+    public func alert(isPresented: Binding<Bool>, content: () -> Alert) -> some View {
+        let a = content()
+        return _alertNode(isPresented: isPresented, key: -11) { _ in
+            (a.title.string, a.message?.string ?? "",
+             a.buttons.map { b in (b.label.string, { b.action?() }) })
+        }
+    }
+
+    public func alert<A: View, M: View, T>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>,
+                                           presenting data: T?,
+                                           @ViewBuilder actions: (T) -> A,
+                                           @ViewBuilder message: (T) -> M) -> some View {
+        let title = titleKey.resolved(table: nil, bundle: Bundle.main)
+        let actionsView = data.map { AnyView(actions($0)) }
+        let messageView = data.map { AnyView(message($0)) }
+        return _alertNode(isPresented: isPresented, key: -12) { cx in
+            let found = actionsView.map { _alertButtons(in: cx.child("actions").resolve($0)) } ?? []
+            let text = messageView.flatMap { cx.child("message").resolve($0).firstText } ?? ""
+            return (title, text, found)
+        }
+    }
+
+    /// A dialog of choices, shown as an alert with a button for each.
+    public func confirmationDialog<A: View, M: View>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>,
+                                                     titleVisibility: Visibility = .automatic,
+                                                     @ViewBuilder actions: () -> A,
+                                                     @ViewBuilder message: () -> M) -> some View {
+        let title = titleKey.resolved(table: nil, bundle: Bundle.main)
+        let actionsView = actions(), messageView = message()
+        return _alertNode(isPresented: isPresented, key: -13) { cx in
+            (title, cx.child("message").resolve(messageView).firstText ?? "",
+             _alertButtons(in: cx.child("actions").resolve(actionsView)))
+        }
+    }
+    public func confirmationDialog<A: View>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>,
+                                            titleVisibility: Visibility = .automatic,
+                                            @ViewBuilder actions: () -> A) -> some View {
+        confirmationDialog(titleKey, isPresented: isPresented, titleVisibility: titleVisibility,
+                           actions: actions, message: { EmptyView() })
+    }
+
+    // ---- menus, popovers, toolbars, search: taken, not shown yet
+
+    public func contextMenu<MenuItems: View>(@ViewBuilder menuItems: () -> MenuItems) -> some View {
+        _wrap { n, _ in n }
+    }
+    public func contextMenu<MenuItems: View>(_ contextMenu: ContextMenu<MenuItems>?) -> some View {
+        _wrap { n, _ in n }
+    }
+    public func contextMenu<I: Hashable, M: View>(forSelectionType itemType: I.Type = I.self,
+                                                  @ViewBuilder menu: @escaping (Set<I>) -> M,
+                                                  primaryAction: ((Set<I>) -> Void)? = nil) -> some View {
+        _wrap { n, _ in n }
+    }
+
+    public func popover<Content: View>(isPresented: Binding<Bool>,
+                                       attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+                                       arrowEdge: Edge = .top,
+                                       @ViewBuilder content: @escaping () -> Content) -> some View {
+        _wrap { n, _ in n }
+    }
+
+    public func toolbar<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        _wrap { n, _ in n }
+    }
+    public func toolbar<Content: ToolbarContent>(@ToolbarContentBuilder content: () -> Content) -> some View {
+        _wrap { n, _ in n }
+    }
+
+    /// A search field over the view, typing into text.
+    public func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic,
+                           prompt: LocalizedStringKey) -> some View {
+        let p = prompt.resolved(table: nil, bundle: Bundle.main)
+        return VStack(alignment: .leading, spacing: 6) {
+            TextField(p, text: text).padding(.horizontal, 8)
+            self
+        }
+    }
+    @_disfavoredOverload
+    public func searchable<S: StringProtocol>(text: Binding<String>, placement: SearchFieldPlacement = .automatic,
+                                              prompt: S) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(String(prompt), text: text).padding(.horizontal, 8)
+            self
+        }
+    }
+
+    public func onSubmit(of triggers: SubmitTriggers = .text, _ action: @escaping () -> Void) -> some View {
+        _wrap { n, _ in n }
+    }
+    public func onCopyCommand(perform payloadAction: (() -> [NSItemProvider])?) -> some View {
+        _wrap { n, _ in n }
+    }
+    public func onDeleteCommand(perform action: (() -> Void)?) -> some View {
+        _wrap { n, _ in n }
+    }
+    public func textSelection<S: TextSelectability>(_ selectability: S) -> some View {
+        _wrap { n, _ in n }
+    }
+    public func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
+                                   pressing: ((Bool) -> Void)? = nil,
+                                   perform action: @escaping () -> Void) -> some View {
+        _wrap { n, _ in n }
+    }
+}
+
+/// The buttons among an alert's actions.
+func _alertButtons(in n: RNode) -> [(String, () -> Void)] {
+    if case .button(let title, let action) = n.kind { return [(title, action)] }
+    if case .clickArea(let title, let action) = n.kind { return [(title, action)] }
+    return n.children.flatMap { _alertButtons(in: $0) }
+}
+
+// ---- anchors and popovers
+
+/// A value worked out in a view's own coordinates.
+public struct Anchor<Value> {
+    /// Where an anchor's value comes from.
+    public struct Source {
+        let _name: String
+    }
+}
+
+extension Anchor.Source where Value == CGRect {
+    public static var bounds: Anchor<CGRect>.Source { .init(_name: "bounds") }
+    public static func rect(_ r: CGRect) -> Anchor<CGRect>.Source { .init(_name: "rect") }
+}
+
+extension Anchor.Source where Value == CGPoint {
+    public static func point(_ p: CGPoint) -> Anchor<CGPoint>.Source { .init(_name: "point") }
+    public static func unitPoint(_ p: UnitPoint) -> Anchor<CGPoint>.Source { .init(_name: "unitPoint") }
+}
+
+/// What a popover points at.
+public enum PopoverAttachmentAnchor {
+    case rect(Anchor<CGRect>.Source)
+    case point(UnitPoint)
+}
+
+// ---- search
+
+/// Where a search field goes.
+public struct SearchFieldPlacement: Sendable {
+    let _raw: Int
+    public static var automatic: SearchFieldPlacement { .init(_raw: 0) }
+    public static var toolbar: SearchFieldPlacement { .init(_raw: 1) }
+    public static var sidebar: SearchFieldPlacement { .init(_raw: 2) }
+}
+
+// ---- toolbars
+
+/// What goes in a window's toolbar.
+public protocol ToolbarContent {
+    associatedtype Body: ToolbarContent
+    @ToolbarContentBuilder var body: Body { get }
+}
+
+extension ToolbarContent where Body == Never {
+    public var body: Never { fatalError("\(Self.self) is a toolbar item Ferry places itself") }
+}
+
+extension Never: ToolbarContent {}
+
+extension Optional: ToolbarContent where Wrapped: ToolbarContent {
+    public typealias Body = Never
+}
+
+/// Where in a toolbar an item goes.
+public struct ToolbarItemPlacement {
+    let _raw: Int
+    public static var automatic: ToolbarItemPlacement { .init(_raw: 0) }
+    public static var principal: ToolbarItemPlacement { .init(_raw: 1) }
+    public static var navigation: ToolbarItemPlacement { .init(_raw: 2) }
+    public static var primaryAction: ToolbarItemPlacement { .init(_raw: 3) }
+    public static var confirmationAction: ToolbarItemPlacement { .init(_raw: 4) }
+    public static var cancellationAction: ToolbarItemPlacement { .init(_raw: 5) }
+    public static var destructiveAction: ToolbarItemPlacement { .init(_raw: 6) }
+    public static var status: ToolbarItemPlacement { .init(_raw: 7) }
+}
+
+/// One item of a toolbar.
+public struct ToolbarItem<ID, Content: View>: ToolbarContent {
+    public typealias Body = Never
+    let placement: ToolbarItemPlacement
+    let content: Content
+}
+
+extension ToolbarItem where ID == () {
+    public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
+        self.placement = placement
+        self.content = content()
+    }
+}
+
+/// Several toolbar items.
+public struct TupleToolbarContent<T>: ToolbarContent {
+    public typealias Body = Never
+    let value: T
+}
+
+/// Builds a toolbar's items from the lines of a closure.
+@resultBuilder public struct ToolbarContentBuilder {
+    public static func buildBlock<Content: ToolbarContent>(_ content: Content) -> some ToolbarContent { content }
+    public static func buildBlock<C0: ToolbarContent, C1: ToolbarContent>(_ c0: C0, _ c1: C1) -> some ToolbarContent {
+        TupleToolbarContent(value: (c0, c1))
+    }
+    public static func buildBlock<C0: ToolbarContent, C1: ToolbarContent, C2: ToolbarContent>(_ c0: C0, _ c1: C1, _ c2: C2) -> some ToolbarContent {
+        TupleToolbarContent(value: (c0, c1, c2))
+    }
+    public static func buildIf<Content: ToolbarContent>(_ content: Content?) -> Content? { content }
+}
