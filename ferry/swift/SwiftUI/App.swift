@@ -47,7 +47,7 @@ public class _HostingViewBase: NSView {
     }
 
     public override func viewDidMoveToWindow() {
-        if core.tree == nil { core.update() }
+        if core.tree == nil { core.update() } else { core.applyFocus() }
     }
 
     /// The size the content would like.
@@ -87,6 +87,11 @@ public class NSHostingController<Content: View>: NSViewController {
     }
     @available(*, unavailable)
     public required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    /// A controller made from a storyboard or nib, showing the view.
+    public init?(coder: NSCoder, rootView: Content) {
+        self.rootView = rootView
+        super.init(coder: coder)
+    }
     public override func loadView() {
         let v = _HostingViewBase(root: { [unowned self] in self.rootView })
         v.frameSize = v.idealSize
@@ -315,26 +320,75 @@ extension MenuBarExtraStyle where Self == PullDownMenuBarExtraStyle { public sta
 extension MenuBarExtraStyle where Self == WindowMenuBarExtraStyle { public static var window: Self { .init() } }
 extension MenuBarExtraStyle where Self == PullDownMenuBarExtraStyle { public static var automatic: Self { .init() } }
 
-/// An item in the menu bar, with a menu or a small window of views.
-public struct MenuBarExtra<Content: View>: Scene, _PrimitiveScene {
+/// An item in the menu bar, with a menu or a small window of views, and
+/// a label: a title, a symbol's name, or views of the app's own. As on a
+/// Mac it is generic over both (freemac 1.282).
+public struct MenuBarExtra<Label: View, Content: View>: Scene, _PrimitiveScene {
     public typealias Body = Never
     let title: String
     let image: String?
+    let isInserted: Binding<Bool>?
     let content: () -> Content
-    public init(_ title: String, systemImage: String, @ViewBuilder content: @escaping () -> Content) {
+    init(_title title: String, image: String?, isInserted: Binding<Bool>?, content: @escaping () -> Content) {
         self.title = title
-        image = systemImage
+        self.image = image
+        self.isInserted = isInserted
         self.content = content
     }
-    public init(_ title: String, @ViewBuilder content: @escaping () -> Content) {
-        self.title = title
-        image = nil
-        self.content = content
+    /// An item whose label is the app's views; Ferry shows the words in them.
+    public init(isInserted: Binding<Bool>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        let c = content()
+        self.init(_title: _words(of: label()), image: nil, isInserted: isInserted, content: { c })
     }
-    public init(_ title: String, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) {
-        self.init(title, systemImage: systemImage, content: content)
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        let c = content()
+        self.init(_title: _words(of: label()), image: nil, isInserted: nil, content: { c })
     }
-    func _specs() -> [SceneSpec] { [SceneSpec(.menuBarExtra(menu: true), title: title, image: image, content: content)] }
+    func _specs() -> [SceneSpec] {
+        if let isInserted, !isInserted.wrappedValue { return [] }
+        return [SceneSpec(.menuBarExtra(menu: true), title: title, image: image, content: content)]
+    }
+}
+
+/// The words in a view, as a label shows them.
+func _words(of view: any View) -> String {
+    if let t = view as? _TitleView { return t._title }
+    return _views(of: view).compactMap { ($0 as? _TitleView)?._title }.filter { !$0.isEmpty }.joined(separator: " ")
+}
+
+extension MenuBarExtra where Label == Text {
+    public init(_ title: String, systemImage: String, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: title, image: systemImage, isInserted: nil, content: { c })
+    }
+    public init(_ title: String, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: title, image: nil, isInserted: nil, content: { c })
+    }
+    public init(_ title: String, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: title, image: systemImage, isInserted: isInserted, content: { c })
+    }
+    public init(_ title: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: title, image: nil, isInserted: isInserted, content: { c })
+    }
+    public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), image: nil, isInserted: nil, content: { c })
+    }
+    public init(_ titleKey: LocalizedStringKey, systemImage: String, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), image: systemImage, isInserted: nil, content: { c })
+    }
+    public init(_ titleKey: LocalizedStringKey, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), image: nil, isInserted: isInserted, content: { c })
+    }
+    public init(_ titleKey: LocalizedStringKey, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), image: systemImage, isInserted: isInserted, content: { c })
+    }
 }
 
 /// A scene with something about it changed.
@@ -659,7 +713,20 @@ extension App {
         let app = _attachProperties(Self(), slot: core.slot("app"),
                                     cx: ResolveContext(host: core, path: "app", environment: EnvironmentValues()))
         appPropertiesCore = core
-        AppRunner.run(specs(app.body), name: String(describing: Self.self))
+        let scenes = specs(app.body)
+        // A menu bar item's views are made with the app's body, once, as on
+        // a Mac; its menu is filled again from a body run afresh, so that
+        // what the menu says follows the app's state (freemac 1.282)
+        for (i, s) in scenes.enumerated() {
+            guard case .menuBarExtra = s.kind else { continue }
+            let made = s.content, title = s.title
+            s.content = {
+                let now = specs(app.body)
+                if i < now.count, case .menuBarExtra = now[i].kind, now[i].title == title { return now[i].content() }
+                return made()
+            }
+        }
+        AppRunner.run(scenes, name: String(describing: Self.self))
     }
 }
 

@@ -37,6 +37,19 @@ enum _LayoutEngine {
 
     static func parentAxis(_ n: RNode) -> Axis2 { parentAxes[ObjectIdentifier(n)] ?? .vertical }
 
+    /// Notes the stack a child is in. A spacer or divider inside a frame,
+    /// padding or background of a stack's child is still in that stack, so
+    /// Spacer().frame(width: 10) in an HStack grows neither way, as on a Mac
+    /// (freemac 1.282, Maccy's rows).
+    static func setParentAxis(_ k: RNode, _ axis: Axis2) {
+        parentAxes[ObjectIdentifier(k)] = axis
+        switch k.kind {
+        case .frame, .padding, .background, .layered:
+            for c in k.children.flatMap({ $0.flattened }) { setParentAxis(c, axis) }
+        default: break
+        }
+    }
+
     /// The size an AppKit control asks for.
     static func natural(_ v: NSView?) -> CGSize {
         guard let v else { return .zero }
@@ -75,7 +88,7 @@ enum _LayoutEngine {
             return n.children.contains { flexible($0, a) }
         case .stack(let axis, _, _):
             let kids = n.children.flatMap { $0.flattened }
-            for k in kids { parentAxes[ObjectIdentifier(k)] = axis }
+            for k in kids { setParentAxis(k, axis) }
             return kids.contains { flexible($0, a) }
         case .group, .zstack, .padding, .background, .section:
             return n.children.contains { flexible($0, a) }
@@ -168,7 +181,7 @@ enum _LayoutEngine {
 
     /// Each child's size along a stack, and the stack's.
     static func stackSize(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ p: Proposal) -> (size: CGSize, sizes: [CGSize]) {
-        for k in kids { parentAxes[ObjectIdentifier(k)] = axis }
+        for k in kids { setParentAxis(k, axis) }
         if kids.isEmpty { return (.zero, []) }
         let cross = p[axis.other]
         var sizes = [CGSize](repeating: .zero, count: kids.count)

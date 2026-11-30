@@ -71,6 +71,9 @@ final class RNode {
     var wide = false                    // a button or picker that takes the width it's given
     var alpha: CGFloat = 1              // how see-through it is drawn (freemac 1.280)
     var preferences: [ObjectIdentifier: Any] = [:]   // values it passes up to its containers
+    var tabLabel: String?               // what a tabItem names its tab (freemac 1.282)
+    var focus: _FocusLink?              // a text field's tie to a focus state (freemac 1.282)
+    var implicitTag: AnyHashable?       // a ForEach element's identifier, its tag in a picker (1.282)
 
     init(_ kind: Kind, children: [RNode] = []) {
         self.kind = kind
@@ -152,7 +155,7 @@ final class ResolveContext {
     }
 
     private func resolveBody<V: View>(of view: V) -> RNode {
-        resolve(attached(view).body)
+        resolve(_observingBody(attached(view), host: host))
     }
 
     var hostIfAny: HostCore? { host }
@@ -210,6 +213,7 @@ final class HostCore {
     var visited: Set<String> = []
     var views: [String: NSView] = [:]
     var targets: [String: ActionTarget] = [:]
+    var fieldDelegates: [String: _FieldDelegate] = [:]
     var appearHandlers: [() -> Void] = []
     var environment = EnvironmentValues()
     weak var container: NSView?
@@ -219,6 +223,8 @@ final class HostCore {
     var onInvalidate: (() -> Void)?
     var title: String?
     var onUpdate: (() -> Void)?
+    var keyHandlers: [_KeyHandler] = []   // the views' onKeyPress, innermost first (freemac 1.282)
+    var keyMonitor: Any?
     static var all: [Weak] = []
 
     final class Weak { weak var core: HostCore?; init(_ c: HostCore) { core = c } }
@@ -227,6 +233,8 @@ final class HostCore {
         self.root = root
         HostCore.all.append(Weak(self))
     }
+
+    deinit { if let keyMonitor { NSEvent.removeMonitor(keyMonitor) } }
 
     func slot(_ path: String) -> Slot {
         if let s = slots[path] { return s }
@@ -253,6 +261,7 @@ final class HostCore {
         updating = true
         defer { updating = false }
         visited = []
+        keyHandlers = []
         let cx = ResolveContext(host: self, path: "", environment: environment)
         let tree = cx.resolve(root())
         self.tree = tree
@@ -263,6 +272,7 @@ final class HostCore {
             v.removeFromSuperview()
             views[path] = nil
             targets[path] = nil
+            fieldDelegates[path] = nil
         }
         // state kept only for the views still there
         slots = slots.filter { visited.contains($0.key) }
@@ -273,6 +283,7 @@ final class HostCore {
         }
         layout()
         onUpdate?()
+        applyFocus()
         let handlers = appearHandlers
         appearHandlers = []
         for h in handlers { h() }
@@ -337,7 +348,7 @@ final class HostCore {
             made = b
         case .clickArea(let title, let action):
             // over a plain button's label: takes its clicks, and draws nothing
-            let b = view(p + "@click") { NSButton(title: title, target: nil, action: nil) }
+            let b = view(p + "@click") { _ClickArea(title: title, target: nil, action: nil) }
             b.isTransparent = true
             if b.title != title { b.title = title }
             b.target = target(p, action)
@@ -369,6 +380,15 @@ final class HostCore {
             let t = target(p) { [weak f] in binding.wrappedValue = f?.stringValue ?? "" }
             f.target = t
             f.action = #selector(ActionTarget.fire(_:))
+            // as each key is typed, as a SwiftUI text field does, and its focus
+            let d = fieldDelegates[p] ?? _FieldDelegate()
+            fieldDelegates[p] = d
+            d.changed = { [weak f] in
+                let s = f?.stringValue ?? ""
+                if binding.wrappedValue != s { binding.wrappedValue = s }
+            }
+            d.focus = n.focus
+            if f.delegate !== d { f.delegate = d }
             made = f
         case .slider(let binding, let range):
             let s = view(p) { NSSlider(frame: .zero) }
@@ -471,6 +491,60 @@ final class HostCore {
     }
 }
 
+/// What a text field tells of typing and focus.
+final class _FieldDelegate: NSObject, NSTextFieldDelegate {
+    var changed: (() -> Void)?
+    var focus: _FocusLink?
+    func controlTextDidChange(_ obj: Notification) { changed?() }
+    func controlTextDidBeginEditing(_ obj: Notification) { focus?.set(true) }
+    func controlTextDidEndEditing(_ obj: Notification) {
+        changed?()
+        focus?.set(false)
+    }
+}
+
+extension HostCore {
+    /// Moves AppKit's focus to the text field a focus state says has it.
+    func applyFocus() {
+        guard let tree, let window = container?.window else { return }
+        func wanted(_ n: RNode) -> NSView? {
+            if let f = n.focus, f.isOn(), let v = n.view { return v }
+            for c in n.children { if let v = wanted(c) { return v } }
+            return nil
+        }
+        guard let v = wanted(tree), v.window === window else { return }
+        let r = window.firstResponder
+        if r === v || ((r as? NSTextView)?.delegate as AnyObject?) === v { return }
+        window.makeFirstResponder(v)
+    }
+}
+
+/// The clickable area of a tap gesture or a plain button, over the views it
+/// was put on. As on a Mac, a control inside those views (a text field, a
+/// button, another view's tap) takes its own clicks: only the clicks that
+/// reach no such control are the area's (freemac 1.282, Maccy's popup,
+/// whose whole content has a tap gesture over its search field and rows).
+final class _ClickArea: NSButton {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        guard let siblings = superview?.subviews, let mine = siblings.firstIndex(where: { $0 === self }) else { return hit }
+        // what the click would reach under this area: in a scroll view's rows too
+        for v in siblings[..<mine].reversed() where !v.isHidden && v.frame.contains(point) && frame.union(v.frame) == frame {
+            if let under = v.hitTest(point), _ClickArea.takesItsOwnClicks(under) { return nil }
+        }
+        return hit
+    }
+
+    static func takesItsOwnClicks(_ v: NSView) -> Bool {
+        if let t = v as? NSTextView { return t.isEditable || t.isSelectable }
+        if let f = v as? NSTextField { return f.isEnabled && (f.isEditable || f.isSelectable) }
+        if v is _ClickArea { return (v as! NSControl).isEnabled }
+        if let b = v as? NSButton { return b.isEnabled && !b.isTransparent }
+        if let c = v as? NSControl { return c.isEnabled }
+        return false
+    }
+}
+
 /// A view filled with one color.
 final class ColorView: NSView {
     var color: NSColor = NSColor.clear { didSet { needsDisplay = true } }
@@ -506,6 +580,7 @@ func _dumpTree(_ n: RNode, _ d: Int) {
         let r = v.superview != nil ? v.convert(v.bounds, to: nil) : v.frame
         return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))"
     } ?? "-"
-    fputs(String(repeating: "  ", count: d) + "\(k) [\(f)]\n", stderr)
+    let a = n.alpha < 1 ? " alpha \(n.alpha)" : ""
+    fputs(String(repeating: "  ", count: d) + "\(k) [\(f)]\(a)\n", stderr)
     for c in n.children { _dumpTree(c, d + 1) }
 }

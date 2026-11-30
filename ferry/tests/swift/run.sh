@@ -65,6 +65,12 @@
 #   sonoma             SwiftUI and Foundation as macOS 12 to 14 declare them
 #                      (freemac 1.281): Table, Stepper with a format,
 #                      StrokeShapeView, Transition, FileHandle.bytes.lines
+#   maccy              SwiftUI as Maccy uses it (freemac 1.282): @FocusState
+#                      moving the typing, a text field's binding following
+#                      each key, a tap gesture that leaves the controls under
+#                      it their clicks, a Picker over a ForEach's ids, a
+#                      Spacer in a frame in an HStack, @Bindable and an
+#                      Observable object's change redrawing the views
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -74,7 +80,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -132,6 +138,7 @@ else
     swift_one codeedit
     swift_one regex
     swift_one sonoma
+    swift_one maccy
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links

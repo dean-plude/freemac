@@ -953,7 +953,7 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
         var titles: [String] = []
         var tags: [AnyHashable] = []
         func walk(_ n: RNode) {
-            if let tag = n.tag {
+            if let tag = n.tag ?? n.implicitTag.flatMap({ _unwrapped($0).base is SelectionValue || $0.base is SelectionValue ? $0 : nil }) {
                 titles.append(n.firstText ?? "\(tag)")
                 tags.append(tag)
                 return
@@ -967,7 +967,9 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
         let selected = tags.firstIndex { _unwrapped($0) == current } ?? -1
         let sel = selection
         let node = RNode(.picker(title, titles, selected, { i in
-            if i >= 0 && i < tags.count, let v = tags[i].base as? SelectionValue { sel.wrappedValue = v }
+            guard i >= 0 && i < tags.count else { return }
+            if let v = tags[i].base as? SelectionValue { sel.wrappedValue = v }
+            else if let v = Optional(tags[i].base) as Any as? SelectionValue { sel.wrappedValue = v }
         }, segmented: cx.environment[_PickerStyleKey.self] == "segmented"))
         if title.isEmpty { return node }
         node.path = cx.path + "/control"

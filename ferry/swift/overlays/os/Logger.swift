@@ -233,6 +233,10 @@ public struct Logger: @unchecked Sendable {
 // ---- freemac 1.277, for LocalSend: the log a Logger writes to, as a Mac's
 // os overlay gives it (there, a log is an OS_os_log)
 extension Logger {
+    /// A Logger that writes to a log made as a Mac's os overlay makes one
+    /// (freemac 1.282, Maccy)
+    public init(_ logObject: OS_os_log) { log = OSLog(_ferry_os_log_ref(logObject)) }
+
     public var logObject: OS_os_log {
         log.log.map { unsafeBitCast($0, to: OS_os_log.self) } ?? _ferry_os_log_disabled()
     }

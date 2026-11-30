@@ -44,6 +44,7 @@ cache=$build/module-cache-$(cat "$sdk/include/module.modulemap" "$sdk"/include/*
 # module NAME LINK-FLAGS SOURCES...: compile one module and link its library,
 # unless it is newer than its sources and the modules before it.
 stamp=$build/.none
+modflags=
 # Swift's concurrency library, when build-runtime.sh has built it, is
 # imported by itself, as on a Mac; the modules are rebuilt when it is new.
 noconc=-disable-implicit-concurrency-module-import
@@ -68,7 +69,7 @@ module() {
         -swift-version 5 -Xcc -nostdlibinc -Xcc -isystem -Xcc "$sdk/include" \
         -Xcc -fmodules-validate-system-headers -I "$res/macosx" \
         -module-cache-path "$cache" -runtime-compatibility-version none \
-        $noconc $plugins -disable-implicit-string-processing-module-import \
+        $noconc $plugins $modflags -disable-implicit-string-processing-module-import \
         -disable-autolinking-runtime-compatibility-dynamic-replacements \
         -disable-autolinking-runtime-compatibility-concurrency \
         -enable-library-evolution -autolink-force-load -emit-module-path "$mod/x86_64-apple-macos.swiftmodule" \
@@ -98,7 +99,16 @@ if [ -d "$here/Combine" ]; then
 fi
 module Dispatch "-lswiftCore -lswiftObjectiveC -lswiftCombine" "$o"/Dispatch/*.swift
 if [ -d "$o/Foundation" ] && [ -n "$(ls "$o/Foundation")" ]; then
-    module Foundation "-lswiftCore -lswiftDispatch -lswiftCombine -framework Foundation" "$o"/Foundation/*.swift
+    # Predicate (freemac 1.282) is swift-foundation's, which marks its
+    # availability with macros of its own; it is macOS 14's
+    for v in 0.1 0.2 0.3 0.4 6.0.2; do
+        printf -- '-define-availability "FoundationPredicate %s:macOS 14"\n' "$v"
+        printf -- '-define-availability "FoundationPreview %s:macOS 13.3"\n' "$v"
+        printf -- '-define-availability "FoundationPredicateRegex %s:macOS 15"\n' "$v"
+    done > "$build/foundation-availability.rsp"
+    modflags="@$build/foundation-availability.rsp -package-name Foundation -target x86_64-apple-macosx13.3"
+    module Foundation "-lswiftCore -lswiftDispatch -lswiftCombine -lswift_StringProcessing -framework Foundation" "$o"/Foundation/*.swift "$o"/Foundation/Predicate/*.swift
+    modflags=
 fi
 if [ -d "$o/AppKit" ] && [ -n "$(ls "$o/AppKit")" ]; then
     module AppKit "-lswiftCore -lswiftObjectiveC -lswiftFoundation -framework AppKit" "$o"/AppKit/*.swift
@@ -111,6 +121,19 @@ module CryptoKit "-lswiftCore -lswiftFoundation -framework Foundation" "$here"/C
 module ExtensionFoundation "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/ExtensionFoundation/*.swift
 module ExtensionKit "-lswiftCore -lswiftObjectiveC -lswiftAppKit -lswiftExtensionFoundation -framework AppKit -framework ExtensionKit" "$o"/ExtensionKit/*.swift
 if [ -d "$here/SwiftUI" ]; then
-    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -lswiftUniformTypeIdentifiers -framework AppKit -framework CoreText -framework UniformTypeIdentifiers" "$here"/SwiftUI/*.swift
+    module SwiftUI "-lswiftCore -lswiftObjectiveC -lswiftCoreGraphics -lswiftFoundation -lswiftAppKit -lswiftCombine -lswiftDarwin -lswiftos -lswiftUniformTypeIdentifiers -lswiftObservation -framework AppKit -framework CoreText -framework UniformTypeIdentifiers" "$here"/SwiftUI/*.swift
+fi
+# SwiftData (freemac 1.282), whose models are Observable, for macOS 14's SDK
+if [ -d "$here/SwiftData" ] && [ -f "$dest/libswiftObservation.dylib" ]; then
+    modflags="-target x86_64-apple-macosx14.0"
+    module SwiftData "-lswiftCore -lswiftObjectiveC -lswiftFoundation -lswiftDispatch -lswiftObservation -lswift_StringProcessing -framework Foundation" "$here"/SwiftData/*.swift
+    modflags=
+fi
+# App Intents (freemac 1.282), which apps since macOS 13's SDK declare their
+# intents for Shortcuts with
+if [ -d "$here/AppIntents" ]; then
+    modflags="-target x86_64-apple-macosx13.0"
+    module AppIntents "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/AppIntents/*.swift
+    modflags=
 fi
 echo "build-modules: done; Ferry's Swift modules are in $res/macosx"

@@ -1606,9 +1606,17 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
 
 - (void)sendEvent:(NSEvent *)e
 {
-    if (!(e = ALocalMonitorsFilter(e)))
-        return;
+    /* the event is the current one while the local monitors look at it, as
+     * on a Mac: SwiftUI's onKeyPress in Maccy reads the key from
+     * currentEvent (freemac 1.282) */
     NSEvent *saved = _current;
+    _current = e;
+    NSEvent *kept = ALocalMonitorsFilter(e);
+    if (!kept) {
+        _current = saved;
+        return;
+    }
+    e = kept;
     _current = e;
     NSWindow *w = [e window];
     if ([e type] == NSEventTypeKeyDown && ([e modifierFlags] & NSEventModifierFlagCommand)) {

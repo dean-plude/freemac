@@ -1541,8 +1541,22 @@ void GContextDrawText(GContext *c, CGFloat x, CGFloat y, void (^body)(BOOL path)
     cairo_new_path(cr);
     cairo_move_to(cr, 0, 0);
     if (mode == kCGTextFill) {
-        GContextSetSource(c, GSTATE(c)->fill);
-        body(NO);
+        /* Pango sets the colour of each run that has one at full alpha, so
+         * a see-through context (a view's alphaValue, CGContextSetAlpha)
+         * draws the text into a group and lays that down at its alpha
+         * (freemac 1.282, Maccy's hidden shortcuts) */
+        double alpha = GSTATE(c)->alpha;
+        if (alpha < 1) {
+            cairo_push_group(cr);
+            const double *f = GSTATE(c)->fill;
+            cairo_set_source_rgba(cr, f[0], f[1], f[2], f[3]);
+            body(NO);
+            cairo_pop_group_to_source(cr);
+            cairo_paint_with_alpha(cr, alpha);
+        } else {
+            GContextSetSource(c, GSTATE(c)->fill);
+            body(NO);
+        }
     } else {
         body(YES);
         if (fill) {

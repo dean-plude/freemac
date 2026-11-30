@@ -177,8 +177,29 @@ public struct AttributedSubstring: AttributedStringProtocol, Hashable, Sendable 
         get { _range.isEmpty ? nil : _base._attributes[_range.lowerBound][K.name]?.base as? K.Value }
         set { for i in _range { _base._attributes[i][K.name] = newValue.map { AnyHashable($0) } } }
     }
+    public subscript<K: AttributedStringKey>(_ key: K.Type) -> K.Value? {
+        get { _range.isEmpty ? nil : _base._attributes[_range.lowerBound][K.name]?.base as? K.Value }
+        set { for i in _range { _base._attributes[i][K.name] = newValue.map { AnyHashable($0) } } }
+    }
     public static func == (a: Self, b: Self) -> Bool { a._characters == b._characters }
     public func hash(into h: inout Hasher) { h.combine(String(_characters)) }
+}
+
+extension AttributedString {
+    public subscript<K: AttributedStringKey>(_ key: K.Type) -> K.Value? {
+        get { _attributes.first?[K.name]?.base as? K.Value }
+        set { for i in _attributes.indices { _attributes[i][K.name] = newValue.map { AnyHashable($0) } } }
+    }
+}
+
+extension AttributedString.Index {
+    /// The place in an attributed string of an index into its characters as
+    /// a String.
+    public init?<S: AttributedStringProtocol>(_ i: String.Index, within attributedString: S) {
+        let text = String(attributedString._characters)
+        guard i >= text.startIndex, i <= text.endIndex else { return nil }
+        self.init(_offset: text.distance(from: text.startIndex, to: i) + attributedString._offset)
+    }
 }
 
 extension String {

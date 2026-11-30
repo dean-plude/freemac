@@ -11,6 +11,7 @@
 // marks the window's content as needing its bodies run again.
 
 import AppKit
+import Observation
 
 /// What a property wrapper in a view needs before its body runs.
 public protocol DynamicProperty {
@@ -18,6 +19,12 @@ public protocol DynamicProperty {
                                  fieldOffset: Int, inputs: inout _GraphInputs)
     static var _propertyBehaviors: UInt32 { get }
     mutating func update()
+    /// How much room the property's storage takes, if it says (macOS 26).
+    static var _propertyStorageSize: Int? { get }
+}
+
+extension DynamicProperty {
+    public static var _propertyStorageSize: Int? { nil }
 }
 
 extension DynamicProperty {
@@ -368,6 +375,12 @@ public struct Environment<Value>: DynamicProperty, _AttachableProperty {
     @usableFromInline var content: Content
 
     @inlinable public init(_ keyPath: KeyPath<EnvironmentValues, Value>) { content = .keyPath(keyPath) }
+    /// Reads the observable object of this type that a view around this
+    /// one put in the environment; there must be one (freemac 1.282).
+    @available(macOS 14, *)
+    public init(_ objectType: Value.Type) where Value: AnyObject, Value: Observable {
+        content = .keyPath(\EnvironmentValues.[_observable: ObjectIdentifier(objectType)])
+    }
 
     @inlinable public var wrappedValue: Value {
         switch content {

@@ -3396,6 +3396,19 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Maccy keeps a clipboard history (freemac 1.282, Ferry 0.105.0)
+
+Maccy 2.8.0, the open source clipboard manager written in Swift, runs from its official download. It sits in the menu bar; its popup lists what was copied, newest first, with a preview of the chosen item and a footer of Clear, Preferences, About and Quit. Typing filters the list as you go, Return copies the chosen item back to the clipboard and closes the popup, and the history is still there the next time Maccy starts. Preferences opens with its General pane. What it needed:
+
+- **Observation.** Swift's `Observation` library is built from Swift's open source release (Apache 2.0) with Ferry's Swift runtime. SwiftUI runs each view's body while it watches what the body reads of an `@Observable` object, and brings the window up to date when any of it changes. `@Bindable`, `Environment(Model.self)` and `.environment(model)` hand those objects around as on a Mac.
+- **SwiftData.** Ferry has a SwiftData of its own, written from Apple's documentation: `@Model` classes, a model container and its context, `FetchDescriptor` with `#Predicate` and sort descriptors, relationships that keep their other side up to date, and deletes that cascade. Models are saved to a file beside the store the app names, with ".ferry-store" added, so a store copied from a Mac is never written over. `Predicate` itself comes from swift-foundation (Apache 2.0).
+- **App Intents.** Maccy offers its history to Shortcuts. Nothing runs intents under Ferry, but the types an app declares them with are there, so the app starts and its intents are ready for something to ask for them.
+- **Newer SwiftUI.** `onKeyPress`, `onExitCommand`, the two-value `onChange`, `TabView`, `onGeometryChange`, `ScenePhase`, `UnevenRoundedRectangle` and the newer task, drag and drop and attributed-string pieces, as macOS 14 to 26's SDKs declare them.
+- **Typing goes where the app says.** `@FocusState` puts the typing in the search field as the popup opens, and the field's binding changes with each key, so the list filters as you type. A tap gesture around the rows no longer takes the clicks meant for the field and the buttons inside it, and an app's key monitors see the key being sent as the current event, which is how Maccy hears Return.
+- **Layout and drawing.** A Picker over a `ForEach` takes each row's id as its choice, as Maccy's search mode picker does. A Spacer inside a frame inside an HStack spreads the row, so the footer lines up and the window no longer grows each time Maccy starts. Text whose opacity is 0 draws nothing, as Maccy's hidden shortcut labels need.
+
+Not there yet: the labels in Preferences aren't lined up on their colons (custom alignment guides), SF Symbols are missing, and the window doesn't shrink when a search leaves few items. Opening Preferences shows "Unable to Check For Updates": Ferry reports code it didn't make as unsigned, so Sparkle, Maccy's updater, refuses to update. That is kept on purpose, so that nothing installs an update Ferry can't verify.
+
 ## Regex and tables (freemac 1.281, Ferry 0.104.0)
 
 The rest of what CodeEdit's download looks for in Swift and SwiftUI, beyond the editor that 1.280 brought up. These are parts many Swift apps use:

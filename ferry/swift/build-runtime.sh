@@ -148,11 +148,17 @@ swift_files=$(sed -n '/^add_library(swiftCore/,/)/p' "$list" | sed 's/#.*//' | t
     sed "s|\${CMAKE_CURRENT_BINARY_DIR}|$build/gen/core|; t; s|^|$core/|")
 swift_files=$(echo $swift_files)
 swift_files="$swift_files $core/SIMDVector.swift $build/gen/core/SIMDConcreteOperations.swift $build/gen/core/SIMDVectorTypes.swift"
+# and what later Swift releases added that apps built with them use
+# (freemac 1.282), from Swift's own sources
+swift_files="$swift_files $(echo "$here"/stdlib/*.swift)"
 avail=
 while IFS= read -r line; do
     case $line in ''|'#'*) continue ;; esac
     avail="$avail -define-availability \"$line\""
 done < "$src/utils/availability-macros.def"
+# Swift 6.2's parts that Ferry adds (swift/stdlib) are macOS 26's
+grep -q '^SwiftStdlib 6.2:' "$src/utils/availability-macros.def" ||
+    avail="$avail -define-availability \"SwiftStdlib 6.2:macOS 26, iOS 26, watchOS 26, tvOS 26, visionOS 26\""
 common="-target x86_64-apple-macosx10.13 -resource-dir $res -sdk $top/sdk -O -enable-library-evolution -disable-legacy-type-info -suppress-warnings
  -swift-version 5 -enable-objc-interop -Xcc -nostdlibinc -Xcc -isystem -Xcc $top/sdk/include
  -plugin-path $tc/usr/lib/swift/host/plugins -module-cache-path $build/module-cache
@@ -170,7 +176,7 @@ ln -sfn "$tc/usr/lib/swift/clang" "$res/clang"
 
 mod=$res/macosx/Swift.swiftmodule
 mkdir -p "$mod"
-if [ ! -f "$obj/Swift.o" ] || [ -n "$(find "$core" "$build/gen/core" -newer "$obj/Swift.o" -name '*.swift' | head -1)" ]; then
+if [ ! -f "$obj/Swift.o" ] || [ -n "$(find "$core" "$build/gen/core" "$here/stdlib" -newer "$obj/Swift.o" -name '*.swift' | head -1)" ]; then
     echo "build-runtime: compiling the standard library (this takes a few minutes)"
     # shellcheck disable=SC2086
     eval "\"$frontend\" -frontend -c $swift_files $common $avail -module-name Swift -module-link-name swiftCore \
@@ -276,6 +282,40 @@ fi
 # shellcheck disable=SC2086
 "$cc" -dynamiclib -install_name /usr/lib/swift/libswift_Concurrency.dylib \
     -o "$dest/libswift_Concurrency.dylib" "$obj/_Concurrency.o" $cobjs -L"$dest" -lswiftCore -lobjc -lc++
+# Observation (freemac 1.282): @Observable's registrar and
+# withObservationTracking, which SwiftUI apps for macOS 14 and SwiftData's
+# models use (stdlib/public/Observation). Built unchanged; its lock and
+# thread-local value are C++, on the same threading library as the runtime.
+obs=$src/stdlib/public/Observation/Sources/Observation
+odefs=$(echo "$defs" | sed 's/-DSWIFT_TARGET_LIBRARY_NAME=swiftRuntime/-DSWIFT_TARGET_LIBRARY_NAME=swiftObservation/;
+                            s/-DswiftCore_EXPORTS/-DswiftObservation_EXPORTS/')
+mkdir -p "$obj/observation"
+oobjs=
+for f in "$obs/Locking.cpp" "$obs/ThreadLocal.cpp" "$src/lib/Threading/Errors.cpp"; do
+    o=$obj/observation/$(basename "$f").o
+    oobjs="$oobjs $o"
+    [ "$o" -nt "$f" ] && continue
+    # shellcheck disable=SC2086
+    "$cc" -c $cflags -std=c++17 -fno-rtti -fno-exceptions $odefs $incs -o "$o" "$f"
+done
+omod=$res/macosx/Observation.swiftmodule
+mkdir -p "$omod"
+if [ ! -f "$obj/Observation.o" ] || [ "$obj/Swift.o" -nt "$obj/Observation.o" ] || [ "$obj/_Concurrency.o" -nt "$obj/Observation.o" ] ||
+   [ -n "$(find "$obs" -newer "$obj/Observation.o" -name '*.swift' | head -1)" ]; then
+    echo "build-runtime: compiling Observation"
+    # shellcheck disable=SC2086
+    eval "\"$frontend\" -frontend -c $(echo "$obs"/*.swift) $common $avail \
+        -enable-experimental-feature Macros -enable-experimental-feature ExtensionMacros \
+        -module-name Observation -module-link-name swiftObservation -library-level api \
+        -runtime-compatibility-version none -I $res/macosx -D SWIFT_ENABLE_REFLECTION \
+        -disable-autolinking-runtime-compatibility-dynamic-replacements \
+        -disable-implicit-string-processing-module-import \
+        -emit-module-path $omod/x86_64-apple-macos.swiftmodule \
+        -emit-module-interface-path $omod/x86_64-apple-macos.swiftinterface -o $obj/Observation.o"
+fi
+# shellcheck disable=SC2086
+"$cc" -dynamiclib -install_name /usr/lib/swift/libswiftObservation.dylib \
+    -o "$dest/libswiftObservation.dylib" "$obj/Observation.o" $oobjs "$obj/concurrency/Pthreads.cpp.o" -L"$dest" -lswiftCore -lswift_Concurrency -lc++
 # Swift's regular expressions (freemac 1.281): _RegexParser, the parser;
 # _StringProcessing, Regex and string matching, which every Swift file
 # imports by itself as on a Mac; and RegexBuilder, the Regex { } DSL.
