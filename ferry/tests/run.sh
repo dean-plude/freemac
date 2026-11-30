@@ -1823,8 +1823,19 @@ if command -v Xvfb > /dev/null 2>&1; then
     rm -f "$build/xvfb.display"
     Xvfb -displayfd 3 -screen 0 1280x1024x24 -nolisten tcp 3> "$build/xvfb.display" > "$build/xvfb.log" 2>&1 &
     xvfb_pid=$!
-    for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$build/xvfb.display" ] && break; sleep 0.5; done
-    webkit_display=":$(cat "$build/xvfb.display")"
+    # (it says its display number once it is ready, which can take more
+    # than five seconds on a busy machine: up to thirty)
+    i=0
+    while [ ! -s "$build/xvfb.display" ] && [ $i -lt 60 ] && kill -0 "$xvfb_pid" 2> /dev/null; do
+        sleep 0.5; i=$((i + 1))
+    done
+    if [ -s "$build/xvfb.display" ]; then
+        webkit_display=":$(cat "$build/xvfb.display")"
+    else
+        echo "FAIL xvfb (the tests' X display didn't start in 30 seconds)"
+        sed 's/^/    /' "$build/xvfb.log" | grep -v 'Could not resolve keysym'; fail=$((fail + 1))
+        kill "$xvfb_pid" 2> /dev/null; xvfb_pid=
+    fi
 fi
 if [ -n "$webkit_found" ] && [ -n "${xvfb_pid:-}" ]; then
     run_one webkit_wkwebview "$here/webkit/wkwebview.m" "$here/webkit/wkwebview.out" $webkit_flags
