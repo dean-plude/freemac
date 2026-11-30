@@ -72,6 +72,8 @@ void AViewDecodeConstraints(NSView *view, NSCoder *coder);
  * display (no WAYLAND_DISPLAY or DISPLAY, or GTK can't open it). Windows
  * still work without one, drawn off screen. */
 BOOL ADisplayAvailable(void);
+/* the icon theme's icon for the first of the names it has (NSWorkspace.m) */
+NSImage *AThemeIcon(NSArray *names);
 /* YES for a view in a HUD panel, which a Mac draws dark (its controls light
  * on dark, as in its dark appearance); NSWindow.m. And the colour a light
  * control's text takes there: the usual label colours turn white. */

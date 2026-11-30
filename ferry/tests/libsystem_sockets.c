@@ -10,6 +10,7 @@
 #include <net/if_dl.h>
 #include <net/if_media.h>
 #include <net/if_types.h>
+#include <net/route.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/in_var.h>
@@ -18,6 +19,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/sysctl.h>
 #include <string.h>
 #include <sys/event.h>
 #include <sys/ioctl.h>
@@ -506,6 +508,56 @@ static void interfaces(void)
            ioctl(s, SIOCGIFAFLAG_IN6, &r6), IFM_TYPE(IFM_ETHER | 3) == IFM_ETHER);
     close(s);
     freeifaddrs(list);
+
+    /* the same list as the routing sysctl gives it, which Go's
+     * net.Interfaces reads: an RTM_IFINFO for each interface with its
+     * link address, then an RTM_NEWADDR for each address (freemac 1.292) */
+    int mib[6] = {CTL_NET, PF_ROUTE, 0, AF_UNSPEC, NET_RT_IFLIST, 0};
+    size_t need = 0;
+    int rc = sysctl(mib, 6, NULL, &need, NULL, 0);
+    char *rib = malloc(need);
+    size_t got = need;
+    rc |= sysctl(mib, 6, rib, &got, NULL, 0);
+    int infos = 0, loop_info = 0, loop_inet = 0, bad = 0;
+    for (size_t at = 0; at + 4 <= got;) {
+        struct if_msghdr *m = (struct if_msghdr *)(rib + at);
+        if (m->ifm_msglen < 4 || at + m->ifm_msglen > got || m->ifm_version != RTM_VERSION) {
+            bad = 1;
+            break;
+        }
+        if (m->ifm_type == RTM_IFINFO) {
+            struct sockaddr_dl *dl = (struct sockaddr_dl *)(m + 1);
+            infos++;
+            if ((m->ifm_flags & IFF_LOOPBACK) && m->ifm_addrs == RTA_IFP && dl->sdl_family == AF_LINK &&
+                dl->sdl_index == m->ifm_index && m->ifm_data.ifi_mtu > 0)
+                loop_info = 1;
+        } else if (m->ifm_type == RTM_NEWADDR) {
+            struct ifa_msghdr *a = (struct ifa_msghdr *)m;
+            char *p = (char *)(a + 1);
+            struct sockaddr *sa[RTAX_MAX] = {0};
+            for (int i = 0; i < RTAX_MAX; i++)
+                if (a->ifam_addrs & (1 << i)) {
+                    sa[i] = (struct sockaddr *)p;
+                    p += sa[i]->sa_len ? (sa[i]->sa_len + 3) & ~3 : 4;
+                }
+            struct sockaddr_in *in = (struct sockaddr_in *)sa[RTAX_IFA];
+            struct sockaddr_in *mask = (struct sockaddr_in *)sa[RTAX_NETMASK];
+            if (in && in->sin_family == AF_INET && in->sin_addr.s_addr == htonl(INADDR_LOOPBACK) && mask &&
+                mask->sin_addr.s_addr == htonl(0xff000000))
+                loop_inet = 1;
+        }
+        at += m->ifm_msglen;
+    }
+    printf("routing sysctl: rc %d, sizes agree %d, well formed %d, interfaces %d, loopback info %d inet %d\n", rc,
+           got == need, !bad, infos > 0, loop_info, loop_inet);
+    mib[3] = AF_INET6;
+    size_t six = 0;
+    sysctl(mib, 6, NULL, &six, NULL, 0);
+    mib[4] = NET_RT_IFLIST2;
+    size_t two = 1;
+    rc = sysctl(mib, 6, NULL, &two, NULL, 0);
+    printf("IPv6 only is no longer %d, the multicast form: rc %d, %zu bytes\n", six <= need, rc, two);
+    free(rib);
 }
 
 int main(void)

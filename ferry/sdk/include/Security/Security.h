@@ -535,6 +535,21 @@ OSStatus SecTrustSetAnchorCertificatesOnly(SecTrustRef trust, Boolean anchorCert
 OSStatus SecTrustSetVerifyDate(SecTrustRef trust, CFDateRef verifyDate);
 bool SecTrustEvaluateWithError(SecTrustRef trust, CFErrorRef *error);
 OSStatus SecTrustEvaluate(SecTrustRef trust, SecTrustResultType *result);
+/* the older (CDSA) results: the chain, and for each certificate in it a
+ * CSSM_TP_APPLE_EVIDENCE_INFO (status bits: 1 expired, 2 not valid yet,
+ * 4 came with the trust, 8 an anchor, 0x10 self-signed) */
+typedef struct {
+    uint32_t StatusBits;
+    uint32_t NumStatusCodes;
+    int32_t *StatusCodes;
+    uint32_t Index;
+    struct { intptr_t DLHandle, DBHandle; } DlDbHandle;
+    void *UniqueRecord;
+} CSSM_TP_APPLE_EVIDENCE_INFO;
+OSStatus SecTrustSetParameters(SecTrustRef trust, uint32_t action, CFDataRef actionData);
+OSStatus SecTrustGetResult(SecTrustRef trust, SecTrustResultType *result, CFArrayRef *certChain,
+                           CSSM_TP_APPLE_EVIDENCE_INFO **statusChain);
+OSStatus SecTrustGetCssmResultCode(SecTrustRef trust, int32_t *resultCode);
 OSStatus SecTrustEvaluateAsyncWithError(SecTrustRef trust, dispatch_queue_t queue,
                                         void (^result)(SecTrustRef trust, bool trusted, CFErrorRef error));
 /* (freemac 1.NEXT, .NET) */

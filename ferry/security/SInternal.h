@@ -68,6 +68,7 @@ int ferry_server_certificates(const char *host, int port, int timeout_ms,
     SecTrustResultType result;
     NSArray *chain;
     NSError *error;
+    void *evidence;            /* SecTrustGetResult's per-certificate statuses, kept until changed */
 }
 @end
 

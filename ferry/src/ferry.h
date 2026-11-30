@@ -63,6 +63,8 @@ int ferry_find_unwind(uint64_t pc, struct ferry_unwind_sections *out);
 extern const struct ferry_ehtype { const void *vtable; const char *name; void *cls; } ferry_ehtype_missing;
 void ferry_seal_stubs(void);
 void ferry_program_started(const char *path, int argc, char **argv);
+/* the routing sysctl's interface list (socket.c), as a Mac lays it out */
+int ferry_route_iflist(int family, int index, unsigned char **out, size_t *size);
 
 /* Symbol tables provided by each shim file, each ending with {NULL, NULL}. */
 extern const struct ferry_symbol ferry_core_symbols[];

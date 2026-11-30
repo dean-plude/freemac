@@ -166,10 +166,11 @@ static NSString *file_address(NSString *path)
 
 /* ---- icons ---------------------------------------------------------------------------- */
 
-static NSImage *themed_icon(NSString *contentType)
+/* The desktop's icon theme's icon for the first of these names it has, at
+ * 32 points from a 64-pixel picture; nil where it has none of them. The
+ * Adwaita theme stands in without a display. */
+NSImage *AThemeIcon(NSArray *names)
 {
-    if (![contentType length])
-        return nil;
     static GtkIconTheme *theme;
     if (!theme) {
         if (ADisplayAvailable()) {
@@ -182,20 +183,6 @@ static NSImage *themed_icon(NSString *contentType)
         if (!theme)
             return nil;
     }
-    NSMutableArray *names = [NSMutableArray array];
-    GIcon *gicon = g_content_type_get_icon([contentType UTF8String]);
-    if (gicon) {
-        const char *const *list = g_themed_icon_get_names(gicon);
-        for (int i = 0; list && list[i]; i++)
-            [names addObject:[NSString stringWithUTF8String:list[i]]];
-        g_object_unref(gicon);
-    }
-    char *generic = g_content_type_get_generic_icon_name([contentType UTF8String]);
-    if (generic) {
-        [names addObject:[NSString stringWithUTF8String:generic]];
-        g_free(generic);
-    }
-    [names addObject:@"text-x-generic"];
     for (NSString *name in names) {
         if (!gtk_icon_theme_has_icon(theme, [name UTF8String]))
             continue;
@@ -220,6 +207,27 @@ static NSImage *themed_icon(NSString *contentType)
         }
     }
     return nil;
+}
+
+static NSImage *themed_icon(NSString *contentType)
+{
+    if (![contentType length])
+        return nil;
+    NSMutableArray *names = [NSMutableArray array];
+    GIcon *gicon = g_content_type_get_icon([contentType UTF8String]);
+    if (gicon) {
+        const char *const *list = g_themed_icon_get_names(gicon);
+        for (int i = 0; list && list[i]; i++)
+            [names addObject:[NSString stringWithUTF8String:list[i]]];
+        g_object_unref(gicon);
+    }
+    char *generic = g_content_type_get_generic_icon_name([contentType UTF8String]);
+    if (generic) {
+        [names addObject:[NSString stringWithUTF8String:generic]];
+        g_free(generic);
+    }
+    [names addObject:@"text-x-generic"];
+    return AThemeIcon(names);
 }
 
 /* Ferry's own stand-ins: a page with a folded corner, or a folder. */

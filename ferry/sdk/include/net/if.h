@@ -94,5 +94,21 @@ struct if_data {
     struct timeval32 ifi_lastchange;
     uint32_t ifi_unused2, ifi_hwassist, ifi_reserved1, ifi_reserved2;
 };
+
+/* the routing socket's and sysctl's messages about interfaces (route(4)) */
+struct if_msghdr {
+    unsigned short ifm_msglen;
+    unsigned char ifm_version, ifm_type;
+    int ifm_addrs, ifm_flags;
+    unsigned short ifm_index;
+    struct if_data ifm_data;
+};
+struct ifa_msghdr {
+    unsigned short ifam_msglen;
+    unsigned char ifam_version, ifam_type;
+    int ifam_addrs, ifam_flags;
+    unsigned short ifam_index;
+    int ifam_metric;
+};
 __FERRY_END
 #endif

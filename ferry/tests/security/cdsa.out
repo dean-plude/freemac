@@ -10,4 +10,10 @@ asked twice, the same name: yes
 normalized subject: 20 bytes, starts with a SET: yes, issuer the same: yes
 keychain search list: 0, 1 keychain(s)
 opening another keychain: -25294
+parameters set: 0
+not trusted yet, CSSM code: 0x8001212a
+with it as the anchor: 0, result 4, 1 in the chain
+  0: index 0, bits 0x1c, 0 code(s)
+CSSM code: 0x00000000
+the system's trust settings: 0, authorities: some
 exit=0

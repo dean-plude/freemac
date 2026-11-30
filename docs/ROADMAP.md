@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.292 "Syncthing" (done)
+
+Ferry 0.115.0: Syncthing 1.30, the file sync program, runs from its official Mac download. It is the first Go program tested under Ferry: its menu bar app starts the Syncthing service, shows its status and folders in the menu, opens its preferences (whose Test button reaches the service) and asks whether to check for updates. Two Syncthing services under Ferry, sharing one folder, copied a 3 MB file from one to the other in six seconds. Kap's update check, which Electron 13 makes with older certificate calls, now works too.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The interface list a Mac's routing sysctl gives (`NET_RT_IFLIST`: an `RTM_IFINFO` for each interface, an `RTM_NEWADDR` for each address), which Go's `net.Interfaces` reads; Syncthing's local discovery now starts | Ferry libSystem | done |
+| 2 | `SecTrustGetResult` with each certificate's evidence, `SecTrustGetCssmResultCode`, `SecTrustSetParameters`, and the system's trusted roots from `SecTrustSettingsCopyCertificates`: Chromium 91's HTTPS checks pass | Ferry Security | done |
+| 3 | The standard toolbar pictures older preference windows name (General, Advanced, Accounts, Network, the font and colour panels and others) drawn from the desktop's icon theme | Ferry AppKit | done |
+| 4 | A nib's flexible space, space and separator toolbar items decode as the classes Interface Builder names them by | Ferry AppKit | done |
+| 5 | The routing message structures and numbers in Ferry's SDK (`net/route.h`, `if_msghdr`, `ifa_msghdr`) | Ferry SDK | done |
+| 6 | Tests: the routing sysctl's interface list, and the older trust calls with an anchor certificate | Tests | done |
+| 7 | Go's DNS lookups other than addresses (`res_9_nsearch`, for SRV and TXT records) still go unanswered; Syncthing doesn't need them | Ferry libSystem | later |
+
 ## 1.291 "Kap" (done)
 
 Ferry 0.114.0: Kap 3.6.0, the screen recorder built on Electron 13, runs from its official download. It asks for screen recording permission, shows its cropper bar, records the whole screen to an H.264 movie, stops from its menu bar icon and opens the recording in its editor, ready to export as a GIF. Mac apps can now record the screen to a movie file, and see-through windows are drawn clear wherever the desktop's compositor can blend them.
@@ -1197,7 +1211,7 @@ Ferry 0.114.0: Kap 3.6.0, the screen recorder built on Electron 13, runs from it
 | 6 | Screen recording permission asked in the app's own name from its helper programs; `CGColorSpaceCopyICCProfile`, window autodisplay and the Touch Bar's scrubber colour | Ferry AppKit, Core Graphics | done |
 | 7 | Ferry's notes on missing parts only show on a terminal (or with verbose output), so they no longer appear in Kap's error messages when it runs a Mac copy of ffmpeg | Ferry loader | done |
 | 8 | Tests: screen recording to a movie, the display calls, the certificate calls, the tray icon click and the rest of Kap's calls | Tests | done |
-| 9 | Electron 13's own HTTPS checks still fail (Kap's update and plugin checks); recording and exporting don't need them | Ferry Security | later |
+| 9 | Electron 13's own HTTPS checks still fail (Kap's update and plugin checks); recording and exporting don't need them | Ferry Security | done in 1.292 |
 
 ## 1.290 "Masks" (done)
 
