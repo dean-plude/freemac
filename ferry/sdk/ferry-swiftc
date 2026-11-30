@@ -105,6 +105,11 @@ if [ -n "$sources" ]; then
     noconc=
     [ -f "$res/macosx/_Concurrency.swiftmodule/x86_64-apple-macos.swiftmodule" ] ||
         noconc=-disable-implicit-concurrency-module-import
+    # So is _StringProcessing (Regex, string matching), once Ferry's build
+    # of it is there (freemac 1.281)
+    nosp=
+    [ -f "$res/macosx/_StringProcessing.swiftmodule/x86_64-apple-macos.swiftmodule" ] ||
+        nosp=-disable-implicit-string-processing-module-import
     # SwiftUI's #Preview expands to nothing, through the plugin beside this
     # script (freemac 1.230), which needs python3.
     plugins=
@@ -118,7 +123,7 @@ if [ -n "$sources" ]; then
         -module-name "$module" $asmain $opt -enable-objc-interop -swift-version 5 \
         -Xcc -nostdlibinc -Xcc -isystem -Xcc "$sdk/include" -Xcc -fmodules-validate-system-headers -I "$res/macosx" \
         -module-cache-path "$cache" -runtime-compatibility-version none \
-        $noconc -disable-implicit-string-processing-module-import \
+        $noconc $nosp \
         -disable-autolinking-runtime-compatibility-dynamic-replacements \
         -disable-autolinking-runtime-compatibility-concurrency \
         $plugins $fflags -o "$obj"

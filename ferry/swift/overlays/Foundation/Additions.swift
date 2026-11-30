@@ -21,6 +21,14 @@ public protocol SortComparator<Compared>: Hashable {
     var order: SortOrder { get set }
 }
 
+/// Never as a comparator, which SwiftUI's unsorted table columns name
+/// (freemac 1.281)
+extension Never: SortComparator {
+    public typealias Compared = Never
+    public func compare(_ lhs: Never, _ rhs: Never) -> ComparisonResult {}
+    public var order: SortOrder { get { fatalError() } set {} }
+}
+
 extension ComparisonResult {
     func _reversed(_ order: SortOrder) -> ComparisonResult {
         guard order == .reverse else { return self }

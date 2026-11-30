@@ -376,7 +376,7 @@ extension View {
     /// Plain, borderless and link buttons show their label's views with no
     /// bezel (freemac 1.231); the others are push buttons.
     public func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> some View {
-        let name = style is PlainButtonStyle ? "plain" : style is BorderlessButtonStyle ? "borderless"
+        let name = style is PlainButtonStyle ? "plain" : style is BorderlessButtonStyle || style is AccessoryBarActionButtonStyle ? "borderless"
             : style is LinkButtonStyle ? "link" : style is BorderedProminentButtonStyle ? "prominent" : ""
         return _environment { $0[_ButtonStyleKey.self] = name; $0[_CustomButtonStyleKey.self] = nil }
     }

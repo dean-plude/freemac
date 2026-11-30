@@ -69,6 +69,13 @@ public class NSHostingView<Content: View>: _HostingViewBase {
         super.init(root: { EmptyView() })
         core.root = { [unowned self] in self.rootView }
     }
+    /// For a subclass that is also made from a nib (freemac 1.281); the
+    /// coder is not read.
+    public init?(coder: NSCoder, rootView: Content) {
+        self.rootView = rootView
+        super.init(root: { EmptyView() })
+        core.root = { [unowned self] in self.rootView }
+    }
 }
 
 /// A view controller whose view shows a SwiftUI view.

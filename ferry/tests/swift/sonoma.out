@@ -1,0 +1,3 @@
+texts: ["Command", "Keys", "Open Quickly", "⇧⌘O", "Find", "⌘F", "Font size 12"]
+lines: ["one", "two", "three"]
+exit=0

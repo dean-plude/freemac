@@ -17,7 +17,11 @@ int _NSGetExecutablePath(char *buf, uint32_t *bufsize);
 /* whether a library is in the shared cache (macOS 11): Ferry's system
  * libraries and frameworks answer that they are, as they have no file of
  * their own at their Mac paths; no cache to map (freemac 1.NEXT) */
+#ifdef __cplusplus
+bool _dyld_shared_cache_contains_path(const char *path);
+#else
 _Bool _dyld_shared_cache_contains_path(const char *path);
+#endif
 const void *_dyld_get_shared_cache_range(size_t *length);
 __FERRY_END
 #endif

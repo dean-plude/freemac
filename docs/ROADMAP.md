@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.281 "Regex and tables" (done)
+
+Ferry 0.104.0: the parts of Swift and SwiftUI that CodeEdit still lacked after 1.280, which many other Swift apps use too. Swift's regular expressions now come with Ferry: literals, `Regex` made from a string, matching, replacing and splitting, and the RegexBuilder way of writing a pattern as Swift code. SwiftUI's Table, a Stepper that shows its value through a format, and the pieces of macOS 14's SwiftUI that CodeEdit's toolbar and sidebar reach for are in place, and reading a file or a program's output line by line as it comes works.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Swift's regex libraries, `_StringProcessing`, `_RegexParser` and `RegexBuilder`, built from Swift's open source release for Mac apps and for programs built with Ferry's SDK | Ferry Swift runtime | done |
+| 2 | SwiftUI's Table with its columns, rows and selection | Ferry SwiftUI | done |
+| 3 | A Stepper titled with its value through a format | Ferry SwiftUI | done |
+| 4 | macOS 14's StrokeShapeView, Transition, the popover it is made from, the accessory bar button style and the toolbar and focus modifiers CodeEdit uses | Ferry SwiftUI | done |
+| 5 | `FileHandle.bytes` and `.lines` on any async sequence of bytes, as CodeEdit reads git's and its terminal's output | Ferry Foundation | done |
+| 6 | Not yet: SF Symbols' effects (a bouncing icon), which need a Symbols framework of their own | Ferry SwiftUI | later |
+
 ## 1.280 "CodeEdit" (done)
 
 Ferry 0.103.0: CodeEdit 0.3.6, the code editor written in Swift and SwiftUI, from its official download, opens its welcome window, makes a new file through the save panel and edits it: typed code takes Swift's syntax colours as it goes, Return indents the next line, a closing brace steps back out, the minimap and line numbers follow, and Ctrl+S saves. CodeEdit leans on Swift's concurrency, Combine, Dispatch's data and I/O channels, Auto Layout and the text system all at once, so it tested more of Ferry together than any app before it.

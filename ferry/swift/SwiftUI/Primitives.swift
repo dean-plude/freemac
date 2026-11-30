@@ -921,6 +921,18 @@ extension Stepper where Label == Text {
         up = { if value.wrappedValue.advanced(by: step) <= range.upperBound { value.wrappedValue = value.wrappedValue.advanced(by: step) } }
         down = { if value.wrappedValue.advanced(by: -step) >= range.lowerBound { value.wrappedValue = value.wrappedValue.advanced(by: -step) } }
     }
+    /// A stepper showing its value through a format, beside its title, as
+    /// CodeEdit's settings use it (freemac 1.281)
+    public init<F>(_ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>,
+                   step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in })
+        where F: ParseableFormatStyle, F.FormatInput: BinaryFloatingPoint, F.FormatOutput == String {
+        self.init(Text(titleKey).string + " " + format.format(value.wrappedValue), value: value, in: bounds, step: step)
+    }
+    public init<S, F>(_ title: S, value: Binding<F.FormatInput>, in bounds: ClosedRange<F.FormatInput>,
+                      step: F.FormatInput.Stride = 1, format: F, onEditingChanged: @escaping (Bool) -> Void = { _ in })
+        where S: StringProtocol, F: ParseableFormatStyle, F.FormatInput: BinaryFloatingPoint, F.FormatOutput == String {
+        self.init(String(title) + " " + format.format(value.wrappedValue), value: value, in: bounds, step: step)
+    }
     public init<V: Strideable>(_ title: String, value: Binding<V>, step: V.Stride = 1) {
         self.title = title
         up = { value.wrappedValue = value.wrappedValue.advanced(by: step) }

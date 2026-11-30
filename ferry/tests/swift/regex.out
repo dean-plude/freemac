@@ -1,0 +1,9 @@
+literal: major 1, minor 281
+from a string: true, freemac
+words: ["one", "two", "three"]
+replaced: one-two-three
+split: ["one", "two", "three"]
+whole match: true, case-insensitive: true
+builder: tabWidth is 4
+choice: rust
+exit=0

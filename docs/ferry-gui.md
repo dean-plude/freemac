@@ -3396,6 +3396,18 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Regex and tables (freemac 1.281, Ferry 0.104.0)
+
+The rest of what CodeEdit's download looks for in Swift and SwiftUI, beyond the editor that 1.280 brought up. These are parts many Swift apps use:
+
+- **Swift's regular expressions.** `_StringProcessing`, `_RegexParser` and `RegexBuilder` are built from Swift's open source release (Apache 2.0) alongside Ferry's Swift runtime, so a Mac app that matches text with a regex finds them, and so does a program built with Ferry's SDK. Literals such as `#/(?<major>\d+)\.(?<minor>\d+)/#`, `Regex` from a string, `matches`, `replacing`, `split`, `wholeMatch`, case-insensitive matching, and patterns written as Swift code with `Capture`, `TryCapture`, `Optionally` and `ChoiceOf` all work.
+- **Tables.** SwiftUI's `Table` draws its column titles over its rows, one column for each `TableColumn`, and a click selects a row, with a single or a multiple selection. The types are declared as on a Mac, so an app that builds its columns in its own code lays them out the way Ferry reads them.
+- **A Stepper that formats its value.** `Stepper("Font size", value: $size, format: .number)` shows "Font size 12".
+- **macOS 14's SwiftUI.** `StrokeShapeView`, what an outlined shape is made of in an app built with the macOS 14 SDK; the `Transition` protocol and `AnyTransition` made from one; the popover that `popover(isPresented:)` is made from; the accessory bar button style; and `scrollClipDisabled`, `focusEffectDisabled` and `toolbar(removing:)`.
+- **Lines as they come.** `FileHandle.bytes` reads a file or a pipe without holding up the task, and `.lines` splits any async sequence of bytes into lines, as CodeEdit reads git's output and its terminal's.
+
+Not there yet: SF Symbols' effects, such as an icon that bounces, which need a Symbols framework of their own.
+
 ## CodeEdit edits code (freemac 1.280, Ferry 0.103.0)
 
 CodeEdit 0.3.6, the open source code editor written in Swift and SwiftUI, runs from its official download. Its welcome window opens with its buttons and recent files; Create New File opens the save panel, and the file it makes opens in an editor window with line numbers, a minimap and the find bar. Typed Swift takes its colours as it goes (keywords blue, strings red, types teal), Return indents the next line inside braces, a closing brace steps back out, and Ctrl+S saves the file. What it needed:
@@ -3407,7 +3419,7 @@ CodeEdit 0.3.6, the open source code editor written in Swift and SwiftUI, runs f
 - **No return arrows.** Text laid out as one line, as an editor lays out each of its lines, no longer draws a symbol for the line's end.
 - **And smaller pieces:** `ViewThatFits`, a view controller with no view of its own getting an empty one, scroll views' floating subviews, a file's content type from its resource values, ExtensionKit and QuickLookUI as modules, and layout anchors by their Mac names for Swift programs built with Ferry's SDK.
 
-Not there yet: the editor window has no title bar, the project navigator and opening a folder are untried, and Regex and SwiftUI tables, which other parts of CodeEdit use, are still missing pieces. Typing spaces of one's own after the automatic indentation and then a closing brace can crash CodeEdit; that comes from CodeEdit's text view, which moves the cursor the wrong way when it shrinks the spaces (the same code runs on a Mac).
+Not there yet: the editor window has no title bar, the project navigator and opening a folder are untried, and Regex and SwiftUI tables, which other parts of CodeEdit use, were still missing pieces (they came in 1.281). Typing spaces of one's own after the automatic indentation and then a closing brace can crash CodeEdit; that comes from CodeEdit's text view, which moves the cursor the wrong way when it shrinks the spaces (the same code runs on a Mac).
 
 ## TomatoBar from its official download (freemac 1.279, Ferry 0.102.0)
 
