@@ -1,42 +1,133 @@
 # Ferry: which Mac apps run
 
-This table says how far real Mac apps get under Ferry, and what stops
-each one. It is updated as Ferry grows. The apps are small open-source
-Objective-C apps with Intel (x86-64) builds, downloaded from their own
-GitHub release pages and run on freemac without any change. **None of
-them is in this repository**: they are tested by hand, and only what
-happened is written down here. Ferry's own tests (`make check`) use
-programs and nibs written for Ferry.
+This page says which real Mac apps run under Ferry, how far each gets, and
+what is still missing. **None of these apps is in this repository**: they
+are downloaded and tried by hand, and only what happened is written down
+here. Ferry's own tests (`make check`) use programs and nibs written for
+Ferry.
 
-Last checked: 2026-11-23, with Ferry 0.9.0 (after M7: more apps, and the
-Installer). A run with Ferry 0.36.0 (freemac 1.210) was planned but
-couldn't be done, because the apps' release builds couldn't be downloaded
-then. The rows below give what the last run showed, and then what the
-apps' public source code says they reach with what Ferry has now. That
-second part is a reading of the source, not a run.
+Last updated: 2026-11-30, at freemac 1.290 (Ferry 0.113.0). Each row gives
+what was seen when that app last ran, in the release named in the "Since"
+column; the apps were **not all run again** for this update. The facts come
+from `docs/ferry-gui.md`, `docs/ROADMAP.md`, `docs/ferry-notes/` and the
+pull request that brought each app in. Most runs were made on a test
+machine with no internet access and, until freemac 1.288, no OpenGL driver,
+so the "not tried" notes below are mostly about those two things.
 
 ## Summary
 
-No real app runs all the way yet. Nine apps have been tried (the seven of
-M6, plus MacDown and Sequel Pro). At the last run, seven of them started
-and got through `NSApplicationMain` and their main nib. ShiftIt got all
-the way into its event loop and kept running, and Gas Mask got through its
-whole launch until it laid out its main window. Each of the others
-stopped with a message that named what was missing.
+- **46 apps from their official Intel or universal Mac downloads** have been
+  run, unchanged, as a user would get them. **43 of them do their main
+  job**: they open, and the things listed for them below were done in them
+  (open a file, edit, save, play, record, render and so on). Three only get
+  part of the way (Rectangle, Ice and Blender; see their rows).
+- **Twelve apps have been built from their source** with Ferry's SDK,
+  most by recipes in `ferry/apps/` (Flycut, Spectacle, ShiftIt, KeyCastr,
+  MacPass, MacDown, Itsycal, TomatoBar, Sequel Pro, VLC, OBS and Gas
+  Mask). All but Gas Mask link and run; KeyCastr and Sequel Pro only part
+  of the way. **Gas Mask still doesn't build.**
+- **Installers**: Ferry's Installer opens `.pkg` and `.dmg` files; MacPorts,
+  XQuartz and Sequel Pro were tried and install, and most of the apps below
+  were installed from their disk images through it.
+- **What "works" means here.** Each app was used for the tasks named in its
+  row, no more. Menus, preferences and dialogs that a row doesn't mention
+  weren't checked. Nothing here was tried on Apple Silicon-only (arm64)
+  builds, which Ferry doesn't run, or on Mac App Store copies, which are
+  DRM-protected.
+- **Not yet run again.** Many earlier rows were tried before later
+  releases added things they lacked (asset catalogues and libcompression in
+  1.271, system symbols in 1.289, mask drawing in 1.290). Their "missing"
+  notes say what was missing at the time; some may already be fixed.
 
-Much of what stopped them then is in Ferry now: tab views, split views,
-table and outline views, menu bar items, the document classes, the
-Security framework's answers for the Sparkle updaters, the Mac's version
-file, threads, gradients, shadows, and split view and tab view
-controllers. MacPass's document window is built on a split view
-controller and its preferences on a tab view controller, so it should now
-get past both. Hex Fiend still needs Swift. MacDown's web views can be made now (Ferry 0.40.0), and the `WebFrameView` and DOM classes it also uses came in Ferry 0.42.0, but its preview was not tried. Running all nine again is the next step.
+## Official downloads
 
-Ferry also has its own **Installer**. Three real installers were tried,
-and all three install: the MacPorts and XQuartz packages (`.pkg`) and the
-Sequel Pro disk image (`.dmg`). See "Installers" below.
+The download named in each row is the app's own release (from its site or
+its GitHub releases page), Intel or universal, with nothing changed.
+"Since" is the freemac release (and Ferry version) in which it first did
+what the row says, or the pull request for apps that landed between
+releases.
 
-## The apps
+| App (version) | Built with | Since | Status | What works | Missing, wrong or not tried |
+| --- | --- | --- | --- | --- | --- |
+| Rectangle 0.87 | Swift, storyboard | 1.260 (Ferry 0.83) | Partly | Starts from its storyboard and shows its "Authorize Rectangle" window, text wrapped as laid out | Snapping windows wasn't reported. Its pictures (Assets.car) and its updater's libcompression were missing then; both came in 1.271, but Rectangle wasn't run again |
+| IINA 1.3.5 | Swift, mpv, FFmpeg | 1.262 (0.85) | Works | Opens a video and plays it, picture and sound, in its player window | Some buttons were blank (asset catalogue, read since 1.271); gesture recognizers don't fire; picture in picture has no play or pause buttons |
+| Audacity 3.7.5 | wxWidgets, PortAudio | 1.263 (0.86) | Works | Opens a WAV and draws its waveform, plays it with the clock and playhead moving, records | A selected row in its lists isn't highlighted; its crash reporter has nowhere to send |
+| OBS Studio 33.0.3 (Intel) | Qt 6, OpenGL | 1.263 (0.86) | Works | Opens past its first-run windows; records the screen (X11 and Wayland's portal) with sound, the microphone, and the test camera; H.264 with Core Audio's AAC | Its default "Desktop Audio" source is untried on a real sound server; a new Text source asks for Helvetica and draws nothing until a font is picked; about a quarter of frames are late under software OpenGL; no real webcam tried. See `docs/ferry-notes/obs.md` |
+| Blender 4.5 (`bpy` module from PyPI) | Python, Metal | PRs #332, #334 (after 1.263) | Partly | Blender's official Intel Mac **module**, on a Mac build of Python, builds a scene and renders it with Cycles, Workbench and EEVEE (shadows included), on Ferry's software Metal | Only the module was tried, not the Blender app with its window and editors |
+| Godot 4.5.1 | C++, Vulkan on MoltenVK | PRs #335–#340 (after 1.263) | Works | Runs GDScript projects and draws 3D (lit floor, shadows, sky, text); the Project Manager and the editor open, with the running game in the editor's Game tab | No input devices behind its HID calls (game controllers) |
+| HandBrake 1.9.2 | Objective-C, XPC helper | 1.264 (0.87) | Works | Opens a video, shows its tracks, summary and preview, encodes it to H.264 with AAC sound that plays back | Its updater (libcompression, available since 1.271, not re-run), the queue's Delete button pictures, and video playback in its preview (AVFoundation's player) |
+| Obsidian 1.8.10 | Electron | 1.266 (0.89) | Works | Start page, Quick start makes a vault, the Welcome note and the graph view, typing edits and saves a note | Drawn in software: Ferry's OpenGL can't yet fill the surfaces Chromium composites into on the graphics card |
+| FreeCAD 1.0.2 | Qt 5, Python, OpenCASCADE, Coin3D | 1.267 (0.90) | Works | Start page, opens the Part Design example, draws it in 3D and turns it with the navigation cube | Only that example was tried |
+| darktable 5.2.1 | GTK 3 (Quartz backend) | PR #344 (after 1.267) | Works | Lighttable, opens a photo in the darkroom, applies modules (monochrome, vignetting), exports a JPEG | |
+| KeePassXC 2.7.10 | Qt | PR #346 (after 1.267) | Works | Makes a KDBX 4 database with a password, adds and saves an entry, locks and unlocks it and shows the stored password | No Touch ID (LocalAuthentication always says no); YubiKeys go through this system's pcsc-lite and weren't tried with a real key |
+| Zed 0.170.4 | Rust (GPUI), Metal | 1.268 (0.91) | Works | Opens its editor, draws with its own Metal shaders (rebuilt for the PC by `ferry-airc`) and takes typing, about a tenth of a second a key | Drawn by Ferry's software Metal, so slower than on a Mac's GPU |
+| MacVim release-184 | Objective-C, Distributed Objects | PR #348 (after 1.268) | Works | Draws Vim's screen with syntax colours; typing and `:w`; Command-N opens a window and Command-S saves through its menus | Its Sparkle updater (libcompression), `NSATSTypesetter` (MMTypesetter) and `NSKeyBindingManager` were missing then |
+| kitty 0.37 | C, Python, OpenGL | 1.269 (0.92) | Works | Installs from its LZMA disk image, runs a shell in its window with typing and 256 colours | |
+| Hex Fiend 2.18.1 | Objective-C, Swift | 1.270 (0.93) | Works | Opens a file, shows offsets, hex and text, selects, reads the selection in its data inspector, edits and saves | Binary templates need Tcl, which Ferry doesn't provide |
+| Anki 25.02.7 | Python, Qt WebEngine | PR #351 (after 1.270) | Works | Opens, shows its decks, adds a card and studies it, and keeps the progress | Its web views redraw a few seconds late |
+| Shotcut 26.4.30 | Qt, MLT, FFmpeg | PR #352 (after 1.270) | Works | Draws its window, opens and plays a video with thumbnails and a waveform, takes a clip on the timeline, exports an H.264/AAC MP4 that plays | |
+| Stats 3.1.1 | Swift | 1.271 (0.94) | Works | Live CPU, memory, disk and network readings in the menu bar; a click opens an item's panel | Some network details show Unknown; Bluetooth, Wi-Fi details and location need frameworks Ferry lacks; its widgets need WidgetKit |
+| Neovide (official x86_64 build; version not recorded) with Neovim's Mac build | Rust (winit, Skia on Metal) | PR #354 (after 1.271) | Works | Opens and draws Neovim in its embedded font, types and saves files, near 0% CPU when idle | |
+| Alacritty 0.14.0 | Rust (winit, glutin), OpenGL | 1.272 (0.95) | Works | Opens, starts a shell, takes typing, draws the output | No title-bar tabs; its input method preedit wasn't tried |
+| Firefox 161 | Gecko, WebRender on OpenGL | 1.273 (0.96) | Works, limited test | Draws its tabs, toolbar and pages, takes clicks and typing, runs page scripts and canvas drawing, goes where you type in the address bar | **Only local pages and Firefox's own pages were tried** (the test machine has no internet). Video, sound and printing untried. Its content processes run without the Mac sandbox, which Ferry doesn't have, and Firefox says so under its toolbar; its crash reporter is off |
+| DBeaver CE 26.2.5 | Java, Eclipse SWT | 1.274 (0.97) | Works | Connects to a SQLite database, browses it, SQL editor with highlighting and autocomplete, runs queries (toolbar Run and Command-\), results in its grid; Command-A and Command-S | Command-Return (run statement) doesn't fire reliably |
+| Hammerspoon 1.0.0 | Objective-C, Lua | 1.274 (0.97) | Works | Runs its Lua config: alerts, timers, clipboard, menu bar item, `hs.canvas`, console; hotkeys tile other apps' windows; window filters; lists, raises and hides apps; updates itself to 1.1.1 with Sparkle (1.289) | Can't read other apps' buttons, menus or text (only what the desktop reports about their windows); accessibility notifications arrive up to a quarter of a second late; Sparkle's release notes were blank (no internet on the test machine) |
+| Thonny 4.1.7 | Python, Tk | PR #360 (after 1.274) | Works | Welcome dialog, editor with syntax colours and auto-indent, its Python shell, Run prints a program's output | |
+| Transmission 4.0.6 | Objective-C | 1.275 (0.98) | Works | Opens a .torrent, lists it with progress, pauses and resumes, verifies local data and seeds it | No tracker or peers reached (no internet); the Add Torrent window's labels wrap and a checkbox overlaps its neighbour; the share menu is empty |
+| SuperCollider 3.14.1 (universal) | Qt, C++ | 1.276 (0.99) | Works | Its IDE, help browser and interpreter run; `s.boot` starts scsynth, which plays a tone through Core Audio | |
+| Pinta 3.1.2 | C# on .NET 8, GTK 4 | 1.276 (0.99) | Works | Brushes, palette colours, rectangles and ellipses, the text tool, layers and history | Its menus and dialogs weren't tried; a popover near the bottom of the screen opens past its edge |
+| Lapce 0.4.2 | Rust, wgpu | 1.277 (0.100) | Works | Opens with its editor and built-in terminal, opens, edits and saves a file | Its plugin list didn't load because the test machine's proxy blocks the plugin site |
+| Logisim-evolution 5.1.0 | Java Swing | 1.277 (0.100) | Works | Places gates, pins and wires; the circuit simulates; typing in property fields and dialogs | |
+| Double Commander 1.1.30 | Free Pascal, Lazarus | 1.277 (0.100) | Works | Both panes list folders, a double click opens one, F5 copies, F3 views a file | Tooltips are clipped; the viewer opens at the bottom right; `NetFS`, `NSBrowser` and the sharing service picker are missing |
+| UVtools 7.1.2 | Avalonia on .NET 10 | 1.277 (0.100) | Works | Opens its demo print file, runs its tools (Flip checked layer by layer), saves; menus, tool windows, questions and the save panel show | The 3D preview needs OpenGL and wasn't tried |
+| TextMate 2.0.23 | Objective-C++ | 1.277 (0.100); again 1.290 | Works | Opens a file with syntax colours and line numbers, typing, Ctrl+S saves, unpacks its bundles on first launch, fold arrows (1.290) | Find panel and preferences untried |
+| Quicksilver 2.4.3 | Objective-C | 1.277 (0.100) | Works | Its setup assistant, the Accessibility question through freemac's own dialog, Control-Space opens its search, typing finds catalogue items and their actions | |
+| LocalSend 1.17.0 | Dart, Flutter (Metal) | 1.277 (0.100) | Works | Opens, finds the network and announces itself; its Receive, Send and Settings pages; typing in its text box | Sending to another device untried (none on the test network); no title-bar buttons (it asks for a hidden title bar) |
+| Skim (version not recorded) | Objective-C, PDFKit | 1.278 (0.101) | Works | Opens a PDF and its chapter list, turns pages, a text note takes typing and is saved with the file and shown again | |
+| NetNewsWire 6.1.10 | Swift, storyboards | 1.278 (0.101) | Works | Its sidebar of feeds, the New Feed sheet adds a feed, its articles listed and shown in the web article view; toolbar pictures since 1.289 | Feeds on the open web untried (the feed was served from the test machine); Spotlight, Share and AppleScript parts run without those frameworks |
+| BibDesk 1.9.14 | Objective-C | 1.279 (0.102) | Works | Opens a .bib file and lists its references, shows the formatted preview, edits a field, saves and reopens with the change | |
+| TomatoBar 3.6.1 | Swift, SwiftUI | 1.279 (0.102) | Works | Its menu bar panel, the interval arrows, tabs, switches, and Start running the countdown in the menu bar | The Settings tab's longer labels are cut short; its global shortcut can't be recorded |
+| CodeEdit 0.3.6 | Swift, SwiftUI | 1.280 (0.103) | Works | Welcome window, Create New File through the save panel, typing with Swift's syntax colours, indentation, minimap and line numbers, Ctrl+S | The editor window has no title bar; the project navigator and opening a folder are untried; extra spaces after auto-indentation then a closing brace can crash it (CodeEdit's own text view) |
+| Maccy 2.8.0 | Swift, SwiftUI, SwiftData | 1.282 (0.105) | Works | Keeps a clipboard history between runs, search filters it, Return copies the chosen item back; Preferences with all five panes (1.283) | A ControlGroup's buttons are drawn apart rather than joined; Sparkle says it can't check for updates, on purpose (see below) |
+| Keka 1.6.8 | Objective-C, Swift | 1.285 (0.108) | Works | Extracts zip, 7z and tar.gz beside the archive, compresses a folder to zip; main window and Preferences | Its Finder extension (Compress and Extract in the file manager's menu) isn't loaded |
+| Ice 0.11.12 | Swift, SwiftUI | 1.286 (0.109) | Partly | Its menu bar icon and menu; its Settings window with every pane, switches and pop-ups that change and keep its settings | **Its main job doesn't work**: hiding other apps' menu bar items needs those items to be windows, as on a Mac, and freemac's aren't, so Ice finds none to move |
+| CotEditor 7.2.0 | Swift 6.2, SwiftUI, for macOS 26 | 1.288 (0.111) | Works | Its document window with toolbar, editor and status bar; typing keeps each line's indentation; the status bar counts follow; Command-S saves through the save panel | The navigation bar above the text is empty |
+| PDFsam Basic 5.3.2 | Java, JavaFX (OpenGL) | 1.288 (0.111) | Works, limited test | Opens on its home page of tools; the Split tool's page opens | Splitting or merging a PDF wasn't reported; needs an OpenGL driver (blank window without one) |
+| JabRef 5.15 | Java, JavaFX with a web view (OpenGL) | 1.288 (0.111) | Works | New library, adds an article, the preview drawn by its web view, Command-S saves the `.bib` | Needs an OpenGL driver (blank window without one) |
+| Kanri 0.8.2 | Tauri (Rust, WebKitGTK) | 1.288 (0.111) | Works | Makes a board, adds a card, keeps the board after quitting | Needs WebKitGTK and OpenGL (blank window without them) |
+
+**Updates.** Apps that update themselves with Sparkle can now do it
+(Hammerspoon 1.0 to 1.1.1, in 1.289), because Ferry checks code signatures
+as Apple documents them. An app whose download isn't signed in a way Ferry
+can verify is reported as unsigned, and Sparkle then refuses to update it
+(Maccy says "Unable to Check For Updates"); that is kept on purpose, so
+nothing installs an update Ferry can't check.
+
+## Built from source with Ferry's recipes
+
+These are built by scripts in `ferry/apps/` from their source at pinned
+commits, with Ferry's SDK, and are not the apps' official downloads.
+
+| App (version) | Status | What works | Missing or not tried |
+| --- | --- | --- | --- |
+| Flycut 1.9.6 | Works | Status menu, preferences, its global hotkey opens its bezel | Not re-run since 1.236 |
+| Spectacle 1.2 | Works | Status menu of moves, preferences with shortcut recorders; its shortcuts move and size the focused window once the user allows it | Not re-run since 1.236 |
+| ShiftIt 1.6.6 | Works | Its status menu of positions; moves other apps' windows through Wayfire once allowed | Not re-run since 1.236 |
+| KeyCastr 0.9.18 | Partly | Starts, Sparkle's question, its status item | Seeing every key pressed in other apps, its main job, isn't possible on Wayland by design; with no compositor its clear window draws as a bar |
+| MacPass 0.8.1 | Works | Welcome window; opens, unlocks and shows a KeePass database; creates one | Not re-run since 1.236 |
+| MacDown 0.7.2 | Works | Renders Markdown in its preview, opens its preferences, its toolbar | Not re-run since 1.236 |
+| Itsycal 0.29.0 | Works | The month with today ringed and the agenda of the coming days, on freemac's calendar | Its window appears a few seconds after the click (layout solved 22 times) |
+| TomatoBar 3.6.1 | Works | As its official download above | |
+| Sequel Pro 1.1.2 | Partly | Its connection window; Connect reaches the client library (no server was tried) | Its recipe was lost and must be rewritten; never connected to a real MySQL server |
+| VLC 3.0.24 | Works | Plays video and sound in its window, subtitles, playlist, seeking, Preferences, MIDI files, its updater | Built from VideoLAN's source tarball; **installing VideoLAN's own disk image is untried**. Keychain, speech, CD and SecureTransport modules don't build. See `docs/ferry-notes/vlc.md` |
+| OBS Studio 33 (own build) | Works | As the official download above, plus the camera sources built here | See `docs/ferry-notes/obs.md` |
+| Gas Mask 0.8.6 | **Doesn't run** | | Its bundled Growl framework doesn't compile against Ferry's SDK (older Core Foundation and Carbon names such as `AliasHandle`), and it has Swift in it; the round was wound down in 1.232 and it wasn't tried again |
+
+## The first apps, as of the M6 run (2026-11-23)
+
+This table is kept as a record of where M6 left the first nine apps. It is
+**out of date**: every app in it but Gas Mask has run since (see the
+tables above).
 
 | App (version) | What it is | How far it gets | What stops it |
 | --- | --- | --- | --- |

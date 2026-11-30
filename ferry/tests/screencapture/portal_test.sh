@@ -17,6 +17,16 @@ set -u
 ferry=$1; exe=$2; producer=$3; home=$4; python=$5
 here=$(cd "$(dirname "$0")/.." && pwd)
 rm -rf "$home"; mkdir -p "$home/config"; chmod 700 "$home"
+# The private WirePlumber needs no Bluetooth, whose monitors load its logind
+# module; WirePlumber 0.4 quits when logind can't be reached (a container
+# without systemd), and then nothing links the streams.
+mkdir -p "$home/config/wireplumber/bluetooth.lua.d"
+cat > "$home/config/wireplumber/bluetooth.lua.d/60-ferry-test.lua" << 'EOF'
+bluez_monitor.enabled = false
+bluez_midi_monitor.enabled = false
+bluez_monitor.properties["with-logind"] = false
+bluez_midi_monitor.properties["with-logind"] = false
+EOF
 run=$(mktemp -d /tmp/ferry-wl.XXXXXX)
 pids=
 cleanup() {
