@@ -42,7 +42,7 @@ final class RNode {
         case color(Color)
         case image(String)
         case stack(Axis2, CGFloat, alignment: Int)    // alignment: -1 leading/top, 0 center, 1 trailing/bottom
-        case zstack
+        case zstack(Alignment)
         case scroll
         case padding(NSEdgeInsets)
         case frame(width: CGFloat?, height: CGFloat?, minWidth: CGFloat?, maxWidth: CGFloat?,
@@ -292,6 +292,7 @@ final class HostCore {
         let size = _LayoutEngine.size(tree, Proposal(bounds.width, bounds.height))
         let origin = CGPoint(x: max(0, (bounds.width - size.width) / 2), y: max(0, (bounds.height - size.height) / 2))
         _LayoutEngine.place(tree, CGRect(origin: origin, size: size))
+        if _traceDump { _dumpTree(tree, 0) }
     }
 
     // ---- views for nodes
@@ -538,4 +539,16 @@ func _describeShallow(_ md: UnsafeRawPointer, depth: Int) -> String {
         }
     }
     return line + ">"
+}
+
+// TEMP dump
+nonisolated(unsafe) let _traceDump = getenv("FERRY_SWIFTUI_DUMP") != nil
+func _dumpTree(_ n: RNode, _ d: Int) {
+    let k = String(describing: n.kind).prefix(260).replacingOccurrences(of: "\n", with: " ")
+    let f = n.view.map { v -> String in
+        let r = v.superview != nil ? v.convert(v.bounds, to: nil) : v.frame
+        return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))"
+    } ?? "-"
+    fputs(String(repeating: "  ", count: d) + "\(k) [\(f)]\n", stderr)
+    for c in n.children { _dumpTree(c, d + 1) }
 }

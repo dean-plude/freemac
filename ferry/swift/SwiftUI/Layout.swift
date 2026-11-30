@@ -210,10 +210,11 @@ enum _LayoutEngine {
             placeStack(n.children.flatMap { $0.flattened }, .vertical, defaultSpacing, 0, r)
         case .stack(let axis, let spacing, let alignment):
             placeStack(n.children.flatMap { $0.flattened }, axis, spacing, alignment, r)
-        case .zstack:
+        case .zstack(let alignment):
             for c in n.children.flatMap({ $0.flattened }) {
                 let s = size(c, Proposal(r.width, r.height))
-                place(c, CGRect(x: r.minX + (r.width - s.width) / 2, y: r.minY + (r.height - s.height) / 2,
+                place(c, CGRect(x: r.minX + (r.width - s.width) * CGFloat(alignment.h + 1) / 2,
+                                y: r.minY + (r.height - s.height) * CGFloat(alignment.v + 1) / 2,
                                 width: s.width, height: s.height))
             }
         case .scroll:

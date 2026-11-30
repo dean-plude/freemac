@@ -566,6 +566,14 @@ static unichar *copy_chars(NSString *s, NSUInteger *n)
 
 /* ---- NSString ------------------------------------------------------------------------ */
 
+NSString *const NSStringEncodingDetectionSuggestedEncodingsKey = @"NSStringEncodingDetectionSuggestedEncodingsKey";
+NSString *const NSStringEncodingDetectionDisallowedEncodingsKey = @"NSStringEncodingDetectionDisallowedEncodingsKey";
+NSString *const NSStringEncodingDetectionUseOnlySuggestedEncodingsKey = @"NSStringEncodingDetectionUseOnlySuggestedEncodingsKey";
+NSString *const NSStringEncodingDetectionAllowLossyKey = @"NSStringEncodingDetectionAllowLossyKey";
+NSString *const NSStringEncodingDetectionFromWindowsKey = @"NSStringEncodingDetectionFromWindowsKey";
+NSString *const NSStringEncodingDetectionLossySubstitutionKey = @"NSStringEncodingDetectionLossySubstitutionKey";
+NSString *const NSStringEncodingDetectionLikelyLanguageKey = @"NSStringEncodingDetectionLikelyLanguageKey";
+
 @implementation NSString (FerryEncodings)
 
 + (const NSStringEncoding *)availableStringEncodings
@@ -740,6 +748,65 @@ static NSStringEncoding guess_encoding(NSData *d, NSUInteger *skip)
 + (instancetype)stringWithContentsOfFile:(NSString *)path usedEncoding:(NSStringEncoding *)enc error:(NSError **)error
 {
     return [[[self alloc] initWithContentsOfFile:path usedEncoding:enc error:error] autorelease];
+}
+/* Which encoding some bytes are in (freemac 1.280): a byte order mark first,
+ * then the suggested encodings in order, then UTF-8 and Windows Latin 1,
+ * unless only the suggested ones may be tried; the first that decodes the
+ * bytes strictly wins. Lossy decoding, when allowed, is the last resort. */
++ (NSStringEncoding)stringEncodingForData:(NSData *)data encodingOptions:(NSDictionary *)opts
+                          convertedString:(NSString **)string usedLossyConversion:(BOOL *)lossy
+{
+    if (lossy)
+        *lossy = NO;
+    if (string)
+        *string = nil;
+    if (!data)
+        return 0;
+    NSArray *suggested = [opts objectForKey:NSStringEncodingDetectionSuggestedEncodingsKey];
+    NSArray *disallowed = [opts objectForKey:NSStringEncodingDetectionDisallowedEncodingsKey];
+    BOOL onlySuggested = [[opts objectForKey:NSStringEncodingDetectionUseOnlySuggestedEncodingsKey] boolValue];
+    id allowLossy = [opts objectForKey:NSStringEncodingDetectionAllowLossyKey];
+    NSMutableArray *tries = [NSMutableArray array];
+    NSUInteger skip = 0;
+    if (!onlySuggested && [data length]) {
+        NSStringEncoding bom = guess_encoding(data, &skip);
+        if (skip || bom == NSUTF16StringEncoding || bom == NSUTF32StringEncoding)
+            [tries addObject:@(bom)];
+        else
+            skip = 0;
+    }
+    for (id e in suggested)
+        if ([e isKindOfClass:[NSNumber class]])
+            [tries addObject:e];
+    if (!onlySuggested) {
+        [tries addObject:@(NSUTF8StringEncoding)];
+        [tries addObject:@(NSWindowsCP1252StringEncoding)];
+        [tries addObject:@(NSISOLatin1StringEncoding)];
+    }
+    const char *bytes = [data bytes];
+    NSUInteger len = [data length];
+    for (NSNumber *e in tries) {
+        NSStringEncoding enc = [e unsignedIntegerValue];
+        if ([disallowed containsObject:e])
+            continue;
+        BOOL bomd = enc == NSUTF8StringEncoding && skip == 3;
+        NSString *s = [[NSString alloc] initWithBytes:bytes + (bomd ? 3 : 0) length:len - (bomd ? 3 : 0) encoding:enc];
+        if (s) {
+            if (string)
+                *string = [s autorelease];
+            else
+                [s release];
+            return enc;
+        }
+    }
+    if (allowLossy && ![allowLossy boolValue])
+        return 0;
+    /* every byte is some character in ISO Latin 1 */
+    if (string)
+        *string = [[[NSString alloc] initWithBytes:bytes length:len encoding:NSISOLatin1StringEncoding] autorelease];
+    if (lossy)
+        *lossy = YES;
+    return NSISOLatin1StringEncoding;
 }
 @end
 

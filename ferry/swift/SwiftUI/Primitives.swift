@@ -175,7 +175,9 @@ struct _FontSpec: Hashable {
 
     public func opacity(_ o: Double) -> Color {
         if case .rgb(let r, let g, let b, let a) = kind { return Color(red: r, green: g, blue: b, opacity: a * o) }
-        return self
+        // a named or AppKit color keeps adapting to light and dark, at a fraction of its alpha
+        let c = nsColor
+        return Color(nsColor: c.withAlphaComponent(c.alphaComponent * CGFloat(o)))
     }
 
     var nsColor: NSColor {
@@ -588,8 +590,29 @@ extension Double: _FormatSpecifiable { public var _arg: Double { self } }
             "info.circle": "\u{24D8}", "exclamationmark.triangle": "\u{26A0}", "magnifyingglass": "\u{2315}",
             "pencil": "\u{270E}", "doc": "\u{25A4}", "folder": "\u{25A3}", "bolt": "\u{26A1}",
             "sun.max": "\u{2600}", "moon": "\u{263E}", "cloud": "\u{2601}", "bell": "\u{237E}",
+            "plus.square": "\u{229E}", "plus.circle": "\u{2295}", "minus.circle": "\u{2296}",
+            "xmark.circle": "\u{2297}", "checkmark.circle": "\u{2713}", "questionmark.circle": "?",
+            "square.and.arrow.down": "\u{21E9}", "square.and.arrow.up": "\u{21E7}",
+            "play": "\u{25B6}", "pause": "\u{23F8}", "stop": "\u{25A0}", "house": "\u{2302}",
+            "ellipsis": "\u{2026}", "line.3.horizontal": "\u{2630}", "list.bullet": "\u{2630}",
+            "arrow.clockwise": "\u{21BB}", "arrow.counterclockwise": "\u{21BA}",
+            "chevron.up": "\u{02C4}", "chevron.down": "\u{02C5}", "sidebar.left": "\u{25E7}",
+            "sidebar.right": "\u{25E8}", "lock": "\u{26BF}", "person": "\u{263A}", "tag": "\u{2302}",
+            "clock": "\u{25F7}", "calendar": "\u{25A6}", "terminal": "\u{2318}", "command": "\u{2318}",
+            "keyboard": "\u{2328}", "printer": "\u{2399}", "envelope": "\u{2709}", "flag": "\u{2691}",
+            "eye": "\u{25C9}", "hammer": "\u{2692}", "wrench": "\u{2692}", "globe": "\u{25CE}",
+            "photo": "\u{25A8}", "music.note": "\u{266A}", "paperclip": "\u{2702}",
+            "scissors": "\u{2702}", "bookmark": "\u{2691}", "book": "\u{25A4}", "text.alignleft": "\u{2261}",
         ]
-        return map[name] ?? ""
+        // a symbol's variants (".fill", ".circle", "...on.square") fall back to its nearest base name
+        var parts = name.split(separator: ".").map(String.init)
+        while !parts.isEmpty {
+            let key = parts.joined(separator: ".")
+            if let g = map[key] { return g }
+            if parts.last == "fill" || parts.last == "slash" { parts.removeLast(); continue }
+            parts.removeLast()
+        }
+        return ""
     }
 
     func _resolve(_ cx: ResolveContext) -> RNode {
@@ -1055,7 +1078,8 @@ public struct List<SelectionValue: Hashable, Content: View>: View, _PrimitiveVie
     public typealias Body = Never
     let content: Content
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.stack(.vertical, 4, alignment: -1), children: [cx.resolve(content, at: 0)])
+        // a list fills the room it's given and scrolls, as on a Mac
+        RNode(.scroll, children: [RNode(.stack(.vertical, 4, alignment: -1), children: [cx.resolve(content, at: 0)])])
     }
 }
 

@@ -228,7 +228,7 @@ protocol _FerryLayout { func _resolve(_ content: RNode, _ cx: ResolveContext) ->
 @frozen public struct ZStackLayout: Layout, _FerryLayout {
     public var alignment: Alignment
     @inlinable public init(alignment: Alignment = .center) { self.alignment = alignment }
-    func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode { RNode(.zstack, children: [content]) }
+    func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode { RNode(.zstack(alignment), children: [content]) }
 }
 
 /// Any layout, so that a view can change layouts without changing type.
