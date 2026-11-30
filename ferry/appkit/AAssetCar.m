@@ -644,6 +644,72 @@ static void to_rgba(const uint8_t *src, size_t src_stride, int bytes_per_pixel, 
     }
 }
 
+/* Where a band's deflate stream starts: after a zlib header's two bytes,
+ * or after a gzip header (freemac 1.285: Keka's bands are gzip). */
+static size_t deflate_start(const uint8_t *d, size_t n)
+{
+    if (n < 10 || d[0] != 0x1f || d[1] != 0x8b)
+        return 2;
+    uint8_t flags = d[3];
+    size_t p = 10;
+    if (flags & 4)
+        p = p + 2 <= n ? p + 2 + (d[p] | d[p + 1] << 8) : n;
+    for (int bit = 8; bit <= 16; bit <<= 1)
+        if (flags & bit) {
+            while (p < n && d[p])
+                p++;
+            p++;
+        }
+    if (flags & 2)
+        p += 2;
+    return p;
+}
+
+/* Compression 1: rows run-length coded, as Keka's button pictures are
+ * kept (freemac 1.285). The band starts with the bytes a pixel takes, the
+ * width and the height, then where each row starts in the band; rows that
+ * are the same share one. A row is runs, each a 32-bit word: with its top
+ * bit set, the next pixel that many times, and otherwise that many pixels
+ * as they are. */
+static size_t rle_rows(const uint8_t *d, size_t n, uint8_t *out, size_t want, size_t stride, int bpp, int w)
+{
+    if (n < 12 || le32(d) != (uint32_t)bpp)
+        return 0;
+    uint32_t rh = le32(d + 8);
+    if (12 + 4 * (uint64_t)rh > n)
+        return 0;
+    size_t rows = want / stride;
+    if (rows > rh)
+        rows = rh;
+    for (size_t y = 0; y < rows; y++) {
+        size_t p = le32(d + 12 + 4 * y);
+        uint8_t *row = out + y * stride;
+        int x = 0;
+        while (x < w) {
+            if (p + 4 > n)
+                return 0;
+            uint32_t word = le32(d + p), count = word & 0x7fffffff;
+            p += 4;
+            if (word & 0x80000000) {
+                if (p + bpp > n)
+                    return 0;
+                for (uint32_t k = 0; k < count && x < w; k++, x++)
+                    memcpy(row + (size_t)x * bpp, d + p, bpp);
+                p += bpp;
+            } else {
+                if (p + (uint64_t)count * bpp > n)
+                    return 0;
+                for (uint32_t k = 0; k < count && x < w; k++, x++)
+                    memcpy(row + (size_t)x * bpp, d + p + (size_t)k * bpp, bpp);
+                p += (size_t)count * bpp;
+            }
+            if (!count)
+                return 0;
+        }
+    }
+    return rows * stride;
+}
+
 /* A 'CELM' body's pixels as BGRA (or grey and alpha) rows. */
 static uint8_t *celm_pixels(const struct csi *s, size_t *stride, int *bpp, int *w, int *h)
 {
@@ -715,13 +781,18 @@ static uint8_t *celm_pixels(const struct csi *s, size_t *stride, int *bpp, int *
             got = band_len[i] < want ? band_len[i] : want;
             memcpy(out + at, band[i], got);
             break;
+        case 1:
+            got = rle_rows(band[i], band_len[i], out + at, want, *stride, *bpp, *w);
+            break;
         case 3: case 4:
             raw = inflate_lz(band[i], band_len[i], want, want, &got);
             break;
-        case 2:
-            got = compression_decode_buffer(out + at, want, band[i] + 2, band_len[i] > 2 ? band_len[i] - 2 : 0, NULL,
-                                            COMPRESSION_ZLIB);
+        case 2: {
+            size_t skip = deflate_start(band[i], band_len[i]);
+            got = skip < band_len[i] ? compression_decode_buffer(out + at, want, band[i] + skip, band_len[i] - skip,
+                                                                 NULL, COMPRESSION_ZLIB) : 0;
             break;
+        }
         case 11: {
             const uint8_t *d = memmem(band[i], band_len[i] < 64 ? band_len[i] : 64, "dmp2", 4);
             int dw, dh;

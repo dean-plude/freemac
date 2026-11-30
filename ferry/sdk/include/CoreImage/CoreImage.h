@@ -58,13 +58,18 @@ typedef NSString *CIImageOption NS_TYPED_ENUM;
 
 extern NSString *const kCIInputImageKey;
 extern NSString *const kCIInputTransformKey;
+extern NSString *const kCIInputSaturationKey;
+extern NSString *const kCIInputBrightnessKey;
+extern NSString *const kCIInputContrastKey;
+extern NSString *const kCIInputAngleKey;
 extern NSString *const kCIOutputImageKey;
 
 @interface CIFilter : NSObject <NSCopying>
-/* a filter Ferry has (CIAffineTransform), or nil */
+/* a filter Ferry has (CIAffineTransform, CIColorControls, CIHueAdjust, CIQRCodeGenerator), or nil */
 + (nullable CIFilter *)filterWithName:(NSString *)name;
 + (nullable CIFilter *)filterWithName:(NSString *)name
                   withInputParameters:(nullable NSDictionary<NSString *, id> *)params;
++ (nullable CIFilter *)filterWithName:(NSString *)name keysAndValues:(nullable id)key0, ... NS_REQUIRES_NIL_TERMINATION;
 + (NSArray<NSString *> *)filterNamesInCategory:(nullable NSString *)category;
 @property (readonly, copy) NSString *name;
 @property (readonly, nullable) CIImage *outputImage;

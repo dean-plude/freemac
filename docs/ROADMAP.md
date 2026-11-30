@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.285 "Keka" (done)
+
+Ferry 0.108.0: Keka 1.6.8, the file archiver, runs from its official download. It extracts zip, 7z and tar.gz archives into a folder beside them, compresses files and folders to a zip, and its main window and Preferences look as on a Mac, with Keka's own button pictures.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `+[CIFilter filterWithName:keysAndValues:]`, and the colour filters CIColorControls (saturation, brightness, contrast) and CIHueAdjust, as Keka tints its progress window | Ferry Core Image | done |
+| 2 | `-[NSBundle pathForSoundResource:]`, which finds a sound by name with or without its extension, as Keka plays one when it has extracted an archive | Ferry AppKit | done |
+| 3 | Compiled asset catalogues: pictures whose rows are run-length coded, and bands of rows compressed with gzip, as Keka keeps its buttons and its drop picture; a test writes a catalogue with a picture in each way | Ferry AppKit | done |
+| 4 | The paintbrush, puzzle piece and heart symbols, for Keka's Preferences toolbar | Ferry AppKit | done |
+| 5 | Not yet: Keka's Finder extension, which adds Compress and Extract to the file manager's menu | Ferry | later |
+
 ## 1.284 "A popup that fits" (done)
 
 Ferry 0.107.0: Maccy's popup now shrinks to fit when a search leaves only a few items, and grows back when the search is cleared, as on a Mac.

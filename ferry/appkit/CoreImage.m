@@ -9,6 +9,10 @@
 
 NSString *const kCIInputImageKey = @"inputImage";
 NSString *const kCIInputTransformKey = @"inputTransform";
+NSString *const kCIInputSaturationKey = @"inputSaturation";
+NSString *const kCIInputBrightnessKey = @"inputBrightness";
+NSString *const kCIInputContrastKey = @"inputContrast";
+NSString *const kCIInputAngleKey = @"inputAngle";
 NSString *const kCIOutputImageKey = @"outputImage";
 NSString *const CIDetectorTypeQRCode = @"CIDetectorTypeQRCode";
 NSString *const CIDetectorTypeFace = @"CIDetectorTypeFace";
@@ -117,7 +121,71 @@ NSString *const CIFeatureTypeText = @"Text";
 
 /* ---- filters --------------------------------------------------------------------------- */
 
-static NSArray *filter_names(void) { return @[ @"CIAffineTransform", @"CIQRCodeGenerator" ]; }
+static NSArray *filter_names(void)
+{
+    return @[ @"CIAffineTransform", @"CIQRCodeGenerator", @"CIColorControls", @"CIHueAdjust" ];
+}
+
+static double input_number(NSDictionary *inputs, NSString *key, double fallback)
+{
+    id v = inputs[key];
+    return [v respondsToSelector:@selector(doubleValue)] ? [v doubleValue] : fallback;
+}
+
+/* CIColorControls and CIHueAdjust (freemac 1.285, Keka's progress window),
+ * as Apple's filter reference describes them: saturation mixes each colour
+ * with its luminance, brightness adds to each channel and contrast scales
+ * each channel about the middle grey; the hue turns about the grey axis by
+ * an angle in radians. Each pixel is worked on unpremultiplied. */
+static CIImage *color_filtered(CIImage *image, NSString *name, NSDictionary *inputs)
+{
+    CGImageRef src = [image CGImage];
+    if (!src)
+        return image;
+    size_t w = CGImageGetWidth(src), h = CGImageGetHeight(src);
+    if (!w || !h)
+        return image;
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cx = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs);
+    if (!cx)
+        return image;
+    CGContextDrawImage(cx, CGRectMake(0, 0, w, h), src);
+    uint8_t *px = CGBitmapContextGetData(cx);
+    double m[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    double add = 0, contrast = 1;
+    if ([name isEqual:@"CIColorControls"]) {
+        double sat = input_number(inputs, @"inputSaturation", 1);
+        static const double lum[3] = {0.2125, 0.7154, 0.0721};
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                m[r][c] = (1 - sat) * lum[c] + (r == c ? sat : 0);
+        add = input_number(inputs, @"inputBrightness", 0);
+        contrast = input_number(inputs, @"inputContrast", 1);
+    } else {
+        /* a turn about (1,1,1)/sqrt(3), by Rodrigues' formula */
+        double a = input_number(inputs, @"inputAngle", 0), c = cos(a), s = sin(a), k = (1 - c) / 3, q = s / sqrt(3);
+        double t[3][3] = {{c + k, k - q, k + q}, {k + q, c + k, k - q}, {k - q, k + q, c + k}};
+        memcpy(m, t, sizeof m);
+    }
+    for (size_t i = 0; i < w * h; i++, px += 4) {
+        double alpha = px[3] / 255.0;
+        if (alpha <= 0)
+            continue;
+        double in[3] = {px[0] / 255.0 / alpha, px[1] / 255.0 / alpha, px[2] / 255.0 / alpha};
+        for (int r = 0; r < 3; r++) {
+            double v = m[r][0] * in[0] + m[r][1] * in[1] + m[r][2] * in[2];
+            v = (v + add - 0.5) * contrast + 0.5;
+            v = v < 0 ? 0 : v > 1 ? 1 : v;
+            px[r] = (uint8_t)lround(v * alpha * 255);
+        }
+    }
+    CGImageRef out = CGBitmapContextCreateImage(cx);
+    CGContextRelease(cx);
+    CIImage *result = [CIImage imageWithCGImage:out];
+    CGImageRelease(out);
+    return result;
+}
 
 @implementation CIFilter {
     NSString *_name;
@@ -136,6 +204,19 @@ static NSArray *filter_names(void) { return @[ @"CIAffineTransform", @"CIQRCodeG
         [f->_inputs addEntriesFromDictionary:params];
     return f;
 }
+/* name, then keys and values, ending with nil */
++ (CIFilter *)filterWithName:(NSString *)name keysAndValues:(id)key0, ...
+{
+    CIFilter *f = [self filterWithName:name];
+    va_list ap;
+    va_start(ap, key0);
+    for (id key = key0; key; key = va_arg(ap, id)) {
+        id value = va_arg(ap, id);
+        [f setValue:value forKey:key];
+    }
+    va_end(ap);
+    return f;
+}
 + (NSArray *)filterNamesInCategory:(NSString *)category { return filter_names(); }
 - (void)dealloc
 {
@@ -150,6 +231,10 @@ static NSArray *filter_names(void) { return @[ @"CIAffineTransform", @"CIQRCodeG
 - (NSString *)name { return _name; }
 - (NSArray *)inputKeys
 {
+    if ([_name isEqual:@"CIColorControls"])
+        return @[ kCIInputImageKey, kCIInputSaturationKey, kCIInputBrightnessKey, kCIInputContrastKey ];
+    if ([_name isEqual:@"CIHueAdjust"])
+        return @[ kCIInputImageKey, kCIInputAngleKey ];
     return [_name isEqual:@"CIAffineTransform"] ? @[ kCIInputImageKey, kCIInputTransformKey ]
                                                 : @[ @"inputMessage", @"inputCorrectionLevel" ];
 }
@@ -157,6 +242,12 @@ static NSArray *filter_names(void) { return @[ @"CIAffineTransform", @"CIQRCodeG
 {
     if ([_name isEqual:@"CIQRCodeGenerator"])
         _inputs[@"inputCorrectionLevel"] = @"M";
+    else if ([_name isEqual:@"CIColorControls"]) {
+        _inputs[@"inputSaturation"] = @1;
+        _inputs[@"inputBrightness"] = @0;
+        _inputs[@"inputContrast"] = @1;
+    } else if ([_name isEqual:@"CIHueAdjust"])
+        _inputs[@"inputAngle"] = @0;
     else
         _inputs[kCIInputTransformKey] = [NSAffineTransform transform];
 }
@@ -185,6 +276,8 @@ static NSArray *filter_names(void) { return @[ @"CIAffineTransform", @"CIQRCodeG
     CIImage *image = _inputs[kCIInputImageKey];
     if (!image)
         return nil;
+    if ([_name isEqual:@"CIColorControls"] || [_name isEqual:@"CIHueAdjust"])
+        return color_filtered(image, _name, _inputs);
     id t = _inputs[kCIInputTransformKey];
     CGAffineTransform m = CGAffineTransformIdentity;
     if ([t isKindOfClass:[NSAffineTransform class]]) {
