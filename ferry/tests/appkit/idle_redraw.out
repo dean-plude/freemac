@@ -1,0 +1,9 @@
+the same item chosen again marks the view: no
+the same value set again marks the view: no
+another value marks the view: yes, chosen 0, its item on: yes
+first drawing: the table drew 1 time, needs drawing again: no
+five more turns: the table drew 0 more times
+marked by the program: drew 1 more time
+call stack: yes, as many addresses as lines: yes, numbered from 0: yes
+profile written: yes, with samples: yes, where they fell: yes, by function: yes
+exit=0

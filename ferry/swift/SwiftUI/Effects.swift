@@ -617,7 +617,9 @@ final class _PreferenceBox { var value: Any?; var last: Any? }
         let n = cx.resolve(content, at: 0)
         var value = Key.defaultValue
         var first = true
+        var unmeasured = cx.host.unmeasuredDepth > 0
         _eachNode(n) { node in
+            if node.unmeasured { unmeasured = true }
             guard let v = node.preferences[ObjectIdentifier(Key.self)] as? Key.Value else { return }
             if first { value = v; first = false } else { Key.reduce(value: &value) { v } }
         }
@@ -625,7 +627,13 @@ final class _PreferenceBox { var value: Any?; var last: Any? }
         cx.host.visited.insert(cx.path)
         let box = (slot.values[-8] as? _PreferenceBox) ?? _PreferenceBox()
         slot.values[-8] = box
-        if (box.last as? Key.Value) != value {
+        // A GeometryReader just put in place hasn't been given its size, so
+        // what it would report is held back until it has, as SwiftUI works
+        // out preferences after layout: reporting its zero size first made
+        // Ice's settings switch between a scrolling and a plain form many
+        // times a second, each change undoing the last (freemac 1.293).
+        if !unmeasured, (box.last as? Key.Value) != value {
+            if _traceInvalidate { fputs("swiftui: preference \(Key.self) now \(value)\n", stderr) }
             box.last = value
             let action = action
             let v = value

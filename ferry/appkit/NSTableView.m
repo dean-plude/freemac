@@ -3697,7 +3697,20 @@ enum {
     [self _willDisplayCell:cell column:nil row:row];
     return cell;
 }
+/* Setting a shared cell to each row's value in turn (a pop-up cell
+ * choosing its item, a check box its state) marks the cell's view, the
+ * table: that mark, made only by getting the cell ready, isn't kept, as
+ * the table would otherwise draw itself again after every drawing, and
+ * never rest (freemac 1.293, Hex Fiend's data inspector). */
 - (NSCell *)preparedCellAtColumn:(NSInteger)column row:(NSInteger)row
+{
+    BOOL marked = [self needsDisplay];
+    NSCell *cell = [self _prepareCellAtColumn:column row:row];
+    if (!marked && [self needsDisplay])
+        [self setNeedsDisplay:NO];
+    return cell;
+}
+- (NSCell *)_prepareCellAtColumn:(NSInteger)column row:(NSInteger)row
 {
     if (column == -1) {
         NSCell *full = [self _fullWidthCellForRow:row];
@@ -3728,7 +3741,7 @@ enum {
     if (full) {
         NSRect f = [self frameOfCellAtColumn:-1 row:row];
         if (!NSIsEmptyRect(f) && NSIntersectsRect(f, clip))
-            [[self _preparedFullWidthCell:full row:row] drawWithFrame:f inView:self];
+            [[self preparedCellAtColumn:-1 row:row] drawWithFrame:f inView:self];
         [self _drawDecorationsForRow:row];
         return;
     }

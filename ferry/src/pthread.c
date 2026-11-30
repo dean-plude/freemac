@@ -229,8 +229,10 @@ void ferry_thread_tsd_init(void)
         return;
     mac_tsd[0] = (void *)pthread_self();
     syscall(SYS_arch_prctl, ARCH_SET_GS, (unsigned long)mac_tsd);
-    if (!pthread_equal(pthread_self(), main_thread))
+    if (!pthread_equal(pthread_self(), main_thread)) {
         remember(pthread_self(), gettid_now());
+        ferry_profile_thread();
+    }
 }
 
 /* A thread Ferry's dispatch started is ending. */

@@ -60,6 +60,7 @@ final class RNode {
     var kind: Kind
     var children: [RNode]
     var path = ""
+    var unmeasured = false   // a GeometryReader not yet given its size (freemac 1.293)
     var font: Font?
     var foreground: Color?
     var enabled = true
@@ -126,6 +127,23 @@ final class RNode {
 
 // ---- resolving -------------------------------------------------------------------------
 
+/// A short name for a view's type in a path. A view's place is its path,
+/// the types and positions from the root down; with each type's whole name
+/// in it, a deep window's paths ran to tens of thousands of characters,
+/// and hashing them was most of the work of every pass (Ice's settings,
+/// freemac 1.293). Each type gets its own token, the same for the process.
+nonisolated(unsafe) private var _typeTokens: [ObjectIdentifier: String] = [:]
+private let _typeTokenLock = NSLock()
+func _typeToken(_ type: Any.Type) -> String {
+    let id = ObjectIdentifier(type)
+    _typeTokenLock.lock()
+    defer { _typeTokenLock.unlock() }
+    if let t = _typeTokens[id] { return t }
+    let t = "t" + String(_typeTokens.count, radix: 36)
+    _typeTokens[id] = t
+    return t
+}
+
 /// Where in the tree a view is being resolved, and what it inherits.
 final class ResolveContext {
     unowned let host: HostCore
@@ -152,7 +170,7 @@ final class ResolveContext {
 
     /// The node for a view, here.
     func resolve(_ view: any View) -> RNode {
-        let cx = child(String(describing: type(of: view)))
+        let cx = child(_typeToken(type(of: view)))
         let node: RNode
         if let p = view as? _PrimitiveView {
             node = p._resolve(cx)
@@ -238,6 +256,7 @@ final class HostCore {
     var tree: RNode?
     var pending = false
     var updating = false
+    var unmeasuredDepth = 0   // resolving inside a GeometryReader not yet given its size
     var onInvalidate: (() -> Void)?
     var title: String?
     var onUpdate: (() -> Void)?
@@ -263,7 +282,13 @@ final class HostCore {
 
     /// State changed: run the bodies again, soon (once for many changes).
     func invalidate() {
-        if _traceInvalidate { fputs("swiftui: invalidate \(ObjectIdentifier(self)) pending \(pending)\n", stderr) }
+        if _traceInvalidate {
+            fputs("swiftui: invalidate \(ObjectIdentifier(self)) pending \(pending)\n", stderr)
+            // FERRY_SWIFTUI_INVALIDATE=2: and from where (freemac 1.293)
+            if _traceInvalidateCallers, !pending {
+                for line in Thread.callStackSymbols.prefix(14) { fputs("swiftui:   \(line)\n", stderr) }
+            }
+        }
         if pending { return }
         pending = true
         Scheduler.shared.later { [weak self] in
@@ -630,6 +655,7 @@ final class Scheduler: NSObject {
 
 // FERRY_SWIFTUI_INVALIDATE=1: each time state changes and the bodies are run again
 nonisolated(unsafe) let _traceInvalidate = getenv("FERRY_SWIFTUI_INVALIDATE") != nil
+nonisolated(unsafe) let _traceInvalidateCallers = getenv("FERRY_SWIFTUI_INVALIDATE").map { String(cString: $0) == "2" } ?? false
 // FERRY_SWIFTUI_DUMP=1: each hosting view's resolved tree and where its
 // views landed, for finding where an app's layout went (freemac 1.280)
 nonisolated(unsafe) let _traceDump = getenv("FERRY_SWIFTUI_DUMP") != nil

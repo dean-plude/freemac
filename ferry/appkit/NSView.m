@@ -904,6 +904,14 @@ static NSHashTable *passesClicks;
     AMainThreadOnly("-[NSView setNeedsDisplay:]");
     _needsDisplay = flag;
     _dirtyRect = NSZeroRect;
+    /* FERRY_VIEW_DIRTY=1: the first 400 views marked, and who marked them,
+     * for finding what draws a window again while nothing changes */
+    static int trace_dirty = -1, traced;
+    if (trace_dirty < 0)
+        trace_dirty = getenv("FERRY_VIEW_DIRTY") != NULL;
+    if (flag && trace_dirty && _window && traced++ < 400)
+        fprintf(stderr, "ferry: %s needs display, from %s\n", object_getClassName(self),
+                [[[NSThread callStackSymbols] description] UTF8String]);
     if (flag)
         [_window _noteViewNeedsDisplay];
     /* in no window, but in a menu bar item's button (freemac 1.271, Stats) */

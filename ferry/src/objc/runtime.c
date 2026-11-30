@@ -1073,18 +1073,46 @@ const uint8_t *class_getWeakIvarLayout(Class cls) { (void)cls; return NULL; }
 void class_setIvarLayout(Class cls, const uint8_t *l) { (void)cls; (void)l; }
 void class_setWeakIvarLayout(Class cls, const uint8_t *l) { (void)cls; (void)l; }
 
-static char program_image[4096];
+/* An image's path with its links followed, found once for each image: a
+ * class's bundle is asked for often (NSBundle bundleForClass:, many times a
+ * second in a SwiftUI app), and following each folder of the path every
+ * time showed in Ice's profile (freemac 1.293). Each answer stays, so it
+ * may be kept by the caller and used from any thread. */
+static struct image_name {
+    const char *image, *real;
+} image_names[256];
+static int nimage_names;
+static pthread_mutex_t image_names_lock = PTHREAD_MUTEX_INITIALIZER;
+
 const char *class_getImageName(Class cls)
 {
     if (!cls)
         return NULL;
     const char *image = class_rt(cls)->image;
-    if (image) {
-        if (!realpath(image, program_image))
-            snprintf(program_image, sizeof program_image, "%s", image);
-        return program_image;
+    if (!image)
+        return "/usr/lib/libobjc.A.dylib";
+    const char *real = NULL;
+    pthread_mutex_lock(&image_names_lock);
+    for (int i = 0; i < nimage_names && !real; i++)
+        if (image_names[i].image == image)
+            real = image_names[i].real;
+    pthread_mutex_unlock(&image_names_lock);
+    if (real)
+        return real;
+    char path[4096];
+    if (!realpath(image, path))
+        snprintf(path, sizeof path, "%s", image);
+    pthread_mutex_lock(&image_names_lock);
+    for (int i = 0; i < nimage_names && !real; i++)
+        if (image_names[i].image == image)
+            real = image_names[i].real;
+    if (!real) {
+        real = strdup(path);
+        if (nimage_names < (int)(sizeof image_names / sizeof image_names[0]))
+            image_names[nimage_names++] = (struct image_name){image, real};
     }
-    return "/usr/lib/libobjc.A.dylib";
+    pthread_mutex_unlock(&image_names_lock);
+    return real;
 }
 
 struct fmethod *class_getInstanceMethod(Class cls, SEL sel)

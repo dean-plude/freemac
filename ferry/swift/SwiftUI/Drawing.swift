@@ -403,6 +403,7 @@ public enum CoordinateSpace: Hashable {
 
 final class _GeometryBox {
     var size = CGSize.zero
+    var measured = false   // given its size by a layout yet
 }
 
 /// A view built from the size it is given, which takes all the room it is offered.
@@ -416,14 +417,23 @@ final class _GeometryBox {
         cx.host.visited.insert(cx.path)
         let box = (slot.values[-5] as? _GeometryBox) ?? _GeometryBox()
         slot.values[-5] = box
+        if !box.measured { cx.host.unmeasuredDepth += 1 }
         let inner = cx.resolve(content(GeometryProxy(box)), at: 0)
+        if !box.measured { cx.host.unmeasuredDepth -= 1 }
         let host = cx.host
-        return RNode(.geometry({ [weak host] size in
-            if size != box.size {
+        let path = cx.path
+        let node = RNode(.geometry({ [weak host] size in
+            // the first size it is given runs the bodies again even when
+            // it is zero, for the preferences held back until then
+            if size != box.size || !box.measured {
+                if _traceInvalidate { fputs("swiftui: geometry \(size.width)x\(size.height), was \(box.size.width)x\(box.size.height) at \(path)\n", stderr) }
                 box.size = size
+                box.measured = true
                 host?.invalidate()
             }
         }), children: [inner])
+        node.unmeasured = !box.measured
+        return node
     }
 }
 

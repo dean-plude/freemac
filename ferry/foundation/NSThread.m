@@ -14,6 +14,7 @@
  * thread runs its run loop, as on a Mac. */
 #import "FInternal.h"
 #include <dispatch/dispatch.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <os/lock.h>
 #include <pthread.h>
@@ -325,8 +326,62 @@ static void *thread_body(void *arg)
     [[NSThread currentThread] setThreadPriority:p];
     return YES;
 }
-+ (NSArray *)callStackReturnAddresses { return [NSArray array]; }
-+ (NSArray *)callStackSymbols { return [NSArray array]; }
+/* The calls the current thread is in, by its frame pointers, as a Mac
+ * gives them: the return address of each, and a line for each naming its
+ * image and the nearest symbol (freemac 1.293; apps log these, and finding
+ * what keeps a SwiftUI window busy needed them). */
+static NSUInteger stack_returns(uintptr_t *out, NSUInteger most)
+{
+    uintptr_t *bp = __builtin_frame_address(0);
+    NSUInteger n = 0;
+    while (bp && n < most) {
+        uintptr_t ret = bp[1];
+        if (ret < 4096)
+            break;
+        out[n++] = ret;
+        uintptr_t *next = (uintptr_t *)bp[0];
+        /* up the stack only, and not far: a chain broken by code built
+         * without frame pointers ends here rather than reading elsewhere */
+        if (next <= bp || (uintptr_t)next - (uintptr_t)bp > (64u << 20) || ((uintptr_t)next & 7))
+            break;
+        bp = next;
+    }
+    return n;
+}
+
++ (NSArray *)callStackReturnAddresses
+{
+    uintptr_t r[128];
+    NSUInteger n = stack_returns(r, 128);
+    NSMutableArray *a = [NSMutableArray arrayWithCapacity:n];
+    for (NSUInteger i = 1; i < n; i++)
+        [a addObject:@(r[i])];
+    return a;
+}
+
++ (NSArray *)callStackSymbols
+{
+    uintptr_t r[128];
+    NSUInteger n = stack_returns(r, 128);
+    NSMutableArray *a = [NSMutableArray arrayWithCapacity:n];
+    for (NSUInteger i = 1; i < n; i++) {
+        Dl_info d = {0};
+        const char *image = "???", *sym = NULL;
+        uintptr_t base = 0;
+        if (dladdr((void *)r[i], &d)) {
+            if (d.dli_fname) {
+                const char *slash = strrchr(d.dli_fname, '/');
+                image = slash ? slash + 1 : d.dli_fname;
+            }
+            sym = d.dli_sname;
+            base = (uintptr_t)(d.dli_saddr ? d.dli_saddr : d.dli_fbase);
+        }
+        [a addObject:[NSString stringWithFormat:@"%-4lu%-35s 0x%016lx %s + %lu", (unsigned long)(i - 1), image,
+                                                (unsigned long)r[i], sym ? sym : "0x0",
+                                                (unsigned long)(base ? r[i] - base : 0)]];
+    }
+    return a;
+}
 @end
 
 /* ---- performing selectors on other threads ------------------------------------------- */
