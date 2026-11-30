@@ -136,6 +136,10 @@ struct gstate {
     CGFloat shadowBlur;
     double shadowColor[4];
     BOOL shadowOnly;    /* only the shadow outside the shape is painted (AppKit's NSFocusRingOnly) */
+    /* masks clipped to (CGContextClipToMask), in device space, each an A8
+     * pattern this state holds a reference to (freemac 1.290) */
+    cairo_pattern_t *clipMasks[4];
+    int clipMaskCount;
 };
 
 @interface GContext : NSObject {
@@ -187,6 +191,7 @@ void GContextSetSource(GContext *c, const double rgba[4]);
 /* Around one drawing call: with a shadow set, what the call draws goes into
  * a group, and GContextEndShadow paints its shadow and then the drawing. */
 BOOL GContextBeginShadow(GContext *c);
+void GContextDropClipMasks(GContext *c);   /* a context going away (CGContext.m) */
 void GContextEndShadow(GContext *c, BOOL began);
 /* For AppKit's focus rings: what is drawn next paints only its shadow, and
  * that only outside the shape, until the graphics state is restored. */

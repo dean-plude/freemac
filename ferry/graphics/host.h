@@ -142,6 +142,7 @@ void cairo_pattern_set_extend(cairo_pattern_t *p, int extend);
 void cairo_pattern_set_filter(cairo_pattern_t *p, int filter);
 void cairo_pattern_set_matrix(cairo_pattern_t *p, const cairo_matrix_t *matrix);
 void cairo_pattern_destroy(cairo_pattern_t *p);
+cairo_pattern_t *cairo_pattern_reference(cairo_pattern_t *p);
 
 cairo_font_options_t *cairo_font_options_create(void);
 void cairo_font_options_set_hint_style(cairo_font_options_t *options, int style);

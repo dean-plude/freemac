@@ -3405,7 +3405,12 @@ Many Mac apps update themselves with Sparkle, an open source updater. Under Ferr
 - **Starting the new copy.** Opening a Mac app's folder, or launching it by its path, starts that app under Ferry rather than opening it as a folder, and an observer of `NSRunningApplication`'s `isTerminated` hears when the old copy quits.
 - **Code signatures.** Sparkle checks that the update is signed the same way as the app it replaces. Ferry now reads a program's signature and checks it the way Apple's public documentation describes: each page of code against its hash, the Info.plist, sealed resources and entitlements, and the CMS signature with this system's OpenSSL. Requirements are compiled from their text and evaluated. Only a certificate chain that ends at Apple's root certificate authority counts as Apple's; nothing else is trusted for code. A program's check of its own signature still passes, as before.
 
-Not there yet: Sparkle's release notes, which it shows in a web view, are blank.
+Sparkle's release notes were blank on the test machine, which can't reach the web page they come from; they are still to be seen on a PC with internet access.
+
+## Drawing through a mask, and TextMate again (freemac 1.290, Ferry 0.113.0)
+
+- **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
+- **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
 ## Toolbar buttons and system symbols (freemac 1.289, Ferry 0.112.0)
 

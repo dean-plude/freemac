@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.290 "Masks" (done)
+
+Ferry 0.113.0: drawing through a mask picture works, so TextMate's fold arrows show as arrows, and TextMate opens again after the web view added in 1.287 had stopped it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `CGContextClipToMask` clips to the mask's picture (grey level, image-mask samples or alpha), following the CTM, nesting, and undone by restoring the graphics state | Ferry Core Graphics | done |
+| 2 | `WebView` class methods for local URL schemes and URLs on the pasteboard, which TextMate calls as it starts | Ferry WebKit | done |
+| 3 | Test: clipping to a mask, pixel by pixel | Tests | done |
+
 ## 1.289 "Updates" (done)
 
 Ferry 0.112.0: apps update themselves. Hammerspoon's built-in updater (Sparkle 2, used by many Mac apps) finds version 1.1.1, downloads it, checks it, installs it over the old copy and starts the new version, as on a Mac. Mac code signatures are now really read and checked, and NetNewsWire's toolbar looks as on a Mac.
@@ -1196,7 +1206,7 @@ Ferry 0.112.0: apps update themselves. Hammerspoon's built-in updater (Sparkle 2
 | 5 | System symbols Ferry has no drawing of come from the desktop's icon theme, about 250 of them, instead of a dashed square | Ferry AppKit | done |
 | 6 | Textured buttons in a toolbar drawn as toolbar items, their symbols at a toolbar's size; a view's own intrinsic size counts in its fitting size, so NetNewsWire's Reader View button shows | Ferry AppKit | done |
 | 7 | Tests: mach services, ditto, relaunching an app, signatures, symbols and toolbar buttons; two tests no longer count launchd jobs other programs left | Tests | done |
-| 8 | Not yet: Sparkle's release notes, shown in a web view, are blank | Ferry WebKit | next |
+| 8 | Sparkle's release notes were blank on the test machine only because their web page can't be reached from it; to be checked on a PC with internet access | Tests | later |
 
 ## 1.288 "CotEditor" (done)
 

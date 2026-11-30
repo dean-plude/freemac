@@ -1566,6 +1566,8 @@ run_one graphics_shadows "$here/graphics/shadows.m" "$here/graphics/shadows.out"
 # Functions and shadings (freemac 1.221, Ferry 0.45.0), as Sequel Pro's tab bar
 # draws its tabs, in a bitmap.
 run_one graphics_shadings "$here/graphics/shadings.c" "$here/graphics/shadings.out" -framework CoreGraphics
+# (1.290) clipping to a mask image, as TextMate tints its fold arrows
+run_one graphics_clipmask "$here/graphics/clipmask.c" "$here/graphics/clipmask.out" -framework CoreGraphics
 # CGLayer, C-callback map tables, NSZone and mergesort (freemac 1.NEXT), as
 # BibDesk uses them.
 run_one graphics_layers "$here/graphics/layers.m" "$here/graphics/layers.out" -framework CoreGraphics
