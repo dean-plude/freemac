@@ -262,7 +262,19 @@ run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electro
 # a thread stopped and its registers read, dyld's record, the cheap clock and a
 # 128 GB reservation, as JavaScriptCore in JavaFX's web view asks (freemac 1.NEXT, JabRef)
 run_one libsystem_webkit "$here/libsystem_webkit.c" "$here/libsystem_webkit.out"
-run_one libsystem_dotnet "$here/libsystem_dotnet.c" "$here/libsystem_dotnet.out"
+# .NET's and LuaJIT's unwinding (unw_getcontext and the rest) is served from
+# LLVM's libunwind, which comes with this system's libc++ (packages libc++1
+# and libc++abi1, which freemac and Ferry's package bring); without it these
+# two tests are skipped rather than failed.
+have_llvm_unwind() {
+    { ldconfig -p 2> /dev/null || /sbin/ldconfig -p 2> /dev/null; } | grep -q 'libunwind\.so\.1 ' &&
+        { ldconfig -p 2> /dev/null || /sbin/ldconfig -p 2> /dev/null; } | grep -q 'libc++\.so\.1 '
+}
+if have_llvm_unwind; then
+    run_one libsystem_dotnet "$here/libsystem_dotnet.c" "$here/libsystem_dotnet.out"
+else
+    echo "skip libsystem_dotnet (needs LLVM's libunwind, from libc++1 and libc++abi1)"
+fi
 # linking from memory refused cleanly, universal tables, named pipes, err(3) and
 # posix_spawn replacing the process, as Tcl and Python's launchers use them (freemac 1.NEXT, Thonny)
 run_one libsystem_tk "$here/libsystem_tk.c" "$here/libsystem_tk.out"
@@ -303,7 +315,11 @@ run_one display_companion "$here/display_companion.c" "$here/display_companion.o
     "$here/tools/coregraphics_display.tbd"
 run_one chkstk "$here/chkstk.c" "$here/chkstk.out"
 # The unwinder on a Mac program's own frames, as LuaJIT's errors walk them (Neovim)
-run_one unwind_backtrace "$here/unwind_backtrace.c" "$here/unwind_backtrace.out"
+if have_llvm_unwind; then
+    run_one unwind_backtrace "$here/unwind_backtrace.c" "$here/unwind_backtrace.out"
+else
+    echo "skip unwind_backtrace (needs LLVM's libunwind, from libc++1 and libc++abi1)"
+fi
 run_one half "$here/half.c" "$here/half.out"
 # mach_wait_until, posix_spawn, glob and fnmatch, for OBS and VLC, and
 # backtrace three calls deep in Mac code (freemac 1.233).
@@ -1265,16 +1281,21 @@ fi
 # freemac-mac-app would, and the socket is gone once it has quit.
 app="$build/OpenApp.app"
 home="$build/home_open_running"
-rm -rf "$app" "$home"; cp -r "$here/appkit/OpenApp.app" "$app"; mkdir -p "$app/Contents/MacOS" "$home/work" "$home/run"
-chmod 700 "$home/run"
+# The runtime folder is a short one in /tmp, as a user's /run/user/N is: the
+# socket's path has to fit in a socket address (about 107 bytes), and the
+# build folder can be deep (GitHub's runner).
+run=$(mktemp -d /tmp/ferry-or.XXXXXX)
+rm -rf "$app" "$home"; cp -r "$here/appkit/OpenApp.app" "$app"; mkdir -p "$app/Contents/MacOS" "$home/work"
+chmod 700 "$run"
 for f in First Second Relative; do printf '%s' "$f" > "$home/work/$f.txt"; done
 if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/OpenApp" "$here/appkit/open_running.m" -framework Cocoa \
         2> "$build/appkit_open_running.cc.log"; then
-    (cd "$home/work" && env -u WAYLAND_DISPLAY -u DISPLAY HOME="$home" XDG_RUNTIME_DIR="$home/run" \
+    (cd "$home/work" && env -u WAYLAND_DISPLAY -u DISPLAY HOME="$home" XDG_RUNTIME_DIR="$run" \
         "$top/ferry" "$app/Contents/MacOS/OpenApp") > "$build/appkit_open_running.got" \
         2> "$build/appkit_open_running.err"
     status=$?
-    left=no; [ -e "$home/run/ferry/org.freemac.ferry.openapp.open" ] && left=yes
+    left=no; [ -e "$run/ferry/org.freemac.ferry.openapp.open" ] && left=yes
+    rm -rf "$run"
     printf 'socket left behind: %s\nexit=%s\n' "$left" "$status" >> "$build/appkit_open_running.got"
     if diff -u "$here/appkit/open_running.out" "$build/appkit_open_running.got" > "$build/appkit_open_running.diff"; then
         echo "ok   appkit_open_running"; pass=$((pass + 1))
@@ -1284,6 +1305,7 @@ if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/OpenApp" "$here/ap
         fail=$((fail + 1))
     fi
 else
+    rm -rf "$run"
     echo "FAIL appkit_open_running (did not compile)"; sed 's/^/    /' "$build/appkit_open_running.cc.log"
     fail=$((fail + 1))
 fi
@@ -1339,22 +1361,28 @@ else
 fi
 # A disk image whose app links into its own Resources with "..", which 7-Zip
 # leaves out, and a link that climbs out of the image, which stays out.
+# 7-Zip (7z or 7zz, packages 7zip or p7zip-full) opens disk images; without
+# it this test is skipped.
 links="$build/installer_links"
-rm -rf "$links"; mkdir -p "$links/src/Links.app/Contents/MacOS/lib/P" "$links/src/Links.app/Contents/Resources" "$links/home"
-cp "$build/hello" "$links/src/Links.app/Contents/MacOS/Links"
-printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Links</string></dict></plist>' \
-    > "$links/src/Links.app/Contents/Info.plist"
-echo inside > "$links/src/Links.app/Contents/Resources/r.py"
-ln -s ../../../Resources/r.py "$links/src/Links.app/Contents/MacOS/lib/P/i.py"
-ln -s ../../../../../../etc/passwd "$links/src/Links.app/Contents/MacOS/out"
-(cd "$links/src" && tar cf ../Links.dmg Links.app)
-HOME="$links/home" XDG_CACHE_HOME= "$top/ferry" "$top/installer/Installer.app" --install --applications "$links/Apps" \
-    "$links/Links.dmg" > /dev/null 2>&1
-if [ "$(cat "$links/Apps/Links.app/Contents/MacOS/lib/P/i.py" 2>/dev/null)" = inside ] &&
-        [ ! -L "$links/Apps/Links.app/Contents/MacOS/out" ]; then
-    echo "ok   installer links"; pass=$((pass + 1))
+if ! command -v 7z > /dev/null 2>&1 && ! command -v 7zz > /dev/null 2>&1; then
+    echo "skip installer links (needs 7-Zip: 7zip or p7zip-full)"
 else
-    echo "FAIL installer links"; find "$links/Apps" -type l -printf '    %p -> %l\n'; fail=$((fail + 1))
+    rm -rf "$links"; mkdir -p "$links/src/Links.app/Contents/MacOS/lib/P" "$links/src/Links.app/Contents/Resources" "$links/home"
+    cp "$build/hello" "$links/src/Links.app/Contents/MacOS/Links"
+    printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Links</string></dict></plist>' \
+        > "$links/src/Links.app/Contents/Info.plist"
+    echo inside > "$links/src/Links.app/Contents/Resources/r.py"
+    ln -s ../../../Resources/r.py "$links/src/Links.app/Contents/MacOS/lib/P/i.py"
+    ln -s ../../../../../../etc/passwd "$links/src/Links.app/Contents/MacOS/out"
+    (cd "$links/src" && tar cf ../Links.dmg Links.app)
+    HOME="$links/home" XDG_CACHE_HOME= "$top/ferry" "$top/installer/Installer.app" --install --applications "$links/Apps" \
+        "$links/Links.dmg" > /dev/null 2>&1
+    if [ "$(cat "$links/Apps/Links.app/Contents/MacOS/lib/P/i.py" 2>/dev/null)" = inside ] &&
+            [ ! -L "$links/Apps/Links.app/Contents/MacOS/out" ]; then
+        echo "ok   installer links"; pass=$((pass + 1))
+    else
+        echo "FAIL installer links"; find "$links/Apps" -type l -printf '    %p -> %l\n'; fail=$((fail + 1))
+    fi
 fi
 # An exception nobody catches ends the program with the Mac's message.
 if grep -q "Terminating app due to uncaught exception 'NSRangeException'" "$build/foundation_exception.err" 2>/dev/null; then

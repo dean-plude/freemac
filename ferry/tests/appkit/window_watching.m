@@ -37,8 +37,12 @@ int main(void)
         heard = [NSMutableArray array];
         NSDictionary *opts = @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES};
         AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)opts);
-        for (int i = 0; i < 50 && !AXIsProcessTrusted(); i++)
-            spin(0.1);
+        /* Wait for the answer with usleep, not spin(): with no timer or
+         * source on it yet, the run loop returns at once, as a Mac's does,
+         * so spin() didn't wait at all and the test only passed where
+         * something else happened to keep the main run loop busy. */
+        for (int i = 0; i < 100 && !AXIsProcessTrusted(); i++)
+            usleep(50000);
         printf("trusted %d\n", AXIsProcessTrusted());
 
         /* the running apps */
