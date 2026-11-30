@@ -1,0 +1,19 @@
+a grey mask's white lets paint through: right
+its black keeps paint out: right
+the image's first row is the top of the rectangle: right
+and its last row the bottom: right
+inside the rectangle, where the mask is white: right
+outside the rectangle, nothing: right
+above the rectangle, nothing: right
+with a moved and scaled CTM, painted where the mask lies: right
+and not in the mask's dark half: right
+nor left of where the mask was put: right
+an image mask's 0 samples let paint through: right
+its 1 samples keep it out: right
+an image with alpha lets paint through where it is opaque: right
+and not where it is clear: right
+two masks: painted where both let paint through: right
+not where only the first does: right
+not where only the second does: right
+after restoring the state, the mask is gone: right
+exit=0

@@ -15,6 +15,7 @@
 #include <objc/runtime.h>
 
 static void forget_pending(GContext *c);
+static int filter_for(GContext *c, GImage *im);
 
 @implementation GContext
 
@@ -34,6 +35,8 @@ static void forget_pending(GContext *c);
         free(data);
     else if (releaseData)
         releaseData(releaseInfo, data);
+    if (states)
+        GContextDropClipMasks(self);
     free(states);
     [space release];
     [cgFont release];
@@ -313,15 +316,31 @@ void CGContextSaveGState(CGContextRef c)
     }
     CTX->states[CTX->depth + 1] = CTX->states[CTX->depth];
     CTX->depth++;
+    for (int i = 0; i < GSTATE(CTX)->clipMaskCount; i++)
+        cairo_pattern_reference(GSTATE(CTX)->clipMasks[i]);
     cairo_save(CR);
+}
+
+static void drop_clip_masks(struct gstate *s)
+{
+    for (int i = 0; i < s->clipMaskCount; i++)
+        cairo_pattern_destroy(s->clipMasks[i]);
+    s->clipMaskCount = 0;
 }
 
 void CGContextRestoreGState(CGContextRef c)
 {
     if (!CTX->depth)
         return;
+    drop_clip_masks(GSTATE(CTX));
     CTX->depth--;
     cairo_restore(CR);
+}
+
+void GContextDropClipMasks(GContext *c)
+{
+    for (int i = 0; i <= c->depth; i++)
+        drop_clip_masks(&c->states[i]);
 }
 
 /* Sets the whole transform from user space, as CGContextGetCTM reports it
@@ -686,7 +705,7 @@ void GContextSetDrawsShadowsOnly(CGContextRef c, BOOL only) { CTX->shadowOnly = 
 
 BOOL GContextBeginShadow(GContext *c)
 {
-    if (GSTATE(c)->shadowColor[3] <= 0 && !c->shadowOnly && !GSTATE(c)->shadowOnly)
+    if (GSTATE(c)->shadowColor[3] <= 0 && !c->shadowOnly && !GSTATE(c)->shadowOnly && !GSTATE(c)->clipMaskCount)
         return NO;
     /* the path is carried into the group by hand, in user space */
     cairo_path_t *path = cairo_copy_path(c->cr);
@@ -706,6 +725,9 @@ void GContextEndShadow(GContext *c, BOOL began)
         return;
     cairo_path_t *path = cairo_copy_path(c->cr);
     cairo_pattern_t *shape = cairo_pop_group(c->cr);
+    int masks = GSTATE(c)->clipMaskCount;
+    if (masks)
+        cairo_push_group(c->cr);   /* what would be painted, then painted through the masks */
     if (GSTATE(c)->shadowColor[3] > 0)
         paint_with_shadow(c, shape, GSTATE(c), 1);
     else if (!c->shadowOnly && !GSTATE(c)->shadowOnly) {
@@ -713,6 +735,21 @@ void GContextEndShadow(GContext *c, BOOL began)
         cairo_paint(c->cr);
     }
     cairo_pattern_destroy(shape);
+    if (masks) {
+        cairo_pattern_t *out = cairo_pop_group(c->cr);
+        for (int i = 0; i < masks; i++) {
+            BOOL last = i == masks - 1;
+            if (!last)
+                cairo_push_group(c->cr);
+            cairo_set_source(c->cr, out);   /* locked to the user space in force */
+            cairo_save(c->cr);
+            cairo_identity_matrix(c->cr);   /* the masks are in device space */
+            cairo_mask(c->cr, GSTATE(c)->clipMasks[i]);
+            cairo_restore(c->cr);
+            cairo_pattern_destroy(out);
+            out = last ? NULL : cairo_pop_group(c->cr);
+        }
+    }
     cairo_new_path(c->cr);
     if (path) {
         cairo_append_path(c->cr, path);
@@ -1165,14 +1202,79 @@ void CGContextClipToRects(CGContextRef c, const CGRect *rects, size_t count)
 
 void CGContextClipToRect(CGContextRef c, CGRect rect) { CGContextClipToRects(c, &rect, 1); }
 
-/* Clipping to a mask image: Cairo clips only to paths, so drawing is clipped
- * to the mask's rectangle, and what the mask hides inside it still shows
- * (freemac 1.266). */
+/* A mask image as coverage: an image mask's own (0 paints, unless its
+ * decode array swaps them), an image with alpha its alpha, as a Mac uses
+ * it, and any other image its grey level, white letting drawing through.
+ * A new A8 surface, or NULL. */
+static cairo_surface_t *mask_coverage_surface(GImage *im)
+{
+    if (im->mask) {
+        cairo_surface_t *m = GMaskSurface(im);
+        return m ? cairo_surface_reference(m) : NULL;
+    }
+    cairo_surface_t *s = GImageSurface(im);
+    if (!s || cairo_image_surface_get_format(s) != CAIRO_FORMAT_ARGB32)
+        return NULL;
+    CGImageAlphaInfo a = (CGImageAlphaInfo)(im->info & kCGBitmapAlphaInfoMask);
+    BOOL alpha = a != kCGImageAlphaNone && a != kCGImageAlphaNoneSkipFirst && a != kCGImageAlphaNoneSkipLast;
+    int w = cairo_image_surface_get_width(s), h = cairo_image_surface_get_height(s);
+    cairo_surface_flush(s);
+    const uint8_t *src = cairo_image_surface_get_data(s);
+    int sstride = cairo_image_surface_get_stride(s);
+    cairo_surface_t *out = cairo_image_surface_create(CAIRO_FORMAT_A8, w, h);
+    cairo_surface_flush(out);
+    uint8_t *d = cairo_image_surface_get_data(out);
+    int dstride = cairo_image_surface_get_stride(out);
+    for (int y = 0; y < h; y++) {
+        const uint32_t *row = (const uint32_t *)(src + y * sstride);
+        for (int x = 0; x < w; x++) {
+            uint32_t px = row[x];
+            d[y * dstride + x] = alpha ? px >> 24
+                                       : (((px >> 16) & 0xff) * 77 + ((px >> 8) & 0xff) * 150 + (px & 0xff) * 29) >> 8;
+        }
+    }
+    cairo_surface_mark_dirty(out);
+    return out;
+}
+
+/* Clipping to a mask image (freemac 1.290; before, only to its rectangle):
+ * drawing is clipped to the rectangle, and what is drawn afterwards is
+ * painted through the mask stretched over it, as TextMate draws its
+ * template pictures in the colour it wants. The mask is kept in device
+ * space with the graphics state, so a later transform doesn't move it. */
 void CGContextClipToMask(CGContextRef c, CGRect rect, CGImageRef mask)
 {
-    if (mask)
-        GWarnOnce("clipping to a mask image (only to its rectangle)");
+    rect = CGRectStandardize(rect);
     CGContextClipToRect(c, rect);
+    GImage *im = (GImage *)mask;
+    if (!im || !im->width || !im->height || CGRectIsEmpty(rect))
+        return;
+    struct gstate *st = GSTATE(CTX);
+    if (st->clipMaskCount == 4) {
+        GWarnOnce("clipping to more than four mask images (the later ones only to their rectangles)");
+        return;
+    }
+    cairo_surface_t *cov = mask_coverage_surface(im);
+    if (!cov)
+        return;
+    cairo_pattern_t *p = cairo_pattern_create_for_surface(cov);
+    cairo_surface_destroy(cov);
+    cairo_pattern_set_filter(p, filter_for(CTX, im));
+    /* user space to the image's pixels, its first row at the top of rect,
+     * then device space to user space */
+    double kx = im->width / rect.size.width, ky = -(double)im->height / rect.size.height;
+    cairo_matrix_t toImage = {kx, 0, 0, ky, -rect.origin.x * kx, -(rect.origin.y + rect.size.height) * ky};
+    cairo_matrix_t ctm, inv;
+    cairo_get_matrix(CR, &ctm);
+    inv = ctm;
+    if (cairo_matrix_invert(&inv) != 0) {
+        cairo_pattern_destroy(p);
+        return;
+    }
+    cairo_matrix_t m;
+    cairo_matrix_multiply(&m, &inv, &toImage);
+    cairo_pattern_set_matrix(p, &m);
+    st->clipMasks[st->clipMaskCount++] = p;
 }
 
 CGRect CGContextGetClipBoundingBox(CGContextRef c)

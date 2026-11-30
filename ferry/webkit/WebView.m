@@ -1850,6 +1850,41 @@ static NSArray *shown_as_html;
 {
 }
 
+/* a scheme whose pages may load local files, as file: pages may (freemac
+ * 1.290: TextMate registers its own when it starts); kept, as this WebKit
+ * draws through its own agent and lets pages it was given load files */
+static NSMutableSet *local_schemes;
++ (void)registerURLSchemeAsLocal:(NSString *)scheme
+{
+    if (![scheme isKindOfClass:[NSString class]])
+        return;
+    @synchronized([WebView class]) {
+        if (!local_schemes)
+            local_schemes = [[NSMutableSet alloc] init];
+        [local_schemes addObject:[scheme lowercaseString]];
+    }
+}
++ (BOOL)_schemeIsLocal:(NSString *)scheme
+{
+    @synchronized([WebView class]) {
+        return [[scheme lowercaseString] isEqualToString:@"file"] || [local_schemes containsObject:[scheme lowercaseString]];
+    }
+}
+/* the link or file a drag or copy put on a pasteboard, and its title */
++ (NSURL *)URLFromPasteboard:(NSPasteboard *)pasteboard
+{
+    NSArray *urls = [pasteboard readObjectsForClasses:@[ [NSURL class] ] options:nil];
+    if ([urls count])
+        return urls[0];
+    NSString *s = [pasteboard stringForType:NSPasteboardTypeString];
+    NSURL *u = s ? [NSURL URLWithString:[s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]] : nil;
+    return [u scheme] ? u : nil;
+}
++ (NSString *)URLTitleFromPasteboard:(NSPasteboard *)pasteboard
+{
+    return [pasteboard stringForType:@"public.url-name"];
+}
+
 + (BOOL)canShowMIMETypeAsHTML:(NSString *)type
 {
     return [[self MIMETypesShownAsHTML] containsObject:[type lowercaseString]];

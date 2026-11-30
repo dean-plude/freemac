@@ -314,6 +314,9 @@ WEBKIT_EXTERN NSString *const WebViewProgressFinishedNotification;
 + (NSArray *)MIMETypesShownAsHTML;
 + (void)setMIMETypesShownAsHTML:(NSArray *)MIMETypes; /* freemac 1.NEXT, BibDesk */
 + (void)registerViewClass:(Class)viewClass representationClass:(Class)representationClass forMIMEType:(NSString *)MIMEType;
++ (void)registerURLSchemeAsLocal:(NSString *)scheme; /* freemac 1.290, TextMate */
++ (NSURL *)URLFromPasteboard:(NSPasteboard *)pasteboard;
++ (NSString *)URLTitleFromPasteboard:(NSPasteboard *)pasteboard;
 - (instancetype)initWithFrame:(NSRect)frame frameName:(NSString *)frameName groupName:(NSString *)groupName;
 - (void)close;
 @property (readonly, retain) WebFrame *mainFrame;
