@@ -940,6 +940,56 @@ static void draw_paintpalette(NSRect r, CGFloat line)
     for (int i = 0; i < 4; i++)
         [[NSBezierPath bezierPathWithOvalInRect:part(r, dabs[i][0] - 0.06, dabs[i][1] - 0.06, 0.12, 0.12)] fill];
 }
+/* freemac 1.285: Keka's preference panes, Appearance, Extensions and Love */
+static void draw_paintbrush(NSRect r, CGFloat line)
+{
+    /* a brush on a slant: a handle up to the right, a ferrule, and the bristles' tip */
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.9, 0.1)];
+    [p lineToPoint:at(r, 0.48, 0.52)];
+    [p stroke];
+    NSBezierPath *tip = [NSBezierPath bezierPath];
+    [tip moveToPoint:at(r, 0.4, 0.5)];
+    [tip lineToPoint:at(r, 0.5, 0.6)];
+    [tip curveToPoint:at(r, 0.06, 0.94) controlPoint1:at(r, 0.42, 0.86) controlPoint2:at(r, 0.2, 0.9)];
+    [tip curveToPoint:at(r, 0.4, 0.5) controlPoint1:at(r, 0.14, 0.78) controlPoint2:at(r, 0.16, 0.56)];
+    [tip closePath];
+    [tip fill];
+}
+static void draw_puzzlepiece(NSRect r, CGFloat line)
+{
+    /* a piece with a knob on its top and on its right */
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.1, 0.3)];
+    [p lineToPoint:at(r, 0.35, 0.3)];
+    [p appendBezierPathWithArcWithCenter:at(r, 0.45, 0.2) radius:NSWidth(r) * 0.13 startAngle:140 endAngle:400 clockwise:NO];
+    [p lineToPoint:at(r, 0.8, 0.3)];
+    [p lineToPoint:at(r, 0.8, 0.5)];
+    [p appendBezierPathWithArcWithCenter:at(r, 0.9, 0.6) radius:NSWidth(r) * 0.12 startAngle:250 endAngle:110 clockwise:NO];
+    [p lineToPoint:at(r, 0.8, 0.9)];
+    [p lineToPoint:at(r, 0.1, 0.9)];
+    [p closePath];
+    [p stroke];
+}
+static NSBezierPath *heart_path(NSRect r)
+{
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    [p moveToPoint:at(r, 0.5, 0.9)];
+    [p curveToPoint:at(r, 0.04, 0.34) controlPoint1:at(r, 0.3, 0.72) controlPoint2:at(r, 0.04, 0.56)];
+    [p curveToPoint:at(r, 0.5, 0.24) controlPoint1:at(r, 0.04, 0.06) controlPoint2:at(r, 0.4, 0.04)];
+    [p curveToPoint:at(r, 0.96, 0.34) controlPoint1:at(r, 0.6, 0.04) controlPoint2:at(r, 0.96, 0.06)];
+    [p curveToPoint:at(r, 0.5, 0.9) controlPoint1:at(r, 0.96, 0.56) controlPoint2:at(r, 0.7, 0.72)];
+    [p closePath];
+    return p;
+}
+static void draw_heart(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = heart_path(r);
+    [p setLineWidth:line];
+    [p setLineJoinStyle:NSLineJoinStyleRound];
+    [p stroke];
+}
+static void draw_heart_fill(NSRect r, CGFloat line) { [heart_path(r) fill]; }
 static void draw_unknown_symbol(NSRect r, CGFloat line)
 {
     NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:part(r, 0.1, 0.1, 0.8, 0.8) xRadius:NSWidth(r) * 0.14 yRadius:NSWidth(r) * 0.14];
@@ -1027,6 +1077,12 @@ static symbol_drawer symbol_drawer_for(NSString *name)
             @"externaldrive" : [NSValue valueWithPointer:(void *)draw_externaldrive],
             @"paintpalette" : [NSValue valueWithPointer:(void *)draw_paintpalette],
             @"key" : [NSValue valueWithPointer:(void *)draw_key],
+            @"paintbrush" : [NSValue valueWithPointer:(void *)draw_paintbrush],
+            @"paintbrush.fill" : [NSValue valueWithPointer:(void *)draw_paintbrush],
+            @"puzzlepiece.extension" : [NSValue valueWithPointer:(void *)draw_puzzlepiece],
+            @"puzzlepiece" : [NSValue valueWithPointer:(void *)draw_puzzlepiece],
+            @"heart" : [NSValue valueWithPointer:(void *)draw_heart],
+            @"heart.fill" : [NSValue valueWithPointer:(void *)draw_heart_fill],
             @"display" : [NSValue valueWithPointer:(void *)draw_display],
             @"cloud" : [NSValue valueWithPointer:(void *)draw_cloud],
             @"square.grid.3x3.fill.square" : [NSValue valueWithPointer:(void *)draw_square_grid_3x3_fill_square],

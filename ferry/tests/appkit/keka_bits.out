@@ -1,0 +1,11 @@
+red with no saturation: 54 54 54 255
+defaults leave it: 100 150 200 255
+brighter: 151 201 251 255
+more contrast: 73 173 255 255
+red turned half way round: 0 170 170 255
+keys: inputImage inputAngle
+unknown with keys: nil
+sound Volume Unmount: Volume Unmount.aiff
+sound Volume Unmount.aiff: Volume Unmount.aiff
+sound Nothing: none
+exit=0

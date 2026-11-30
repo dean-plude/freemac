@@ -972,6 +972,10 @@ if python3 -I "$top/sdk/ferry-ibtool" --compile "$build/MacPassUI.nib" "$here/ap
 else
     echo "FAIL appkit_macpass_ui (ferry-ibtool)"; sed 's/^/    /' "$build/macpass_ui.ibtool.log"; fail=$((fail + 1))
 fi
+# What Keka asks of Core Image and NSSound (freemac 1.285): colour
+# filters made with keys and values, and a sound found by name
+run_one appkit_keka_bits "$here/appkit/keka_bits.m" "$here/appkit/keka_bits.out" -fobjc-arc \
+    -framework Cocoa -framework CoreImage
 # What the seven apps' windows needed in freemac's polish round: windows
 # sized by their content's constraints, stack and split views, buttons a
 # Mac draws its own way, toolbar items, -update once after each event and
@@ -1112,6 +1116,24 @@ elif "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/AssetApp" "$here
     fi
 else
     echo "FAIL appkit_assets (did not compile)"; sed 's/^/    /' "$build/appkit_assets.cc.log"
+    fail=$((fail + 1))
+fi
+# A compiled asset catalogue, as Mac apps carry it (freemac 1.285):
+# make_car.py writes one with a picture in each way the reader takes them
+# (as it is, rows run-length coded, bands of gzip), read back by
+# appkit/AAssetCar.m and printed pixel by pixel
+if python3 -I "$here/appkit/make_car.py" "$build/assetcar.car" 2> "$build/appkit_assetcar.py.log" &&
+   "$top/sdk/ferry-cc" -O1 -I"$top/appkit" -o "$build/assetcar" "$here/appkit/assetcar.c" \
+        -x objective-c "$top/appkit/AAssetCar.m" -lcompression 2> "$build/appkit_assetcar.cc.log"; then
+    "$top/ferry" "$build/assetcar" "$build/assetcar.car" > "$build/appkit_assetcar.got" 2>&1
+    echo "exit=$?" >> "$build/appkit_assetcar.got"
+    if diff -u "$here/appkit/assetcar.out" "$build/appkit_assetcar.got" > "$build/appkit_assetcar.diff"; then
+        echo "ok   appkit_assetcar"; pass=$((pass + 1))
+    else
+        echo "FAIL appkit_assetcar"; sed 's/^/    /' "$build/appkit_assetcar.diff"; fail=$((fail + 1))
+    fi
+else
+    echo "FAIL appkit_assetcar (did not build)"; sed 's/^/    /' "$build/appkit_assetcar.py.log" "$build/appkit_assetcar.cc.log"
     fail=$((fail + 1))
 fi
 # An app started from its main nib (M5), with no display. The nibs come

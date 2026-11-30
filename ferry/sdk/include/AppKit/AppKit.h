@@ -3829,6 +3829,10 @@ typedef NS_ENUM(NSUInteger, NSHapticFeedbackPerformanceTime) {
 @property NSTimeInterval currentTime;
 @end
 
+@interface NSBundle (NSBundleSoundExtensions)
+- (nullable NSString *)pathForSoundResource:(NSSoundName)name;
+@end
+
 /* Tokens: what is typed becomes rounded tokens, split at commas (or the
  * tokenizing characters). Its objectValue is an array. */
 @class NSTokenField;

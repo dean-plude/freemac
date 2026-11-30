@@ -3396,6 +3396,17 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Keka extracts and compresses archives (freemac 1.285, Ferry 0.108.0)
+
+Keka 1.6.8, the file archiver, runs from its official download. Opening a zip, 7z or tar.gz archive with it extracts the archive into a folder beside it, named after the archive, with " 2" added when that folder is already there, as on a Mac. Opening a folder with it makes a zip of the folder beside it. Its main window, where you pick the format and the compression method, and its Preferences open as on a Mac. Keka asks once for the folder it may write in and remembers the answer. What it needed:
+
+- **Colour filters.** Keka greys and tints the picture in its progress window with Core Image. `+[CIFilter filterWithName:keysAndValues:]` is there, with CIColorControls (saturation, brightness and contrast) and CIHueAdjust, worked out on the image's pixels as Apple's documentation describes them.
+- **A sound by name.** `-[NSBundle pathForSoundResource:]` finds a sound in a bundle by its name, with or without its extension, as Keka looks for the sound it plays when an archive is done.
+- **More of the asset catalogue.** Keka's buttons are kept with each row run-length coded: runs of one pixel repeated, and runs of pixels as they are, with rows that are the same sharing their bytes. Its drop picture is kept in bands of rows, each compressed with gzip. Ferry's reader of compiled catalogues now takes both, so the password field's eye, the pause and cancel buttons and the log button show Keka's own pictures.
+- **Symbols.** The paintbrush, puzzle piece and heart symbols are drawn, for the Appearance, Extensions and Love panes in Keka's Preferences toolbar.
+
+Not there yet: Keka's Finder extension, which adds Compress and Extract to the file manager's right-click menu on a Mac, isn't loaded; Keka says so and carries on.
+
 ## Maccy's popup fits its list (freemac 1.284, Ferry 0.107.0)
 
 Typing in Maccy's search now shrinks its popup to the items left, with no blank space under them, and clearing the search grows it back. Maccy measures its list with a `GeometryReader` and, after a short pause, reads the size from the proxy it was given. Ferry's proxy held the size from before the list was laid out again; it now reads the reader's size as it is at that moment, as on a Mac.

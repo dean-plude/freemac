@@ -401,3 +401,25 @@ static NSString *extension_for_data(NSData *data)
     return YES;
 }
 @end
+
+/* ---- finding sounds in bundles (freemac 1.285, Keka's "Volume Unmount" when
+ * it has extracted an archive) --------------------------------------------------------- */
+
+@implementation NSBundle (NSBundleSoundExtensions)
+- (NSString *)pathForSoundResource:(NSSoundName)name
+{
+    if (![name length])
+        return nil;
+    if ([[name pathExtension] length]) {
+        NSString *path = [self pathForResource:name ofType:nil];
+        if (path)
+            return path;
+    }
+    for (NSString *ext in sound_extensions()) {
+        NSString *path = [self pathForResource:name ofType:ext];
+        if (path)
+            return path;
+    }
+    return nil;
+}
+@end
