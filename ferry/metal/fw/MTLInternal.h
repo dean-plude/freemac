@@ -122,6 +122,7 @@ struct mtl_rpipe {
     int color_kind[8];              /* the fragment's result kind for each color, -1 none */
     unsigned depth_format, stencil_format;
     int alpha_to_coverage, raster_enabled;
+    void *gpu;                      /* MTLGpu.c's state for it */
 };
 struct mtl_stencil_face {
     unsigned char func, fail, zfail, pass;
@@ -137,6 +138,8 @@ struct mtl_bindings {
     void *buffers[FERRY_MAX_BUFFERS];
     const void *textures[FERRY_MAX_TEXTURES];
     const struct ferry_sampler *samplers[FERRY_MAX_SAMPLERS];
+    const void *base[FERRY_MAX_BUFFERS];    /* the whole of each bound buffer, for the GPU */
+    size_t len[FERRY_MAX_BUFFERS];
 };
 struct mtl_attachment {
     struct __ferry_tex *tex;
@@ -193,7 +196,13 @@ int mtl_gpu_dispatch(const struct mtl_dispatch *d);
 const char *mtl_gpu_device_name(void);
 /* The kernel translated for the card (MTLLibrary.m runs ferry-gpuc): the
  * path of its SPIR-V (malloc'd; OUT.json beside it), or NULL. */
-char *mtl_gpu_compile(const struct mtl_fn *fn);
+char *mtl_gpu_compile(const struct mtl_fn *fn, const char *const *args, int nargs);
+/* Drawing on the card: a draw it takes (1), or 0 and the processor draws
+ * it. mtl_gpu_flush finishes what the card drew on this thread and puts it
+ * in the textures' memory; anything else that reads or writes them runs
+ * after it. */
+int mtl_gpu_draw(const struct mtl_target *rt, const struct mtl_draw_state *st, const struct mtl_draw *d);
+void mtl_gpu_flush(void);
 
 /* ---- logging -------------------------------------------------------------------------- */
 void mtl_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

@@ -642,7 +642,7 @@ static FerryMTLFunction *make_function(FerryMTLLibrary *lib, NSDictionary *info)
     /* a kernel built from source can be translated for the graphics card
      * (MTLGpu.c); the strings live as long as the process */
     NSString *src = [lib->_path stringByAppendingString:@".clcpp"];
-    if (f->_fn.stage == 3 && sym && [[NSFileManager defaultManager] fileExistsAtPath:src]) {
+    if (sym && [[NSFileManager defaultManager] fileExistsAtPath:src]) {
         f->_fn.gpu_src = strdup([src fileSystemRepresentation]);
         f->_fn.gpu_sym = strdup([sym UTF8String]);
     }
@@ -652,7 +652,7 @@ static FerryMTLFunction *make_function(FerryMTLLibrary *lib, NSDictionary *info)
 /* Translate a kernel for the graphics card with ferry-gpuc, or find it in
  * the cache next to its library (freemac 1.NEXT). A kernel it can't
  * translate leaves a .nogpu note with the reason, so it isn't tried again. */
-char *mtl_gpu_compile(const struct mtl_fn *fn)
+char *mtl_gpu_compile(const struct mtl_fn *fn, const char *const *args, int nargs)
 {
     if (!fn->gpu_src || !fn->gpu_sym) return NULL;
     @autoreleasepool {
@@ -667,6 +667,7 @@ char *mtl_gpu_compile(const struct mtl_fn *fn)
             fnv(&h, &st.st_mtime, sizeof st.st_mtime);
             fnv(&h, &st.st_size, sizeof st.st_size);
         }
+        for (int i = 0; i < nargs; i++) fnv(&h, args[i], strlen(args[i]) + 1);
         NSString *spv = [NSString stringWithFormat:@"%s.%s.%08llx.spv", fn->gpu_src, fn->gpu_sym,
                                                    (unsigned long long)(h & 0xffffffffu)];
         NSString *no = [spv stringByAppendingString:@".nogpu"];
@@ -676,8 +677,9 @@ char *mtl_gpu_compile(const struct mtl_fn *fn)
             return strdup([spv fileSystemRepresentation]);
         NSString *tmp = [NSString stringWithFormat:@"%@.%d.tmp.spv", spv, getpid()];
         NSString *logPath = [tmp stringByAppendingString:@".log"];
-        const char *av[] = {[gpuc fileSystemRepresentation], fn->gpu_src, fn->gpu_sym, "-o",
-                            [tmp fileSystemRepresentation], NULL};
+        const char *av[80] = {[gpuc fileSystemRepresentation], fn->gpu_src, fn->gpu_sym, "-o",
+                              [tmp fileSystemRepresentation]};
+        for (int i = 0; i < nargs && i < 70; i++) av[5 + i] = args[i];
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
         posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);

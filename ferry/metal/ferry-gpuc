@@ -417,6 +417,12 @@ CALL_TGMEM = (CALL_STAGE_IN + 4 * 64 + 7) // 8 * 8
 GRID_EXPR = ["gl_GlobalInvocationID", "gl_WorkGroupID", "gl_LocalInvocationID", "gl_WorkGroupSize",
              "pc.grid", "gl_NumWorkGroups", None]
 
+# the draw constants (binding 63) of each stage, in words: 0 base vertex, 1 base
+# instance, 4+i buffer i's bias, 40+i its stride, SMP_WORDS+5j sampler j; the
+# fragment function's start at DC_FS (MTLGpu.c lays them out the same)
+SMP_WORDS = 80
+DC_FS = 256
+
 NARROW_MASK = {1: "1u", 8: "0xffu", 16: "0xffffu"}
 
 
@@ -452,12 +458,21 @@ class Ptr:
 
 
 class Gen:
-    def __init__(self, types, params, blocks, order):
+    def __init__(self, types, params, blocks, order, opts=None):
         self.types, self.params, self.blocks, self.order = types, params, blocks, order
+        self.opts = opts or {}
+        self.stage = self.opts.get("stage", "cs")
+        self.fetch_fns = {}
+        self.uses_discard = False
         self.vals = {}     # ssa name -> (type, glsl var) or Ptr or ('callfield', offset)
         self.decls = []
         self.body = []
         self.bufs = set()
+        self.written = set()   # buffers it stores into
+        self.texs = {}         # texture slot -> 0 float, 1 int, 2 uint (vertex and fragment functions)
+        self.ptr_mem = {}      # (private memory, offset) -> the pointer stored there
+        self.uses_quad = False
+        self.smps = set()      # samplers read from the draw's constants
         self.tgm = set()
         self.tga = {}
         self.priv = {}
@@ -574,12 +589,25 @@ class Gen:
             return "tga%d[%s]" % (base[1], idx)
         if k == "priv":
             return "pv%d[%s]" % (base[1], idx)
+        if k in ("vo", "vi", "fo"):
+            return "%s[%s]" % (k, idx)
+        if k == "smp":
+            self.smps.add(base[1])
+            # a sampler's 20 bytes, put in the draw's constants
+            return "dc.d[%d + (%s)]" % (self.dbase() + SMP_WORDS + 5 * base[1], idx)
         raise Refuse("memory %r" % (base,))
 
     def addr(self, p):
         if p.base[0] == "buf":
+            if self.stage != "cs":
+                self.bufs.add(p.base[1])
+                return "(%s + int(dc.d[%d]))" % (p.off, self.dbase() + 4 + p.base[1])
             return "(%s + int(pc.bias[%s]))" % (p.off, self.bufslot(p.base[1]))
         return "(%s)" % p.off
+
+    def dbase(self):
+        """where this stage's words start in the draw's constants (binding 63)"""
+        return DC_FS if self.stage == "fs" else 0
 
     def bufslot(self, i):
         self.bufs.add(i)
@@ -608,6 +636,10 @@ class Gen:
         a = self.addr(p) if not extra else "(%s + %d)" % (self.addr(p), extra)
         wi = lambda d: "(%s + %d) >> 2" % (a, d) if d else "%s >> 2" % a
         shared = p.base[0] != "priv"
+        if p.base[0] in ("smp", "tex"):
+            raise Refuse("a store into a sampler")
+        if p.base[0] == "buf":
+            self.written.add(p.base[1])
         if t.kind == "i" and t.bits == 32:
             self.emit("%s = %s;" % (self.word(p.base, wi(0)), x))
         elif t.kind == "f" and t.bits == 32:
@@ -638,6 +670,8 @@ class Gen:
         if p.base[0] == "call":
             return self.call_field(t, p)
         if t.kind == "p":
+            if p.base[0] == "priv" and re.match(r"^-?\d+$", p.off) and (p.base, int(p.off)) in self.ptr_mem:
+                return self.ptr_mem[(p.base, int(p.off))]
             raise Refuse("a pointer kept in memory")
         if t.kind == "v":
             es = size_of(t.elem)
@@ -664,9 +698,20 @@ class Gen:
         if t.kind == "p":
             if CALL_BUFFERS <= off < CALL_TEXTURES and off % 8 == 0:
                 return Ptr(("buf", off // 8), "0")
-            if CALL_TGMEM <= off < CALL_TGMEM + 16 * 8 and off % 8 == 0:
+            if CALL_TGMEM <= off < CALL_TGMEM + 16 * 8 and off % 8 == 0 and self.stage == "cs":
                 return Ptr(("tgm", (off - CALL_TGMEM) // 8), "0")
-            raise Refuse("a texture, sampler or vertex input in a kernel")
+            if off == CALL_FETCH and self.stage == "vs":
+                return Ptr(("fetch",), "0")
+            if self.stage != "cs" and CALL_TEXTURES <= off < CALL_SAMPLERS and off % 8 == 0:
+                i = (off - CALL_TEXTURES) // 8
+                if i >= 32:
+                    raise Refuse("texture %d on the card" % i)
+                return Ptr(("tex", i), "0")
+            if self.stage != "cs" and CALL_SAMPLERS <= off < CALL_FETCH and off % 8 == 0:
+                return Ptr(("smp", (off - CALL_SAMPLERS) // 8), "0")
+            raise Refuse("a texture or sampler in a kernel (not on the card yet)")
+        if self.stage != "cs":
+            return self.draw_field(t, off)
         if CALL_GRID <= off < CALL_GRID + 4 * 24:
             g, c = divmod((off - CALL_GRID) // 4, 3)
             e = GRID_EXPR[g] if g < len(GRID_EXPR) else None
@@ -681,6 +726,110 @@ class Gen:
             if t.kind == "i" and t.bits == 64:
                 return "packUint2x32(uvec2(uint(%s[%d]), uint(%s[%d])))" % (e, c, e, c + 1)
         raise Refuse("call record field at %d" % off)
+
+    def draw_field(self, t, off):
+        u32 = t.kind == "i" and t.bits == 32
+        f32 = t.kind == "f" and t.bits == 32
+        names = ["vertex_id", "instance_id", "base_vertex", "base_instance", "primitive_id", "sample_id",
+                 "sample_mask_in", "front_facing", "rt_index", "vp_index", "amplification_id"]
+        if CALL_UINTS <= off < CALL_POSITION and off % 4 == 0 and u32:
+            n = names[(off - CALL_UINTS) // 4]
+            vs = {"vertex_id": "uint(gl_VertexIndex)", "instance_id": "uint(gl_InstanceIndex)",
+                  "base_vertex": "dc.d[0]", "base_instance": "dc.d[1]", "amplification_id": "0u"}
+            fs = {"front_facing": "(gl_FrontFacing ? 1u : 0u)", "rt_index": "0u", "vp_index": "0u",
+                  "amplification_id": "0u", "sample_mask_in": "uint(gl_SampleMaskIn[0])"}
+            e = (vs if self.stage == "vs" else fs).get(n)
+            if e is None:
+                raise Refuse("[[%s]] on the card" % n)
+            return e
+        if CALL_POSITION <= off < CALL_POINT and self.stage == "fs":
+            k = (off - CALL_POSITION) // 4
+            if f32:
+                return "gl_FragCoord[%d]" % k
+            if t.kind == "v" and t.elem.kind == "f" and t.elem.bits == 32 and k + t.n <= 4:
+                return "vec%d(%s)" % (t.n, ", ".join("gl_FragCoord[%d]" % (k + i) for i in range(t.n)))
+        if CALL_POINT <= off < CALL_GRID and self.stage == "fs":
+            k = (off - CALL_POINT) // 4
+            if f32:
+                return "gl_PointCoord[%d]" % k
+            if t.kind == "v" and t.n == 2 and k == 0:
+                return "gl_PointCoord"
+        if CALL_STAGE_IN <= off < CALL_STAGE_IN + 4 * 64 and self.stage == "fs" and u32:
+            i = (off - CALL_STAGE_IN) // 4
+            m = self.opts.get("map", [])
+            if i >= len(m):
+                raise Refuse("fragment input %d isn't in the pipeline's map" % i)
+            return "%du" % m[i]
+        raise Refuse("call record field at %d in a %s function" % (off, self.stage))
+
+    # -- vertex fetch (as Ferry's ferry_fetch_attr does it, in the shader) --
+    VFMTS = {1: (2, "u8", 0), 2: (3, "u8", 0), 3: (4, "u8", 0), 4: (2, "s8", 0), 5: (3, "s8", 0), 6: (4, "s8", 0),
+             7: (2, "u8", 1), 8: (3, "u8", 1), 9: (4, "u8", 1), 10: (2, "s8", 1), 11: (3, "s8", 1), 12: (4, "s8", 1),
+             13: (2, "u16", 0), 14: (3, "u16", 0), 15: (4, "u16", 0), 16: (2, "s16", 0), 17: (3, "s16", 0),
+             18: (4, "s16", 0), 19: (2, "u16", 1), 20: (3, "u16", 1), 21: (4, "u16", 1), 22: (2, "s16", 1),
+             23: (3, "s16", 1), 24: (4, "s16", 1), 25: (2, "f16", 0), 26: (3, "f16", 0), 27: (4, "f16", 0),
+             28: (1, "f32", 0), 29: (2, "f32", 0), 30: (3, "f32", 0), 31: (4, "f32", 0), 32: (1, "s32", 0),
+             33: (2, "s32", 0), 34: (3, "s32", 0), 35: (4, "s32", 0), 36: (1, "u32", 0), 37: (2, "u32", 0),
+             38: (3, "u32", 0), 39: (4, "u32", 0), 40: (4, "i1010102", 1), 41: (4, "u1010102", 1),
+             42: (4, "bgra8", 1), 45: (1, "u8", 0), 46: (1, "s8", 0), 47: (1, "u8", 1), 48: (1, "s8", 1),
+             49: (1, "u16", 0), 50: (1, "s16", 0), 51: (1, "u16", 1), 52: (1, "s16", 1), 53: (1, "f16", 0)}
+
+    def fetch_fn(self, attr, want_int):
+        key = (attr, want_int)
+        if key in self.fetch_fns:
+            return self.fetch_fns[key][0]
+        a = self.opts.get("vattr", {}).get(attr)
+        name = "fetch%d%s" % (attr, "i" if want_int else "f")
+        if a is None:
+            code = "uvec4 %s(uint vid, uint iid) { return %s; }" % (
+                name, "uvec4(0u, 0u, 0u, 1u)" if want_int else "floatBitsToUint(vec4(0.0, 0.0, 0.0, 1.0))")
+            self.fetch_fns[key] = (name, code)
+            return name
+        fmt, off, b = a
+        if fmt not in self.VFMTS:
+            raise Refuse("vertex format %d on the card" % fmt)
+        n, kind, norm = self.VFMTS[fmt]
+        step, rate = self.opts.get("vlayout", {}).get(b, (1, 1))
+        self.bufs.add(b)
+        db = self.dbase()
+        w = "b%d.w" % b
+        idx = {0: "0u", 2: "dc.d[1] + (iid - dc.d[1]) / %du" % max(rate, 1)}.get(step, "vid")
+        L = ["uvec4 %s(uint vid, uint iid) {" % name,
+             "    int a = int((%s) * dc.d[%d] + %du) + int(dc.d[%d]);" % (idx, db + 40 + b, off, db + 4 + b),
+             "    vec4 f = vec4(0.0, 0.0, 0.0, 1.0); ivec4 iv = ivec4(0, 0, 0, 1);"]
+        for i in range(n):
+            if kind in ("u8", "s8"):
+                L.append("    { int q = a + %d; int v = bitfieldExtract(int(%s[q >> 2]), (q & 3) * 8, 8);" % (i, w))
+                if kind == "u8":
+                    L.append("      v &= 255; iv[%d] = v; f[%d] = %s; }" % (i, i, "float(v) / 255.0" if norm else "float(v)"))
+                else:
+                    L.append("      iv[%d] = v; f[%d] = %s; }" % (i, i, "max(float(v) / 127.0, -1.0)" if norm else "float(v)"))
+            elif kind in ("u16", "s16", "f16"):
+                L.append("    { int q = a + %d; int v = bitfieldExtract(int(%s[q >> 2]), (q & 2) * 8, 16);" % (2 * i, w))
+                if kind == "u16":
+                    L.append("      v &= 65535; iv[%d] = v; f[%d] = %s; }" % (i, i, "float(v) / 65535.0" if norm else "float(v)"))
+                elif kind == "s16":
+                    L.append("      iv[%d] = v; f[%d] = %s; }" % (i, i, "max(float(v) / 32767.0, -1.0)" if norm else "float(v)"))
+                else:
+                    L.append("      f[%d] = unpackHalf2x16(uint(v) & 65535u).x; iv[%d] = int(f[%d]); }" % (i, i, i))
+            elif kind == "f32":
+                L.append("    f[%d] = uintBitsToFloat(%s[(a >> 2) + %d]); iv[%d] = int(f[%d]);" % (i, w, i, i, i))
+            elif kind in ("s32", "u32"):
+                L.append("    iv[%d] = int(%s[(a >> 2) + %d]); f[%d] = %s;" % (
+                    i, w, i, i, "float(iv[%d])" % i if kind == "s32" else "float(uint(iv[%d]))" % i))
+        if kind == "i1010102":
+            L.append("    { int x = int(%s[a >> 2]); ivec4 c = ivec4(bitfieldExtract(x, 0, 10), bitfieldExtract(x, 10, 10),"
+                     " bitfieldExtract(x, 20, 10), bitfieldExtract(x, 30, 2));" % w)
+            L.append("      f = max(vec4(vec3(c.xyz) / 511.0, float(c.w)), vec4(-1.0)); }")
+        elif kind == "u1010102":
+            L.append("    { uint x = %s[a >> 2]; f = vec4(float(x & 1023u) / 1023.0, float((x >> 10) & 1023u) / 1023.0,"
+                     " float((x >> 20) & 1023u) / 1023.0, float(x >> 30) / 3.0); }" % w)
+        elif kind == "bgra8":
+            L.append("    f = unpackUnorm4x8(%s[a >> 2]).zyxw;" % w)
+        L.append("    return %s;" % ("uvec4(iv)" if want_int else "floatBitsToUint(f)"))
+        L.append("}")
+        self.fetch_fns[key] = (name, "\n".join(L))
+        return name
 
     def gep(self, line):
         pr = P(lex(line), self.types)
@@ -772,6 +921,13 @@ class Gen:
             t = pr.type()
             av, _ = pr.value(t), pr.expect(",")
             bv = pr.value(t)
+            if t.kind == "p" and pred in ("eq", "ne") and bv[0] in ("zero", "null") or \
+                    t.kind == "p" and pred in ("eq", "ne") and av[0] in ("zero", "null"):
+                # a bound resource against null: the runtime binds samplers (their
+                # defaults when none is set) and refuses unbound textures
+                pv = self.pointer(av if bv[0] in ("zero", "null") else bv)
+                if pv.base[0] in ("smp", "tex", "buf"):
+                    return self.define(name, I1, "true" if pred == "ne" else "false")
             if t.kind == "p" or t.kind == "v" and t.elem.kind == "p":
                 raise Refuse("comparing pointers")
             a, b = self.operand(t, av), self.operand(t, bv)
@@ -877,7 +1033,20 @@ class Gen:
             pr.expect(",")
             _, pv = pr.typed()
             if t.kind == "p":
-                raise Refuse("a pointer kept in memory")
+                # a texture handle or a pointer put in a local and read back
+                # (as a texture argument is): remembered, not stored
+                dst = self.pointer(pv)
+                if dst.base[0] != "priv" or not re.match(r"^-?\d+$", dst.off):
+                    raise Refuse("a pointer kept in memory")
+                self.ptr_mem[(dst.base, int(dst.off))] = self.pointer(v)
+                return
+            if t.kind == "v" and t.n > 4 and v[0] in ("vec", "zero"):
+                # a constant wider than GLSL's vectors (a sampler's fields): element by element
+                dst, es = self.pointer(pv), size_of(t.elem)
+                elems = v[1] if v[0] == "vec" else [("zero",)] * t.n
+                for k, e in enumerate(elems):
+                    self.store_scalar(t.elem, dst, self.const(t.elem, e), k * es)
+                return
             self.store(t, self.pointer(pv), self.operand(t, v))
             return
         if op == "alloca":
@@ -1078,6 +1247,9 @@ class Gen:
             raise Refuse("call %s" % args[:60])
         rtype_s, fname, argstr = m.group(1), m.group(2)[1:], m.group(3)
         rtype_s = re.sub(r"\b(noundef|nonnull|zeroext|signext|inreg|noalias|fastcc|spir_func)\b", "", rtype_s).strip()
+        if fname.startswith("llvm.") and fname[5:].split(".")[0] in (
+                "lifetime", "assume", "experimental", "dbg", "invariant", "var", "annotation", "sideeffect"):
+            return
         rt = P(lex(rtype_s), self.types).type() if rtype_s else T("void")
         pr = P(lex(argstr), self.types)
         ops = []
@@ -1130,6 +1302,29 @@ class Gen:
             if b in ("memcpy", "memmove", "memset"):
                 return self.mem_intrinsic(b, ops)
             raise Refuse("call to %s" % fname)
+        if fname.startswith("__ferry_tex_") or fname.startswith("__ferry_quad_") or \
+                ("__texbase" in fname and "7__grads" in fname):
+            return self.texture_call(name, fname, rt, ops)
+        if fname == "__ferry_discard":
+            if self.stage != "fs":
+                raise Refuse("discard outside a fragment function")
+            self.uses_discard = True
+            self.emit("discard;")
+            return
+        if fname == "ferry_fetch_attr":
+            if self.stage != "vs":
+                raise Refuse("vertex fetch outside a vertex function")
+            attr, wi = ops[1][1], ops[4][1]
+            if attr[0] not in ("i", "zero") or wi[0] not in ("i", "zero"):
+                raise Refuse("a vertex attribute chosen at run time")
+            fn = self.fetch_fn(0 if attr[0] == "zero" else attr[1], 0 if wi[0] == "zero" else wi[1])
+            vid, iid = self.operand(*ops[2]), self.operand(*ops[3])
+            dst = self.pointer(ops[5][1])
+            tmp = self.var(T("v", n=4, elem=I32))
+            self.emit("%s = %s(%s, %s);" % (tmp, fn, vid, iid))
+            for k in range(4):
+                self.store_scalar(I32, dst, "%s[%d]" % (tmp, k), 4 * k)
+            return
         if fname == "__ferry_barrier":
             self.uses_barrier = True
             f = ops[0][1]
@@ -1165,11 +1360,133 @@ class Gen:
             return self.define(name, rt, "(%s - %s * trunc(%s / %s))" % (a, b, a, b))
         raise Refuse("call to %s" % fname)
 
+    # -- textures (vertex and fragment functions): Metal.framework's calls, done
+    # as it does them (MTLFormats.c) with texelFetch on the card --
+    def tex_slot(self, v, kind):
+        p = self.pointer(v)
+        if p.base[0] != "tex" or p.off != "0":
+            raise Refuse("a texture that isn't an argument")
+        i = p.base[1]
+        if kind is not None:
+            if self.texs.get(i, kind) != kind:
+                raise Refuse("texture %d read as two kinds" % i)
+            self.texs[i] = kind
+        else:
+            self.texs.setdefault(i, 0)
+        return i
+
+    def int_operand(self, t, v):
+        return "int(%s)" % self.operand(t, v) if t.kind == "i" and t.bits == 32 else self.ioff(t, v)
+
+    def texture_call(self, name, fname, rt, ops):
+        F32 = T("f", bits=32)
+        if self.stage == "cs":
+            raise Refuse("%s in a kernel (not on the card yet)" % fname)
+        if fname == "__ferry_quad_lane":
+            if self.stage != "fs":
+                raise Refuse("quad lanes outside a fragment function")
+            self.uses_quad = True
+            return self.define(name, rt, "(gl_SubgroupInvocationID & 3u)")
+        if fname == "__ferry_quad_exchange":
+            # every lane's value of the quad, lane by lane (dfdx, fwidth...)
+            if self.stage != "fs":
+                raise Refuse("quad exchange outside a fragment function")
+            n = ops[1][1]
+            if n[0] != "i" or n[1] % 4 or n[1] > 64:
+                raise Refuse("quad exchange of %r bytes" % (n,))
+            self.uses_quad = True
+            src, dst = self.pointer(ops[0][1]), self.pointer(ops[2][1])
+            tmp = self.var(I32)
+            for w in range(0, n[1], 4):
+                self.emit("%s = %s;" % (tmp, self.load_scalar(I32, src, w)))
+                for k in range(4):
+                    self.store_scalar(I32, dst, "subgroupQuadBroadcast(%s, %du)" % (tmp, k), k * n[1] + w)
+            return
+        if "__grads" in fname:
+            # the coordinates' derivatives for implicit lod or bias, as the
+            # quad gives them (texbase::__grads)
+            if self.stage != "fs":
+                return
+            m = re.search(r"__texbaseI[a-zA-Z]+Li(\d)E", fname)
+            if not m:
+                raise Refuse("texture gradients of %s" % fname)
+            c = int(m.group(1))
+            cp, ap = self.pointer(ops[2][1]), self.pointer(ops[3][1])
+            mode = self.load_scalar(I32, ap, 4)
+            self.emit("if (%s == 0u || %s == 2u) {" % (mode, mode))
+            for i in range(c):
+                x = self.load_scalar(F32, cp, 4 * i)
+                self.store_scalar(F32, ap, "dFdxFine(%s)" % x, 20 + 4 * i)
+                self.store_scalar(F32, ap, "dFdyFine(%s)" % x, 32 + 4 * i)
+            self.emit("}")
+            return
+        if fname == "__ferry_tex_lod_matters":
+            return self.define(name, rt, "1u")
+        if fname == "__ferry_tex_size":
+            i = self.tex_slot(ops[0][1], None)
+            what, lod = self.int_operand(*ops[1]), self.int_operand(*ops[2])
+            return self.define(name, rt, "tsize%d(%s, %s)" % (i, what, lod))
+        if fname in ("__ferry_tex_read_f", "__ferry_tex_read_i"):
+            i = self.tex_slot(ops[0][1], 0 if fname.endswith("_f") else None)
+            if fname.endswith("_i") and i not in self.texs:
+                self.texs[i] = 2
+            elif fname.endswith("_i") and self.texs[i] == 0:
+                self.texs[i] = 2
+            x, y, z, lod = (self.int_operand(*ops[k]) for k in (1, 2, 3, 4))
+            out = self.pointer(ops[6][1])
+            tmp = self.var(T("v", n=4, elem=I32))
+            self.emit("%s = tfetch%d(ivec3(%s, %s, %s), %s);" % (tmp, i, x, y, z, lod))
+            for k in range(4):
+                self.store_scalar(I32, out, "%s[%d]" % (tmp, k), 4 * k)
+            return
+        if fname == "__ferry_tex_sample":
+            isint = ops[9][1]
+            if isint[0] not in ("i", "zero"):
+                raise Refuse("sampling with a computed kind")
+            kind = 0 if isint[0] == "zero" else isint[1]
+            i = self.tex_slot(ops[0][1], kind)
+            sp, cp, gp, op_, out = (self.pointer(ops[k][1]) for k in (1, 2, 7, 8, 10))
+            nc = ops[3][1]
+            if nc[0] != "i" or nc[1] not in (1, 2):
+                raise Refuse("sampling with %r coordinates on the card" % (nc,))
+            w = [self.load_scalar(I32, sp, 4 * k) for k in range(3)] + \
+                [self.load_scalar(F32, sp, 12), self.load_scalar(F32, sp, 16)]
+            coords = [self.load_scalar(F32, cp, 4 * k) for k in range(nc[1])] + ["0.0"] * (3 - nc[1])
+            g = [self.load_scalar(F32, gp, 4 * k) for k in range(6)]
+            off = [self.load_scalar(I32, op_, 4 * k) for k in range(3)]
+            layer, mode, lod = self.int_operand(*ops[4]), self.int_operand(*ops[5]), self.operand(*ops[6])
+            tmp = self.var(T("v", n=4, elem=I32))
+            self.emit("%s = tsample%d(uvec3(%s, %s, %s), %s, %s, vec3(%s), %d, %s, %s, %s, "
+                      "float[6](%s), ivec3(int(%s), int(%s), int(%s)));" % (
+                          tmp, i, w[0], w[1], w[2], w[3], w[4], ", ".join(coords), nc[1], layer, mode, lod,
+                          ", ".join(g), off[0], off[1], off[2]))
+            for k in range(4):
+                self.store_scalar(I32, out, "%s[%d]" % (tmp, k), 4 * k)
+            return
+        raise Refuse("%s on the card" % fname)
+
     def mem_intrinsic(self, b, ops):
         n = ops[2][1]
-        if n[0] != "i" or n[1] % 4 or n[1] > 1024:
+        if n[0] != "i" or n[1] > 1024:
             raise Refuse("%s of %r bytes" % (b, n))
         dst = self.pointer(ops[0][1])
+        if n[1] % 4 or not re.match(r"^-?\d+$", dst.off) or int(dst.off) % 4:
+            # bytes at a time (a sampler's fields, copied one by one)
+            if n[1] > 64:
+                raise Refuse("%s of %d bytes unaligned" % (b, n[1]))
+            if b == "memset":
+                v = ops[1][1]
+                if v[0] not in ("i", "zero"):
+                    raise Refuse("memset to a computed value")
+                for k in range(n[1]):
+                    self.store_scalar(I8, dst, "%du" % (0 if v[0] == "zero" else v[1] & 255), k)
+                return
+            src = self.pointer(ops[1][1])
+            tmp = self.var(I8)
+            for k in range(n[1]):
+                self.emit("%s = %s;" % (tmp, self.load_scalar(I8, src, k)))
+                self.store_scalar(I8, dst, tmp, k)
+            return
         if b == "memset":
             v = ops[1][1]
             if v[0] not in ("i", "zero") or (v[0] == "i" and v[1] != 0):
@@ -1195,6 +1512,8 @@ class Gen:
             raise Refuse("atomic on %r" % t)
         if p.base[0] not in ("buf", "tgm", "tga"):
             raise Refuse("atomic on private memory")
+        if p.base[0] == "buf":
+            self.written.add(p.base[1])
         w = self.word(p.base, "%s >> 2" % self.addr(p))
         x = self.operand(t, v)
         if t.kind == "f":
@@ -1226,6 +1545,8 @@ class Gen:
         if not (t.kind == "i" and t.bits == 32):
             raise Refuse("cmpxchg on %r" % t)
         p = self.pointer(pv)
+        if p.base[0] == "buf":
+            self.written.add(p.base[1])
         w = self.word(p.base, "%s >> 2" % self.addr(p))
         c, n = self.operand(t, cv), self.operand(t, nv)
         old = self.var(I32)
@@ -1298,9 +1619,15 @@ class Gen:
             return
 
     def run(self):
-        if len(self.params) != 1:
+        want = {"cs": 1, "vs": 2, "fs": 3}[self.stage]
+        if len(self.params) != want:
             raise Refuse("a wrapper with %d arguments" % len(self.params))
         self.vals[self.params[0]] = ("callfield", 0)
+        if self.stage == "vs":
+            self.vals[self.params[1]] = Ptr(("vo",), "0")
+        elif self.stage == "fs":
+            self.vals[self.params[1]] = Ptr(("vi",), "0")
+            self.vals[self.params[2]] = Ptr(("fo",), "0")
         self.term, self.code = {}, {}
         # phis first, so every edge knows its moves
         for b in self.order:
@@ -1460,6 +1787,8 @@ class Gen:
                     emit(depth, ln)
                 t = self.term[x]
                 if t[0] == "ret":
+                    for ln in self.epilogue():
+                        emit(depth, ln)
                     emit(depth, "return;")
                     return
                 arms = t[1]
@@ -1499,7 +1828,42 @@ class Gen:
         do_tree(self.order[0], [], 0)
         return out
 
+    def varyings(self):
+        """each varying word: (array, index) by its interpolation, as both stages lay them out"""
+        interp = self.opts.get("interp", "")
+        count = {"p": 0, "n": 0, "f": 0}
+        place = []
+        for c in interp:
+            c = c if c in count else "p"
+            place.append(({"p": "VP", "n": "VN", "f": "VF"}[c], count[c]))
+            count[c] += 1
+        return place, count
+
+    def epilogue(self):
+        if self.stage == "vs":
+            out = ["gl_Position = vec4(uintBitsToFloat(vo[0]), -uintBitsToFloat(vo[1]), uintBitsToFloat(vo[2]), "
+                   "uintBitsToFloat(vo[3]));"]
+            out.append("gl_PointSize = uintBitsToFloat(vo[4]);")
+            place, _ = self.varyings()
+            for j, (arr, k) in enumerate(place):
+                v = "vo[%d]" % (16 + j)
+                out.append("%s[%d][%d] = %s;" % (arr, k >> 2, k & 3, v if arr == "VF" else "uintBitsToFloat(%s)" % v))
+            return out
+        if self.stage == "fs":
+            out = []
+            for i, kind in enumerate(self.opts.get("colors", [])):
+                if kind < 0:
+                    continue
+                v = "uvec4(fo[%d], fo[%d], fo[%d], fo[%d])" % (4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 3)
+                out.append("C%d = %s;" % (i, {2: "ivec4(%s)" % v, 3: v}.get(kind, "uintBitsToFloat(%s)" % v)))
+            if self.opts.get("depth"):
+                out.append("gl_FragDepth = uintBitsToFloat(fo[32]);")
+            return out
+        return []
+
     def glsl(self):
+        if self.stage != "cs":
+            return self.glsl_draw()
         body = self.structured()
         out = ["#version 450"]
         if self.uses_i64:
@@ -1528,20 +1892,230 @@ class Gen:
         return "\n".join(out) + "\n"
 
 
-def translate(ir_text, symbol):
+# Sampling as Metal.framework does it on the processor (MTLFormats.c:
+# __ferry_tex_sample), for 2D textures and 2D texture arrays: the addressing,
+# filtering and level picked here, each texel read with texelFetch.
+TEX_SHARED = """
+int tmod(int i, int n) { int q = i >= 0 ? i / n : -((-i + n - 1) / n); return i - q * n; }
+int taddr(int i, int n, uint mode, inout bool outside) {
+    if (mode == 2u) return tmod(i, n);
+    if (mode == 3u) { int p = 2 * n; i = tmod(i, p); return i < n ? i : p - 1 - i; }
+    if (mode == 1u) { if (i < 0) i = -1 - i; return i >= n ? n - 1 : i; }
+    if (mode == 4u || mode == 5u) { if (i < 0 || i >= n) outside = true; return i < 0 || i >= n ? 0 : i; }
+    return i < 0 ? 0 : i >= n ? n - 1 : i;
+}
+"""
+TEX_SLOT = """
+uvec4 tbits@I@(ivec3 p, int l) { @PRE@vec4 v = texelFetch(T@I@, p, l); return @CONV@; }
+uvec4 tfetch@I@(ivec3 p, int l) {
+    int nl = textureQueryLevels(T@I@);
+    if (l < 0) l = 0;
+    if (l >= nl) l = nl - 1;
+    ivec3 s = textureSize(T@I@, l);
+    if (p.x < 0 || p.y < 0 || p.z < 0 || p.x >= s.x || p.y >= s.y || p.z >= s.z) return uvec4(0u);
+    return tbits@I@(p, l);
+}
+uint tsize@I@(int what, int lod) {
+    int nl = textureQueryLevels(T@I@);
+    if (lod < 0 || lod >= nl) lod = 0;
+    ivec3 s = textureSize(T@I@, lod);
+    return what == 0 ? uint(s.x) : what == 1 ? uint(s.y) : what == 2 ? 1u : what == 3 ? uint(s.z) :
+           what == 4 ? uint(nl) : what == 5 ? 1u : 0u;
+}
+uvec4 tat@I@(uvec3 w, int l, int x, int y, int layer) {
+    bool outside = false;
+    ivec3 s = textureSize(T@I@, l);
+    x = taddr(x, s.x, (w.x >> 8) & 255u, outside);
+    y = taddr(y, s.y, (w.x >> 16) & 255u, outside);
+    taddr(0, 1, (w.x >> 24) & 255u, outside);
+    if (outside) {
+        uint one = @ISINT@ != 0 ? 1u : floatBitsToUint(1.0);
+        uint b = w.z & 255u;
+        if (((w.x >> 8) & 255u) == 4u || b == 0u) return uvec4(0u);
+        uint c = b == 2u ? one : 0u;
+        return uvec4(c, c, c, one);
+    }
+    return tbits@I@(ivec3(x, y, layer), l);
+}
+uvec4 tlevel@I@(uvec3 w, int l, vec3 u, int layer, ivec3 off, uint linear) {
+    ivec3 s = textureSize(T@I@, l);
+    precise float cx = u.x * float(s.x) + float(off.x);
+    precise float cy = u.y * float(s.y) + float(off.y);
+    if (linear == 0u || @ISINT@ != 0)
+        return tat@I@(w, l, int(floor(cx)), int(floor(cy)), layer);
+    precise float px = cx - 0.5, py = cy - 0.5;
+    precise float flx = floor(px), fly = floor(py);
+    int x0 = int(flx), y0 = int(fly);
+    precise float fx = px - flx, fy = py - fly;
+    precise vec4 acc = vec4(0.0);
+    for (int dy = 0; dy < 2; dy++)
+        for (int dx = 0; dx < 2; dx++) {
+            precise float wgt = (dx == 1 ? fx : 1.0 - fx) * (dy == 1 ? fy : 1.0 - fy);
+            if (wgt == 0.0) continue;
+            acc += wgt * uintBitsToFloat(tat@I@(w, l, x0 + dx, y0 + dy, layer));
+        }
+    return floatBitsToUint(acc);
+}
+uvec4 tsample@I@(uvec3 w, float lmin, float lmax, vec3 u, int nc, int layer, int mode, float lodval, float g[6],
+                 ivec3 off) {
+    ivec3 s0 = textureSize(T@I@, 0);
+    int levels = textureQueryLevels(T@I@);
+    if (layer < 0) layer = 0;
+    if (layer >= s0.z) layer = s0.z - 1;
+    if ((w.x & 255u) == 0u) { u.x /= float(s0.x); u.y /= float(s0.y); mode = 1; lodval = 0.0; }
+    precise float lod;
+    if (mode == 1) lod = lodval;
+    else {
+        precise float rx = 0.0, ry = 0.0;
+        rx += (g[0] * float(s0.x)) * (g[0] * float(s0.x));
+        ry += (g[3] * float(s0.x)) * (g[3] * float(s0.x));
+        rx += (g[1] * float(s0.y)) * (g[1] * float(s0.y));
+        ry += (g[4] * float(s0.y)) * (g[4] * float(s0.y));
+        float rho = sqrt(max(rx, ry));
+        lod = rho > 0.0 ? log2(rho) : -1000.0;
+        if (mode == 2) lod += lodval;
+    }
+    lod = lod < lmin ? lmin : lod > lmax ? lmax : lod;
+    uint linear;
+    float lvl;
+    if (lod <= 0.0) { linear = w.y & 255u; lvl = 0.0; }
+    else { linear = (w.y >> 8) & 255u; lvl = lod; }
+    uint mip = (w.y >> 16) & 255u;
+    float maxl = float(levels - 1);
+    if (mip == 0u || levels == 1) return tlevel@I@(w, 0, u, layer, off, linear);
+    if (lvl > maxl) lvl = maxl;
+    if (mip == 1u) return tlevel@I@(w, int(floor(lvl + 0.5)), u, layer, off, linear);
+    int l0 = int(floor(lvl)), l1 = l0 + 1 > int(maxl) ? int(maxl) : l0 + 1;
+    precise float fr = lvl - float(l0);
+    uvec4 a = tlevel@I@(w, l0, u, layer, off, linear);
+    if (fr > 0.0 && l1 != l0) {
+        precise vec4 b = uintBitsToFloat(tlevel@I@(w, l1, u, layer, off, linear));
+        precise vec4 r = uintBitsToFloat(a) * (1.0 - fr) + b * fr;
+        a = floatBitsToUint(r);
+    }
+    return a;
+}
+"""
+
+
+def tex_glsl(self):
+    """the texture bindings and the helpers above for each texture used"""
+    if not self.texs:
+        return []
+    out = [TEX_SHARED]
+    b0 = 64 if self.stage == "vs" else 96
+    for i, kind in sorted(self.texs.items()):
+        pre = {0: "", 1: "i", 2: "u"}[kind]
+        out.append("layout(set = 0, binding = %d) uniform %stexture2DArray T%d;" % (b0 + i, pre, i))
+        conv = "floatBitsToUint(v)" if kind == 0 else "uvec4(v)"
+        out.append(TEX_SLOT.replace("@I@", str(i)).replace("@PRE@", pre).replace("@CONV@", conv)
+                   .replace("@ISINT@", "1" if kind else "0"))
+    return out
+
+
+def glsl_draw(self):
+    body = self.structured()
+    out = ["#version 450"]
+    if self.uses_i64:
+        out.append("#extension GL_ARB_gpu_shader_int64 : require")
+    if self.texs:
+        out.append("#extension GL_EXT_samplerless_texture_functions : require")
+    if self.uses_quad:
+        out.append("#extension GL_KHR_shader_subgroup_basic : require")
+        out.append("#extension GL_KHR_shader_subgroup_quad : require")
+    bb = 0 if self.stage == "vs" else 32
+    for i in sorted(self.bufs):
+        out.append("layout(std430, set = 0, binding = %d) buffer B%d { uint w[]; } b%d;" % (bb + i, i, i))
+    out.append("layout(std430, set = 0, binding = 63) readonly buffer D { uint d[]; } dc;")
+    place, count = self.varyings()
+    io = "out" if self.stage == "vs" else "in"
+    loc = 0
+    for arr, qual, ty in (("VP", "", "vec4"), ("VN", "noperspective ", "vec4"), ("VF", "flat ", "uvec4")):
+        n = (count[arr[1].lower() if arr != "VP" else "p"] + 3) // 4
+        if n:
+            out.append("layout(location = %d) %s%s %s %s[%d];" % (loc, qual, io, ty, arr, n))
+            loc += n
+    if self.stage == "fs":
+        for i, kind in enumerate(self.opts.get("colors", [])):
+            if kind >= 0:
+                out.append("layout(location = %d) out %s C%d;" % (i, {2: "ivec4", 3: "uvec4"}.get(kind, "vec4"), i))
+    out += tex_glsl(self)
+    for _, code in self.fetch_fns.values():
+        out.append(code)
+    out.append("void main() {")
+    for k, words in sorted(self.priv.items()):
+        out.append("    uint pv%d[%d];" % (k, max(1, words)))
+    if self.stage == "vs":
+        out.append("    uint vo[%d];" % (16 + len(place)))
+        out.append("    vo[0] = 0u; vo[1] = 0u; vo[2] = 0u; vo[3] = floatBitsToUint(1.0); vo[4] = floatBitsToUint(1.0);")
+    else:
+        # laid out as the vertex function's results: the varyings start at word 16
+        out.append("    uint vi[%d];" % (16 + len(place)))
+        for j, (arr, k) in enumerate(place):
+            v = "%s[%d][%d]" % (arr, k >> 2, k & 3)
+            out.append("    vi[%d] = %s;" % (16 + j, v if arr == "VF" else "floatBitsToUint(%s)" % v))
+        out.append("    uint fo[36];")
+        out.append("    for (int i = 0; i < 36; i++) fo[i] = 0u;")
+    out += ["    " + d for d in self.decls]
+    out.append("    int jt = 0;")
+    out += body
+    out.append("}")
+    return "\n".join(out) + "\n"
+
+
+Gen.glsl_draw = glsl_draw
+
+
+def translate(ir_text, symbol, opts=None):
     types, params, blocks, order = read_module(ir_text, symbol)
-    g = Gen(types, params, blocks, order)
+    opts = dict(opts or {})
+    opts["stage"] = "vs" if symbol.startswith("__ferry_vs_") else "fs" if symbol.startswith("__ferry_fs_") else "cs"
+    g = Gen(types, params, blocks, order, opts)
     g.run()
-    info = {"buffers": sorted(g.bufs), "tgmem": sorted(g.tgm), "barrier": g.uses_barrier,
+    text = g.glsl()
+    info = {"stage": opts["stage"], "buffers": sorted(g.bufs), "written": sorted(g.written),
+            "textures": sorted(g.texs), "texkinds": [g.texs[i] for i in sorted(g.texs)], "quad": g.uses_quad,
+            "samplers": sorted(g.smps), "tgmem": sorted(g.tgm), "barrier": g.uses_barrier,
             "int64": g.uses_i64}
-    return g.glsl(), info
+    return text, info
+
+
+def parse_opts(args):
+    """drawing: --interp pfn... --map 0,3 --colors 0,-1 --depth --points --pointsize
+    --vattr ATTR:FORMAT:OFFSET:BUFFER --vlayout BUFFER:STEP:RATE"""
+    o = {"vattr": {}, "vlayout": {}}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--depth", "--points", "--pointsize"):
+            o[a[2:]] = True
+            i += 1
+            continue
+        v = args[i + 1] if i + 1 < len(args) else ""
+        if a == "--interp":
+            o["interp"] = v
+        elif a == "--map":
+            o["map"] = [int(x) for x in v.split(",") if x != ""]
+        elif a == "--colors":
+            o["colors"] = [int(x) for x in v.split(",") if x != ""]
+        elif a == "--vattr":
+            at, fmt, off, b = (int(x) for x in v.split(":"))
+            o["vattr"][at] = (fmt, off, b)
+        elif a == "--vlayout":
+            b, step, rate = (int(x) for x in v.split(":"))
+            o["vlayout"][b] = (step, rate)
+        else:
+            raise SystemExit("ferry-gpuc: unknown option %s" % a)
+        i += 2
+    return o
 
 
 def main(argv):
     if len(argv) < 5 or argv[3] != "-o":
-        sys.stderr.write("usage: ferry-gpuc SHADER.clcpp SYMBOL -o OUT.spv\n")
+        sys.stderr.write("usage: ferry-gpuc SHADER.clcpp SYMBOL -o OUT.spv [drawing options]\n")
         return 1
     src, symbol, out = argv[1], argv[2], argv[4]
+    opts = parse_opts(argv[5:])
     with tempfile.TemporaryDirectory(prefix="ferry-gpuc-") as tmp:
         if src.endswith(".ll"):
             ir_path = src
@@ -1552,7 +2126,8 @@ def main(argv):
                 sys.stderr.write("ferry-gpuc: clang or Ferry's Metal headers aren't installed\n")
                 return 2
             ir_path = os.path.join(tmp, "shader.ll")
-            r = subprocess.run([clang] + CLANG_FLAGS + ["-O2", "-I", msl, "-S", "-emit-llvm", src, "-o", ir_path],
+            # everything inlined into the entry point: the translator reads one function
+            r = subprocess.run([clang] + CLANG_FLAGS + ["-O2", "-mllvm", "-inline-threshold=100000", "-I", msl, "-S", "-emit-llvm", src, "-o", ir_path],
                                capture_output=True, text=True)
             if r.returncode:
                 sys.stderr.write(r.stderr)
@@ -1560,7 +2135,7 @@ def main(argv):
         with open(ir_path) as fh:
             ir = fh.read()
         try:
-            text, info = translate(ir, symbol)
+            text, info = translate(ir, symbol, opts)
         except Refuse as e:
             sys.stderr.write("ferry-gpuc: %s stays on the processor: %s\n" % (symbol, e))
             return 2
@@ -1577,7 +2152,8 @@ def main(argv):
         if not glslang:
             sys.stderr.write("ferry-gpuc: glslangValidator isn't installed (package glslang-tools)\n")
             return 2
-        r = subprocess.run([glslang, "-V", "--target-env", "vulkan1.1", "-S", "comp", glsl_path, "-o", out],
+        stage = {"cs": "comp", "vs": "vert", "fs": "frag"}[info["stage"]]
+        r = subprocess.run([glslang, "-V", "--target-env", "vulkan1.1", "-S", stage, glsl_path, "-o", out],
                            capture_output=True, text=True)
         if r.returncode:
             sys.stderr.write("ferry-gpuc: %s didn't build for the GPU:\n%s%s" % (symbol, r.stdout, r.stderr))

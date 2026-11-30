@@ -226,6 +226,12 @@ run_one() {
             rm -rf "$build/cache_$name"
             env -u WAYLAND_DISPLAY -u DISPLAY XDG_CACHE_HOME="$build/cache_$name" FERRY_METAL_GPU=any \
                 FERRY_METAL_GPU_VERBOSE=1 timeout 120 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # drawing on the card (freemac 1.NEXT, step G3): the program turns
+        # FERRY_METAL_GPU on and off itself, and each pipeline says where it drew
+        metal_gpudraw)
+            rm -rf "$build/cache_$name"
+            env -u WAYLAND_DISPLAY -u DISPLAY -u FERRY_METAL_GPU XDG_CACHE_HOME="$build/cache_$name" \
+                FERRY_METAL_GPU_VERBOSE=1 timeout 300 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # Metal: no display, and a shader cache of its own
         metal_*)
             rm -rf "$build/cache_$name"
@@ -2332,14 +2338,25 @@ if metal_tools > /dev/null 2>&1 && \
             -framework Foundation -framework Metal
         ran=$(grep -c ' ran on ' "$build/metal_gpu_vulkan.err" || true)
         if [ "$ran" = 4 ]; then
-            echo "ok   metal_gpu_vulkan_ran ($(sed -n 's/.*kernels on \(.*\)$/\1/p' "$build/metal_gpu_vulkan.err"))"
+            echo "ok   metal_gpu_vulkan_ran ($(sed -n 's/^Metal: Metal runs .* on \(.*\)$/\1/p' "$build/metal_gpu_vulkan.err"))"
             pass=$((pass + 1))
         else
             echo "FAIL metal_gpu_vulkan_ran ($ran of 4 kernels ran on the card)"
             sed 's/^/    stderr: /' "$build/metal_gpu_vulkan.err"; fail=$((fail + 1))
         fi
+        # drawing (step G3): each scene drawn on the processor and on the
+        # card, compared pixel by pixel; all six pipelines must draw on the card
+        run_one metal_gpudraw "$here/metal/gpudraw.m" "$here/metal/gpudraw.out" -fobjc-arc -fblocks \
+            -framework Foundation -framework Metal
+        drew=$(grep -c ' drew on ' "$build/metal_gpudraw.err" || true)
+        if [ "$drew" = 6 ]; then
+            echo "ok   metal_gpudraw_drew"; pass=$((pass + 1))
+        else
+            echo "FAIL metal_gpudraw_drew ($drew of 6 pipelines drew on the card)"
+            sed 's/^/    stderr: /' "$build/metal_gpudraw.err"; fail=$((fail + 1))
+        fi
     else
-        echo "skip metal_gpu_vulkan (needs Vulkan, a Vulkan driver and glslangValidator)"
+        echo "skip metal_gpu_vulkan, metal_gpudraw (need Vulkan, a Vulkan driver and glslangValidator)"
     fi
 elif ! metal_tools > /dev/null 2>&1; then
     echo "skip metal_mslc, metal_draw, metal_lanes, metal_layer, metal_gpu (Metal's shaders need clang and lld)"

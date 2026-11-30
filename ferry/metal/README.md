@@ -58,39 +58,54 @@ no OpenGL to draw with: Java tries Metal first, then OpenGL.
 `FERRY_METAL=1` turns Metal on for any program, and `FERRY_METAL=0` turns it
 off.
 
-## On the graphics card (step G1, opt-in)
+## On the graphics card (steps G1 and G3, opt-in)
 
-With `FERRY_METAL_GPU=1`, compute kernels built from shader source run on
-the PC's graphics card through this system's Vulkan, instead of on the
-processor. Drawing still happens on the processor; see the plan in
-`docs/ferry-gui.md` ("Metal on the graphics card").
+With `FERRY_METAL_GPU=1`, compute kernels and draws built from shader
+source run on the PC's graphics card through this system's Vulkan, instead
+of on the processor. See the plan in `docs/ferry-gui.md` ("Metal on the
+graphics card").
 
-- **`ferry-gpuc`** translates a kernel for the card. `ferry-mslc` keeps the
-  shader source it built next to the library (`.clcpp`); `ferry-gpuc`
-  builds that to LLVM IR and turns the kernel's wrapper into a GLSL
-  compute shader, which `glslangValidator` (package `glslang-tools`) turns
-  into SPIR-V. Every memory the kernel touches (a bound buffer, threadgroup
-  memory, a local array) becomes an array of 32-bit words addressed by
-  byte, so a kernel's pointer arithmetic works as on the processor. Control
-  flow is rebuilt as nested loops and blocks (Ramsey's "Beyond Relooper"),
-  so threadgroup barriers inside loops work. The result is kept in
-  `~/.cache/ferry/metal/` beside the library; a kernel it can't translate
+- **`ferry-gpuc`** translates a kernel, vertex function or fragment
+  function for the card. `ferry-mslc` keeps the shader source it built next
+  to the library (`.clcpp`); `ferry-gpuc` builds that to LLVM IR (with
+  everything inlined into the entry point) and turns the function's wrapper
+  into a GLSL shader, which `glslangValidator` (package `glslang-tools`)
+  turns into SPIR-V. Every memory the function touches (a bound buffer,
+  threadgroup memory, a local array, a vertex's results) becomes an array
+  of 32-bit words addressed by byte, so its pointer arithmetic works as on
+  the processor. Control flow is rebuilt as nested loops and blocks
+  (Ramsey's "Beyond Relooper"), so threadgroup barriers inside loops work.
+  A vertex function fetches its `[[stage_in]]` attributes itself, from the
+  pipeline's vertex descriptor. Textures are sampled as Metal.framework
+  samples them on the processor (the same addressing, filtering and level),
+  each texel read with `texelFetch`, so a texture looks the same either way;
+  derivatives (`dfdx`, `fwidth`, a sample's level) come from the 2x2 quad
+  through Vulkan's quad operations. The result is kept in
+  `~/.cache/ferry/metal/` beside the library; a function it can't translate
   gets a `.nogpu` note there with the reason.
 - **`fw/MTLGpu.c`** picks the best Vulkan device (a discrete card, then one
   built in; Mesa's software Vulkan only with `FERRY_METAL_GPU=any`), lends
-  each bound buffer's memory to the card for the dispatch
-  (`VK_EXT_external_memory_host`, or a copy there and back where a driver
-  lacks it, or with `FERRY_METAL_GPU_COPY=1`), runs the dispatch and waits
-  for it, so the next command sees its results as on the processor.
-  `fw/MTLVk.h` declares the Vulkan it uses, from the specification;
-  `tests/vkcheck.c` checks it against `<vulkan/vulkan_core.h>`.
-- **What stays on the processor:** kernels that read or write textures or
-  samplers, take pointers kept in memory (argument buffers), use doubles,
-  call functions the translator doesn't know, or come from a precompiled
-  `.metallib`; a grid that isn't whole threadgroups in a kernel with a
-  barrier; and everything when there is no Vulkan, no device or no
-  `glslangValidator`. `FERRY_METAL_GPU_VERBOSE=1` says which kernels ran on
-  the card and why the others didn't.
+  each bound buffer's memory to the card (`VK_EXT_external_memory_host`, or
+  a copy there and back where a driver lacks it, or with
+  `FERRY_METAL_GPU_COPY=1`). A dispatch runs and is waited for. Draws into
+  the same attachments are gathered into one Vulkan rendering pass (Vulkan
+  1.3's dynamic rendering): the attachments and the textures the draws read
+  go to the card when the pass starts, and the pass runs, and its pixels
+  come back into the textures' memory, before any other command, so
+  everything else in Metal sees them as before. `fw/MTLVk.h` declares the
+  Vulkan it uses, from the specification; `tests/vkcheck.c` checks it
+  against `<vulkan/vulkan_core.h>`.
+- **What stays on the processor:** kernels that read or write textures;
+  functions that take pointers kept in memory (argument buffers), use
+  doubles, call functions the translator doesn't know, or come from a
+  precompiled `.metallib`; a grid that isn't whole threadgroups in a kernel
+  with a barrier; draws with a stencil attachment, multisampling, several
+  viewports or layers, clip distances, alpha to coverage, a visibility
+  result, textures other than 2D and 2D arrays (cubes, 3D) or formats the
+  card path doesn't map yet, a texture that is also drawn into, writes to
+  textures and `sample_compare` or `gather`; and everything when there is no
+  Vulkan, no device or no `glslangValidator`. `FERRY_METAL_GPU_VERBOSE=1`
+  says which functions ran on the card and why the others didn't.
 
 
 

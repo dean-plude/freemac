@@ -917,6 +917,7 @@ void mtl_execute_draw(const struct mtl_target *rt, const struct mtl_draw_state *
 {
     const struct mtl_rpipe *p = st->p;
     if (!p || !p->vs || !p->vs->vs || !d->count || !d->instances) return;
+    if (mtl_gpu_draw(rt, st, d)) return;
     struct setup S;
     memset(&S, 0, sizeof S);
     S.rt = rt;
