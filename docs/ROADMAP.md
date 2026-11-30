@@ -1183,6 +1183,15 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.284 "A popup that fits" (done)
+
+Ferry 0.107.0: Maccy's popup now shrinks to fit when a search leaves only a few items, and grows back when the search is cleared, as on a Mac.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A `GeometryProxy` kept past its `GeometryReader`'s body reads the reader's size as it is now, as Maccy's popup reads it after a short pause to fit its window to the list | Ferry SwiftUI | done |
+| 2 | Not yet: a ControlGroup's buttons are drawn apart rather than joined | Ferry SwiftUI | later |
+
 ## 1.283 "Settings panes" (done)
 
 Ferry 0.106.0: Maccy's Preferences window looks and works as on a Mac. Its labels line up on their colons, long help text wraps to the window, and all five panes open, each with its symbol in the toolbar. What it took are layout pieces many SwiftUI settings windows use.
@@ -1198,7 +1207,7 @@ Ferry 0.106.0: Maccy's Preferences window looks and works as on a Mac. Its label
 | 7 | The drive and palette symbols; a symbol asked for with ".component" after its name finds the symbol | Ferry AppKit | done |
 | 8 | Characters from plane 16's private use area, where an app's own symbols sit, draw nothing rather than a box of hex digits | Ferry Core Text | done |
 | 9 | `Font.system(_:design:weight:)` no longer calls itself forever | Ferry SwiftUI | done |
-| 10 | Not yet: the window doesn't shrink when a search leaves few items, and a ControlGroup's buttons are drawn apart rather than joined | Ferry SwiftUI | later |
+| 10 | Not yet: the window doesn't shrink when a search leaves few items (done in 1.284), and a ControlGroup's buttons are drawn apart rather than joined | Ferry SwiftUI | later |
 
 ## 1.282 "Maccy" (done)
 

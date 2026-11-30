@@ -7,7 +7,9 @@
 // that wraps to the width the row has left, unless .lineLimit(1) or
 // .fixedSize() keeps it on its line; a frame narrower than the text in it
 // is as tall as the text wraps to; and add and remove buttons in a
-// ControlGroup, symbols for their labels, sharing the width they're given.
+// ControlGroup, symbols for their labels, sharing the width they're given;
+// and a GeometryProxy kept past its body reads the size as it is now, as
+// Maccy's popup reads it after a pause to fit its window (freemac 1.284).
 import AppKit
 import SwiftUI
 
@@ -73,6 +75,16 @@ struct Narrow: View {
     }
 }
 
+nonisolated(unsafe) var keptProxy: GeometryProxy?
+struct Measured: View {
+    var body: some View {
+        GeometryReader { g in
+            let _ = { if keptProxy == nil { keptProxy = g } }()
+            Color.clear
+        }
+    }
+}
+
 func all(_ v: NSView) -> [NSView] { v.subviews + v.subviews.flatMap(all) }
 let host = NSHostingView(rootView: Pane())
 host.frameSize = NSSize(width: 370, height: 400)
@@ -107,3 +119,9 @@ narrow.frameSize = fit
 narrow.layoutSubtreeIfNeeded()
 let last = all(narrow).compactMap { $0 as? NSButton }.first { $0.title == "Last" }
 print("a narrow frame is as tall as its text wraps to:", fit.width == 200 && last.map { $0.frame.minY >= 0 && $0.convert($0.bounds, to: narrow).maxY <= fit.height + 0.5 } == true)
+let measured = NSHostingView(rootView: Measured())
+measured.frameSize = NSSize(width: 100, height: 50)
+measured.layoutSubtreeIfNeeded()
+measured.frameSize = NSSize(width: 100, height: 80)
+measured.layoutSubtreeIfNeeded()
+print("a kept proxy reads the size now:", keptProxy?.size.height == 80)
