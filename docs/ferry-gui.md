@@ -3396,6 +3396,20 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Settings panes (freemac 1.283, Ferry 0.106.0)
+
+Maccy's Preferences window, built with SwiftUI and the open source Settings package many Mac apps use, now looks as it does on a Mac, and all five of its panes open: General, Storage, Appearance, Ignore and Advanced. What it needed:
+
+- **Custom alignment guides.** A settings pane is a VStack lined up on a guide of the app's own (`HorizontalAlignment(SomeID.self)`), and each label sets that guide at its trailing edge with `.alignmentGuide`. Ferry now carries such a guide through stacks, padding and frames, so the labels' colons line up and the controls start together.
+- **Baselines.** A row in an `HStack(alignment: .firstTextBaseline)` lines its label up with the first line of text beside it, whether that is a text, a text field, a picker or a checkbox, and `.lastBaseline` with the last.
+- **Text that wraps.** A text wraps to the width its row has left once the fixed parts are placed, so a long help line stays inside the window. `.lineLimit(1)` keeps a text on one line and `.fixedSize()` keeps its whole width. A frame given a width narrower than the text in it is as tall as the text wraps to, so a pane asked for its size with nothing proposed, as Maccy's Advanced pane is, shows all of itself.
+- **Switching panes.** Swift code subscripts a dictionary through its Objective-C names (`__swift_objectForKeyedSubscript:`), and the Settings package swaps panes with `transitionFromViewController:toViewController:options:completionHandler:`; both are there.
+- **The window stays on screen.** A window that can't be resized keeps its own size when a saved frame is put back. A window already on screen when that happens now keeps its title bar on screen, as one being put on screen does, so a Preferences window last closed on a short pane and opened on a tall one no longer has its top above the screen.
+- **Buttons and symbols.** The buttons in a `ControlGroup` share the width it is given, and `Button("", systemImage: "plus")` shows its symbol, as Maccy's add and remove buttons need. The toolbar's drive and palette symbols are drawn, and a symbol asked for with ".component" after its name finds the symbol.
+- **No hex boxes.** A string with a character from plane 16's private use area, where an app may put a symbol from its own font, draws nothing there rather than a box of hex digits.
+
+Not there yet: the ControlGroup's buttons are drawn as two buttons rather than joined, and Maccy's popup doesn't shrink when a search leaves few items.
+
 ## Maccy keeps a clipboard history (freemac 1.282, Ferry 0.105.0)
 
 Maccy 2.8.0, the open source clipboard manager written in Swift, runs from its official download. It sits in the menu bar; its popup lists what was copied, newest first, with a preview of the chosen item and a footer of Clear, Preferences, About and Quit. Typing filters the list as you go, Return copies the chosen item back to the clipboard and closes the popup, and the history is still there the next time Maccy starts. Preferences opens with its General pane. What it needed:
@@ -3407,7 +3421,7 @@ Maccy 2.8.0, the open source clipboard manager written in Swift, runs from its o
 - **Typing goes where the app says.** `@FocusState` puts the typing in the search field as the popup opens, and the field's binding changes with each key, so the list filters as you type. A tap gesture around the rows no longer takes the clicks meant for the field and the buttons inside it, and an app's key monitors see the key being sent as the current event, which is how Maccy hears Return.
 - **Layout and drawing.** A Picker over a `ForEach` takes each row's id as its choice, as Maccy's search mode picker does. A Spacer inside a frame inside an HStack spreads the row, so the footer lines up and the window no longer grows each time Maccy starts. Text whose opacity is 0 draws nothing, as Maccy's hidden shortcut labels need.
 
-Not there yet: the labels in Preferences aren't lined up on their colons (custom alignment guides), SF Symbols are missing, and the window doesn't shrink when a search leaves few items. Opening Preferences shows "Unable to Check For Updates": Ferry reports code it didn't make as unsigned, so Sparkle, Maccy's updater, refuses to update. That is kept on purpose, so that nothing installs an update Ferry can't verify.
+Not there yet (1.283 lined up the labels and drew the missing symbols): the window doesn't shrink when a search leaves few items. Opening Preferences shows "Unable to Check For Updates": Ferry reports code it didn't make as unsigned, so Sparkle, Maccy's updater, refuses to update. That is kept on purpose, so that nothing installs an update Ferry can't verify.
 
 ## Regex and tables (freemac 1.281, Ferry 0.104.0)
 

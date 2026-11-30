@@ -69,10 +69,15 @@ final class RNode {
     var keyModifiers: NSEvent.ModifierFlags = []
     var controlSize: ControlSize = .regular
     var wide = false                    // a button or picker that takes the width it's given
+    var segment = false   // a button in a ControlGroup: as wide as it is given, narrower too (freemac 1.283)
     var alpha: CGFloat = 1              // how see-through it is drawn (freemac 1.280)
     var preferences: [ObjectIdentifier: Any] = [:]   // values it passes up to its containers
     var tabLabel: String?               // what a tabItem names its tab (freemac 1.282)
+    var lineLimit: Int?                 // a text's most lines, from .lineLimit (freemac 1.283)
+    var keepsWidth = false              // in a fixedSize: a text that doesn't wrap
     var focus: _FocusLink?              // a text field's tie to a focus state (freemac 1.282)
+    var alignKey: AlignmentKey?         // which guide a stack lines its views up on (freemac 1.283)
+    var guides: [AlignmentKey: (ViewDimensions) -> CGFloat] = [:]   // where its own guides fall, as alignmentGuide says
     var implicitTag: AnyHashable?       // a ForEach element's identifier, its tag in a picker (1.282)
 
     init(_ kind: Kind, children: [RNode] = []) {
@@ -150,6 +155,7 @@ final class ResolveContext {
         if node.path.isEmpty { node.path = cx.path }
         if node.font == nil { node.font = environment.font }
         if node.foreground == nil { node.foreground = environment.foreground }
+        if case .text = node.kind, node.lineLimit == nil { node.lineLimit = environment.lineLimit }
         if !environment.isEnabled { node.enabled = false }
         return node
     }
@@ -331,6 +337,10 @@ final class HostCore {
             if f.stringValue != s { f.stringValue = s }
             f.font = n.font?.nsFont ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
             f.textColor = n.foreground?.nsColor ?? NSColor.labelColor
+            // a text wraps to the width it is given, as on a Mac (freemac 1.283)
+            let lines = n.lineLimit ?? 0
+            if f.lineBreakMode != .byWordWrapping { f.lineBreakMode = .byWordWrapping }
+            if f.maximumNumberOfLines != lines { f.maximumNumberOfLines = lines }
             made = f
         case .button(let title, let action):
             let b = view(p) { NSButton(title: title, target: nil, action: nil) }
@@ -580,7 +590,11 @@ func _dumpTree(_ n: RNode, _ d: Int) {
         let r = v.superview != nil ? v.convert(v.bounds, to: nil) : v.frame
         return "\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))"
     } ?? "-"
-    let a = n.alpha < 1 ? " alpha \(n.alpha)" : ""
+    var a = n.alpha < 1 ? " alpha \(n.alpha)" : ""
+    if let k = n.alignKey, k.customType != nil { a += " aligns on \(k.name)" }
+    if n.keepsWidth { a += " keeps its width" }
+    if let l = n.lineLimit { a += " lines \(l)" }
+    for g in n.guides.keys { a += " guide \(g.name)" }
     fputs(String(repeating: "  ", count: d) + "\(k) [\(f)]\(a)\n", stderr)
     for c in n.children { _dumpTree(c, d + 1) }
 }

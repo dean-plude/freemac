@@ -625,6 +625,27 @@ static void prefer_dimension(NSView *v, char *key, NSLayoutDimension *d, CGFloat
 - (NSViewController *)presentingViewController { return nil; }
 - (NSArray *)presentedViewControllers { return @[]; }
 
+/* Swaps one child's view for another's where it is, as a tab view
+ * controller and the Settings windows Swift apps make do (freemac 1.283,
+ * Maccy's Preferences). Ferry doesn't animate it: the new view takes the
+ * old one's place, its size and its place among its siblings at once, and
+ * then the handler runs, as it does once a Mac's animation ends. */
+- (void)transitionFromViewController:(NSViewController *)from
+                    toViewController:(NSViewController *)to
+                             options:(NSViewControllerTransitionOptions)options
+                   completionHandler:(void (^)(void))completion
+{
+    (void)options;
+    NSView *old = [from view], *replacement = [to view];
+    NSView *superview = [old superview];
+    if (superview && replacement && replacement != old) {
+        [replacement setFrame:[old frame]];
+        [superview replaceSubview:old with:replacement];
+    }
+    if (completion)
+        completion();
+}
+
 /* Shown as a window of its own: Ferry has no sheets yet (a popover is an
  * NSPopover, NSPopover.m). */
 - (void)_presentInWindow:(NSViewController *)vc

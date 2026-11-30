@@ -190,8 +190,9 @@ extension View {
     }
 }
 
-/// Where a view's guide of an alignment falls; taken, and the view lines
-/// up as its stack's alignment says.
+/// Where a view's guide of an alignment falls: a stack lining its views up
+/// on that guide puts the view so that the guide is in line with the
+/// others' (freemac 1.283).
 @frozen public struct _AlignmentWritingModifier: ViewModifier, _PrimitiveModifier {
     public typealias Body = Never
     public let key: AlignmentKey
@@ -200,7 +201,12 @@ extension View {
         self.key = key
         self.computeValue = computeValue
     }
-    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        n.guides[key] = computeValue
+        _LayoutEngine.guidesSeen = true
+        return n
+    }
 }
 
 /// Runs an action when a value is seen to differ from the last pass.

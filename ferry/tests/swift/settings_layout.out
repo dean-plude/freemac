@@ -1,0 +1,12 @@
+labels end together: true
+content starts together: true
+label on the first line: true
+long text wraps: true
+and stays in the pane: true
+lineLimit(1) keeps one line: true
+fixedSize keeps its width: true
+symbol buttons: true
+they share the group's width: true
+and stay clear of the toggle: true
+a narrow frame is as tall as its text wraps to: true
+exit=0

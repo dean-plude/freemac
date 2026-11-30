@@ -175,7 +175,11 @@ public struct ControlGroup<Content: View>: View, _PrimitiveView {
             let config = ControlGroupStyleConfiguration(content: .init(AnyView(content)))
             return cx.child("style").resolve(custom(config))
         }
-        return RNode(.stack(.horizontal, 0, alignment: 0), children: [cx.resolve(content, at: 0)])
+        // its buttons share the width the group is given, as a Mac's
+        // segments do (Maccy's add and remove buttons, freemac 1.283)
+        let inside = cx.resolve(content, at: 0)
+        _eachNode(inside) { if case .button = $0.kind { $0.wide = true; $0.segment = true } }
+        return RNode(.stack(.horizontal, 0, alignment: 0), children: [inside])
     }
 }
 

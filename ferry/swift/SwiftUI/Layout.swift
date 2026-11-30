@@ -65,6 +65,25 @@ enum _LayoutEngine {
         return CGSize(width: ceil(max(s.width, 0)), height: ceil(max(s.height, 0)))
     }
 
+    /// Whether a node has a text in it that may wrap.
+    static func hasText(_ n: RNode) -> Bool {
+        if case .text = n.kind { return n.lineLimit != 1 && !n.keepsWidth }
+        if case .frame(let w, _, _, _, _, _, _) = n.kind, w != nil { return false }
+        return n.children.contains { hasText($0) }
+    }
+
+    /// A text's size: its lines as they are, or wrapped at the width it is
+    /// given when that is less, as on a Mac (freemac 1.283).
+    static func textSize(_ n: RNode, _ p: Proposal) -> CGSize {
+        guard let f = n.view as? NSTextField, f.lineBreakMode == .byWordWrapping else { return natural(n.view) }
+        f.preferredMaxLayoutWidth = 1e6
+        let full = natural(f)
+        guard n.lineLimit != 1, !n.keepsWidth, let w = p.width, w < full.width, w >= 20 else { return full }
+        f.preferredMaxLayoutWidth = w - 4
+        let s = natural(f)
+        return CGSize(width: min(full.width, s.width), height: s.height)
+    }
+
     /// Whether a node takes more room along an axis when there is more.
     static func flexible(_ n: RNode, _ a: Axis2) -> Bool {
         switch n.kind {
@@ -101,10 +120,15 @@ enum _LayoutEngine {
         case .empty: return .zero
         case .group:
             return stackSize(n.children.flatMap { $0.flattened }, .vertical, defaultSpacing, p).size
+        case .button where n.segment:
+            let s = natural(n.view)
+            return CGSize(width: p.width ?? s.width, height: s.height)
         case .button where n.wide, .picker(_, _, _, _, segmented: true):
             let s = natural(n.view)
             return CGSize(width: max(p.width ?? s.width, s.width), height: s.height)
-        case .text, .button, .toggle, .switchToggle, .image, .stepper, .picker:
+        case .text:
+            return textSize(n, p)
+        case .button, .toggle, .switchToggle, .image, .stepper, .picker:
             return natural(n.view)
         case .clickArea:
             return CGSize(width: p.width ?? 0, height: p.height ?? 0)
@@ -129,7 +153,7 @@ enum _LayoutEngine {
         case .layered(let primary, _):
             return primary < n.children.count ? size(n.children[primary], p) : .zero
         case .stack(let axis, let spacing, _):
-            return stackSize(n.children.flatMap { $0.flattened }, axis, spacing, p).size
+            return stackSize(n.children.flatMap { $0.flattened }, axis, spacing, p, key: n.alignKey).size
         case .zstack:
             var s = CGSize.zero
             for c in n.children.flatMap({ $0.flattened }) {
@@ -156,9 +180,14 @@ enum _LayoutEngine {
             }
             let pw = w ?? (maxW == .infinity ? p.width : p.width.map { min($0, maxW ?? $0) })
             let ph = h ?? (maxH == .infinity ? p.height : p.height.map { min($0, maxH ?? $0) })
-            let c = childSize(n, Proposal(pw, ph))
-            return CGSize(width: dim(w, minW, maxW, p.width) { c.width },
-                          height: dim(h, minH, maxH, p.height) { c.height })
+            var c = childSize(n, Proposal(pw, ph))
+            let width = dim(w, minW, maxW, p.width) { c.width }
+            // a child wider than the frame lets it have is laid out at the
+            // frame's width, where its text wraps: its height there is the
+            // frame's, so a settings pane asked for its size with nothing
+            // proposed (Maccy's Advanced pane) is as tall as it is drawn
+            if width < c.width - 0.5 { c = childSize(n, Proposal(width, ph)) }
+            return CGSize(width: width, height: dim(h, minH, maxH, p.height) { c.height })
         case .background:
             return childSize(n, p)
         case .section(let header):
@@ -180,7 +209,8 @@ enum _LayoutEngine {
     }
 
     /// Each child's size along a stack, and the stack's.
-    static func stackSize(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ p: Proposal) -> (size: CGSize, sizes: [CGSize]) {
+    static func stackSize(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ p: Proposal,
+                          key: AlignmentKey? = nil) -> (size: CGSize, sizes: [CGSize]) {
         for k in kids { setParentAxis(k, axis) }
         if kids.isEmpty { return (.zero, []) }
         let cross = p[axis.other]
@@ -196,6 +226,27 @@ enum _LayoutEngine {
             }
         }
         let gaps = spacing * CGFloat(kids.count - 1)
+        // a row wider than its room: the widest views with text in them wrap
+        // it, as on a Mac, where a stack offers its views what is left
+        // (freemac 1.283)
+        if axis == .horizontal, let main = p[axis] {
+            let flexMin = flex.reduce(CGFloat(0)) { $0 + size(kids[$1], Proposal.along(axis, 0, cross))[axis] }
+            var over = fixed + gaps + flexMin - main
+            if over > 0.5 {
+                let order = kids.indices.filter { !flex.contains($0) && hasText(kids[$0]) }
+                    .sorted { sizes[$0].width > sizes[$1].width }
+                for i in order where over > 0.5 {
+                    let want = sizes[i].width - over
+                    guard want >= 20 else { continue }
+                    let s = size(kids[i], Proposal.along(axis, want, cross))
+                    if s.width < sizes[i].width - 0.5 {
+                        fixed -= sizes[i].width - s.width
+                        over -= sizes[i].width - s.width
+                        sizes[i] = s
+                    }
+                }
+            }
+        }
         if let main = p[axis] {
             var left = max(0, main - fixed - gaps)
             var rest = flex.count
@@ -210,8 +261,143 @@ enum _LayoutEngine {
         }
         let mainTotal = sizes.reduce(0) { $0 + $1[axis] } + gaps
         var crossTotal = sizes.reduce(0) { max($0, $1[axis.other]) }
+        if let key, let lined = guideOffsets(kids, sizes, axis, key) {
+            // a view that takes the room across ends where the room does
+            // once it is moved over (placeStack), so it doesn't widen the stack
+            var extent = lined.extent
+            if let cross {
+                let firm = kids.indices.filter { !flexible(kids[$0], axis.other) }
+                extent = max(cross, firm.map { lined.offsets[$0] + sizes[$0][axis.other] }.max() ?? 0)
+                extent = min(extent, lined.extent)
+            }
+            crossTotal = max(crossTotal, extent)
+        }
         if let cross, kids.contains(where: { flexible($0, axis.other) }) { crossTotal = max(crossTotal, cross) }
         return (CGSize.along(axis, mainTotal, crossTotal), sizes)
+    }
+
+    // ---- alignment guides (freemac 1.283)
+
+    /// Where, across a stack, each of its views starts when they are lined
+    /// up on a guide, and how wide across they are together; nil when the
+    /// stack's own alignment does it (none of the views sets that guide, and
+    /// it is one of SwiftUI's own).
+    static func guideOffsets(_ kids: [RNode], _ sizes: [CGSize], _ axis: Axis2, _ key: AlignmentKey) -> (offsets: [CGFloat], extent: CGFloat)? {
+        // a stack lines up across itself: a VStack on an across guide, an HStack on a down one
+        guard key.isHorizontal == (axis == .vertical), !kids.isEmpty else { return nil }
+        // found without sizing anything, as most stacks have no guides in them
+        let has: [Bool]
+        if key.isBaseline {
+            has = kids.map { _ in true }
+        } else {
+            if key.customType == nil && !guidesSeen { return nil }
+            has = kids.map { hasGuide($0, key) }
+            if key.customType == nil && !has.contains(true) { return nil }
+        }
+        let explicit = kids.indices.map { has[$0] ? explicitGuide(kids[$0], key, sizes[$0]) : nil }
+        let g = kids.indices.map { i in
+            explicit[i] ?? key.defaultValue(ViewDimensions(width: sizes[i].width, height: sizes[i].height))
+        }
+        let before = g.max() ?? 0
+        let after = kids.indices.map { sizes[$0][axis.other] - g[$0] }.max() ?? 0
+        return (g.map { before - $0 }, before + after)
+    }
+
+    /// Whether any view has set a guide of its own yet: until one has,
+    /// stacks line up as their alignment says without looking for any.
+    nonisolated(unsafe) static var guidesSeen = false
+
+    /// Whether a view or one inside it sets this guide.
+    static func hasGuide(_ n: RNode, _ key: AlignmentKey) -> Bool {
+        if !n.guides.isEmpty && n.guides[key] != nil { return true }
+        return n.children.contains { hasGuide($0, key) }
+    }
+
+    /// Where a guide that a view or one inside it sets falls in the view,
+    /// at this size; nil if none sets it.
+    static func explicitGuide(_ n: RNode, _ key: AlignmentKey, _ s: CGSize) -> CGFloat? {
+        if let g = n.guides[key] { return g(ViewDimensions(width: s.width, height: s.height)) }
+        let kids = n.children.flatMap { $0.flattened }
+        if key.isBaseline {
+            if kids.isEmpty || n.view != nil && !isContainer(n) { return textBaseline(n, s, last: key.isLastBaseline) }
+        } else {
+            guard hasGuide(n, key) else { return nil }
+        }
+        let across = key.isHorizontal
+        switch n.kind {
+        case .padding(let e):
+            guard kids.count == 1 else { return nil }
+            let inner = CGSize(width: max(0, s.width - e.left - e.right), height: max(0, s.height - e.top - e.bottom))
+            return explicitGuide(kids[0], key, inner).map { $0 + (across ? e.left : e.top) }
+        case .frame(_, _, _, _, _, _, let alignment):
+            guard kids.count == 1 else { return nil }
+            let c = size(kids[0], Proposal(s.width, s.height))
+            let w = min(c.width, s.width), h = min(c.height, s.height)
+            let off = across ? (s.width - w) * CGFloat(alignment.h + 1) / 2 : (s.height - h) * CGFloat(alignment.v + 1) / 2
+            return explicitGuide(kids[0], key, CGSize(width: w, height: h)).map { $0 + off }
+        case .background:
+            return kids.count == 1 ? explicitGuide(kids[0], key, s) : nil
+        case .layered(let primary, _):
+            return primary < n.children.count ? explicitGuide(n.children[primary], key, s) : nil
+        case .stack(let axis, let spacing, let alignment):
+            let (total, sizes) = stackSize(kids, axis, spacing, Proposal(s.width, s.height), key: n.alignKey)
+            if (axis == .horizontal) == across {
+                // along the stack: each view after the ones before it
+                var starts: [CGFloat] = []
+                var pos = max(0, (s[axis] - total[axis]) / 2)
+                for i in kids.indices { starts.append(pos); pos += sizes[i][axis] + spacing }
+                // a last baseline is the last view's that has one
+                let order = key.isLastBaseline ? Array(kids.indices.reversed()) : Array(kids.indices)
+                for i in order {
+                    if let g = explicitGuide(kids[i], key, sizes[i]) { return starts[i] + g }
+                }
+                return nil
+            }
+            // across the stack: where its own alignment puts each view
+            let offsets = crossOffsets(kids, sizes, axis, alignment, n.alignKey, max(total[axis.other], s[axis.other]))
+            for (i, k) in kids.enumerated() {
+                if let g = explicitGuide(k, key, sizes[i]) { return offsets[i] + g }
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    /// Whether a node holds other nodes' views rather than being one thing.
+    static func isContainer(_ n: RNode) -> Bool {
+        switch n.kind {
+        case .stack, .zstack, .scroll, .padding, .frame, .background, .layered, .group, .section, .geometry: return true
+        default: return false
+        }
+    }
+
+    /// Where the first (or last) line of a view's text sits, down from its
+    /// top: the middle of a line, and the lower part of the letters below it,
+    /// nil for a view with no text in it.
+    static func textBaseline(_ n: RNode, _ s: CGSize, last: Bool) -> CGFloat? {
+        switch n.kind {
+        case .spacer, .divider, .color, .shape, .empty, .geometry: return nil
+        default: break
+        }
+        let font = (n.view as? NSControl)?.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let line = ceil(font.ascender - font.descender + font.leading)
+        let lineBox = min(s.height, max(line, 1))
+        // a label's lines start at its top; a control's one line is in its middle
+        var isText = false
+        if case .text = n.kind { isText = true }
+        let middle = !isText ? s.height / 2 : last ? s.height - lineBox / 2 : lineBox / 2
+        return middle + (font.capHeight > 0 ? font.capHeight : font.pointSize * 0.7) / 2
+    }
+
+    /// Where, across a stack this wide, each of its views starts.
+    static func crossOffsets(_ kids: [RNode], _ sizes: [CGSize], _ axis: Axis2, _ alignment: Int,
+                             _ key: AlignmentKey?, _ crossExtent: CGFloat) -> [CGFloat] {
+        if let key, let lined = guideOffsets(kids, sizes, axis, key) {
+            let start = max(0, crossExtent - lined.extent) / 2
+            return lined.offsets.map { start + $0 }
+        }
+        return sizes.map { (crossExtent - $0[axis.other]) * CGFloat(alignment + 1) / 2 }
     }
 
     // ---- placing
@@ -222,7 +408,7 @@ enum _LayoutEngine {
         case .group:
             placeStack(n.children.flatMap { $0.flattened }, .vertical, defaultSpacing, 0, r)
         case .stack(let axis, let spacing, let alignment):
-            placeStack(n.children.flatMap { $0.flattened }, axis, spacing, alignment, r)
+            placeStack(n.children.flatMap { $0.flattened }, axis, spacing, alignment, r, key: n.alignKey)
         case .zstack(let alignment):
             for c in n.children.flatMap({ $0.flattened }) {
                 let s = size(c, Proposal(r.width, r.height))
@@ -287,19 +473,29 @@ enum _LayoutEngine {
         if v.frame != f { v.frame = f }
     }
 
-    private static func placeStack(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ alignment: Int, _ r: CGRect) {
-        let (total, sizes) = stackSize(kids, axis, spacing, Proposal(r.width, r.height))
+    private static func placeStack(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ alignment: Int, _ r: CGRect,
+                                   key: AlignmentKey? = nil) {
+        let (total, sizes) = stackSize(kids, axis, spacing, Proposal(r.width, r.height), key: key)
         let crossExtent = max(total[axis.other], r.size[axis.other])
         var pos: CGFloat = axis == .horizontal ? r.minX : r.minY
         // a stack smaller than its room along its axis sits in the middle
         pos += max(0, (r.size[axis] - total[axis]) / 2)
-        for (i, k) in kids.enumerated() {
-            var s = sizes[i]
-            if flexible(k, axis.other) {
-                s = CGSize.along(axis, s[axis], crossExtent)
+        var placed = kids.indices.map { i in
+            flexible(kids[i], axis.other) ? CGSize.along(axis, sizes[i][axis], crossExtent) : sizes[i]
+        }
+        let offsets = crossOffsets(kids, placed, axis, alignment, key, crossExtent)
+        // a view that takes the room across, moved over to line up on a
+        // guide, ends where the stack's room does, as Settings' rows do
+        // (freemac 1.283)
+        let room = r.size[axis.other]
+        if key != nil, room > 0 {
+            for i in kids.indices where flexible(kids[i], axis.other) && offsets[i] + placed[i][axis.other] > room + 0.5 {
+                placed[i] = CGSize.along(axis, placed[i][axis], max(0, room - offsets[i]))
             }
-            let crossRoom = crossExtent - s[axis.other]
-            let crossStart = (axis == .horizontal ? r.minY : r.minX) + crossRoom * CGFloat(alignment + 1) / 2
+        }
+        for (i, k) in kids.enumerated() {
+            let s = placed[i]
+            let crossStart = (axis == .horizontal ? r.minY : r.minX) + offsets[i]
             let rect = axis == .horizontal ? CGRect(x: pos, y: crossStart, width: s.width, height: s.height)
                                            : CGRect(x: crossStart, y: pos, width: s.width, height: s.height)
             place(k, rect)

@@ -213,6 +213,7 @@ NSDraggingSession *ABeginDragSession(NSPasteboard *pb, NSArray *items, id<NSDrag
 - (void)_noteNeedsDisplay;
 - (BOOL)_wantsMouseMoved;
 - (NSSize)_contentSize;
+- (void)_constrainToScreen; /* keeps a titled window's title bar on screen, NSWindow.m */
 @end
 
 @interface NSWindowController (FerryStoryboard)

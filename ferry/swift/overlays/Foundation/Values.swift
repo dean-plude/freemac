@@ -37,3 +37,28 @@ extension NSDictionary {
     /// Apple's overlay gives NSDictionary.
     public subscript(key: Any) -> Any? { object(forKey: key) }
 }
+
+// What `dict[key]` on an NSDictionary or NSMutableDictionary compiles to in
+// an app built with Apple's SDK, whose overlay sends these messages from
+// code it puts in the app itself (freemac 1.283, Maccy's Storage pane).
+extension NSDictionary {
+    /// The object for a key of any kind, or nil.
+    @objc(__swift_objectForKeyedSubscript:)
+    public final func __swift_objectForKeyedSubscript(_ key: Any) -> Any? {
+        object(forKey: key as AnyObject)
+    }
+}
+
+extension NSMutableDictionary {
+    /// Sets the object for a key of any kind, its key copied as
+    /// NSMutableDictionary's are; nil takes the key out.
+    @objc(__swift_setObject:forKeyedSubscript:)
+    public final func __swift_setObject(_ obj: Any?, forKeyedSubscript key: Any) {
+        let k = key as AnyObject
+        guard let obj else {
+            removeObject(forKey: k)
+            return
+        }
+        setObject(obj as AnyObject, forKey: k as! NSCopying)
+    }
+}

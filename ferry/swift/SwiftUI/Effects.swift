@@ -297,6 +297,12 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     @inlinable public init(horizontal: Bool = true, vertical: Bool = true) {
         self.horizontal = horizontal; self.vertical = vertical
     }
+    // a text kept at its own width doesn't wrap (freemac 1.283)
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        if horizontal { _eachNode(n) { $0.keepsWidth = true } }
+        return n
+    }
 }
 
 @frozen public struct _AspectRatioLayout: ViewModifier, _PassThroughModifier {
