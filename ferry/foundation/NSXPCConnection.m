@@ -18,6 +18,9 @@
 #import "FInternal.h"
 #include <Foundation/NSXPCConnection.h>
 #include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/stat.h>
+#include <errno.h>
 #include <sys/wait.h>
 #include <spawn.h>
 #include <pthread.h>
@@ -81,6 +84,7 @@ static void make_current_key(void) { pthread_key_create(&current_key, NULL); }
 
 @interface NSXPCConnection (FerryWire)
 - (instancetype)_initWithSocket:(int)fd;
+- (instancetype)_initWithMachSocket:(int)fd;
 - (void)_sendInvocation:(NSInvocation *)inv handler:(void (^)(NSError *))handler synchronous:(BOOL)sync;
 - (void)_sendReply:(NSNumber *)ident invocation:(NSInvocation *)inv;
 - (void)_readLoop;
@@ -192,6 +196,7 @@ static id forwarding_block(FXPCReplyBox *box, const char *signature)
     void (^_interruptionHandler)(void);
     void (^_invalidationHandler)(void);
     BOOL _invalid, _resumed, _listenerSide, _reading;
+    BOOL _mach;   /* to a mach service, or (with _listenerSide) taken by one's listener */
     int _fd;
     pid_t _pid;
     unsigned long long _next;
@@ -222,7 +227,9 @@ static id forwarding_block(FXPCReplyBox *box, const char *signature)
 }
 - (instancetype)initWithMachServiceName:(NSString *)name options:(NSXPCConnectionOptions)options
 {
-    return [self initWithServiceName:name];
+    if ((self = [self initWithServiceName:name]))
+        _mach = YES;
+    return self;
 }
 - (instancetype)initWithListenerEndpoint:(NSXPCListenerEndpoint *)endpoint
 {
@@ -236,6 +243,12 @@ static id forwarding_block(FXPCReplyBox *box, const char *signature)
         _fd = fd;
         _listenerSide = YES;
     }
+    return self;
+}
+- (instancetype)_initWithMachSocket:(int)fd
+{
+    if ((self = [self _initWithSocket:fd]))
+        _mach = YES;
     return self;
 }
 - (void)dealloc
@@ -404,9 +417,66 @@ static void *reap(void *arg)
     return NULL;
 }
 
+static pid_t peer_pid(int fd)
+{
+    pid_t pid = 0;
+    socklen_t len = sizeof pid;
+    if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &len) < 0)
+        return 0;
+    return pid;
+}
+
+static int connect_path(NSString *path)
+{
+    struct sockaddr_un a;
+    memset(&a, 0, sizeof a);
+    a.sun_family = AF_UNIX;
+    a.sun_len = (unsigned char)sizeof a;
+    if (strlen([path fileSystemRepresentation]) >= sizeof a.sun_path)
+        return -1;   /* never a shortened path, which would be another socket */
+    snprintf(a.sun_path, sizeof a.sun_path, "%s", [path fileSystemRepresentation]);
+    int fd = socket(PF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return -1;
+    if (connect(fd, (struct sockaddr *)&a, sizeof a) != 0) {
+        close(fd);
+        return -1;
+    }
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    return fd;
+}
+
+/* A mach service (freemac 1.289): a program that serves the name listens
+ * on a socket named for it (NSXPCListener's initWithMachServiceName:).
+ * When nothing listens yet, the launchd job that offers the name is
+ * started, as launchd starts one on demand, and the connection waits for
+ * it a while. A name no job offers can't be reached, as on a Mac. Under
+ * the lock. */
+- (BOOL)_connectMach
+{
+    NSString *path = FMachServicePath(_serviceName);
+    signal(SIGPIPE, SIG_IGN);
+    int fd = path ? connect_path(path) : -1;
+    if (fd < 0 && path && FLaunchdStartServiceJob(_serviceName))
+        for (int i = 0; i < 300 && fd < 0; i++) {
+            usleep(50000);
+            fd = connect_path(path);
+        }
+    if (fd < 0) {
+        FVerboseOnce([NSString stringWithFormat:@"mach service %@ isn't offered by any program", _serviceName]);
+        return NO;
+    }
+    _fd = fd;
+    _pid = peer_pid(fd);
+    [self _startReading];
+    return YES;
+}
+
 /* Starts the service with the other end of a socket, under the lock. */
 - (BOOL)_launch
 {
+    if (_mach)
+        return [self _connectMach];
     NSString *bundle = find_service(_serviceName);
     NSString *exe = bundle ? [[NSBundle bundleWithPath:bundle] executablePath] : nil;
     if (!exe) {
@@ -755,7 +825,7 @@ static NSString *type_string(NSMethodSignature *sig)
         [self _fail:handler code:invalid ? NSXPCConnectionInvalid : NSXPCConnectionInterrupted now:NO];
     }
     [pending release];
-    BOOL service = _listenerSide;
+    BOOL service = _listenerSide && !_mach;
     [self retain];
     dispatch_async(_queue, ^{
         if (service) {
@@ -764,7 +834,9 @@ static NSString *type_string(NSMethodSignature *sig)
                 invalidated();
             exit(0);
         }
-        if (interrupted)
+        if (_listenerSide && invalidated)
+            invalidated();   /* a mach service's client went away; the service goes on */
+        else if (interrupted)
             interrupted();
         [self release];
     });
@@ -892,7 +964,14 @@ static void *reader(void *arg)
     }
 }
 - (int)auditSessionIdentifier { return 0; }
-- (pid_t)processIdentifier { return _listenerSide ? getppid() : _pid; }
+- (pid_t)processIdentifier
+{
+    if (_listenerSide && !_pid && _fd >= 0)
+        _pid = peer_pid(_fd);
+    if (_listenerSide && !_pid)
+        return getppid();
+    return _pid;
+}
 - (uid_t)effectiveUserIdentifier { return getuid(); }
 - (gid_t)effectiveGroupIdentifier { return getgid(); }
 - (void)setCodeSigningRequirement:(NSString *)requirement {}
@@ -916,9 +995,16 @@ static void *reader(void *arg)
 
 static NSXPCListener *service_listener;
 
+@interface NSXPCListener (FerryMach)
+- (void)_acceptLoop;
+@end
+
 @implementation NSXPCListener {
     id<NSXPCListenerDelegate> _delegate;
     NSXPCListenerEndpoint *_endpoint;
+    NSString *_machName, *_path;
+    int _listenFd;
+    dispatch_queue_t _queue;
 }
 + (NSXPCListener *)serviceListener
 {
@@ -929,9 +1015,20 @@ static NSXPCListener *service_listener;
     return service_listener;
 }
 + (NSXPCListener *)anonymousListener { return [[[NSXPCListener alloc] init] autorelease]; }
-- (instancetype)initWithMachServiceName:(NSString *)name { return [self init]; }
+- (instancetype)initWithMachServiceName:(NSString *)name
+{
+    if ((self = [self init])) {
+        _machName = [name copy];
+        _listenFd = -1;
+    }
+    return self;
+}
 - (void)dealloc
 {
+    [self invalidate];
+    [_machName release];
+    if (_queue)
+        dispatch_release(_queue);
     [_endpoint release];
     [super dealloc];
 }
@@ -948,8 +1045,90 @@ static NSXPCListener *service_listener;
 /* A service's listener: the app that started this program gave it one end
  * of a socket (FERRY_XPC_FD). Its delegate takes the connection, and this
  * never returns, as on a Mac. */
+static void *accepter(void *arg)
+{
+    NSXPCListener *l = arg;
+    [l _acceptLoop];
+    [l release];
+    return NULL;
+}
+
+/* Each program that connects to the name is a new connection, offered to
+ * the delegate on the listener's queue. */
+- (void)_acceptLoop
+{
+    int lfd = _listenFd;
+    for (;;) {
+        int fd = accept(lfd, NULL, NULL);
+        if (fd < 0) {
+            if (errno == EINTR)
+                continue;
+            return;
+        }
+        fcntl(fd, F_SETFD, FD_CLOEXEC);
+        NSXPCConnection *c = [[NSXPCConnection alloc] _initWithMachSocket:fd];
+        [self retain];
+        dispatch_async(_queue, ^{
+            @autoreleasepool {
+                BOOL accepted = NO;
+                id<NSXPCListenerDelegate> d = self->_delegate;
+                if ([d respondsToSelector:@selector(listener:shouldAcceptNewConnection:)])
+                    accepted = [d listener:self shouldAcceptNewConnection:c];
+                if (!accepted)
+                    [c invalidate];
+                [c release];
+            }
+            [self release];
+        });
+    }
+}
+
+/* A mach service's listener (freemac 1.289): listens on the socket for
+ * its name, which a program connecting to the name reaches. */
+- (void)_resumeMach
+{
+    if (_listenFd >= 0)
+        return;
+    _path = [FMachServicePath(_machName) copy];
+    if (!_path)
+        return;
+    signal(SIGPIPE, SIG_IGN);
+    struct sockaddr_un a;
+    memset(&a, 0, sizeof a);
+    a.sun_family = AF_UNIX;
+    a.sun_len = (unsigned char)sizeof a;
+    if (strlen([_path fileSystemRepresentation]) >= sizeof a.sun_path)
+        return;
+    snprintf(a.sun_path, sizeof a.sun_path, "%s", [_path fileSystemRepresentation]);
+    int fd = socket(PF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return;
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    unlink(a.sun_path);   /* a listener that went away, or one this program takes over */
+    if (bind(fd, (struct sockaddr *)&a, sizeof a) != 0 || listen(fd, 16) != 0) {
+        FVerboseOnce([NSString stringWithFormat:@"mach service %@ couldn't be offered (%s)", _machName, strerror(errno)]);
+        close(fd);
+        return;
+    }
+    chmod(a.sun_path, 0600);
+    _listenFd = fd;
+    if (!_queue)
+        _queue = dispatch_queue_create("com.apple.NSXPCListener", NULL);
+    pthread_t t;
+    [self retain];
+    if (pthread_create(&t, NULL, accepter, self)) {
+        [self release];
+        return;
+    }
+    pthread_detach(t);
+}
+
 - (void)resume
 {
+    if (_machName) {
+        [self _resumeMach];
+        return;
+    }
     if (self != service_listener)
         return;
     const char *fdvar = getenv("FERRY_XPC_FD");
@@ -971,7 +1150,18 @@ static NSXPCListener *service_listener;
 }
 - (void)suspend {}
 - (void)activate { [self resume]; }
-- (void)invalidate {}
+- (void)invalidate
+{
+    if (_listenFd >= 0) {
+        shutdown(_listenFd, SHUT_RDWR);
+        close(_listenFd);
+        _listenFd = -1;
+        if (_path)
+            unlink([_path fileSystemRepresentation]);
+    }
+    [_path release];
+    _path = nil;
+}
 @end
 
 @implementation NSXPCInterface {

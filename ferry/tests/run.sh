@@ -520,6 +520,29 @@ run_one security_keepassxc_calls "$here/security/keepassxc_calls.m" "$here/secur
 run_one security_javafx_calls "$here/security/javafx_calls.m" "$here/security/javafx_calls.out" -fobjc-arc \
     -framework Foundation -framework Security
 run_one security_code "$here/security/code.m" "$here/security/code.out" -framework Foundation -framework Security
+# Another program's signature read and checked (freemac 1.289): one signed
+# ad hoc by the linker, the same with a byte of its code changed, and one
+# not signed
+swork="$build/security_signature"; rm -rf "$swork"; mkdir -p "$swork"
+printf 'int main(void) { return 0; }\n' > "$swork/t.c"
+if "$top/sdk/ferry-cc" -O1 -o "$swork/signed" "$swork/t.c" -Wl,-adhoc_codesign 2> "$build/security_signature.cc.log" &&
+    "$top/sdk/ferry-cc" -O1 -o "$swork/plain" "$swork/t.c" 2>> "$build/security_signature.cc.log" &&
+    cp "$swork/signed" "$swork/damaged" && python3 "$here/security/damage.py" "$swork/damaged" &&
+    "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$swork/check" "$here/security/signature.m" -framework Foundation \
+        -framework Security 2>> "$build/security_signature.cc.log"; then
+    "$top/ferry" "$swork/check" "$swork/signed" "$swork/damaged" "$swork/plain" > "$build/security_signature.got" \
+        2> "$build/security_signature.err"
+    echo "exit=$?" >> "$build/security_signature.got"
+    if diff -u "$here/security/signature.out" "$build/security_signature.got" > "$build/security_signature.diff"; then
+        echo "ok   security_signature"; pass=$((pass + 1))
+    else
+        echo "FAIL security_signature"; sed 's/^/    /' "$build/security_signature.diff"
+        sed 's/^/    stderr: /' "$build/security_signature.err"; fail=$((fail + 1))
+    fi
+else
+    echo "FAIL security_signature (did not compile)"; sed 's/^/    /' "$build/security_signature.cc.log"
+    fail=$((fail + 1))
+fi
 # The older keychain calls Sequel Pro makes (freemac 1.226, Ferry 0.50.0):
 # items from attribute lists, searches and access lists, in a home of its
 # own.
@@ -745,6 +768,7 @@ run_one appkit_handbrake_calls "$here/appkit/handbrake_calls.m" "$here/appkit/ha
 # (1.238) no untitled document, and no error, at the launch of an app with
 # no document class that uses the document controller for recents (VLC)
 run_one appkit_viewer_launch "$here/appkit/viewer_launch.m" "$here/appkit/viewer_launch.out" -framework Cocoa
+run_one appkit_toolbar_symbols "$here/appkit/toolbar_symbols.m" "$here/appkit/toolbar_symbols.out" -framework Cocoa
 run_one appkit_views_appkit "$here/appkit/views.m" "$here/appkit/views.out" -fblocks \
     -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreText
 # Then on a real Wayland display: a headless Weston compositor, when installed.
@@ -847,7 +871,8 @@ cp -r "$here/foundation/LoginTest.app" "$app"; mkdir -p "$app/Contents/MacOS"
 if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/loginitems" "$here/foundation/loginitems.m" \
         -framework Foundation -framework CoreServices -framework ServiceManagement 2> "$build/foundation_loginitems.cc.log"
 then
-    HOME="$lhome" XDG_CONFIG_HOME= "$top/ferry" "$app/Contents/MacOS/loginitems" > "$build/foundation_loginitems.got" \
+    rm -rf "$build/loginitems_run"; mkdir -m 700 "$build/loginitems_run"
+    HOME="$lhome" XDG_CONFIG_HOME= XDG_RUNTIME_DIR="$build/loginitems_run" "$top/ferry" "$app/Contents/MacOS/loginitems" > "$build/foundation_loginitems.got" \
         2> "$build/foundation_loginitems.err"
     echo "exit=$?" >> "$build/foundation_loginitems.got"
     if diff -u "$here/foundation/loginitems.out" "$build/foundation_loginitems.got" > "$build/foundation_loginitems.diff"
@@ -859,6 +884,25 @@ then
     fi
 else
     echo "FAIL foundation_loginitems (did not compile)"; sed 's/^/    /' "$build/foundation_loginitems.cc.log"
+    fail=$((fail + 1))
+fi
+# ditto as Sparkle runs it (freemac 1.289): Ferry's stand-in unpacking a
+# zip from standard input, copying a folder, and refusing -c
+dwork="$build/foundation_ditto"; rm -rf "$dwork"; mkdir -p "$dwork/w"
+if python3 "$here/foundation/ditto_zip.py" "$dwork/good.zip" "$dwork/bad.zip" 2> "$build/foundation_ditto.cc.log" &&
+    "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$dwork/ditto" "$here/foundation/ditto.m" -framework Foundation \
+        2>> "$build/foundation_ditto.cc.log"; then
+    timeout 60 "$top/ferry" "$dwork/ditto" "$dwork/good.zip" "$dwork/bad.zip" "$dwork/w" \
+        > "$build/foundation_ditto.got" 2> "$build/foundation_ditto.err"
+    echo "exit=$?" >> "$build/foundation_ditto.got"
+    if diff -u "$here/foundation/ditto.out" "$build/foundation_ditto.got" > "$build/foundation_ditto.diff"; then
+        echo "ok   foundation_ditto"; pass=$((pass + 1))
+    else
+        echo "FAIL foundation_ditto"; sed 's/^/    /' "$build/foundation_ditto.diff"
+        sed 's/^/    stderr: /' "$build/foundation_ditto.err"; fail=$((fail + 1))
+    fi
+else
+    echo "FAIL foundation_ditto (did not compile)"; sed 's/^/    /' "$build/foundation_ditto.cc.log"
     fail=$((fail + 1))
 fi
 # An app's check of its own signature, from inside its bundle.
@@ -2028,6 +2072,51 @@ if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/XPCApp" "$here/xpc
     fi
 else
     echo "FAIL xpc_app (did not compile)"; sed 's/^/    /' "$build/xpc_app.cc.log"
+    fail=$((fail + 1))
+fi
+# Starting another Mac app and hearing it end (freemac 1.289), as Sparkle
+# relaunches an app it updated: Launcher.app starts Child.app, the same
+# program, which writes a line to a file and ends
+rl="$build/relaunch"; rm -rf "$rl"
+for n in Launcher Child; do
+    mkdir -p "$rl/$n.app/Contents/MacOS"
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+        "<key>CFBundleExecutable</key><string>$n</string>" \
+        "<key>CFBundleIdentifier</key><string>org.freemac.ferry.relaunch.$n</string>" '</dict></plist>' \
+        > "$rl/$n.app/Contents/Info.plist"
+done
+if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$rl/Launcher.app/Contents/MacOS/Launcher" "$here/appkit/relaunch.m" \
+        -framework Cocoa 2> "$build/appkit_relaunch.cc.log"; then
+    cp "$rl/Launcher.app/Contents/MacOS/Launcher" "$rl/Child.app/Contents/MacOS/Child"
+    FERRY_TEST_MARK="$rl/mark" timeout 120 "$top/ferry" "$rl/Launcher.app/Contents/MacOS/Launcher" \
+        > "$build/appkit_relaunch.got" 2> "$build/appkit_relaunch.err"
+    echo "exit=$?" >> "$build/appkit_relaunch.got"
+    if diff -u "$here/appkit/relaunch.out" "$build/appkit_relaunch.got" > "$build/appkit_relaunch.diff"; then
+        echo "ok   appkit_relaunch"; pass=$((pass + 1))
+    else
+        echo "FAIL appkit_relaunch"; sed 's/^/    /' "$build/appkit_relaunch.diff"
+        sed 's/^/    stderr: /' "$build/appkit_relaunch.err"; fail=$((fail + 1))
+    fi
+else
+    echo "FAIL appkit_relaunch (did not compile)"; sed 's/^/    /' "$build/appkit_relaunch.cc.log"
+    fail=$((fail + 1))
+fi
+# A launchd job offering a mach service (freemac 1.289): submitted with
+# SMJobSubmit and started by the first connection to its name, as Sparkle's
+# installer is; its own runtime folder, so no other program's jobs show
+mrun="$build/xpc_mach_run"; rm -rf "$mrun"; mkdir -p "$mrun"; chmod 700 "$mrun"
+if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$build/xpc_mach" "$here/xpc/mach.m" -framework Foundation \
+        -framework ServiceManagement 2> "$build/xpc_mach.cc.log"; then
+    XDG_RUNTIME_DIR="$mrun" timeout 120 "$top/ferry" "$build/xpc_mach" > "$build/xpc_mach.got" 2> "$build/xpc_mach.err"
+    echo "exit=$?" >> "$build/xpc_mach.got"
+    if diff -u "$here/xpc/mach.out" "$build/xpc_mach.got" > "$build/xpc_mach.diff"; then
+        echo "ok   xpc_mach"; pass=$((pass + 1))
+    else
+        echo "FAIL xpc_mach"; sed 's/^/    /' "$build/xpc_mach.diff"; sed 's/^/    stderr: /' "$build/xpc_mach.err"
+        fail=$((fail + 1))
+    fi
+else
+    echo "FAIL xpc_mach (did not compile)"; sed 's/^/    /' "$build/xpc_mach.cc.log"
     fail=$((fail + 1))
 fi
 # encoding and decoding with this system's FFmpeg (freemac 1.264)

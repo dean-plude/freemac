@@ -19,6 +19,8 @@ SRC += src/libc_vlc.c
 SRC += src/compression.c
 # posix_spawn, glob, fnmatch, termios and mach_wait_until, for OBS, VLC and FFmpeg (freemac 1.233)
 SRC += src/libc_apps.c
+# ditto, for Mac programs that start it (Sparkle unpacks updates with it; freemac 1.289)
+SRC += src/ditto.c
 # Mach ports and exception ports that fail as when exhausted, confstr and more, for Audacity (freemac 1.263)
 SRC += src/libc_audacity.c
 # NXArchInfo, Mach clocks, regex, syslog and more, for Blender

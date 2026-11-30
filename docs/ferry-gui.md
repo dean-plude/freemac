@@ -3396,6 +3396,23 @@ Not there yet: IINA's images from its asset catalog (some buttons are
 blank), gesture recognizers don't fire, and picture in picture's window has
 no play and pause buttons.
 
+## Apps update themselves (freemac 1.289, Ferry 0.112.0)
+
+Many Mac apps update themselves with Sparkle, an open source updater. Under Ferry it now works end to end: Hammerspoon 1.0, from its official download, finds version 1.1.1 when asked to check, downloads it, shows Ready to Install, and on Install and Relaunch replaces itself and starts version 1.1.1. What it needed:
+
+- **Helpers started on demand.** Sparkle installs through two helper programs that it submits as launchd jobs with `SMJobSubmit`, each offering a named service. Ferry starts a job's program when the first connection to its service name is made, and `NSXPCConnection` and `NSXPCListener` carry messages, replies and errors between the processes by that name. `SMJobRemove` ends the job.
+- **ditto.** Sparkle unpacks the download with `/usr/bin/ditto -x -k`, the zip on standard input. Ferry has its own ditto for unpacking and copying; an entry whose name would land outside the destination is left out.
+- **Starting the new copy.** Opening a Mac app's folder, or launching it by its path, starts that app under Ferry rather than opening it as a folder, and an observer of `NSRunningApplication`'s `isTerminated` hears when the old copy quits.
+- **Code signatures.** Sparkle checks that the update is signed the same way as the app it replaces. Ferry now reads a program's signature and checks it the way Apple's public documentation describes: each page of code against its hash, the Info.plist, sealed resources and entitlements, and the CMS signature with this system's OpenSSL. Requirements are compiled from their text and evaluated. Only a certificate chain that ends at Apple's root certificate authority counts as Apple's; nothing else is trusted for code. A program's check of its own signature still passes, as before.
+
+Not there yet: Sparkle's release notes, which it shows in a web view, are blank.
+
+## Toolbar buttons and system symbols (freemac 1.289, Ferry 0.112.0)
+
+- **Symbols from the icon theme.** About 250 system symbol names that Ferry has no drawing of are matched to the desktop's own symbolic icons (for example `sun.max` to a sun, `trash` to the trash can) and drawn in the symbol's colour, instead of a dashed square. NetNewsWire's Today and All Unread rows and its toolbar now show their pictures.
+- **Textured buttons in a toolbar.** A textured button that is a toolbar item's view is drawn as Ferry draws its own toolbar items, a 28-point rounded box, and a symbol in it is drawn at a toolbar icon's size rather than a line of text's.
+- **Fitting size.** A view's own intrinsic size now counts when its fitting size is worked out, as on a Mac, so a button whose width is tied to its height fits its image. NetNewsWire's Reader View button had come out 0 wide and missing.
+
 ## Apps drawn with OpenGL: PDFsam, JabRef and Kanri (freemac 1.288, Ferry 0.111.0)
 
 Three apps that draw with OpenGL had only been seen opening blank windows, on a test PC with no OpenGL driver. On a PC that has one, their official downloads work:

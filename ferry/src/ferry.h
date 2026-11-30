@@ -16,6 +16,7 @@ extern int ferry_verbose;
 
 /* loader.c */
 int ferry_run(const char *path, int argc, char **argv, char **envp);
+int ferry_ditto(int argc, char **argv);   /* ferry --ditto ARGS (ditto.c) */
 
 /* lookup.c */
 int ferry_library_supported(const char *install_name);

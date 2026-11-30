@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.289 "Updates" (done)
+
+Ferry 0.112.0: apps update themselves. Hammerspoon's built-in updater (Sparkle 2, used by many Mac apps) finds version 1.1.1, downloads it, checks it, installs it over the old copy and starts the new version, as on a Mac. Mac code signatures are now really read and checked, and NetNewsWire's toolbar looks as on a Mac.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | launchd jobs submitted with `SMJobSubmit` that offer a mach service, started when the first connection to it is made; `NSXPCConnection` and `NSXPCListener` by mach service name between processes; errors sent over a connection | Ferry Foundation, ServiceManagement | done |
+| 2 | `/usr/bin/ditto` for unpacking a zip from standard input and copying a folder, a name that climbs out of the destination left out | Ferry | done |
+| 3 | Opening a Mac app's folder, or launching it by its path, starts that app under Ferry; an observer of a running app's `isTerminated` hears it end | Ferry AppKit | done |
+| 4 | Code signatures read and checked from Apple's public documentation: the code's pages, the Info.plist, sealed resources, entitlements and the CMS signature; requirements compiled, read back and evaluated, "anchor apple generic" only for a chain ending at Apple's root | Ferry Security | done |
+| 5 | System symbols Ferry has no drawing of come from the desktop's icon theme, about 250 of them, instead of a dashed square | Ferry AppKit | done |
+| 6 | Textured buttons in a toolbar drawn as toolbar items, their symbols at a toolbar's size; a view's own intrinsic size counts in its fitting size, so NetNewsWire's Reader View button shows | Ferry AppKit | done |
+| 7 | Tests: mach services, ditto, relaunching an app, signatures, symbols and toolbar buttons; two tests no longer count launchd jobs other programs left | Tests | done |
+| 8 | Not yet: Sparkle's release notes, shown in a web view, are blank | Ferry WebKit | next |
+
 ## 1.288 "CotEditor" (done)
 
 Ferry 0.111.0: CotEditor 7.2.0, the text editor built for macOS 26 with Swift 6.2, runs from its official download. Its document window opens with its toolbar, editor and status bar; typing goes in, keeping each line's indentation, and Command-S saves the text to a file through the save panel. PDFsam, JabRef and Kanri, which need OpenGL, are confirmed on a machine that has it.

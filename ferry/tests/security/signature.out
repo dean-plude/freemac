@@ -1,0 +1,16 @@
+signed: made
+  identifier: yes, code directory hash: 20 bytes
+  validity: 0
+  anchor apple generic: -67050
+  its own identifier as a requirement: 0
+one byte changed: made
+  identifier: yes, code directory hash: 20 bytes
+  validity: -67061
+  anchor apple generic: -67061
+  its own identifier as a requirement: -67061
+unsigned: made
+  identifier: none, code directory hash: none
+  validity: -67062
+  anchor apple generic: -67062
+a requirement compiled: 0, read back: identifier "org.freemac.test" and anchor apple generic
+exit=0

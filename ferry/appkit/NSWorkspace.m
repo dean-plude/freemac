@@ -5,8 +5,8 @@
  * opened by the desktop's own launcher, "gio open", or "xdg-open" where
  * there's no gio, started directly with the address as its one argument,
  * with no shell between; that is the only way Ferry starts anything outside
- * itself, so another Mac app is never launched (launchApplication: answers
- * NO). Showing a file "in the Finder" opens the folder that holds it. Icons
+ * itself, except that a Mac app's folder, opened or launched, starts that
+ * app under Ferry (freemac 1.289). Showing a file "in the Finder" opens the folder that holds it. Icons
  * are the desktop's icon theme's icon for the file's content type (GIO
  * says which), drawn by GTK at 32 points; an app bundle shows its own icon,
  * and a plain page or folder drawn by Ferry stands in when the theme has
@@ -139,6 +139,19 @@ static BOOL eject(NSString *path, NSError **error)
         *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteUnknownError
                                  userInfo:path ? [NSDictionary dictionaryWithObject:path forKey:NSFilePathErrorKey] : nil];
     return ok;
+}
+
+/* An app's folder whose program is a Mac program Ferry runs: a ".app"
+ * folder with Contents/Info.plist and an executable program. */
+static BOOL is_mac_app(NSString *path)
+{
+    BOOL dir = NO;
+    path = [path stringByStandardizingPath];
+    if (![[[path pathExtension] lowercaseString] isEqualToString:@"app"] ||
+        ![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&dir] || !dir)
+        return NO;
+    NSString *exe = [[NSBundle bundleWithPath:path] executablePath];
+    return exe && [[NSFileManager defaultManager] isExecutableFileAtPath:exe];
 }
 
 static NSString *file_address(NSString *path)
@@ -328,6 +341,11 @@ BOOL FerryOpenAccessibilitySettings(void);   /* Carbon.m */
     if ([[url scheme] caseInsensitiveCompare:@"x-apple.systempreferences"] == NSOrderedSame &&
         [[url absoluteString] rangeOfString:@"Privacy_Accessibility"].location != NSNotFound)
         return FerryOpenAccessibilitySettings();
+    /* an app's folder: the Mac app in it is started under Ferry, as the
+     * Finder would start it (Sparkle relaunching an app it has just
+     * updated; freemac 1.289) */
+    if ([url isFileURL] && is_mac_app([url path]))
+        return [self launchApplicationAtURL:url options:0 configuration:@{} error:NULL] != nil;
     return launch([url absoluteString]);
 }
 
@@ -416,10 +434,13 @@ BOOL FerryOpenAccessibilitySettings(void);   /* Carbon.m */
     }
 }
 
+/* A Mac app Ferry can see, by its name or its path (freemac 1.289) */
 - (BOOL)launchApplication:(NSString *)name
 {
-    AWarnOnce("launching another app (Ferry starts only the desktop's launcher)");
-    return NO;
+    NSString *path = [name isAbsolutePath] ? name : [self fullPathForApplication:name];
+    if (!path || !is_mac_app(path))
+        return NO;
+    return [self launchApplicationAtURL:[NSURL fileURLWithPath:path] options:0 configuration:@{} error:NULL] != nil;
 }
 
 - (NSImage *)iconForFile:(NSString *)path

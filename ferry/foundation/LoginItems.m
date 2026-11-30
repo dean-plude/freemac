@@ -21,6 +21,12 @@
 #include <ServiceManagement/ServiceManagement.h>
 #include <unistd.h>
 #include <errno.h>
+#include <spawn.h>
+#include <signal.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 
 const CFStringRef kLSSharedFileListSessionLoginItems = (CFStringRef)@"com.apple.LSSharedFileList.SessionLoginItems";
 const CFStringRef kLSSharedFileListGlobalLoginItems = (CFStringRef)@"com.apple.LSSharedFileList.GlobalLoginItems";
@@ -648,7 +654,26 @@ Boolean SMLoginItemSetEnabled(CFStringRef identifier, Boolean enabled)
     return false;
 }
 
-/* Launchd jobs, which there is no launchd to run (freemac 1.224, Ferry 0.48.0). */
+/* ---- launchd jobs (freemac 1.224; run since freemac 1.289, Ferry 0.112.0) ----
+ *
+ * A job given to SMJobSubmit runs as launchd.plist(5) describes it: its
+ * Program or ProgramArguments start it (a Mac program under Ferry), at once
+ * when RunAtLoad says so or KeepAlive is set (whose SuccessfulExit key
+ * implies RunAtLoad), otherwise when a program first connects to one of
+ * its MachServices (NSXPCConnection.m). A job that ends with a failure
+ * and KeepAlive {SuccessfulExit: NO} is started again, a few times at
+ * most, unless it is LaunchOnlyOnce. The session's jobs are kept as files
+ * in Ferry's launchd folder, so every program of the session sees the
+ * same jobs:
+ *
+ *   $XDG_RUNTIME_DIR/ferry-launchd/jobs/HASH.plist    (the job and its PID)
+ *   $XDG_RUNTIME_DIR/ferry-launchd/services/HASH      (a mach service's socket)
+ *
+ * (/tmp/ferry-launchd-UID without XDG_RUNTIME_DIR). Sparkle, the updater
+ * many apps carry, submits its installer and its progress window this
+ * way. Ferry runs nothing as root, so the system domain is the user's,
+ * and the authorization a Mac asks for isn't needed. SMJobBless, which
+ * installs a privileged helper, still fails. */
 const CFStringRef kSMDomainSystemLaunchd = (CFStringRef)@"kSMDomainSystemLaunchd";
 const CFStringRef kSMDomainUserLaunchd = (CFStringRef)@"kSMDomainUserLaunchd";
 const CFStringRef kSMErrorDomainIPC = (CFStringRef)@"kSMErrorDomainIPC";
@@ -661,19 +686,286 @@ static Boolean no_launchd(CFErrorRef *outError, CFIndex code)
         *outError = (CFErrorRef)[[NSError alloc] initWithDomain:(NSString *)kSMErrorDomainLaunchd code:code userInfo:nil];
     return false;
 }
+
+static unsigned long long fnv(NSString *s)
+{
+    unsigned long long h = 1469598103934665603ull;
+    for (const char *c = [s UTF8String]; c && *c; c++)
+        h = (h ^ (unsigned char)*c) * 1099511628211ull;
+    return h;
+}
+
+static NSString *launchd_folder(NSString *sub, BOOL inTmp)
+{
+    const char *run = getenv("XDG_RUNTIME_DIR");
+    NSString *base = !inTmp && run && *run && access(run, W_OK) == 0
+                         ? [NSString stringWithFormat:@"%s/ferry-launchd", run]
+                         : [NSString stringWithFormat:@"/tmp/ferry-launchd-%u", (unsigned)getuid()];
+    mkdir([base fileSystemRepresentation], 0700);
+    /* only a folder of this user's own, which nobody else can reach */
+    struct stat st;
+    if (lstat([base fileSystemRepresentation], &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
+        (st.st_mode & 077))
+        return nil;
+    NSString *dir = [base stringByAppendingPathComponent:sub];
+    if (mkdir([dir fileSystemRepresentation], 0700) != 0 && errno != EEXIST)
+        return nil;
+    return dir;
+}
+
+NSString *FLaunchdFolder(NSString *sub) { return launchd_folder(sub, NO); }
+
+/* A socket's path must fit in sockaddr_un's 104 bytes; when the runtime
+ * folder's path is too long for that, the services' sockets are in /tmp. */
+NSString *FMachServicePath(NSString *name)
+{
+    if (![name length])
+        return nil;
+    NSString *file = [NSString stringWithFormat:@"%016llx", fnv(name)];
+    NSString *dir = FLaunchdFolder(@"services");
+    if (!dir || strlen([dir fileSystemRepresentation]) + 18 >= 104)
+        dir = launchd_folder(@"services", YES);
+    return dir ? [dir stringByAppendingPathComponent:file] : nil;
+}
+
+static NSString *job_path(NSString *label)
+{
+    NSString *dir = FLaunchdFolder(@"jobs");
+    return dir ? [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%016llx.plist", fnv(label)]] : nil;
+}
+
+static NSDictionary *read_job(NSString *label)
+{
+    NSString *path = job_path(label);
+    NSDictionary *d = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
+    return [[d objectForKey:@"Label"] isEqual:label] ? d : nil;
+}
+
+static BOOL alive(pid_t pid) { return pid > 0 && (kill(pid, 0) == 0 || errno == EPERM); }
+static pid_t job_pid(NSDictionary *job) { return (pid_t)[[job objectForKey:@"PID"] intValue]; }
+
+static NSArray *job_arguments(NSDictionary *job)
+{
+    NSArray *args = [job objectForKey:@"ProgramArguments"];
+    NSString *program = [job objectForKey:@"Program"];
+    if (![args isKindOfClass:[NSArray class]])
+        args = nil;
+    for (id a in args)
+        if (![a isKindOfClass:[NSString class]])
+            return nil;
+    if (![program isKindOfClass:[NSString class]])
+        program = nil;
+    if (![args count])
+        return program ? @[ program ] : nil;
+    return args;
+}
+
+static void *watch_job(void *arg);
+
+/* Starts the job's program in a session of its own, so it outlives the
+ * program that started it, and notes its PID in the job's file. */
+static pid_t start_job(NSDictionary *job)
+{
+    NSArray *args = job_arguments(job);
+    NSString *program = [job objectForKey:@"Program"];
+    if (![program isKindOfClass:[NSString class]])
+        program = [args firstObject];
+    if (!program)
+        return -1;
+    size_t n = 0;
+    extern char **environ;
+    while (environ && environ[n])
+        n++;
+    NSDictionary *extra = [job objectForKey:@"EnvironmentVariables"];
+    if (![extra isKindOfClass:[NSDictionary class]])
+        extra = nil;
+    NSMutableArray *env = [NSMutableArray array];
+    for (size_t i = 0; i < n; i++) {
+        NSString *e = [NSString stringWithUTF8String:environ[i]];
+        NSString *key = [[e componentsSeparatedByString:@"="] firstObject];
+        if (e && ![key isEqualToString:@"FERRY_XPC_FD"] && ![extra objectForKey:key])
+            [env addObject:e];
+    }
+    for (NSString *k in extra)
+        if ([k isKindOfClass:[NSString class]] && [[extra objectForKey:k] isKindOfClass:[NSString class]])
+            [env addObject:[NSString stringWithFormat:@"%@=%@", k, [extra objectForKey:k]]];
+    char **argv = calloc([args count] + 1, sizeof *argv), **envp = calloc([env count] + 1, sizeof *envp);
+    for (NSUInteger i = 0; i < [args count]; i++)
+        argv[i] = (char *)[[args objectAtIndex:i] UTF8String];
+    for (NSUInteger i = 0; i < [env count]; i++)
+        envp[i] = (char *)[[env objectAtIndex:i] UTF8String];
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    NSString *out = [job objectForKey:@"StandardOutPath"], *err = [job objectForKey:@"StandardErrorPath"];
+    NSString *dir = [job objectForKey:@"WorkingDirectory"];
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    if ([out isKindOfClass:[NSString class]])
+        posix_spawn_file_actions_addopen(&fa, 1, [out fileSystemRepresentation], O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if ([err isKindOfClass:[NSString class]])
+        posix_spawn_file_actions_addopen(&fa, 2, [err fileSystemRepresentation], O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if ([dir isKindOfClass:[NSString class]])
+        posix_spawn_file_actions_addchdir_np(&fa, [dir fileSystemRepresentation]);
+    pid_t pid = -1;
+    int rc = posix_spawn(&pid, [program fileSystemRepresentation], &fa, &attr, argv, envp);
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&attr);
+    free(argv);
+    free(envp);
+    if (rc) {
+        FVerboseOnce([NSString stringWithFormat:@"launchd job %@ couldn't be started (%s)", [job objectForKey:@"Label"],
+                                                strerror(rc)]);
+        return -1;
+    }
+    NSMutableDictionary *saved = [[job mutableCopy] autorelease];
+    [saved setObject:[NSNumber numberWithInt:pid] forKey:@"PID"];
+    [saved writeToFile:job_path([job objectForKey:@"Label"]) atomically:YES];
+    pthread_t t;
+    if (!pthread_create(&t, NULL, watch_job, (void *)(intptr_t)pid))
+        pthread_detach(t);
+    return pid;
+}
+
+/* Waits for a job this program started; one that failed is started again
+ * when KeepAlive {SuccessfulExit: NO} asks it, a few times at most. */
+static void *watch_job(void *arg)
+{
+    pid_t pid = (pid_t)(intptr_t)arg;
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
+    @autoreleasepool {
+        static NSMutableDictionary *restarts;
+        NSDictionary *job = nil;
+        for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:FLaunchdFolder(@"jobs") error:NULL]) {
+            NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:[FLaunchdFolder(@"jobs")
+                                                                             stringByAppendingPathComponent:f]];
+            if (job_pid(d) == pid)
+                job = d;
+        }
+        if (!job)
+            return NULL;   /* removed */
+        NSString *label = [job objectForKey:@"Label"];
+        BOOL failed = !WIFEXITED(status) || WEXITSTATUS(status) != 0;
+        id keep = [job objectForKey:@"KeepAlive"];
+        BOOL again = [[job objectForKey:@"LaunchOnlyOnce"] boolValue] ? NO
+                     : [keep isKindOfClass:[NSDictionary class]] && [keep objectForKey:@"SuccessfulExit"]
+                         ? failed == ![[keep objectForKey:@"SuccessfulExit"] boolValue]
+                         : [keep isKindOfClass:[NSNumber class]] && [keep boolValue];
+        @synchronized([NSFileManager class]) {
+            if (!restarts)
+                restarts = [[NSMutableDictionary alloc] init];
+            int n = [[restarts objectForKey:label] intValue];
+            if (again && n >= 5)
+                again = NO;
+            [restarts setObject:[NSNumber numberWithInt:n + 1] forKey:label];
+        }
+        NSMutableDictionary *saved = [[job mutableCopy] autorelease];
+        [saved removeObjectForKey:@"PID"];
+        if (WIFEXITED(status))
+            [saved setObject:[NSNumber numberWithInt:WEXITSTATUS(status)] forKey:@"LastExitStatus"];
+        [saved writeToFile:job_path(label) atomically:YES];
+        if (again) {
+            sleep(1);
+            if (read_job(label))
+                start_job(saved);
+        }
+    }
+    return NULL;
+}
+
+/* For a program connecting to a mach service: the job that serves it is
+ * started if it isn't running. YES when a job serves the name. */
+BOOL FLaunchdStartServiceJob(NSString *name)
+{
+    NSString *dir = FLaunchdFolder(@"jobs");
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]) {
+        NSDictionary *job = [NSDictionary dictionaryWithContentsOfFile:[dir stringByAppendingPathComponent:f]];
+        NSDictionary *services = [job objectForKey:@"MachServices"];
+        if (![services isKindOfClass:[NSDictionary class]] || ![services objectForKey:name])
+            continue;
+        if (alive(job_pid(job)))
+            return YES;
+        if ([[job objectForKey:@"LaunchOnlyOnce"] boolValue] && [job objectForKey:@"LastExitStatus"])
+            return NO;
+        return start_job(job) > 0;
+    }
+    return NO;
+}
+
 Boolean SMJobSubmit(CFStringRef domain, CFDictionaryRef job, AuthorizationRef auth, CFErrorRef *outError)
 {
-    return no_launchd(outError, kSMErrorServiceUnavailable);
+    NSDictionary *d = (NSDictionary *)job;
+    NSString *label = [d isKindOfClass:[NSDictionary class]] ? [d objectForKey:@"Label"] : nil;
+    if (![label isKindOfClass:[NSString class]] || ![label length] || !job_arguments(d))
+        return no_launchd(outError, kSMErrorInvalidPlist);
+    if (!job_path(label))
+        return no_launchd(outError, kSMErrorInternalFailure);
+    NSDictionary *old = read_job(label);
+    if (old && alive(job_pid(old)))
+        return no_launchd(outError, EEXIST);   /* launchd's own answer for a label in use */
+    NSMutableDictionary *saved = [[d mutableCopy] autorelease];
+    [saved removeObjectForKey:@"PID"];
+    if (![saved writeToFile:job_path(label) atomically:YES])
+        return no_launchd(outError, kSMErrorInternalFailure);
+    id keep = [d objectForKey:@"KeepAlive"];
+    BOOL now = [[d objectForKey:@"RunAtLoad"] boolValue] ||
+               ([keep isKindOfClass:[NSNumber class]] && [keep boolValue]) ||
+               ([keep isKindOfClass:[NSDictionary class]] && [keep objectForKey:@"SuccessfulExit"]);
+    if (now && start_job(saved) <= 0) {
+        unlink([job_path(label) fileSystemRepresentation]);
+        return no_launchd(outError, kSMErrorServiceUnavailable);
+    }
+    return true;
 }
+
 Boolean SMJobRemove(CFStringRef domain, CFStringRef label, AuthorizationRef auth, Boolean wait, CFErrorRef *outError)
 {
-    return no_launchd(outError, kSMErrorJobNotFound);
+    NSDictionary *job = label ? read_job((NSString *)label) : nil;
+    if (!job)
+        return no_launchd(outError, kSMErrorJobNotFound);
+    unlink([job_path((NSString *)label) fileSystemRepresentation]);
+    pid_t pid = job_pid(job);
+    if (alive(pid)) {
+        kill(pid, SIGTERM);
+        for (int i = 0; wait && i < 100 && alive(pid); i++)
+            usleep(50000);
+    }
+    return true;
 }
 Boolean SMJobBless(CFStringRef domain, CFStringRef label, AuthorizationRef auth, CFErrorRef *outError)
 {
     return no_launchd(outError, kSMErrorServiceUnavailable);
 }
-CFDictionaryRef SMJobCopyDictionary(CFStringRef domain, CFStringRef label) { return NULL; }
+
+/* The job as launchctl would show it: its plist, with its PID while it runs. */
+static NSDictionary *job_as_shown(NSDictionary *job)
+{
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (NSString *k in @[ @"Label", @"Program", @"ProgramArguments", @"LastExitStatus" ])
+        if ([job objectForKey:k])
+            [d setObject:[job objectForKey:k] forKey:k];
+    if (![d objectForKey:@"Program"] && [job_arguments(job) count])
+        [d setObject:[job_arguments(job) firstObject] forKey:@"Program"];
+    NSDictionary *services = [job objectForKey:@"MachServices"];
+    if ([services isKindOfClass:[NSDictionary class]]) {
+        NSMutableDictionary *m = [NSMutableDictionary dictionary];
+        for (NSString *name in services)
+            [m setObject:[NSNumber numberWithInt:0] forKey:name];
+        [d setObject:m forKey:@"MachServices"];
+    }
+    [d setObject:(id)kCFBooleanTrue forKey:@"OnDemand"];
+    if (alive(job_pid(job)))
+        [d setObject:[job objectForKey:@"PID"] forKey:@"PID"];
+    return d;
+}
+CFDictionaryRef SMJobCopyDictionary(CFStringRef domain, CFStringRef label)
+{
+    NSDictionary *job = label ? read_job((NSString *)label) : nil;
+    return job ? (CFDictionaryRef)[job_as_shown(job) retain] : NULL;
+}
 
 /* The helpers SMLoginItemSetEnabled turned on, as the user's launchd jobs a
  * Mac would list for them (freemac 1.230): each labelled with the
@@ -693,6 +985,15 @@ CFArrayRef SMCopyAllJobDictionaries(CFStringRef domain)
                 continue;
             [jobs addObject:[NSDictionary dictionaryWithObjectsAndKeys:ident, @"Label", (id)kCFBooleanTrue, @"OnDemand",
                                                                        app ?: @"", @"Program", nil]];
+        }
+    }
+    if (domain) {
+        NSString *dir = FLaunchdFolder(@"jobs");
+        for (NSString *f in [[[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]
+                 sortedArrayUsingSelector:@selector(compare:)]) {
+            NSDictionary *job = [NSDictionary dictionaryWithContentsOfFile:[dir stringByAppendingPathComponent:f]];
+            if ([[job objectForKey:@"Label"] isKindOfClass:[NSString class]])
+                [jobs addObject:job_as_shown(job)];
         }
     }
     return (CFArrayRef)jobs;

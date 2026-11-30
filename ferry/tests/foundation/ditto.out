@@ -1,0 +1,16 @@
+unpacked from standard input: exit 0
+  App/
+  App/empty/
+  App/link -> notes.txt
+  App/notes.txt (301 bytes)
+  App/run (10 bytes, executable)
+a name climbing out: exit 0, written outside: no
+  ok.txt (5 bytes)
+copied a folder: exit 0
+  App/
+  App/empty/
+  App/link -> notes.txt
+  App/notes.txt (301 bytes)
+  App/run (10 bytes, executable)
+making an archive: exit non-zero
+exit=0

@@ -1994,7 +1994,7 @@ enum {
     NSCoderValueNotFoundError = 4865,
 };
 
-@interface NSError : NSObject <NSCopying>
+@interface NSError : NSObject <NSCopying, NSSecureCoding>
 + (instancetype)errorWithDomain:(NSErrorDomain)domain code:(NSInteger)code userInfo:(NSDictionary *)dict;
 - (instancetype)initWithDomain:(NSErrorDomain)domain code:(NSInteger)code userInfo:(NSDictionary *)dict;
 @property (readonly, copy) NSErrorDomain domain;

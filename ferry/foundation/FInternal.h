@@ -116,6 +116,10 @@ NSData *FWriteXMLPlist(id plist);
 
 /* Paths for Mac folders on freemac */
 NSString *FHome(void);
+/* launchd jobs and mach services (LoginItems.m) */
+NSString *FLaunchdFolder(NSString *sub);
+NSString *FMachServicePath(NSString *name);
+BOOL FLaunchdStartServiceJob(NSString *name);
 /* a volume key's value for a file (CFQtCore.m); *known says the key is one */
 id FVolumeResourceValue(NSString *path, NSString *key, BOOL *known);
 NSString *FConfigHome(void);
