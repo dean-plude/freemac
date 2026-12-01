@@ -138,6 +138,8 @@ void AGlobalMonitorsDeliver(NSEvent *event);
 extern int AGLViewCount;
 BOOL AGLViewWillDraw(NSView *view);
 BOOL AGLViewTakeFrameOnly(NSView *view);
+BOOL AGLViewNewFrameOnly(NSView *view);
+BOOL ASpoolPDF(NSString *path, NSPrintInfo *info, NSString *title);
 void AGLViewDidDraw(NSView *view, CGContextRef ctx);
 void AWindowsDisplayIfNeeded(void);
 void AWindowsNeedUpdate(void);
@@ -176,6 +178,8 @@ void AWindowDidClose(NSWindow *window);
 - (CGAffineTransform)_transformToWindow;
 - (void)_drawInContext:(CGContextRef)ctx dirty:(NSRect)dirty screen:(BOOL)screen;
 - (BOOL)_collectDirty:(NSRect *)rects count:(int *)n max:(int)max;
+- (BOOL)_dirtyOnlyGLFrames:(NSMutableArray *)frames;
+- (void)_drawGLFrameInContext:(CGContextRef)ctx;
 - (void)_drawContentInContext:(CGContextRef)ctx dirty:(NSRect)dirty screen:(BOOL)screen;
 - (void)_subviewNeedsDisplay;           /* NSStatusBarButton: a view inside it wants drawing */
 - (BOOL)_needsDisplayAnywhere;

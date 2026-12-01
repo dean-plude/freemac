@@ -830,6 +830,48 @@ static void print_failed(NSString *why)
     fprintf(stderr, "AppKit (Ferry): printing failed: %s\n", [why UTF8String]);
 }
 
+/* Sends a PDF file to the print info's printer (or the system's default)
+ * through lp; Core Printing's sessions print this way too (PrintCore.m). */
+BOOL ASpoolPDF(NSString *path, NSPrintInfo *info, NSString *title)
+{
+    NSString *lp = nil;
+    NSString *dirs = [[[NSProcessInfo processInfo] environment] objectForKey:@"PATH"] ?: @"/usr/bin:/bin";
+    for (NSString *dir in [dirs componentsSeparatedByString:@":"])
+        if ([dir length] && [[NSFileManager defaultManager]
+                                isExecutableFileAtPath:[dir stringByAppendingPathComponent:@"lp"]]) {
+            lp = [dir stringByAppendingPathComponent:@"lp"];
+            break;
+        }
+    if (!lp) {
+        print_failed(@"there is no print service here (no lp program); print to a PDF file instead");
+        return NO;
+    }
+    NSMutableArray *args = [NSMutableArray array];
+    NSString *name = [[info printer] name];
+    if ([name length])
+        [args addObjectsFromArray:@[ @"-d", name ]];
+    NSInteger copies = [[[info dictionary] objectForKey:NSPrintCopies] integerValue];
+    if (copies > 1)
+        [args addObjectsFromArray:@[ @"-n", [NSString stringWithFormat:@"%ld", (long)copies] ]];
+    [args addObjectsFromArray:@[ @"-t", title, @"--", path ]];
+    NSTask *task = [[[NSTask alloc] init] autorelease];
+    [task setLaunchPath:lp];
+    [task setArguments:args];
+    @try {
+        [task launch];
+        [task waitUntilExit];
+    } @catch (NSException *e) {
+        print_failed(@"lp could not be run");
+        return NO;
+    }
+    if ([task terminationStatus] != 0) {
+        print_failed(@"lp turned the job down");
+        return NO;
+    }
+    return YES;
+}
+
+
 struct job_wait {
     BOOL done, ok;
 };
@@ -870,41 +912,7 @@ static void job_complete(GtkPrintJob *job, void *data, const GError *error)
             print_failed(@"the printer turned the job down");
         return w.ok;
     }
-    NSString *lp = nil;
-    NSString *dirs = [[[NSProcessInfo processInfo] environment] objectForKey:@"PATH"] ?: @"/usr/bin:/bin";
-    for (NSString *dir in [dirs componentsSeparatedByString:@":"])
-        if ([dir length] && [[NSFileManager defaultManager]
-                                isExecutableFileAtPath:[dir stringByAppendingPathComponent:@"lp"]]) {
-            lp = [dir stringByAppendingPathComponent:@"lp"];
-            break;
-        }
-    if (!lp) {
-        print_failed(@"there is no print service here (no lp program); print to a PDF file instead");
-        return NO;
-    }
-    NSMutableArray *args = [NSMutableArray array];
-    NSString *name = [[_info printer] name];
-    if ([name length])
-        [args addObjectsFromArray:@[ @"-d", name ]];
-    NSInteger copies = [[[_info dictionary] objectForKey:NSPrintCopies] integerValue];
-    if (copies > 1)
-        [args addObjectsFromArray:@[ @"-n", [NSString stringWithFormat:@"%ld", (long)copies] ]];
-    [args addObjectsFromArray:@[ @"-t", title, @"--", path ]];
-    NSTask *task = [[[NSTask alloc] init] autorelease];
-    [task setLaunchPath:lp];
-    [task setArguments:args];
-    @try {
-        [task launch];
-        [task waitUntilExit];
-    } @catch (NSException *e) {
-        print_failed(@"lp could not be run");
-        return NO;
-    }
-    if ([task terminationStatus] != 0) {
-        print_failed(@"lp turned the job down");
-        return NO;
-    }
-    return YES;
+    return ASpoolPDF(path, _info, title);
 }
 
 - (BOOL)deliverResult

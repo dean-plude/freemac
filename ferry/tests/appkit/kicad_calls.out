@@ -1,0 +1,16 @@
+an empty title adds no item: yes
+and keeps the selection: yes
+a new title adds and selects its item: yes
+a wrapping label sized to fit is one line wide: yes
+and one line high: yes
+a symbol name that isn't one gives no image: yes
+a session, page format and settings: yes
+the page format's paper: yes
+landscape: yes
+its paper rectangle is wider than high: yes
+3 copies of pages 2 to 3: yes
+a printer list with the current printer: yes
+printer resolutions: yes
+the page format from an NSPrintInfo: yes
+a page drawn and saved as a PDF: yes
+exit=0

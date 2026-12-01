@@ -1127,6 +1127,58 @@ static void add_dirty(NSRect r, NSRect *rects, int *n, int max)
 }
 
 /* dirty is in the superview's coordinates. */
+/* YES when what needs drawing in this tree is only new frames of OpenGL
+ * views, which are then added to frames; NO for anything else. */
+- (BOOL)_dirtyOnlyGLFrames:(NSMutableArray *)frames
+{
+    if (_hidden)
+        return YES;
+    if (_layer)
+        return ![self _needsDisplayAnywhere];
+    if (_needsDisplay) {
+        if (!AGLViewNewFrameOnly(self))
+            return NO;
+        [frames addObject:self];
+    }
+    for (NSView *v in _subviews)
+        if (![v _dirtyOnlyGLFrames:frames])
+            return NO;
+    return YES;
+}
+
+/* Puts this OpenGL view's new frame on the window, and draws its subviews
+ * over it, without drawing any view under it: on a Mac a new frame shows
+ * by itself. Drawing the window whole for it had wxWidgets paint every
+ * view, and KiCad answered its board panel's paint with another frame,
+ * redrawing without end (freemac 1.296). */
+- (void)_drawGLFrameInContext:(CGContextRef)ctx
+{
+    NSRect visible = [self visibleRect];
+    _needsDisplay = NO;
+    _dirtyRect = NSZeroRect;
+    if (NSIsEmptyRect(visible)) {
+        AGLViewWillDraw(self);
+        return;
+    }
+    CGContextSaveGState(ctx);
+    CGContextConcatCTM(ctx, [self _transformToWindow]);
+    CGContextClipToRect(ctx, visible);
+    NSGraphicsContext *saved = [[NSGraphicsContext currentContext] retain];
+    NSGraphicsContext *gc = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:[self isFlipped]];
+    [gc _setDrawingToScreen:YES];
+    [NSGraphicsContext setCurrentContext:gc];
+    NSAppearance *appearance = ABeginDrawingAppearance(self);
+    if (!AGLViewWillDraw(self))
+        draw_rect(self, visible);
+    AGLViewDidDraw(self, ctx);
+    for (NSView *v in [[_subviews copy] autorelease])
+        [v _drawInContext:ctx dirty:visible screen:YES];
+    AEndDrawingAppearance(appearance);
+    [NSGraphicsContext setCurrentContext:saved];
+    [saved release];
+    CGContextRestoreGState(ctx);
+}
+
 - (void)_drawInContext:(CGContextRef)ctx dirty:(NSRect)dirty screen:(BOOL)screen
 {
     if (_hidden) {

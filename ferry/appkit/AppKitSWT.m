@@ -481,10 +481,3 @@ static void add_element(void *info, const CGPathElement *e)
 - (void)replyToOpenOrPrint:(NSApplicationDelegateReply)reply {}
 @end
 
-@implementation NSPrintInfo (FerrySWT)
-/* the Core Printing session and settings behind the print info: there are
- * none here */
-- (void *)PMPrintSession { return NULL; }
-- (void *)PMPrintSettings { return NULL; }
-- (void *)PMPageFormat { return NULL; }
-@end

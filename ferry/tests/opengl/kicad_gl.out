@@ -1,0 +1,11 @@
+a multisampled pixel format: yes
+with a depth buffer: yes
+its picture shows the board in the middle (not black): yes
+and the blue around it: yes
+a new frame shows without drawRect:: yes
+and without the views beside it drawn again: yes
+a view beside it marked is still drawn: yes
+a tessellator: yes
+the outline cut into triangles, 5 of them: yes
+gluProject puts the origin in the middle: yes
+exit=0

@@ -111,6 +111,7 @@ module AppKit [system] {
 
 module ApplicationServices [system] {
     header "ApplicationServices/ApplicationServices.h"
+    header "ApplicationServices/PrintCore.h"
     export *
     link framework "ApplicationServices"
 }

@@ -2301,6 +2301,9 @@ run_one appkit_flutter_window "$here/appkit/flutter_window.m" "$here/appkit/flut
 # Kap's tray icon, a view over its menu bar item's button, and the rest of
 # what Electron 13 asks of AppKit (freemac 1.291)
 run_one appkit_kap_calls "$here/appkit/kap_calls.m" "$here/appkit/kap_calls.out" -fobjc-arc -framework Cocoa
+# KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
+# printing through Core Printing (freemac 1.296)
+run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
     -framework Foundation -framework CoreVideo -framework IOSurface
 run_one corevideo_displaylink "$here/corevideo/displaylink.m" "$here/corevideo/displaylink.out" -fblocks \
@@ -2318,10 +2321,11 @@ if [ -n "$gl_found" ]; then
     run_one opengl_iosurface "$here/opengl/iosurface.m" "$here/opengl/iosurface.out" -framework Foundation \
         -framework CoreVideo -framework IOSurface -framework OpenGL
     run_one opengl_view "$here/opengl/view.m" "$here/opengl/view.out" -framework Cocoa -framework OpenGL
+    run_one opengl_kicad_gl "$here/opengl/kicad_gl.m" "$here/opengl/kicad_gl.out" -framework Cocoa -framework OpenGL
     run_one opengl_layer "$here/opengl/layer.m" "$here/opengl/layer.out" -framework Cocoa -framework QuartzCore \
         -framework OpenGL
 else
-    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_layer (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
+    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_kicad_gl, opengl_layer (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
 fi
 run_one opengl_missing "$here/opengl/missing.m" "$here/opengl/missing.out" -framework Cocoa -framework QuartzCore \
     -framework CoreVideo -framework OpenGL
