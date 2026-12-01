@@ -22,6 +22,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <sys/statvfs.h>
 #include "ferry.h"
 #include "macho.h"
 #include "objc/objc-private.h"
@@ -50,6 +51,8 @@ struct image {
     const char *path;
     uint8_t *file;          /* the whole file (or fat slice) in memory */
     size_t size;
+    int fd;                 /* the file, open until its segments are mapped */
+    uint64_t slice;         /* where the fat slice starts in the file */
     struct macho_header *header;
     struct segment seg[MAX_SEGMENTS];
     int nseg;
@@ -168,9 +171,9 @@ static void read_file(struct image *im, const char *path)
     if (fstat(fd, &st) < 0 || st.st_size < (off_t)sizeof(struct macho_header))
         die("%s is not a Mac program", path);
     uint8_t *data = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
     if (data == MAP_FAILED)
         die("can't read %s: %s", path, strerror(errno));
+    im->fd = fd;
     im->path = path;
     im->file = data;
     im->size = st.st_size;
@@ -189,6 +192,7 @@ static void read_file(struct image *im, const char *path)
                     die("%s: damaged universal file", path);
                 im->file = data + off;
                 im->size = size;
+                im->slice = off;
                 found = 1;
                 break;
             }
@@ -350,6 +354,10 @@ static void map_segments(struct image *im)
         die("%s must load at %#lx, which is in use", im->path, (unsigned long)low);
     im->slide = (int64_t)((uint64_t)base - low);
     note("loading %s at %p (slide %#lx)", im->path, (void *)base, (unsigned long)im->slide);
+    /* code on a disk mounted noexec (a USB stick, say) can't run from the
+     * file's pages: it is copied, as before */
+    struct statvfs vfs;
+    int noexec = im->fd >= 0 && fstatvfs(im->fd, &vfs) == 0 && (vfs.f_flag & ST_NOEXEC);
     for (int i = 0; i < im->nseg; i++) {
         struct segment *s = &im->seg[i];
         uint8_t *addr = (uint8_t *)(s->vmaddr + im->slide);
@@ -357,10 +365,27 @@ static void map_segments(struct image *im)
         /* Writable while fixups are applied; final protection comes later. */
         if (mprotect(addr, len, PROT_READ | PROT_WRITE) < 0)
             die("mprotect failed for %s: %s", s->name, strerror(errno));
-        if (s->filesize)
-            memcpy(addr, im->file + s->fileoff, s->filesize < s->vmsize ? s->filesize : s->vmsize);
+        uint64_t n = s->filesize < s->vmsize ? s->filesize : s->vmsize, whole = 0;
+        /* The segment's whole pages are mapped from the file, copy on write,
+         * as a Mac's loader does: pages nothing writes to stay the file's,
+         * shared and given back under memory pressure, instead of private
+         * copies for as long as the app runs. Copying every library whole
+         * held KiCad's 1.4 GB app at 3 GB, too much for a 4 GB PC (freemac
+         * 1.297). Fixups still write their pages as before. */
+        if (im->fd >= 0 && n >= PAGE && !((uintptr_t)addr % PAGE) && !((im->slice + s->fileoff) % PAGE) &&
+            !((s->prot & 4) && noexec)) {
+            whole = ALIGN_DOWN(n);
+            if (mmap(addr, whole, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, im->fd,
+                     (off_t)(im->slice + s->fileoff)) == MAP_FAILED)
+                whole = 0;
+        }
+        if (n > whole)
+            memcpy(addr + whole, im->file + s->fileoff + whole, n - whole);
         note("  %-16s %p %#lx bytes", s->name, (void *)addr, (unsigned long)s->vmsize);
     }
+    if (im->fd >= 0)
+        close(im->fd);
+    im->fd = -1;
 }
 
 static void protect_segments(struct image *im)

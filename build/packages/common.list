@@ -5,6 +5,10 @@ udev
 dbus
 # Keeps the clock right from a time server (Dials > Date & Time)
 systemd-timesyncd
+# Swap in compressed memory (zram): a PC with 4 GB keeps working when apps
+# fill its memory, instead of stalling while the kernel drops what it needs
+# (freemac 1.297)
+systemd-zram-generator
 kmod
 initramfs-tools
 live-boot

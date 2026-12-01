@@ -1000,13 +1000,30 @@ static BOOL places_own_windows(void)
         gtk_widget_queue_draw(_area);
 }
 
-/* A view asked to be drawn: only the part it marked is (see display). */
+/* A view asked to be drawn: only the part it marked is (see display),
+ * and only that part goes to the screen. Display usually runs at the end
+ * of the run loop's turn and tells GTK which rectangles changed; asking
+ * GTK for a draw of one point here only makes sure the window is drawn
+ * (on_draw) when the app's own loop doesn't turn ours. Asking for the
+ * whole window had GTK copy all of it to the screen for every caret blink
+ * and every spinner frame (freemac 1.297). */
 - (void)_noteViewNeedsDisplay
 {
     if (_hostedSheet)
         [_sheetParent _noteNeedsDisplay];   /* drawn in its window */
     if (_area)
-        gtk_widget_queue_draw(_area);
+        gtk_widget_queue_draw_area(_area, 0, 0, 1, 1);
+}
+
+/* The part of the window that changed, in window coordinates, to the
+ * screen. */
+- (void)_queueScreenRect:(NSRect)r
+{
+    if (!_area || NSIsEmptyRect(r))
+        return;
+    int x0 = (int)floor(NSMinX(r)), x1 = (int)ceil(NSMaxX(r));
+    int y0 = (int)floor(_backingH - NSMaxY(r)), y1 = (int)ceil(_backingH - NSMinY(r));
+    gtk_widget_queue_draw_area(_area, x0, y0, x1 - x0, y1 - y0);
 }
 
 - (void)_ensureBacking
@@ -1110,6 +1127,31 @@ static void dump_view(NSView *v, int depth)
         dump_view(sub, depth + 1);
 }
 
+/* FERRY_DRAW_STATS=1: every second, how many times windows were drawn
+ * whole and in part, and how many points that covered, for finding what
+ * an app draws more than it needs to (freemac 1.297). */
+static void draw_stats(int whole, double points)
+{
+    static int on = -1, n[2];
+    static double area[2], last;
+    if (on < 0)
+        on = getenv("FERRY_DRAW_STATS") != NULL;
+    if (!on)
+        return;
+    n[whole]++;
+    area[whole] += points;
+    double now = [NSDate timeIntervalSinceReferenceDate];
+    if (!last)
+        last = now;
+    if (now - last >= 1) {
+        fprintf(stderr, "ferry: windows drawn %d times whole (%.0f kpt), %d rectangles in part (%.0f kpt)\n", n[1],
+                area[1] / 1000, n[0], area[0] / 1000);
+        n[0] = n[1] = 0;
+        area[0] = area[1] = 0;
+        last = now;
+    }
+}
+
 - (void)display
 {
     AMainThreadOnly("-[NSWindow display]");
@@ -1139,8 +1181,8 @@ static void dump_view(NSView *v, int depth)
             for (NSView *v in frames)
                 [v _drawGLFrameInContext:_ctx];
             CGContextFlush(_ctx);
-            if (_area)
-                gtk_widget_queue_draw(_area);
+            for (NSView *v in frames)
+                [self _queueScreenRect:[v convertRect:[v visibleRect] toView:nil]];
             return;
         }
     }
@@ -1162,6 +1204,7 @@ static void dump_view(NSView *v, int depth)
         dump_view(_contentView, 1);
     }
     if (full) {
+        draw_stats(1, _frame.size.width * _frame.size.height);
         [self _drawWindowInContext:_ctx screen:YES];
     } else {
         NSRect all = NSMakeRect(0, 0, _frame.size.width, _frame.size.height);
@@ -1170,6 +1213,7 @@ static void dump_view(NSView *v, int depth)
             NSRect r = NSIntersectionRect(rects[i], all);
             if (NSIsEmptyRect(r))
                 continue;
+            draw_stats(0, r.size.width * r.size.height);
             CGContextSaveGState(_ctx);
             CGContextClipToRect(_ctx, r);
             [self _drawWindowContentInContext:_ctx screen:YES rect:r];
@@ -1178,8 +1222,14 @@ static void dump_view(NSView *v, int depth)
         AEndDrawingAppearance(appearance);
     }
     CGContextFlush(_ctx);
-    if (_area)
-        gtk_widget_queue_draw(_area);
+    if (full) {
+        if (_area)
+            gtk_widget_queue_draw(_area);
+    } else {
+        NSRect all = NSMakeRect(0, 0, _frame.size.width, _frame.size.height);
+        for (int i = 0; i < n; i++)
+            [self _queueScreenRect:NSIntersectionRect(rects[i], all)];
+    }
 }
 
 /* -[NSView lockFocus] draws straight into the window's backing, outside

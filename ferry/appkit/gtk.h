@@ -94,6 +94,7 @@ void gtk_widget_add_events(GtkWidget *widget, int events);
 void gtk_widget_set_can_focus(GtkWidget *widget, gboolean can_focus);
 void gtk_widget_grab_focus(GtkWidget *widget);
 void gtk_widget_queue_draw(GtkWidget *widget);
+void gtk_widget_queue_draw_area(GtkWidget *widget, int x, int y, int width, int height);
 int gtk_widget_get_allocated_width(GtkWidget *widget);
 int gtk_widget_get_allocated_height(GtkWidget *widget);
 int gtk_widget_get_scale_factor(GtkWidget *widget);
