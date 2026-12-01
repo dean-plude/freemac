@@ -146,6 +146,52 @@ extension OS_dispatch_source_proc {
     }
 }
 
+// ---- signal, file descriptor and program data sources (freemac 1.299, AltTab) ---------------
+
+extension OS_dispatch_source {
+    private static func _make(_ type: Int32, _ handle: UInt, _ mask: UInt, _ queue: OS_dispatch_queue?) -> NSObject {
+        let q: NSObject = queue ?? unsafeBitCast(DispatchQueue.global().__object, to: OS_dispatch_queue.self)
+        return dispatch_source_create(_ferry_dispatch_source_type(type), handle, mask, q)!
+    }
+    public class func makeSignalSource(signal: Int32, queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_signal {
+        unsafeBitCast(_make(6, UInt(signal), 0, queue), to: OS_dispatch_source_signal.self)
+    }
+    public class func makeReadSource(fileDescriptor: Int32, queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_read {
+        unsafeBitCast(_make(4, UInt(fileDescriptor), 0, queue), to: OS_dispatch_source_read.self)
+    }
+    public class func makeWriteSource(fileDescriptor: Int32, queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_write {
+        unsafeBitCast(_make(5, UInt(fileDescriptor), 0, queue), to: OS_dispatch_source_write.self)
+    }
+    public class func makeUserDataAddSource(queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_data_add {
+        unsafeBitCast(_make(1, 0, 0, queue), to: OS_dispatch_source_data_add.self)
+    }
+    public class func makeUserDataOrSource(queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_data_or {
+        unsafeBitCast(_make(2, 0, 0, queue), to: OS_dispatch_source_data_or.self)
+    }
+    public class func makeUserDataReplaceSource(queue: OS_dispatch_queue? = nil) -> OS_dispatch_source_data_replace {
+        unsafeBitCast(_make(3, 0, 0, queue), to: OS_dispatch_source_data_replace.self)
+    }
+}
+
+extension OS_dispatch_source_signal {
+    public var handle: Int32 { Int32(truncatingIfNeeded: dispatch_source_get_handle(unsafeBitCast(self, to: NSObject.self))) }
+}
+extension OS_dispatch_source_read {
+    public var handle: Int32 { Int32(truncatingIfNeeded: dispatch_source_get_handle(unsafeBitCast(self, to: NSObject.self))) }
+}
+extension OS_dispatch_source_write {
+    public var handle: Int32 { Int32(truncatingIfNeeded: dispatch_source_get_handle(unsafeBitCast(self, to: NSObject.self))) }
+}
+extension OS_dispatch_source_data_add {
+    public func add(data: UInt) { dispatch_source_merge_data(unsafeBitCast(self, to: NSObject.self), data) }
+}
+extension OS_dispatch_source_data_or {
+    public func or(data: UInt) { dispatch_source_merge_data(unsafeBitCast(self, to: NSObject.self), data) }
+}
+extension OS_dispatch_source_data_replace {
+    public func replace(data: UInt) { dispatch_source_merge_data(unsafeBitCast(self, to: NSObject.self), data) }
+}
+
 // ---- data objects --------------------------------------------------------------------------
 
 /// Bytes held by dispatch, as a value: a Mac's DispatchData.

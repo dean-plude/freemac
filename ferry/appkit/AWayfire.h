@@ -23,4 +23,7 @@ NSArray *AWayfireOutputs(void);
  * on the main run loop; handler is called there with each press's tag. */
 typedef void (*AWayfireHotkeyHandler)(int64_t tag);
 NSString *AWayfireHotkeySocket(AWayfireHotkeyHandler handler);
+/* called when a pressed hotkey's Command, Option and Control keys are all
+ * let go (Strata's "hotkey-released", freemac 1.299) */
+void AWayfireSetHotkeyReleaseHandler(AWayfireHotkeyHandler handler);
 #endif

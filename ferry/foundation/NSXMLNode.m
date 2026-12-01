@@ -166,7 +166,7 @@ static struct {
     void (*setStructuredErrorFunc)(void *, structured_error_fn);
 } lx;
 
-static BOOL load_libxml2(void)
+static BOOL load_libxml2_now(void)
 {
     if (lx.tried)
         return lx.ok;
@@ -217,6 +217,18 @@ static BOOL load_libxml2(void)
     if (lx.ok)
         lx.initParser();
     return lx.ok;
+}
+
+/* Loaded once for all threads: a second thread asking while the first is
+ * still loading used to be told "not here" (1.299). */
+static BOOL load_libxml2(void)
+{
+    static dispatch_once_t once;
+    static BOOL ok;
+    dispatch_once(&once, ^{
+        ok = load_libxml2_now();
+    });
+    return ok;
 }
 
 static void x_free(void *p)

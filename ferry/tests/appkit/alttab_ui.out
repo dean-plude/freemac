@@ -1,0 +1,8 @@
+corners: red red red red
+top edge beside the corner: blue, side edge below it: blue
+middle: green green
+legacy scroller, document fits: content 285 wide
+overlay scroller, document fits: content 300 wide
+overlay scroller, document taller: scroller shown yes
+clear panel, opaque 1: corner clear
+exit=0

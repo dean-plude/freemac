@@ -405,7 +405,7 @@ static char subtitle_key;
     _style = style;
     if (_gtk) {
         gtk_window_set_resizable(_gtk, (style & NSWindowStyleMaskResizable) != 0);
-        gtk_window_set_decorated(_gtk, style != NSWindowStyleMaskBorderless);
+        gtk_window_set_decorated(_gtk, (style & NSWindowStyleMaskTitled) != 0);    /* a non-activating panel too has none (1.299) */
     }
 }
 - (NSInteger)windowNumber { return _number; }
@@ -510,6 +510,21 @@ NSColor *ADarkText(NSColor *c)
         gtk_window_set_keep_above(_gtk, level > NSNormalWindowLevel);
 }
 - (BOOL)isOpaque { return _opaque; }
+/* Whether the window shows what is behind it where it draws nothing: one
+ * that isn't opaque, and one whose background is wholly clear, which on a
+ * Mac shows nothing there either (freemac 1.299: AltTab's switcher, a
+ * rounded panel on a clear background, had black corners). */
+- (BOOL)_opaqueBackground
+{
+    if (![self isOpaque])
+        return NO;
+    NSColor *background = [self backgroundColor];
+    if ([background patternImage])
+        return YES;
+    CGFloat c[4];
+    AColorRGBA(background, c);
+    return c[3] > 0;
+}
 - (void)setOpaque:(BOOL)flag { _opaque = flag; }
 - (BOOL)hasShadow { return _shadow; }
 - (void)setHasShadow:(BOOL)flag { _shadow = flag; }
@@ -1085,13 +1100,13 @@ static BOOL places_own_windows(void)
     CGImageRef tile = pattern ? [pattern CGImageForProposedRect:NULL context:nil hints:nil] : NULL;
     NSSize ts = pattern ? [pattern size] : NSZeroSize;
     if (tile && ts.width >= 1 && ts.height >= 1) {
-        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], _opaque ? 1 : 0);
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], [self _opaqueBackground] ? 1 : 0);
         CGContextFillRect(ctx, all);
         CGContextSetBlendMode(ctx, kCGBlendModeNormal);
         CGContextClipToRect(ctx, all);
         CGContextDrawTiledImage(ctx, CGRectMake(0, 0, ts.width, ts.height), tile);
     } else {
-        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], _opaque ? 1 : c[3]);
+        CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], [self _opaqueBackground] ? 1 : c[3]);
         CGContextFillRect(ctx, all);
     }
     CGContextRestoreGState(ctx);
@@ -1351,7 +1366,7 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     [self _constrainToScreen];
     _gtk = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
-    if (!_opaque) {
+    if (![self _opaqueBackground]) {
         /* A window that isn't opaque shows what is behind it wherever it
          * draws nothing, as Kap's cropper does over the whole screen: it
          * needs a visual with alpha, and GTK must leave its background
@@ -1392,6 +1407,12 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     gtk_window_set_resizable(_gtk, (_style & NSWindowStyleMaskResizable) != 0);
     /* no title bar unless the window asks for one, as on a Mac */
     gtk_window_set_decorated(_gtk, (_style & NSWindowStyleMaskTitled) != 0);
+    if (!(_style & NSWindowStyleMaskTitled))
+        /* GTK tells the compositor that a window with a title bar of its own
+         * draws its own frame; one never shown means none at all, where Strata
+         * would otherwise draw one (freemac 1.299: AltTab's switcher, a panel
+         * with no title, came with a title bar) */
+        gtk_window_set_titlebar(_gtk, gtk_drawing_area_new());
     gtk_window_set_deletable(_gtk, (_style & NSWindowStyleMaskClosable) != 0);
     _area = gtk_drawing_area_new();
     if (_style & NSWindowStyleMaskResizable)

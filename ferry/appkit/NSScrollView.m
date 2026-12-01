@@ -628,7 +628,15 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
 - (CGFloat)horizontalPageScroll { return _pageH; }
 - (void)setHorizontalPageScroll:(CGFloat)v { _pageH = v; }
 - (NSScrollerStyle)scrollerStyle { return _style; }
-- (void)setScrollerStyle:(NSScrollerStyle)s { _style = s; } /* scrollers always take room */
+- (void)setScrollerStyle:(NSScrollerStyle)s
+{
+    /* scrollers take room when they show; overlay ones show only when there
+     * is something to scroll */
+    if (_style == s)
+        return;
+    _style = s;
+    [self tile];
+}
 - (NSScrollElasticity)verticalScrollElasticity { return _elasticV; }
 - (void)setVerticalScrollElasticity:(NSScrollElasticity)e { _elasticV = e; }
 - (NSScrollElasticity)horizontalScrollElasticity { return _elasticH; }
@@ -741,13 +749,19 @@ static Class ruler_class;
     return h > 0 ? h : 28;
 }
 
+/* Whether scrollers show only while there is something to scroll: with
+ * autohiding, and with overlay scrollers, which on a Mac show only while
+ * scrolling (freemac 1.299: AltTab's switcher had an empty scroller beside
+ * its windows). */
+- (BOOL)_hidesScrollers { return _autohides || _style == NSScrollerStyleOverlay; }
+
 /* Which scrollers show inside room r. With autohiding, a scroller shows
  * only while the document is larger than the room left for it. */
 - (void)_wantsVertical:(BOOL *)v horizontal:(BOOL *)h inside:(NSRect)r
 {
     *v = _hasV;
     *h = _hasH;
-    if (!_autohides)
+    if (![self _hidesScrollers])
         return;
     NSSize doc = [[_clip documentView] frame].size;
     *v = _hasV && doc.height > r.size.height;
@@ -884,7 +898,7 @@ static Class ruler_class;
     if (clip != _clip || _tiling)
         return;
     NSRect d = [_clip documentView] ? [[_clip documentView] frame] : NSZeroRect, b = [_clip bounds];
-    if (_autohides && [_clip documentView]) {
+    if ([self _hidesScrollers] && [_clip documentView]) {
         BOOL v, h;
         NSRect r = NSInsetRect([self bounds], border_size(_border).width, border_size(_border).height);
         r.size.height = fmax(r.size.height - [self _headerHeight] - [self _hRulerThickness], 0);

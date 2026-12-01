@@ -678,6 +678,20 @@ static char *mac_getsectdata(const char *segname, const char *sectname, unsigned
     return (char *)(uintptr_t)sect->addr;
 }
 
+/* A section of the image whose header is given, at its unslid address and
+ * with its size, as getsectdatafromheader's man page says (freemac 1.299,
+ * AltTab). */
+static char *mac_getsectdatafromheader(const void *mh, const char *segname, const char *sectname, uint32_t *size)
+{
+    intptr_t slide;
+    const struct mac_sect64 *sect = mac_find_section(mh, segname, sectname, &slide);
+    if (!sect)
+        return NULL;
+    if (size)
+        *size = (uint32_t)sect->size;
+    return (char *)(uintptr_t)sect->addr;
+}
+
 /* The section's own record, with its unslid address, as the man page says. */
 static const void *mac_getsectbynamefromheader_64(const void *mh, const char *segname, const char *sectname)
 {
@@ -903,6 +917,8 @@ const struct ferry_symbol ferry_dyld_symbols[] = {
     {"_dyld_register_func_for_remove_image", mac_dyld_register_func_for_remove_image},
     {"getsectiondata", mac_getsectiondata},
     {"getsectdata", mac_getsectdata},
+    {"getsectdatafromheader", mac_getsectdatafromheader},
+    {"getsectdatafromheader_64", mac_getsectdatafromheader},
     {"getsegmentdata", mac_getsegmentdata},
     {"getsectbynamefromheader_64", mac_getsectbynamefromheader_64},
     {"getsegbyname", mac_getsegbyname},

@@ -77,6 +77,7 @@ void gtk_window_get_position(GtkWidget *window, int *x, int *y);
 void gtk_window_present(GtkWidget *window);
 void gtk_window_set_resizable(GtkWidget *window, gboolean resizable);
 void gtk_window_set_decorated(GtkWidget *window, gboolean decorated);
+void gtk_window_set_titlebar(GtkWidget *window, GtkWidget *titlebar);
 void gtk_window_set_deletable(GtkWidget *window, gboolean deletable);
 void gtk_window_iconify(GtkWidget *window);
 void gtk_window_deiconify(GtkWidget *window);

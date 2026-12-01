@@ -73,6 +73,9 @@ epiphany-browser
 # of websites added to the Dock (Web looks its web apps up through it).
 xdg-desktop-portal
 xdg-desktop-portal-gtk
+# The screen's pictures for apps that record it or show windows' previews
+# (OBS, Kap, AltTab): the ScreenCast and Screenshot portals on Wayfire.
+xdg-desktop-portal-wlr
 gir1.2-nm-1.0
 # The code a phone scans to join a known Wi-Fi network (Dials > Network).
 python3-qrcode

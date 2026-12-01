@@ -126,21 +126,10 @@ static const char *asking_for(NSString *kind)
     return "record the screen";
 }
 
-void ACaptureAskKind(NSString *kind, BOOL wait)
+/* Starts freemac's question whether this app may use KIND, waiting for
+ * the answer when WAIT. */
+static void spawn_asker(NSString *kind, BOOL wait)
 {
-    /* one question at a time, each kind once in the program's life: a
-     * second caller waits for the first one's answer and finds it kept */
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-    static NSMutableSet *asked;
-    pthread_mutex_lock(&lock);
-    if (!asked)
-        asked = [[NSMutableSet alloc] init];
-    BOOL again = [asked containsObject:kind];
-    [asked addObject:kind];
-    if (again || ACaptureStoredAnswerOfKind(kind) >= 0) {
-        pthread_mutex_unlock(&lock);
-        return;
-    }
     @autoreleasepool {
         const char *forced = getenv("FERRY_ACCESS_ASKER");
         const char *wl = getenv("WAYLAND_DISPLAY"), *xd = getenv("DISPLAY");
@@ -173,7 +162,33 @@ void ACaptureAskKind(NSString *kind, BOOL wait)
             }
         }
     }
+}
+
+void ACaptureAskKind(NSString *kind, BOOL wait)
+{
+    /* one question at a time, each kind once in the program's life: a
+     * second caller waits for the first one's answer and finds it kept */
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static NSMutableSet *asked;
+    pthread_mutex_lock(&lock);
+    if (!asked)
+        asked = [[NSMutableSet alloc] init];
+    BOOL again = [asked containsObject:kind];
+    [asked addObject:kind];
+    if (!again && ACaptureStoredAnswerOfKind(kind) < 0)
+        spawn_asker(kind, wait);
     pthread_mutex_unlock(&lock);
+}
+
+/* An app opening System Settings at Privacy > Screen Recording, Microphone
+ * or Camera so the user can allow it, as AltTab's permissions window does:
+ * freemac asks there and then, with the same question, which also lets the
+ * user change an earlier no (freemac 1.299). */
+BOOL ACaptureOpenSettings(NSString *kind)
+{
+    if (ACaptureStoredAnswerOfKind(kind) != 1)
+        spawn_asker(kind, NO);
+    return YES;
 }
 
 void ACaptureAsk(void) { ACaptureAskKind(@"screen-recording", NO); }

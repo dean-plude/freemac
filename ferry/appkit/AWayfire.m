@@ -253,7 +253,9 @@ NSArray *AWayfireOutputs(void)
 
 /* ---- hotkey presses ----------------------------------------------------------- */
 
-static AWayfireHotkeyHandler hotkey_handler;
+static AWayfireHotkeyHandler hotkey_handler, release_handler;
+
+void AWayfireSetHotkeyReleaseHandler(AWayfireHotkeyHandler handler) { release_handler = handler; }
 static NSString *hotkey_path;
 static CFSocketRef hotkey_socket;
 
@@ -276,6 +278,9 @@ static void hotkey_readable(CFSocketRef s, CFSocketCallBackType type, CFDataRef 
             if ([j isKindOfClass:[NSDictionary class]] && [j[@"event"] isEqual:@"hotkey"] && j[@"tag"] &&
                 hotkey_handler)
                 A_REPORTING(hotkey_handler([j[@"tag"] longLongValue]);)
+            else if ([j isKindOfClass:[NSDictionary class]] && [j[@"event"] isEqual:@"hotkey-released"] &&
+                     j[@"tag"] && release_handler)
+                A_REPORTING(release_handler([j[@"tag"] longLongValue]);)
         }
     }
 }

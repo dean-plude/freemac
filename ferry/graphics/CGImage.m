@@ -551,6 +551,66 @@ static GImage *jpeg2000_decode(NSData *data, int format)
 
 static GImage *pixbuf_decode(NSData *data, NSString **type);
 
+/* An ISO media file whose brand says it holds HEIF pictures: "ftyp" at 4. */
+static NSString *heif_kind(NSData *data)
+{
+    const char *b = data.bytes;
+    if (data.length < 12 || memcmp(b + 4, "ftyp", 4))
+        return nil;
+    static const char *const heic[] = {"heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"};
+    for (size_t i = 0; i < sizeof heic / sizeof *heic; i++)
+        if (!memcmp(b + 8, heic[i], 4))
+            return @"public.heic";
+    if (!memcmp(b + 8, "avif", 4) || !memcmp(b + 8, "avis", 4))
+        return @"public.avif";
+    return nil;
+}
+
+/* A HEIF picture (.heic, .avif) as 8-bit RGB or RGBA, not premultiplied,
+ * by this system's libheif (freemac 1.299, Ferry 0.120.0), or nil when it
+ * isn't installed or has no reader for the picture's codec. */
+static GImage *heif_decode(NSData *data)
+{
+    if (!heif_context_alloc)
+        return nil;
+    static BOOL started;
+    if (!started && heif_init)
+        heif_init(NULL);
+    started = YES;
+    struct heif_context *ctx = heif_context_alloc();
+    struct heif_image_handle *handle = NULL;
+    struct heif_image *image = NULL;
+    GImage *im = nil;
+    if (ctx && !heif_context_read_from_memory_without_copy(ctx, data.bytes, data.length, NULL).code &&
+        !heif_context_get_primary_image_handle(ctx, &handle).code) {
+        BOOL alpha = heif_image_handle_has_alpha_channel(handle) != 0;
+        int n = alpha ? 4 : 3, stride = 0;
+        if (!heif_decode_image(handle, &image, heif_colorspace_RGB,
+                               alpha ? heif_chroma_interleaved_RGBA : heif_chroma_interleaved_RGB, NULL)
+                 .code) {
+            int w = heif_image_get_width(image, heif_channel_interleaved);
+            int h = heif_image_get_height(image, heif_channel_interleaved);
+            const uint8_t *src = heif_image_get_plane_readonly(image, heif_channel_interleaved, &stride);
+            if (src && w > 0 && h > 0 && stride >= w * n) {
+                size_t bpr = (size_t)w * n;
+                NSMutableData *copy = [NSMutableData dataWithLength:bpr * h];
+                for (int y = 0; y < h; y++)
+                    memcpy((uint8_t *)copy.mutableBytes + y * bpr, src + (size_t)y * stride, bpr);
+                GDataProvider *p = (GDataProvider *)CGDataProviderCreateWithCFData((CFDataRef)copy);
+                im = make_image(w, h, 8, 8 * n, bpr, GSpaceRGB(), alpha ? kCGImageAlphaLast : kCGImageAlphaNone, p);
+                [p release];
+            }
+        }
+    }
+    if (image)
+        heif_image_release(image);
+    if (handle)
+        heif_image_handle_release(handle);
+    if (ctx)
+        heif_context_free(ctx);
+    return im;
+}
+
 /* Any image file this system's GdkPixbuf reads (PNG, JPEG, GIF, TIFF, BMP,
  * ICO, ICNS and more), as 8-bit RGB or RGBA, not premultiplied. *type is
  * set to the file's kind as a uniform type identifier. GdkPixbuf reads an
@@ -558,9 +618,18 @@ static GImage *pixbuf_decode(NSData *data, NSString **type);
  * as one ferry-actool made from an app's icon set with only small sizes, is
  * read from its largest PNG picture (freemac 1.224, Ferry 0.48.0), and one
  * with only JPEG 2000 pictures, which GdkPixbuf has no reader for, such as
- * both of KeyCastr's, by OpenJPEG (freemac 1.228, Ferry 0.52.0). */
+ * both of KeyCastr's, by OpenJPEG (freemac 1.228, Ferry 0.52.0). HEIF
+ * pictures (.heic, .avif) are read by libheif (freemac 1.299). */
 GImage *GImageDecode(NSData *data, NSString **type)
 {
+    NSString *heif = heif_kind(data);
+    if (heif) {
+        GImage *im = heif_decode(data);
+        if (im && type)
+            *type = heif;
+        if (im)
+            return im;
+    }
     GImage *im = pixbuf_decode(data, type);
     if (!im && data.length >= 8 && !memcmp(data.bytes, "icns", 4)) {
         NSData *png = icns_largest_png(data);

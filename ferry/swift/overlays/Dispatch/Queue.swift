@@ -415,21 +415,30 @@ public final class DispatchSemaphore: DispatchObject, _DispatchBridged, @uncheck
     public func signal() -> Int { dispatch_semaphore_signal(__object) }
 }
 
-/// What dispatchPrecondition checks.
+/// What dispatchPrecondition checks. Its queues are OS_dispatch_queue, as
+/// a Mac's Dispatch has them, so an app built there can make one and ask
+/// _dispatchPreconditionTest (freemac 1.299, AltTab); .main is there too.
 public enum DispatchPredicate {
-    case onQueue(DispatchQueue)
-    case onQueueAsBarrier(DispatchQueue)
-    case notOnQueue(DispatchQueue)
+    case onQueue(OS_dispatch_queue)
+    case onQueueAsBarrier(OS_dispatch_queue)
+    case notOnQueue(OS_dispatch_queue)
 }
 
 /// Stops the program if the code isn't running where it should: on the
 /// queue (directly, or on a queue that targets it), or not on it.
 public func dispatchPrecondition(condition: @autoclosure () -> DispatchPredicate) {
-    switch condition() {
-    case .onQueue(let q): dispatch_assert_queue(q.__object)
-    case .onQueueAsBarrier(let q): dispatch_assert_queue_barrier(q.__object)
-    case .notOnQueue(let q): dispatch_assert_queue_not(q.__object)
+    _ = _dispatchPreconditionTest(condition())
+}
+
+/// What a Mac's dispatchPrecondition, built into the app, calls: the check
+/// itself, which stops the program when it fails.
+public func _dispatchPreconditionTest(_ condition: DispatchPredicate) -> Bool {
+    switch condition {
+    case .onQueue(let q): dispatch_assert_queue(q)
+    case .onQueueAsBarrier(let q): dispatch_assert_queue_barrier(q)
+    case .notOnQueue(let q): dispatch_assert_queue_not(q)
     }
+    return true
 }
 
 /// Runs the work the main queue is given, for ever, as a program's last

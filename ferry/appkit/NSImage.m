@@ -613,7 +613,8 @@ static NSArray *image_extensions(void)
 {
     static NSArray *exts;
     if (!exts)
-        exts = [@[ @"png", @"tiff", @"tif", @"jpg", @"jpeg", @"gif", @"pdf", @"icns", @"bmp", @"ico" ] retain];
+        exts = [@[ @"png", @"tiff", @"tif", @"jpg", @"jpeg", @"gif", @"pdf", @"icns", @"bmp", @"ico", @"heic", @"heif",
+                   @"avif" ] retain];
     return exts;
 }
 
@@ -634,7 +635,7 @@ static NSArray *image_extensions(void)
 + (NSArray *)imageTypes
 {
     return @[ @"public.png", @"public.jpeg", @"com.compuserve.gif", @"public.tiff", @"com.microsoft.bmp",
-              @"com.microsoft.ico", @"com.apple.icns", @"com.adobe.pdf" ];
+              @"com.microsoft.ico", @"com.apple.icns", @"com.adobe.pdf", @"public.heic", @"public.avif" ];
 }
 + (NSArray *)imageUnfilteredTypes { return [self imageTypes]; }
 + (NSArray *)imageFileTypes { return image_extensions(); }
@@ -961,6 +962,14 @@ static CGFloat file_scale(NSString *path)
     return best;
 }
 
+/* One piece of an image drawn by its cap insets: never stretched by them
+ * again, since from is not the whole image. */
+- (void)_drawPiece:(NSRect)rect from:(NSRect)from operation:(NSCompositingOperation)op fraction:(CGFloat)fraction
+              flip:(BOOL)respect
+{
+    [self _drawInRect:rect from:from operation:op fraction:fraction flip:respect tint:nil];
+}
+
 /* Draws the part of the image in from (the whole image if it's empty) into
  * rect, clipped to rect. */
 - (void)_drawInRect:(NSRect)rect from:(NSRect)from operation:(NSCompositingOperation)op fraction:(CGFloat)fraction
@@ -973,6 +982,36 @@ static CGFloat file_scale(NSString *path)
         return;
     if (from.size.width <= 0 || from.size.height <= 0)
         from = (NSRect){NSZeroPoint, size};
+    NSEdgeInsets cap = [self capInsets];
+    if ((cap.top > 0 || cap.left > 0 || cap.bottom > 0 || cap.right > 0) && !tint &&
+        NSEqualRects(from, (NSRect){NSZeroPoint, size})) {
+        /* An image with cap insets (a rounded box drawn small, kept for any
+         * size) stretches only its middle: the corners keep their size and
+         * the edges stretch one way (freemac 1.299: AltTab's switcher, its
+         * rounded background, drew as one big oval). */
+        CGFloat l = fmin(cap.left, size.width), r = fmin(cap.right, size.width - l);
+        CGFloat b = fmin(cap.bottom, size.height), t = fmin(cap.top, size.height - b);
+        CGFloat kx = fmin(1, rect.size.width / fmax(l + r, 1e-9)), ky = fmin(1, rect.size.height / fmax(b + t, 1e-9));
+        CGFloat dl = l * kx, dr = r * kx, db = b * ky, dt = t * ky;
+        BOOL flipped = respect && [gc isFlipped];
+        CGFloat fx[4] = {0, l, size.width - r, size.width}, fy[4] = {0, b, size.height - t, size.height};
+        CGFloat dx[4] = {NSMinX(rect), NSMinX(rect) + dl, NSMaxX(rect) - dr, NSMaxX(rect)};
+        /* the image's bottom row goes at the bottom of what is seen */
+        CGFloat dy[4] = {NSMinY(rect), NSMinY(rect) + db, NSMaxY(rect) - dt, NSMaxY(rect)};
+        if (flipped) {
+            dy[1] = NSMinY(rect) + dt;
+            dy[2] = NSMaxY(rect) - db;
+        }
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                NSRect f = NSMakeRect(fx[i], fy[j], fx[i + 1] - fx[i], fy[j + 1] - fy[j]);
+                int row = flipped ? 2 - j : j;
+                NSRect d = NSMakeRect(dx[i], dy[row], dx[i + 1] - dx[i], dy[row + 1] - dy[row]);
+                if (f.size.width > 0 && f.size.height > 0 && d.size.width > 0 && d.size.height > 0)
+                    [self _drawPiece:d from:f operation:op fraction:fraction flip:respect];
+            }
+        return;
+    }
     NSImageRep *rep = [self bestRepresentationForRect:rect context:gc hints:nil];
     if (!rep)
         return;

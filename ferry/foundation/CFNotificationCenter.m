@@ -184,12 +184,30 @@ CFMachPortRef CFMachPortCreate(CFAllocatorRef allocator, CFMachPortCallBack call
         *shouldFreeInfo = true;
     return NULL;
 }
+/* An event tap (CGEventTapCreate) is the one port there is: its events
+ * come without the run loop, so its source is one that never fires, there
+ * for the app to add and remove (freemac 1.299, AltTab). */
+static void port_source_perform(void *info) {}
 CFRunLoopSourceRef CFMachPortCreateRunLoopSource(CFAllocatorRef allocator, CFMachPortRef port, CFIndex order)
 {
-    return NULL;
+    if (!port)
+        return NULL;
+    CFRunLoopSourceContext c;
+    memset(&c, 0, sizeof c);
+    c.info = (void *)port;
+    c.perform = port_source_perform;
+    return CFRunLoopSourceCreate(allocator, order, &c);
 }
-void CFMachPortInvalidate(CFMachPortRef port) {}
-Boolean CFMachPortIsValid(CFMachPortRef port) { return false; }
+void CFMachPortInvalidate(CFMachPortRef port)
+{
+    if (port && [(id)port respondsToSelector:@selector(_ferryInvalidate)])
+        [(id)port performSelector:@selector(_ferryInvalidate)];
+}
+Boolean CFMachPortIsValid(CFMachPortRef port)
+{
+    return port && [(id)port respondsToSelector:@selector(_ferryValidPort)] &&
+           [(id)port performSelector:@selector(_ferryValidPort)] != nil;
+}
 void CFMachPortGetContext(CFMachPortRef port, CFMachPortContext *context)
 {
     if (context)

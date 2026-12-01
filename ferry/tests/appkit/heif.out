@@ -1,0 +1,5 @@
+type public.heic, 16x8
+NSImage 16x8: left blue, right red
+by name: found, 8x4
+image types include public.heic: yes
+exit=0

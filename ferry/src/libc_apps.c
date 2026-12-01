@@ -418,11 +418,17 @@ static char **mac_tar_argv(const char *path, char *const argv[])
 /* Mac tools this system doesn't have, which Ferry stands in for: a Mac
  * program that starts /usr/bin/ditto (Sparkle unpacks an app's update
  * with "ditto -x -k - DEST") gets "ferry --ditto ARGS" (ditto.c,
- * freemac 1.289). The returned argv is the caller's to free, with the
- * program to run in self; NULL when the tool is this system's own. */
+ * freemac 1.289), and one that starts /usr/bin/open gets "ferry --open
+ * ARGS" (open.c, freemac 1.299). The returned argv is the caller's to
+ * free, with the program to run in self; NULL when the tool is this
+ * system's own. */
 static char **mac_tool_argv(const char *path, char *const argv[], char *self, size_t size)
 {
-    if (!path || strcmp(path, "/usr/bin/ditto") || access(path, X_OK) == 0)
+    const char *flag = !path ? NULL
+                       : !strcmp(path, "/usr/bin/ditto") ? "--ditto"
+                       : !strcmp(path, "/usr/bin/open")  ? "--open"
+                                                          : NULL;
+    if (!flag || access(path, X_OK) == 0)
         return NULL;
     ssize_t n = readlink("/proc/self/exe", self, size - 1);
     if (n <= 0)
@@ -435,7 +441,7 @@ static char **mac_tool_argv(const char *path, char *const argv[], char *self, si
     if (!av)
         return NULL;
     av[0] = "ferry";
-    av[1] = "--ditto";
+    av[1] = (char *)flag;
     for (int i = 1; i < argc; i++)
         av[i + 1] = argv[i];
     return av;
@@ -794,6 +800,18 @@ static void mac_xpc_release(void *o)
         d->magic = 0;
         free(d);
     }
+}
+
+/* Setting a value in an XPC dictionary (freemac 1.299, AltTab). Ferry has
+ * no XPC services, so no dictionary is ever sent anywhere; setting a value
+ * in one is taken and dropped. */
+static void mac_xpc_dictionary_set_string(void *dict, const char *key, const char *value)
+{
+    (void)dict, (void)key, (void)value;
+}
+static void mac_xpc_dictionary_set_uint64(void *dict, const char *key, uint64_t value)
+{
+    (void)dict, (void)key, (void)value;
 }
 
 /* ---- exec ------------------------------------------------------------------------ */
@@ -1501,6 +1519,8 @@ const struct ferry_symbol ferry_libc_apps_symbols[] = {
     {"xpc_date_get_value", mac_xpc_date_get_value},
     {"xpc_retain", mac_xpc_retain},
     {"xpc_release", mac_xpc_release},
+    {"xpc_dictionary_set_string", mac_xpc_dictionary_set_string},
+    {"xpc_dictionary_set_uint64", mac_xpc_dictionary_set_uint64},
     {"execv", mac_execv},
     {"execvp", mac_execvp},
     {"execl", mac_execl},

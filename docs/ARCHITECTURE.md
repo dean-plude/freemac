@@ -71,6 +71,7 @@ only ship alongside, which is fine for any free licence).
 | Samba, wsdd-server | File Sharing (SMB) and being found by Windows | GPL-3.0-or-later (separate programs) |
 | GNOME Web (Epiphany) | Web browser shipped in the image | GPL-3.0-or-later (separate program) |
 | xdg-desktop-portal(-gtk) | Color-scheme setting, file pickers | LGPL-2.1-or-later |
+| xdg-desktop-portal-wlr | Screen and window capture for Mac apps through Ferry (OBS, Kap, AltTab; 1.299) | MIT |
 | libdbusmenu / appmenu-gtk-module | Exporting app menus for the global menu bar | LGPL-3.0 / LGPL-3.0-or-later |
 | Poppler (GLib bindings) | PDF pages in Frame, Seek and Glance | GPL-2.0-or-later |
 | Tesseract (tesseract-ocr, tesseract-ocr-eng), Leptonica | Live Text in Frame (1.124), Hover Text (1.125) | Apache-2.0; BSD-2-Clause |
@@ -1108,6 +1109,13 @@ desktop portal's DynamicLauncher, so the image now ships
 `freemac-portals.conf` choosing the GTK backend, and `wayfire.ini` runs
 `dbus-update-activation-environment` at login so the portal can reach the
 Wayland display.
+
+Since 1.299 the image also ships `xdg-desktop-portal-wlr` and
+`freemac-portals.conf` names it for the ScreenCast and Screenshot portals,
+which Ferry's screen capture uses (OBS, Kap and AltTab). Its own config,
+`/etc/xdg/xdg-desktop-portal-wlr/config`, sets `chooser_type=none`, since a
+Mac app asks for permission through freemac's own question before it
+records.
 
 `webapps.py` (`freemac-webapp`) writes that layout without Epiphany's own
 dialog. The id is a SHA-1 of the address. The launcher is written under the

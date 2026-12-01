@@ -131,7 +131,9 @@ public func - (time: DispatchWallTime, seconds: Double) -> DispatchWallTime {
 }
 
 /// Whether a wait ended because what it waited for came, or because time ran out.
-public enum DispatchTimeoutResult: Sendable {
+/// Frozen, as a Mac's is: an app built there passes it as a plain value
+/// (freemac 1.299, AltTab).
+@frozen public enum DispatchTimeoutResult: Sendable {
     case success
     case timedOut
 }

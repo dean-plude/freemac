@@ -103,7 +103,7 @@ static struct {
     void **(*genericErrorContext)(void);
 } lx;
 
-static BOOL load_libxml2(void)
+static BOOL load_libxml2_now(void)
 {
     if (lx.tried)
         return lx.ok;
@@ -129,6 +129,18 @@ static BOOL load_libxml2(void)
     lx.ok = lx.createPush && lx.useOptions && lx.parseChunk && lx.freeCtxt && lx.stop && lx.freeDoc && lx.line &&
             lx.column && lx.sax2InternalSubset && lx.sax2GetEntity && lx.sax2EntityDecl && lx.sax2StartDocument;
     return lx.ok;
+}
+
+/* Loaded once for all threads: a second thread asking while the first is
+ * still loading used to be told "not here" (1.299). */
+static BOOL load_libxml2(void)
+{
+    static dispatch_once_t once;
+    static BOOL ok;
+    dispatch_once(&once, ^{
+        ok = load_libxml2_now();
+    });
+    return ok;
 }
 
 NSString *const NSXMLParserErrorDomain = @"NSXMLParserErrorDomain";
