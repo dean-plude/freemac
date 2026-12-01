@@ -84,6 +84,5 @@ int main(void)
         [content cacheDisplayInRect:content.bounds toBitmapImageRep:shot];
         printf("clear panel, opaque %d: corner %s\n", panel.isOpaque, colour(shot, 2, 2));
     }
-    printf("exit=0\n");
     return 0;
 }

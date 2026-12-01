@@ -428,7 +428,10 @@ static char **mac_tool_argv(const char *path, char *const argv[], char *self, si
                        : !strcmp(path, "/usr/bin/ditto") ? "--ditto"
                        : !strcmp(path, "/usr/bin/open")  ? "--open"
                                                           : NULL;
-    if (!flag || access(path, X_OK) == 0)
+    /* ditto only where this system has none; open always, since this
+     * system's own open (run-mailcap or openvt), where there is one, knows
+     * none of the Mac's flags */
+    if (!flag || (strcmp(flag, "--open") && access(path, X_OK) == 0))
         return NULL;
     ssize_t n = readlink("/proc/self/exe", self, size - 1);
     if (n <= 0)
