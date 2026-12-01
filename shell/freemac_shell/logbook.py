@@ -687,35 +687,33 @@ def notify(summary, body):
 
 
 def tracker_running():
-    try:
-        with open(PIDFILE) as f:
-            pid = int(f.read().strip())
-        with open(f"/proc/{pid}/cmdline", "rb") as f:
-            return b"--track" in f.read()
-    except (OSError, ValueError):
-        return False
+    """The tracker runs in freemac-agents, with the session's other
+    background jobs."""
+    from . import agents
+    return agents.running()
 
 
-def track():
-    if tracker_running():
-        return 0
+def start_track():
+    """Start the tracker on the running main loop (freemac-agents runs
+    this); a function that saves what it counted and stops it."""
     os.makedirs(os.path.dirname(PIDFILE), exist_ok=True)
     with open(PIDFILE, "w") as f:
         f.write(str(os.getpid()))
-    loop = GLib.MainLoop()
     tracker = Tracker()
 
-    def stop(*_a):
+    def stop():
         tracker._account()
         tracker._save()
         if tracker.idle:
             tracker.idle.terminate()
-        loop.quit()
+    return stop
 
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, stop)
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, stop)
-    loop.run()
-    return 0
+
+def track():
+    """freemac-logbook --track: the session's background jobs, the tracker
+    among them (agents.py), in one process."""
+    from . import agents
+    return agents.run()
 
 
 # ---------------------------------------------------------------- the window

@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.298 "Fewer helpers" (done)
+
+More memory free on a 4 GB PC when nothing is open. In a 4 GB test PC, 790 MB was in use with only the desktop showing, about 310 MB of it in sixteen small Python helpers that start with the session. Four of them have no window and only wait (the idle timers and keep-awake service, Logbook's tracker, the Applications folder watcher and the daily look for updates): they now share one process. Five others now leave at once when they have nothing to do. With the desktop showing and nothing open, the test PC now uses about 70 MB less, and nine helpers fewer run.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `freemac-agents` runs the four background jobs in one process (23 MB of its own instead of 54 MB for the four); the commands that started each still work and run it, so a wayfire.ini from before still ends with one process | Shell (agents.py), session | done |
+| 2 | Sync leaves at once when no calendar or contacts account is set up, and is started when one is added in Dials | Shell (sync_service.py) | done |
+| 3 | Hail (receiving files from nearby PCs) waits in the background only while receiving is turned on, and starts when it's turned on | Shell (hail.py) | done |
+| 4 | Lifeboat's backup watcher leaves when no backup drive is chosen; Dials starts it when one is | Shell (lifeboat.py) | done |
+| 5 | Stickies leaves after a moment when there are no notes to show | Shell (stickies.py) | done |
+| 6 | Emoji & Symbols doesn't wait in the background on a PC with less than 6 GB of memory; it opens from scratch the first time | Shell (freemac-glyph) | done |
+| 7 | Tested in a 4 GB test PC, starting the helpers both the old way and the new: one background process, the screen still locks when idle, 828 MB in use instead of 901 | Tests | done |
+| 8 | Architecture notes, README row and screenshot | Docs | done |
+
 ## 1.297 "Lighter" (done)
 
 Ferry 0.119.0: freemac on a PC with 4 GB of memory and a small processor, after a first try on such a laptop found everything a bit slow and Mac apps most of all. A Mac app's window now draws again only the part that changed and hands only that part to the screen. Before, a small change such as a spinning refresh button or a feed's icon made Ferry draw the whole window and send all of it to the screen; NetNewsWire's window was drawn whole three times a second while it refreshed. Mac apps open a little sooner, their program files take less of the memory that can't be given back, and freemac now keeps swap in compressed memory, so a 4 GB PC slows down far less when many apps are open.

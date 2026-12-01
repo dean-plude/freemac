@@ -31,6 +31,11 @@ class SyncService(Gio.Application):
 
     def do_startup(self):
         Gio.Application.do_startup(self)
+        if not dav_sync.load_accounts():
+            # Nothing to keep in step: leave rather than wait in memory all
+            # session (freemac 1.298). Dials starts freemac-sync again when an
+            # account is added.
+            return
         self.hold()
         for path, folder in ((calendar_store.store_path(), False), (contacts_store.store_dir(), True),
                              (reminders_store.store_dir(), True),

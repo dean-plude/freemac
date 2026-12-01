@@ -361,6 +361,11 @@ class Stickies(Gtk.Application):
     def do_activate(self):
         if self.restore:          # started with the session: only bring back the notes
             self.restore = False
+            if not self.notes:
+                # No notes to show: leave in a while rather than wait in
+                # memory all session (freemac 1.298); the while is for
+                # Services, which starts Stickies this way to add a note.
+                GLib.timeout_add_seconds(30, self._leave_if_empty)
             return
         # From the Dock: a new note, or the empty one that's already there.
         for note in self.notes:
@@ -368,6 +373,12 @@ class Stickies(Gtk.Application):
                 note.focus_text()
                 return
         self.new_note()
+
+    def _leave_if_empty(self):
+        if not self.notes and not getattr(self, "let_go", False):
+            self.let_go = True
+            self.release()
+        return False
 
     def new_note(self, near=None):
         width, height = screen_size()

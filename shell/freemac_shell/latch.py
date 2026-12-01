@@ -284,11 +284,12 @@ class Watcher:
         return True
 
 
-def watch():
+def start_watch():
+    """Start the idle timers on the running main loop (freemac-agents runs
+    this); a function that stops them, or None without swayidle."""
     if not shutil.which("swayidle"):
         print("freemac-lock: idle locking needs swayidle", file=sys.stderr)
-        return 1
-    loop = GLib.MainLoop()
+        return None
     watcher = Watcher()
     GLib.timeout_add_seconds(10, watcher.check)
     # What keeps the computer awake (a video playing, caffeinate) is asked
@@ -296,12 +297,18 @@ def watch():
     from . import awake
     keep_awake = awake.Service()
     keep_awake.start()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, loop.quit)
-    loop.run()
-    keep_awake.stop()
-    watcher.stop()
-    return 0
+
+    def stop():
+        keep_awake.stop()
+        watcher.stop()
+    return stop
+
+
+def watch():
+    """freemac-lock --watch: the session's background jobs, this among them
+    (agents.py), in one process."""
+    from . import agents
+    return agents.run()
 
 
 # ---- What the lock screen shows besides the clock ---------------------------

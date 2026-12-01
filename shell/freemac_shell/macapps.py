@@ -670,11 +670,10 @@ def main(argv=None):
         scan()
         return 0
     if args[:1] == ["watch"]:
-        try:
-            watch()
-        except KeyboardInterrupt:
-            pass
-        return 0
+        # The watcher runs in freemac-agents, with the session's other
+        # background jobs, in one process (agents.py).
+        from . import agents
+        return agents.run()
     if len(args) < 2 or args[0] not in ("install", "remove", "open", "icon"):
         print(__doc__.split("\n\n")[3], file=sys.stderr)
         return 2
