@@ -1485,19 +1485,21 @@ static BOOL keeps_state(NSButtonType t)
     return s;
 }
 /* sizing to fit is to what it shows, editable or not */
+/* A wrapping field sized to fit takes the width of its text on one line
+ * (or its preferred width), not the width it had, as on a Mac: wxWidgets
+ * sizes its labels this way and wraps them itself (freemac 1.296, KiCad). */
 - (void)sizeToFit
 {
-    NSSize s = [self intrinsicContentSize];
-    if (s.width < 0)
-        s.width = [self _textSize].width;
-    [self setFrameSize:s];
+    [self setFrameSize:[self _textSizeUnbounded:YES]];
 }
-- (NSSize)_textSize
+- (NSSize)_textSize { return [self _textSizeUnbounded:NO]; }
+- (NSSize)_textSizeUnbounded:(BOOL)unbounded
 {
     NSAttributedString *s = AAttributed([self _shown:[self stringValue]], [self font], nil);
     NSSize t;
     if (_lineBreak == NSLineBreakByWordWrapping && _maxLines != 1) {
-        CGFloat w = _preferredWidth > 0 ? _preferredWidth : ([self frame].size.width > 0 ? [self frame].size.width - 4 : 1e6);
+        CGFloat w = _preferredWidth > 0 ? _preferredWidth
+                  : (!unbounded && [self frame].size.width > 0 ? [self frame].size.width - 4 : 1e6);
         t = [s boundingRectWithSize:NSMakeSize(w, 0) options:NSStringDrawingUsesLineFragmentOrigin].size;
         /* no taller than the lines it may show, as on a Mac: NetNewsWire
          * sizes its article rows by a field of 3 lines (freemac 1.278) */

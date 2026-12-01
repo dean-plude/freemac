@@ -14,3 +14,4 @@
 /* The Pasteboard Manager and drawing Icon Services icons; served from AppKit's file. */
 #include <HIServices/Pasteboard.h>
 #include <HIServices/Icons.h>
+#include <ApplicationServices/PrintCore.h>

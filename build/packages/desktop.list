@@ -11,6 +11,7 @@ dbus-user-session
 libpam-systemd
 libgl1-mesa-dri
 libegl-mesa0
+libglu1-mesa
 libgles2
 libgbm1
 fonts-inter

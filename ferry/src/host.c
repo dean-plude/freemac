@@ -533,8 +533,12 @@ void *ferry_synth_symbol(const char *name)
  * OpenGL doesn't load them, and Ferry runs on a system without them. Only
  * gl and egl calls are served. FERRY_EGL names another library to open in
  * libEGL's place (the tests use it to stand for a system without OpenGL). */
-static void *gl_egl_handle, *gl_gl_handle;
+static void *gl_egl_handle, *gl_gl_handle, *gl_glu_handle;
 static void *(*gl_get_proc)(const char *);
+/* The OpenGL Utility Library's calls (glu...), which a Mac has in its
+ * OpenGL framework, are this system's (libGLU.so.1), opened the first time
+ * one is asked for (freemac 1.296: KiCad tessellates its board outlines). */
+static void open_glu(void) { gl_glu_handle = dlopen("libGLU.so.1", RTLD_NOW | RTLD_LOCAL); }
 static void open_gl(void)
 {
     const char *other = getenv("FERRY_EGL");
@@ -552,6 +556,11 @@ void *ferry_gl_symbol(const char *name)
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     if (!name || (strncmp(name, "gl", 2) && strncmp(name, "egl", 3)))
         return NULL;
+    if (!strncmp(name, "glu", 3)) {
+        static pthread_once_t glu_once = PTHREAD_ONCE_INIT;
+        pthread_once(&glu_once, open_glu);
+        return gl_glu_handle ? dlsym(gl_glu_handle, name) : NULL;
+    }
     pthread_once(&once, open_gl);
     if (!gl_egl_handle)
         return NULL;

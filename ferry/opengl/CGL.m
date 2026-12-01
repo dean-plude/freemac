@@ -22,6 +22,8 @@
 #import <Foundation/Foundation.h>
 #import <IOSurface/IOSurface.h>
 #include <errno.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -363,10 +365,76 @@ static EGLint cfg(EGLConfig c, EGLint a)
     return v;
 }
 
+/* Whether a multisampled config's frames can be read back: some drivers
+ * (Mesa's llvmpipe) make multisampled pbuffers that glReadPixels refuses
+ * ("no readbuffer"), so that every frame showed black: KiCad's 3D viewer,
+ * which asks for 4 samples (freemac 1.296). Tried once for each config,
+ * on a thread of its own so no context of the app's is disturbed. */
+static void *probe_msaa(void *arg)
+{
+    EGLConfig config = arg;
+    intptr_t ok = 0;
+    ferry_egl.BindAPI(EGL_OPENGL_API);
+    EGLint sattrs[] = {EGL_WIDTH, 4, EGL_HEIGHT, 4, EGL_NONE};
+    EGLint cattrs[] = {EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT, EGL_NONE};
+    EGLSurface s = ferry_egl.CreatePbufferSurface(ferry_egl_display, config, sattrs);
+    EGLContext e = s ? ferry_egl.CreateContext(ferry_egl_display, config, EGL_NO_CONTEXT, cattrs) : EGL_NO_CONTEXT;
+    if (e && ferry_egl.MakeCurrent(ferry_egl_display, s, s, e)) {
+        uint32_t px[16];
+        while (ferry_gl.GetError && ferry_gl.GetError())
+            ;
+        ferry_gl.ReadPixels(0, 0, 4, 4, FGL_BGRA, FGL_UNSIGNED_INT_8_8_8_8_REV, px);
+        ok = !ferry_gl.GetError || !ferry_gl.GetError();
+        ferry_egl.MakeCurrent(ferry_egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
+    if (e)
+        ferry_egl.DestroyContext(ferry_egl_display, e);
+    if (s)
+        ferry_egl.DestroySurface(ferry_egl_display, s);
+    return (void *)ok;
+}
+
+static int msaa_reads(EGLConfig config)
+{
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static EGLConfig seen[16];
+    static int result[16], nseen;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < nseen; i++)
+        if (seen[i] == config) {
+            int r = result[i];
+            pthread_mutex_unlock(&lock);
+            return r;
+        }
+    pthread_t t;
+    void *ok = NULL;
+    if (pthread_create(&t, NULL, probe_msaa, config) == 0)
+        pthread_join(t, &ok);
+    if (nseen < 16) {
+        seen[nseen] = config;
+        result[nseen++] = ok != NULL;
+    }
+    pthread_mutex_unlock(&lock);
+    return ok != NULL;
+}
+
 /* The config closest to what was asked: 8-bit color, and at least the
  * alpha, depth, stencil and samples asked for, with as little more as
- * there is. */
+ * there is. A multisampled one whose frames can't be read back is
+ * passed over for one without samples. */
+static EGLConfig choose_config_samples(CGLPixelFormatObj p, int allow_samples);
 static EGLConfig choose_config(CGLPixelFormatObj p)
+{
+    EGLConfig c = choose_config_samples(p, 1);
+    if (c && cfg(c, EGL_SAMPLES) > 0 && !msaa_reads(c)) {
+        EGLConfig plain = choose_config_samples(p, 0);
+        if (plain)
+            return plain;
+    }
+    return c;
+}
+
+static EGLConfig choose_config_samples(CGLPixelFormatObj p, int allow_samples)
 {
     EGLint n = 0;
     if (!ferry_egl.GetConfigs(ferry_egl_display, NULL, 0, &n) || n <= 0)
@@ -390,6 +458,11 @@ static EGLConfig choose_config(CGLPixelFormatObj p)
         if (r < color || g < color || b < color || a < p->alphaSize || d < p->depthSize || s < p->stencilSize)
             continue;
         int want_samples = p->samples > 0 && (p->sampleBuffers > 0 || p->samples > 1) ? p->samples : 0;
+        if (!allow_samples) {
+            if (samples > 0)
+                continue;
+            want_samples = 0;
+        }
         if (samples < want_samples)
             continue;
         long cost = (long)(r - 8) * 1000 + (g - 8) * 1000 + (b - 8) * 1000 + (a - p->alphaSize) * 10 +

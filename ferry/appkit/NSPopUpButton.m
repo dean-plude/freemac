@@ -1194,7 +1194,13 @@ NSString *AMenuShortcut(NSMenuItem *item)
         else
             [_menu addItemWithTitle:title ?: @"" action:NULL keyEquivalent:@""];
     } else {
-        if ([_menu indexOfItemWithTitle:title ?: @""] < 0)
+        /* an empty title adds no item: wxWidgets sets each control's
+         * label again when its font changes, an empty one for a choice
+         * list, which otherwise kept an empty first item (freemac 1.296,
+         * KiCad's track and via size lists) */
+        if (![title length])
+            return;
+        if ([_menu indexOfItemWithTitle:title] < 0)
             [self addItemWithTitle:title];
         [self selectItemWithTitle:title];
     }

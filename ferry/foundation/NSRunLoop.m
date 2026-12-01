@@ -434,6 +434,29 @@ static void drain_wake(int fd)
         ;
 }
 
+/* The window system's turn (the poll hook: GLib, for windows and D-Bus)
+ * when the pass ends early at queued blocks or main-queue work: a Mac's run
+ * loop takes the window server's messages in every turn, so a program that
+ * queues work on every turn still has its windows drawn (freemac 1.296:
+ * KiCad's PCB editor queued blocks without end and GTK never painted its
+ * window). At most once every 8 ms, and without waiting. */
+static NSTimeInterval hook_last;
+static void hook_turn(void)
+{
+    if (!hook_prepare)
+        return;
+    NSTimeInterval t = [NSDate timeIntervalSinceReferenceDate];
+    if (t - hook_last < 0.008)
+        return;
+    hook_last = t;
+    struct pollfd fds[HOOK_FDS];
+    int ms = 0;
+    int n = hook_prepare(hook_ctx, &ms, fds, HOOK_FDS);
+    if (n > 0)
+        poll(fds, n, 0);
+    hook_dispatch(hook_ctx, fds, n);
+}
+
 /* One pass: run queued blocks, fire due timers, then wait for a descriptor
  * or the next timer, but not past limit. Returns NO when there is nothing that
  * could ever wake the loop. */
@@ -456,10 +479,13 @@ static void drain_wake(int fd)
         }
         [now release];
         *handled = YES;
+        if (_main)
+            hook_turn();
         return YES;
     }
     if (_main && ferry_dispatch_drain()) {
         *handled = YES;
+        hook_turn();
         return YES;
     }
     /* A due timer fires after the loop's turn of waiting, as a Mac's run
@@ -545,6 +571,8 @@ static void drain_wake(int fd)
         drain_wake(_wake[0]);
     if (_main && hook_dispatch && hook_dispatch(hook_ctx, fds + base, extra))
         *handled = YES;
+    if (_main && hook_prepare)
+        hook_last = [NSDate timeIntervalSinceReferenceDate];
     for (int i = 0; i < np; i++)
         if (pcount[i] >= 0 && pollers[i].dispatch(pollers[i].ctx, fds + pstart[i], pcount[i]))
             *handled = YES;

@@ -351,7 +351,13 @@ static void flushed(CGLContextObj cgl, void *info)
 {
     NSOpenGLContext *c = info;
     NSView *v = c->_view;
-    if (!v || (drawing_view == v && pthread_main_np()))
+    if (!v)
+        return;
+    /* A flush from the view's own drawRect:, or from a view it sits in
+     * (wxWidgets' GL canvas is drawn from its parent panel's paint: KiCad),
+     * shows in this same draw: marking the view again would draw it over
+     * and over (freemac 1.296). */
+    if (drawing_view && pthread_main_np() && (drawing_view == v || [v isDescendantOf:drawing_view]))
         return;
     if (__atomic_exchange_n(&c->_redraw, 1, __ATOMIC_ACQ_REL))
         return;
@@ -386,6 +392,12 @@ BOOL AGLViewTakeFrameOnly(NSView *view)
 {
     AGLViewWatch *w = objc_getAssociatedObject(view, &watch_key);
     return w && w->_frameOnly;
+}
+
+/* An NSOpenGLView marked only to show a frame its context flushed */
+BOOL AGLViewNewFrameOnly(NSView *view)
+{
+    return [view isKindOfClass:[NSOpenGLView class]] && ((NSOpenGLView *)view)->_glOnly;
 }
 
 BOOL AGLViewWillDraw(NSView *view)

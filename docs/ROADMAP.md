@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.296 "KiCad" (done)
+
+Ferry 0.118.0: KiCad 10.0.8, the electronics design suite, runs from its official Mac download. It is the first wxWidgets app tested. Its project window, the schematic editor, the PCB editor and the 3D viewer all open the pic_programmer demo project: the schematic and the board draw, items can be picked and zoomed, and the 3D viewer shows the board and turns it with the mouse. Apps that draw with OpenGL inside a window now redraw only what changed, so KiCad sits at no processor use when idle instead of two whole cores.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A window with an OpenGL view draws only what changed, and a new OpenGL frame shows without the views around it being drawn again; KiCad's windows were redrawn whole at every board frame, using two cores while idle | Ferry AppKit | done |
+| 2 | Core Printing (the PM calls: sessions, page formats, print settings, printers, papers, and pages drawn to a PDF that is printed or saved), written from Apple's public reference; KiCad's schematic editor stopped without it | Ferry AppKit | done |
+| 3 | A multisampled OpenGL pixel format falls back to one without samples where the system's driver can't read its frames back (Mesa's llvmpipe), so KiCad's 3D viewer shows the board instead of black | Ferry OpenGL | done |
+| 4 | GLU (tessellation, quadrics, projection), passed on to the system's libGLU; `libglu1-mesa` is in the image | Ferry OpenGL, image | done |
+| 5 | A pop-up button given an empty title adds no empty item; a wrapping label sized to fit takes its text's width; a symbol name that isn't one gives no image; `NSTreatUnknownArgumentsAsOpen` set to NO leaves the command line to the app; the run loop takes the window system's events in every turn, even one cut short by queued work | Ferry AppKit, Foundation | done |
+| 6 | Tests: KiCad's AppKit and Core Printing calls, and a multisampled OpenGL view, GLU's tessellator and a new frame that leaves the views beside it alone | Tests | done |
+| 7 | Ferry notes, README row and screenshots | Docs | done |
+
 ## 1.295 "qBittorrent" (done)
 
 Ferry 0.117.0: qBittorrent 5.2.3, the BitTorrent client, runs from its official Mac download. It is the first Qt 6 app tested that draws its controls the Mac way, by asking AppKit's own controls to draw into its windows. Its main window, Preferences, the Add torrent links sheet, the file picker and the add-torrent dialog all work, and a test torrent of a file already on the disk was added, checked and shown seeding, on the freemac desktop too. Check boxes, pop-up menus, combo boxes and the default button now look right in every Qt app that uses the Mac style.

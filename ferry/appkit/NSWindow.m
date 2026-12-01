@@ -1122,12 +1122,32 @@ static void dump_view(NSView *v, int depth)
     [self _ensureBacking];
     /* Only the rectangles views marked are drawn again, over what the
      * backing already holds; the whole window when the window itself was
-     * marked (a resize, a new backing), a sheet or OpenGL is in it, or a
-     * view with a layer changed. */
+     * marked (a resize, a new backing), a sheet is in it, or a view with a
+     * layer changed. An OpenGL view in the rectangles puts its frame back
+     * as it draws; drawing every window whole whenever OpenGL was in use
+     * had KiCad's windows redrawn from end to end at each new frame of its
+     * board, or tick of a status icon (freemac 1.296). */
+    /* New OpenGL frames alone: put each on the window, drawing no other
+     * view (NSView.m, freemac 1.296) */
+    if (AGLViewCount > 0 && !_needsDisplay && !_sheet) {
+        NSMutableArray *frames = [NSMutableArray array];
+        NSView *roots[] = {_contentView, _toolbarView, _sheetHost, _overlay};
+        BOOL only = YES;
+        for (int i = 0; i < 4 && only; i++)
+            only = !roots[i] || [roots[i] _dirtyOnlyGLFrames:frames];
+        if (only && [frames count]) {
+            for (NSView *v in frames)
+                [v _drawGLFrameInContext:_ctx];
+            CGContextFlush(_ctx);
+            if (_area)
+                gtk_widget_queue_draw(_area);
+            return;
+        }
+    }
     enum { MAXDIRTY = 8 };
     NSRect rects[MAXDIRTY];
     int n = 0;
-    BOOL full = _needsDisplay || _sheet || AGLViewCount > 0;
+    BOOL full = _needsDisplay || _sheet;
     NSView *roots[] = {_contentView, _toolbarView, _sheetHost, _overlay};
     for (int i = 0; i < 4 && !full; i++)
         full = roots[i] && ![roots[i] _collectDirty:rects count:&n max:MAXDIRTY];

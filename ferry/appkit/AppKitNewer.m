@@ -1352,6 +1352,14 @@ static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
 @implementation NSImage (FerrySymbols)
 + (NSImage *)imageWithSystemSymbolName:(NSString *)symbolName accessibilityDescription:(NSString *)description
 {
+    /* A Mac's symbols are named in lower case letters, digits and dots: any
+     * other name is none of them, and a Mac gives nil for it, so the app
+     * draws its own picture (wxWidgets asks for its art IDs, "wxART_WARNING",
+     * this way first; freemac 1.296, KiCad). */
+    if (![symbolName length] ||
+        [symbolName rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:
+                       @"abcdefghijklmnopqrstuvwxyz0123456789."] invertedSet]].location != NSNotFound)
+        return nil;
     NSImage *image = symbol_image(symbolName, nil);
     if (description)
         [image setAccessibilityDescription:description];

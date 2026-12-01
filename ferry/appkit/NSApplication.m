@@ -1276,6 +1276,12 @@ static void listen_for_open_requests(void)
 {
     NSArray *args = [[NSProcessInfo processInfo] arguments];
     NSMutableArray *files = [NSMutableArray array];
+    /* An app that reads its own command line turns this off, as on a Mac:
+     * wxWidgets sets NSTreatUnknownArgumentsAsOpen to NO, and KiCad would
+     * otherwise open its project twice and find it locked (freemac 1.296). */
+    id treat = [[NSUserDefaults standardUserDefaults] objectForKey:@"NSTreatUnknownArgumentsAsOpen"];
+    if (treat && [treat respondsToSelector:@selector(boolValue)] && ![treat boolValue])
+        args = @[];
     for (NSUInteger i = 1; i < [args count]; i++) {
         NSString *a = args[i];
         if ([a hasPrefix:@"-psn_"])
