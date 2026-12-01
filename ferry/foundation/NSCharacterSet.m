@@ -316,7 +316,7 @@ static struct {
     int32_t (*intProperty)(int32_t, int);
 } icu;
 
-static BOOL load_icu(void)
+static BOOL load_icu_now(void)
 {
     if (!icu.tried) {
         icu.tried = YES;
@@ -325,6 +325,18 @@ static BOOL load_icu(void)
         *(void **)&icu.intProperty = ferry_twin_symbol(lib, "u_getIntPropertyValue");
     }
     return icu.charType && icu.intProperty;
+}
+
+/* Loaded once for all threads: a second thread asking while the first is
+ * still loading used to be told "not here" (1.299). */
+static BOOL load_icu(void)
+{
+    static dispatch_once_t once;
+    static BOOL ok;
+    dispatch_once(&once, ^{
+        ok = load_icu_now();
+    });
+    return ok;
 }
 
 static BOOL icu_test(int kind, uint32_t c)

@@ -3495,6 +3495,20 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## AltTab, a window switcher in Swift (freemac 1.299, Ferry 0.120.0)
+
+AltTab 11.7.1, from its official download, lists every open window and switches between them with Option+Tab. It is the first app tested that works with other apps' windows. What it needed:
+
+- **The window server's private calls.** AltTab finds windows and brings one forward through SkyLight's private calls, under their CGS and SLS names. They are answered from the public window list, with other apps' windows from freemac's Wayfire once the app is allowed to control other windows, and bringing a window forward focuses it in Wayfire. Ferry's desktop has one Space, so every window is on it.
+- **Hotkeys that see the key let go.** A Carbon hotkey now gets its released event too, and the modifier keys' state can be read while it is held, so the switcher shows while Option is down and switches when it is let go. Strata passes on the release of a held hotkey to the app that registered it. `FERRY_HOTKEY_TRACE=1` prints each hotkey as it is registered and pressed.
+- **Accessibility observers on many threads.** AltTab adds and removes observers for every app from its own queues. The observers' list is now kept under a lock, and notifications are delivered outside it.
+- **Icons off the main thread.** Loading a themed icon from another thread could crash GTK. Icon look-ups are now made under one lock, and threads other than the main one use an icon theme of their own. A Linux app's icon now comes from its desktop file, in a large size.
+- **The switcher's look.** A window with no title bar (AltTab's panel) asks the desktop for no frame. An image with cap insets is drawn in nine pieces, the corners at their own size, so AltTab's rounded background is no longer stretched into an oval. A window with a clear background is drawn with a clear background even when it says it is opaque. An overlay scroller is shown only when there is something to scroll. A panel of fixed size is placed where the app puts it.
+- **`open`.** Mac programs that start `/usr/bin/open` get Ferry's own: it opens files and addresses with this system's own programs and starts Mac apps by path, name (`-a`) or identifier (`-b`). AltTab starts itself again with it.
+- **Smaller pieces.** HEIF pictures through libheif (AltTab's are .heic), text encodings made safely from many threads at once, `CMSampleBuffer.imageBuffer` in Swift, and more of Dispatch, Auto Layout and stack views.
+
+Not yet: AltTab shows each window's app icon instead of a live picture of the window, since freemac's screen recording permission covers an app's own windows only.
+
 ## Lighter for 4 GB PCs (freemac 1.297, Ferry 0.119.0)
 
 The first try of freemac on a real laptop, with an i3 and 4 GB of memory, found everything a bit slow and Mac apps most of all. What changed for Mac apps:

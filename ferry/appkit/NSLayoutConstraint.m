@@ -2016,35 +2016,38 @@ typedef struct {
     NSView *view;
     double pull;
     BOOL pullVertical, ok;
-    int depth;
+    int depth, kind;   /* kind: 0 a constraint fitting size, else a stack view's (AMeasure) */
     NSSize size;
 } fitted;
 static fitted *fit_memo;
 static int fit_memo_count, fit_memo_room;
 static BOOL fit_memo_on;
 
-static unsigned fit_slot(NSView *v, int mask)
+static unsigned fit_slot(NSView *v, int kind, int mask)
 {
-    uintptr_t h = (uintptr_t)v;
+    uintptr_t h = (uintptr_t)v + (uintptr_t)kind * 0x51ed27u;
     h ^= h >> 17;
     h *= 0x9e3779b1u;
+    if (kind)   /* a stack's own size is the same wherever it is asked for */
+        return (unsigned)h & (unsigned)mask;
     return (unsigned)(h ^ ((unsigned)fit_depth * 31u) ^ (fit_pull > 0 ? (unsigned)fit_pull * 7u + fit_pull_vertical : 0u)) &
            (unsigned)mask;
 }
-static fitted *remembered(NSView *v)
+static fitted *remembered(NSView *v, int kind)
 {
     if (!fit_memo_on || !fit_memo_room)
         return NULL;
-    for (unsigned i = fit_slot(v, fit_memo_room - 1);; i = (i + 1) & (unsigned)(fit_memo_room - 1)) {
+    for (unsigned i = fit_slot(v, kind, fit_memo_room - 1);; i = (i + 1) & (unsigned)(fit_memo_room - 1)) {
         fitted *f = &fit_memo[i];
         if (!f->view)
             return NULL;
-        if (f->view == v && f->depth == fit_depth && f->pull == fit_pull &&
-            (fit_pull <= 0 || f->pullVertical == fit_pull_vertical))
+        if (f->view == v && f->kind == kind &&
+            (kind || (f->depth == fit_depth && f->pull == fit_pull &&
+                      (fit_pull <= 0 || f->pullVertical == fit_pull_vertical))))
             return f;
     }
 }
-static void remember(NSView *v, BOOL ok, NSSize size)
+static void remember(NSView *v, int kind, BOOL ok, NSSize size)
 {
     if (!fit_memo_on)
         return;
@@ -2060,15 +2063,15 @@ static void remember(NSView *v, BOOL ok, NSSize size)
         for (int k = 0; k < oldRoom; k++)
             if (old[k].view) {
                 fit_pull = old[k].pull, fit_pull_vertical = old[k].pullVertical, fit_depth = old[k].depth;
-                remember(old[k].view, old[k].ok, old[k].size);
+                remember(old[k].view, old[k].kind, old[k].ok, old[k].size);
             }
         fit_pull = pull, fit_pull_vertical = pullVertical, fit_depth = depth;
         free(old);
     }
-    unsigned i = fit_slot(v, fit_memo_room - 1);
+    unsigned i = fit_slot(v, kind, fit_memo_room - 1);
     while (fit_memo[i].view)
         i = (i + 1) & (unsigned)(fit_memo_room - 1);
-    fit_memo[i] = (fitted){v, fit_pull, fit_pull_vertical, ok, fit_depth, size};
+    fit_memo[i] = (fitted){v, fit_pull, fit_pull_vertical, ok, fit_depth, kind, size};
     fit_memo_count++;
 }
 static void forget_fitted(void)
@@ -2079,12 +2082,47 @@ static void forget_fitted(void)
     fit_memo_count = 0;
 }
 
+/* A stack view measuring itself and its views (NSStackView.m): sizes are
+ * worked out once while nothing moves. A stack asks each of its views how
+ * big it wants to be and how firmly, for its fitting size, its intrinsic
+ * size and its hugging, and each nested stack asks its own the same, so
+ * without this the questions multiply with each level: AltTab's settings,
+ * stacks of stacks of buttons, kept its first window busy for minutes and
+ * its memory growing by gigabytes (freemac 1.299). */
+AMeasure AMeasureBegin(void)
+{
+    /* A stack measures itself and its views as they are, not pulled to grow
+     * as the view a fitting solve is asking about may be: the pull is for
+     * that view alone. */
+    AMeasure m = {!fit_memo_on, fit_pull, fit_pull_vertical};
+    fit_pull = 0;
+    fit_memo_on = YES;
+    return m;
+}
+void AMeasureEnd(AMeasure m)
+{
+    fit_pull = m.pull, fit_pull_vertical = m.pullVertical;
+    if (m.began)
+        forget_fitted();
+}
+BOOL AMeasureRecall(NSView *v, int kind, NSSize *size)
+{
+    fitted *f = remembered(v, kind);
+    if (f)
+        *size = f->size;
+    return f != NULL;
+}
+void AMeasureRemember(NSView *v, int kind, NSSize size) { remember(v, kind, YES, size); }
+
 /* Solves the constraints of root's subtree once. With fitting, answers the
  * smallest size of root they allow and moves nothing. *again is set when a
  * view the solver doesn't place (one placed by a stack view, say) came out
  * another size than the solver took it to be. */
 static NSSize solve_once(NSView *root, BOOL fitting, BOOL *again)
 {
+    /* the objects a solve makes go when it ends, not when the app's event
+     * does (a window of many stacks solves thousands of times in one) */
+    @autoreleasepool {
     NSMutableArray *constraints = [NSMutableArray array], *guides = [NSMutableArray array];
     collect(root, constraints, guides);
     if (![constraints count])
@@ -2193,6 +2231,7 @@ static NSSize solve_once(NSView *root, BOOL fitting, BOOL *again)
     free(vx);
     free(p.rows);
     return size;
+    }
 }
 
 /* Solves the constraints of root's subtree, again while what the solver
@@ -2247,7 +2286,7 @@ BOOL AConstraintFittingSize(NSView *v, NSSize *size)
 {
     if (!AConstraintsInUse || fit_depth > 8)
         return NO;
-    fitted *known = remembered(v);
+    fitted *known = remembered(v, 0);
     if (known) {
         *size = known->size;
         return known->ok;
@@ -2255,7 +2294,7 @@ BOOL AConstraintFittingSize(NSView *v, NSSize *size)
     NSMutableArray *cs = [NSMutableArray array], *gs = [NSMutableArray array];
     collect(v, cs, gs);
     if (![cs count]) {
-        remember(v, NO, NSZeroSize);
+        remember(v, 0, NO, NSZeroSize);
         return NO;
     }
     if (!solving)
@@ -2266,7 +2305,7 @@ BOOL AConstraintFittingSize(NSView *v, NSSize *size)
     } @finally {
         fit_depth--;
     }
-    remember(v, YES, *size);
+    remember(v, 0, YES, *size);
     return YES;
 }
 

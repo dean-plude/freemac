@@ -542,6 +542,17 @@ static NSSize size_of(NSView *v)
 {
     if (!_views)
         return NSMakeSize(NSViewNoIntrinsicMetric, NSViewNoIntrinsicMetric);
+    NSSize known;
+    if (AMeasureRecall(self, 2, &known))
+        return known;
+    AMeasure began = AMeasureBegin();
+    known = [self _intrinsicSize];
+    AMeasureRemember(self, 2, known);
+    AMeasureEnd(began);
+    return known;
+}
+- (NSSize)_intrinsicSize
+{
     BOOL h = [self _horizontal];
     NSSize f = [self fittingSize];
     /* across it, as wide as the widest view that has a width of its own
@@ -567,9 +578,16 @@ static NSSize size_of(NSView *v)
         _distribution == NSStackViewDistributionFillProportionally) {
         NSArray *shown = [self _shown];
         if ([shown count]) {
+            NSSize known;
+            int kind = o ? 4 : 3;
+            if (AMeasureRecall(self, kind, &known))
+                return (NSLayoutPriority)known.width;
+            AMeasure began = AMeasureBegin();
             p = NSLayoutPriorityRequired - 1;
             for (NSView *v in shown)
                 p = fmin(p, firmness(v, o == NSLayoutConstraintOrientationVertical));
+            AMeasureRemember(self, kind, NSMakeSize(p, 0));
+            AMeasureEnd(began);
         }
     }
     return p;
@@ -609,16 +627,29 @@ static NSSize size_of(NSView *v)
 {
     BOOL h = [self _horizontal];
     CGFloat total = 0;
+    AMeasure began = AMeasureBegin();
     for (NSUInteger i = 0; i < [views count]; i++) {
         NSSize s = size_of(views[i]);
         total += h ? s.width : s.height;
         if (i + 1 < [views count])
             total += [self _spacingAfter:views[i]];
     }
+    AMeasureEnd(began);
     return total;
 }
 
 - (NSSize)fittingSize
+{
+    NSSize known;
+    if (AMeasureRecall(self, 1, &known))
+        return known;
+    AMeasure began = AMeasureBegin();
+    known = [self _fittingSize];
+    AMeasureRemember(self, 1, known);
+    AMeasureEnd(began);
+    return known;
+}
+- (NSSize)_fittingSize
 {
     NSArray *shown = [self _shown];
     BOOL h = [self _horizontal];
@@ -679,6 +710,12 @@ static NSSize size_of(NSView *v)
 {
     if (_laying || !_views)
         return;
+    @autoreleasepool {
+        [self _relayoutNow];
+    }
+}
+- (void)_relayoutNow
+{
     _laying = YES;
     BOOL h = [self _horizontal];
     NSRect b = [self bounds];
@@ -690,6 +727,7 @@ static NSSize size_of(NSView *v)
     NSArray *shown = [self _shown];
     NSUInteger n = [shown count];
     CGFloat len[n ? n : 1], pos[n ? n : 1], gaps = 0, sum = 0;
+    AMeasure began = AMeasureBegin();
     for (NSUInteger i = 0; i < n; i++) {
         NSSize s = size_of(shown[i]);
         len[i] = h ? s.width : s.height;
@@ -697,6 +735,7 @@ static NSSize size_of(NSView *v)
         if (i + 1 < n)
             gaps += [self _spacingAfter:shown[i]];
     }
+    AMeasureEnd(began);
     CGFloat extra = room - sum - gaps;
     NSLayoutConstraintOrientation o = h ? NSLayoutConstraintOrientationHorizontal : NSLayoutConstraintOrientationVertical;
 

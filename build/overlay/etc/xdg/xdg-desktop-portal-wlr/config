@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The wlroots screen-sharing portal on freemac: freemac asks its own
+# question before any app records the screen, so the portal shares the
+# whole screen without a chooser of its own (freemac 1.299).
+[screencast]
+chooser_type=none

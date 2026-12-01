@@ -1668,6 +1668,18 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
 
 - (void)sendEvent:(NSEvent *)e
 {
+    /* the app's own event taps see its keys and clicks first, as a Mac's
+     * session taps do, and may drop them (freemac 1.299, AltTab) */
+    NSEventType type = [e type];
+    if ((type == NSEventTypeKeyDown || type == NSEventTypeKeyUp || type == NSEventTypeFlagsChanged ||
+         type == NSEventTypeLeftMouseDown || type == NSEventTypeLeftMouseUp || type == NSEventTypeRightMouseDown ||
+         type == NSEventTypeRightMouseUp || type == NSEventTypeOtherMouseDown || type == NSEventTypeOtherMouseUp ||
+         type == NSEventTypeScrollWheel) &&
+        ACGEventTapsWant((CGEventType)type)) {
+        CGEventRef cg = [e CGEvent];
+        if (cg && !ACGEventTapsDeliver(cg))
+            return;
+    }
     /* the event is the current one while the local monitors look at it, as
      * on a Mac: SwiftUI's onKeyPress in Maccy reads the key from
      * currentEvent (freemac 1.282) */

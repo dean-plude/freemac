@@ -39,7 +39,7 @@ static struct {
     int32_t (*toTitleChar)(int32_t c);
 } icu;
 
-static BOOL load_icu(void)
+static BOOL load_icu_now(void)
 {
     if (icu.tried)
         return icu.ok;
@@ -63,6 +63,18 @@ static BOOL load_icu(void)
     icu.ok = icu.open && icu.close && icu.first && icu.next && icu.ruleStatus && icu.nfc && icu.nfd && icu.nfkc &&
              icu.nfkd && icu.normalize;
     return icu.ok;
+}
+
+/* Loaded once for all threads: a second thread asking while the first is
+ * still loading used to be told "not here" (1.299). */
+static BOOL load_icu(void)
+{
+    static dispatch_once_t once;
+    static BOOL ok;
+    dispatch_once(&once, ^{
+        ok = load_icu_now();
+    });
+    return ok;
 }
 
 static unichar *copy_chars(NSString *s, NSUInteger *n)

@@ -1240,7 +1240,15 @@ static NSString *themed_symbol_icon(NSString *name)
  * then shorter names ("speaker.wave.2.circle.fill" finds "speaker.wave.2"):
  * an image of black with the icon's shape as its alpha, drawn at 64
  * pixels; nil where the theme has none. */
+static NSImage *themed_symbol_locked(NSString *name);
 static NSImage *themed_symbol(NSString *name)
+{
+    AIconThemeLock();    /* its cache and theme, from any thread (1.299) */
+    NSImage *image = [[themed_symbol_locked(name) retain] autorelease];
+    AIconThemeUnlock();
+    return image;
+}
+static NSImage *themed_symbol_locked(NSString *name)
 {
     static NSMutableDictionary *cache;
     static GtkIconTheme *theme;

@@ -59,8 +59,23 @@ typedef NSObject *dispatch_io_t;
 @end
 @protocol OS_dispatch_source_proc <OS_dispatch_source>    /* a process's exit and the like (freemac 1.280) */
 @end
+/* signals, file descriptors and data the program adds (freemac 1.299, AltTab) */
+@protocol OS_dispatch_source_signal <OS_dispatch_source>
+@end
+@protocol OS_dispatch_source_read <OS_dispatch_source>
+@end
+@protocol OS_dispatch_source_write <OS_dispatch_source>
+@end
+@protocol OS_dispatch_source_data_add <OS_dispatch_source>
+@end
+@protocol OS_dispatch_source_data_or <OS_dispatch_source>
+@end
+@protocol OS_dispatch_source_data_replace <OS_dispatch_source>
+@end
 @interface OS_dispatch_source : OS_dispatch_object <OS_dispatch_source_timer, OS_dispatch_source_memorypressure,
-    OS_dispatch_source_vnode, OS_dispatch_source_proc>
+    OS_dispatch_source_vnode, OS_dispatch_source_proc, OS_dispatch_source_signal, OS_dispatch_source_read,
+    OS_dispatch_source_write, OS_dispatch_source_data_add, OS_dispatch_source_data_or,
+    OS_dispatch_source_data_replace>
 @end
 /* Data objects and I/O channels, which a Mac's Swift sees as the classes
  * OS_dispatch_data and OS_dispatch_io (freemac 1.280, CodeEdit) */

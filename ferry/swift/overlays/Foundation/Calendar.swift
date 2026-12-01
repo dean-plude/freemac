@@ -227,6 +227,41 @@ public struct Calendar: Hashable, Sendable, CustomStringConvertible, CustomDebug
         _ns.date(bySettingHour: hour, minute: minute, second: second, of: date, options: [])
     }
 
+    /// What to do when no date has the asked-for time (freemac 1.299, AltTab).
+    public enum MatchingPolicy: Sendable, Equatable, Hashable {
+        case nextTime, nextTimePreservingSmallerComponents, previousTimePreservingSmallerComponents, strict
+    }
+    /// Which of two dates with the same time, as when clocks go back.
+    public enum RepeatedTimePolicy: Sendable, Equatable, Hashable {
+        case first, last
+    }
+    /// Which way to look for a date.
+    public enum SearchDirection: Sendable, Equatable, Hashable {
+        case forward, backward
+    }
+
+    /// NSCalendarOptions' bits for the three policies.
+    internal static func _options(_ matching: MatchingPolicy, _ repeated: RepeatedTimePolicy,
+                                  _ direction: SearchDirection) -> UInt {
+        var o: UInt
+        switch matching {
+        case .nextTime: o = 1 << 10
+        case .nextTimePreservingSmallerComponents: o = 1 << 9
+        case .previousTimePreservingSmallerComponents: o = 1 << 8
+        case .strict: o = 1 << 1
+        }
+        o |= repeated == .last ? 1 << 13 : 1 << 12
+        if direction == .backward { o |= 1 << 2 }
+        return o
+    }
+
+    public func date(bySettingHour hour: Int, minute: Int, second: Int, of date: Date,
+                     matchingPolicy: MatchingPolicy, repeatedTimePolicy: RepeatedTimePolicy = .first,
+                     direction: SearchDirection = .forward) -> Date? {
+        _ns.date(bySettingHour: hour, minute: minute, second: second, of: date,
+                 options: .init(rawValue: Calendar._options(matchingPolicy, repeatedTimePolicy, direction)))
+    }
+
     public func date(bySetting component: Component, value: Int, of date: Date) -> Date? {
         _ns.date(bySettingUnit: component._unit, value: value, of: date, options: [])
     }
@@ -484,6 +519,8 @@ extension Measurement: Hashable {
 
 extension Measurement {
     internal var _ns: NSMeasurement { NSMeasurement(doubleValue: value, unit: unit) }
+    /// The NSMeasurement it bridges to (freemac 1.299, AltTab).
+    public func _bridgeToObjectiveC() -> NSMeasurement { _ns }
 }
 
 extension NSMeasurementFormatter {

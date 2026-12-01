@@ -30,8 +30,13 @@
  * Ferry knows; with any other layout it isn't typed at all, rather than
  * typed wrongly. Mouse events can't be posted to other apps (Wayland, and
  * Strata, offer no way for an app to move the pointer or click for
- * another), and event taps are never made (no app may watch another's
- * keys): both answer as a Mac does for an app the user hasn't allowed.
+ * another): that answers as a Mac does for an app the user hasn't allowed.
+ * An event tap (freemac 1.299, AltTab) sees what the app itself may see:
+ * the events that reach its own windows, and, after one of its own global
+ * shortcuts (RegisterEventHotKey), the moment that shortcut's Command,
+ * Option and Control keys are let go, as a flags-changed event with them
+ * up. It never sees keys typed in other apps (Wayland lets no app watch
+ * another's keys).
  * CGEventPostToPid with the app's own process id hands the event to the
  * app itself, with no say needed. */
 #import "AInternal.h"
@@ -934,23 +939,145 @@ void CGEventPostToPid(pid_t pid, CGEventRef event)
     }
 }
 
-/* ---- event taps: never ------------------------------------------------------------------- */
+/* ---- event taps: the app's own events ----------------------------------------------------- */
+
+@interface ACGEventTap : NSObject {
+@public
+    CGEventMask mask;
+    CGEventTapCallBack callback;
+    void *userInfo;
+    CGEventTapOptions options;
+    BOOL enabled, valid;
+}
+@end
+@implementation ACGEventTap
+- (id)_ferryValidPort { return valid ? self : nil; }
+- (void)_ferryInvalidate
+{
+    valid = NO;
+    enabled = NO;
+}
+@end
+
+static NSMutableArray *event_taps;    /* main thread */
+
+static ACGEventTap *as_tap(CFMachPortRef p)
+{
+    return p && [(id)p isKindOfClass:[ACGEventTap class]] ? (ACGEventTap *)p : (ACGEventTap *)NULL;
+}
 
 CFMachPortRef CGEventTapCreate(CGEventTapLocation tap, CGEventTapPlacement place, CGEventTapOptions options,
                                CGEventMask eventsOfInterest, CGEventTapCallBack callback, void *userInfo)
 {
-    say_once(&said_taps, "%s", "event taps aren't made (Wayland lets no app watch another app's keys and clicks); "
-                               "CGEventTapCreate gave NULL");
-    return NULL;
+    if (!callback)
+        return NULL;
+    ACGEventTap *t = [[ACGEventTap alloc] init];
+    t->mask = eventsOfInterest;
+    t->callback = callback;
+    t->userInfo = userInfo;
+    t->options = options;
+    t->enabled = YES;
+    t->valid = YES;
+    void (^add)(void) = ^{
+        if (!event_taps)
+            event_taps = [[NSMutableArray alloc] init];
+        [event_taps addObject:t];
+    };
+    if ([NSThread isMainThread])
+        add();
+    else
+        dispatch_sync(dispatch_get_main_queue(), add);
+    return (CFMachPortRef)t;    /* the caller's, as from a Create call */
 }
 CFMachPortRef CGEventTapCreateForPid(pid_t pid, CGEventTapPlacement place, CGEventTapOptions options,
                                      CGEventMask eventsOfInterest, CGEventTapCallBack callback, void *userInfo)
 {
     return CGEventTapCreate(kCGSessionEventTap, place, options, eventsOfInterest, callback, userInfo);
 }
-void CGEventTapEnable(CFMachPortRef tap, bool enable) {}
-bool CGEventTapIsEnabled(CFMachPortRef tap) { return false; }
-void CGEventTapPostEvent(CGEventTapProxy proxy, CGEventRef event) {}
+void CGEventTapEnable(CFMachPortRef tap, bool enable)
+{
+    ACGEventTap *t = as_tap(tap);
+    if (t && t->valid)
+        t->enabled = enable;
+}
+bool CGEventTapIsEnabled(CFMachPortRef tap)
+{
+    ACGEventTap *t = as_tap(tap);
+    return t && t->valid && t->enabled;
+}
+void CGEventTapPostEvent(CGEventTapProxy proxy, CGEventRef event)
+{
+    CGEventPostToPid(getpid(), event);
+}
+
+/* Hands the event to each tap that wants its type, in the order they were
+ * made; NULL when a tap that may change events dropped it, else the event
+ * as the taps left it. */
+CGEventRef ACGEventTapsDeliver(CGEventRef event)
+{
+    if (![event_taps count] || !is_event(event))
+        return event;
+    CGEventType type = EV(event)->type;
+    if (type >= 64)
+        return event;
+    for (ACGEventTap *t in [[event_taps copy] autorelease]) {
+        if (!t->valid || !t->enabled || !(t->mask & CGEventMaskBit(type)))
+            continue;
+        CGEventRef out = t->callback(NULL, type, event, t->userInfo);
+        if (t->options == kCGEventTapOptionListenOnly)
+            continue;
+        if (!out)
+            return NULL;
+        if (is_event(out))
+            event = out;
+    }
+    return event;
+}
+BOOL ACGEventTapsWant(CGEventType type)
+{
+    for (ACGEventTap *t in event_taps)
+        if (t->valid && t->enabled && type < 64 && (t->mask & CGEventMaskBit(type)))
+            return YES;
+    return NO;
+}
+
+/* A global shortcut's modifiers were let go: a flags-changed event with
+ * them up, to the taps and to the global monitors. */
+/* The modifiers of an app's own shortcut, held when Strata hands it over:
+ * the app's event tap and global monitors see them go down first, as they
+ * would on a Mac, so that a switcher (AltTab) knows Option is held when its
+ * shortcut comes (freemac 1.299). */
+static void modifiers_changed(NSEventModifierFlags now, CGEventFlags which)
+{
+    ASetCurrentModifiers(now);
+    unsigned short code = (which & kCGEventFlagMaskCommand) ? 0x37 : (which & kCGEventFlagMaskAlternate) ? 0x3A : 0x3B;
+    if (ACGEventTapsWant(kCGEventFlagsChanged)) {
+        CGEventRef e = CGEventCreate(NULL);
+        CGEventSetType(e, kCGEventFlagsChanged);
+        CGEventSetFlags(e, (CGEventFlags)now);
+        CGEventSetIntegerValueField(e, kCGKeyboardEventKeycode, code);
+        ACGEventTapsDeliver(e);
+        CFRelease(e);
+    }
+    NSEvent *ns = [NSEvent keyEventWithType:NSEventTypeFlagsChanged location:NSZeroPoint modifierFlags:now
+                                  timestamp:[[NSProcessInfo processInfo] systemUptime] windowNumber:0 context:nil
+                                 characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:code];
+    AGlobalMonitorsDeliver(ns);
+}
+
+void ACGEventTapsModifiersPressed(CGEventFlags pressed)
+{
+    NSEventModifierFlags before = [NSEvent modifierFlags];
+    if ((before & (NSEventModifierFlags)pressed) == (NSEventModifierFlags)pressed)
+        return;
+    modifiers_changed(before | (NSEventModifierFlags)pressed, pressed & ~(CGEventFlags)before);
+}
+
+void ACGEventTapsModifiersReleased(CGEventFlags released)
+{
+    NSEventModifierFlags now = [NSEvent modifierFlags] & ~(NSEventModifierFlags)released;
+    modifiers_changed(now, released);
+}
 CGError CGGetEventTapList(uint32_t max, CGEventTapInformation *list, uint32_t *count)
 {
     if (count)

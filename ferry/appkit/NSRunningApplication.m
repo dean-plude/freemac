@@ -294,12 +294,14 @@ static NSRunningApplication *desktop_dock(void)
     return app;
 }
 
-/* A desktop file's Name, by the app id Wayfire reports (org.gnome.Nautilus
- * is "Files"), from the folders the desktop's launcher reads. */
-static NSString *desktop_name(NSString *appID)
+/* A key of a desktop file's entry (its Name: org.gnome.Nautilus is
+ * "Files"; its Icon), by the app id Wayfire reports, from the folders the
+ * desktop's launcher reads. */
+static NSString *desktop_value(NSString *appID, NSString *key)
 {
     if (![appID length] || [appID containsString:@"/"])
         return nil;
+    NSString *prefix = [key stringByAppendingString:@"="];
     NSMutableArray *dirs = [NSMutableArray array];
     const char *home = getenv("XDG_DATA_HOME");
     [dirs addObject:home && *home ? @(home) : [NSHomeDirectory() stringByAppendingPathComponent:@".local/share"]];
@@ -312,12 +314,13 @@ static NSString *desktop_name(NSString *appID)
         for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
             if ([line hasPrefix:@"["])
                 entry = [line hasPrefix:@"[Desktop Entry]"];
-            else if (entry && [line hasPrefix:@"Name="])
-                return [line substringFromIndex:5];
+            else if (entry && [line hasPrefix:prefix])
+                return [line substringFromIndex:[prefix length]];
         }
     }
     return nil;
 }
+static NSString *desktop_name(NSString *appID) { return desktop_value(appID, @"Name"); }
 
 /* A program that isn't one of Ferry's but has a window on freemac's
  * desktop (Files, Terminal, a Linux browser), as Wayfire tells of it: it
@@ -341,6 +344,22 @@ static NSRunningApplication *native_app(pid_t pid, NSDictionary *info)
     return app;
 }
 
+/* A window of an app's own in Wayfire's list: its role (its type before
+ * Wayfire 0.9) is toplevel, and it is mapped (said at the top, or in its
+ * state from 0.9); freemac 1.299, where Wayfire's newer list hid every
+ * Linux app from AltTab. */
+static BOOL is_app_window(id v)
+{
+    if (![v isKindOfClass:[NSDictionary class]])
+        return NO;
+    id kind = v[@"role"] ?: v[@"type"];
+    if (![kind isEqual:@"toplevel"])
+        return NO;
+    id state = v[@"state"];
+    id mapped = v[@"mapped"] ?: ([state isKindOfClass:[NSDictionary class]] ? state[@"mapped"] : nil);
+    return ![mapped isKindOfClass:[NSNumber class]] || [mapped boolValue];
+}
+
 /* Wayfire's windows' processes, by view id */
 static NSDictionary *view_pids(void)
 {
@@ -362,8 +381,7 @@ static NSArray *views_of(pid_t pid)
     id list = AWayfireCall(@"window-rules/list-views", nil);
     NSMutableArray *mine = [NSMutableArray array];
     for (id v in [list isKindOfClass:[NSArray class]] ? list : @[])
-        if ([v isKindOfClass:[NSDictionary class]] && [v[@"type"] isEqual:@"toplevel"] &&
-            [pids[@([v[@"id"] longLongValue])] intValue] == pid)
+        if (is_app_window(v) && [pids[@([v[@"id"] longLongValue])] intValue] == pid)
             [mine addObject:v];
     [mine sortUsingComparator:^NSComparisonResult(id a, id b) {
         double ta = [a[@"last-focus-timestamp"] doubleValue], tb = [b[@"last-focus-timestamp"] doubleValue];
@@ -384,8 +402,7 @@ static NSArray *native_apps(NSSet *known)
     NSMutableArray *out = [NSMutableArray array];
     NSMutableSet *seen = [NSMutableSet setWithSet:known];
     for (id v in [list isKindOfClass:[NSArray class]] ? list : @[]) {
-        if (![v isKindOfClass:[NSDictionary class]] || ![v[@"type"] isEqual:@"toplevel"] ||
-            ([v[@"mapped"] isKindOfClass:[NSNumber class]] && ![v[@"mapped"] boolValue]))
+        if (!is_app_window(v))
             continue;
         NSNumber *pid = pids[@([v[@"id"] longLongValue])];
         if (!pid || [seen containsObject:pid] || from_process([pid intValue], ferry))
@@ -470,6 +487,16 @@ static NSRunningApplication *wayfire_frontmost(void)
 - (NSInteger)executableArchitecture { return 0x01000007; /* NSBundleExecutableArchitectureX86_64 */ }
 - (NSImage *)icon
 {
+    if (_native && [_identifier length]) {
+        /* a Linux app's own icon, as the dock shows it: its desktop file's,
+         * from the icon theme (freemac 1.299: AltTab showed a blank page
+         * for each) */
+        NSString *name = desktop_value(_identifier, @"Icon") ?: _identifier;
+        NSImage *image = [name isAbsolutePath] ? [[[NSImage alloc] initWithContentsOfFile:name] autorelease]
+                                               : AThemeIconSized(@[ name, [name lowercaseString] ], 256);
+        if (image)
+            return image;
+    }
     NSString *path = [(_bundleURL ?: _executableURL) path];
     return path ? [[NSWorkspace sharedWorkspace] iconForFile:path] : nil;
 }

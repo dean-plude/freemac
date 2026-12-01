@@ -526,8 +526,13 @@ static NSString *characters_for(UInt32 mac)
 static void hotkey_pressed(int64_t tag)
 {
     ACarbonHotKey *hk = [[hotkeys[@(tag)] retain] autorelease];
+    if (getenv("FERRY_HOTKEY_TRACE"))
+        fprintf(stderr, "hotkey %lld pressed (%s)\n", (long long)tag, hk ? "known" : "unknown");
     if (!hk)
         return;
+    /* its modifiers count as held until Strata says they are let go, and
+     * the app sees them go down before its shortcut comes */
+    ACGEventTapsModifiersPressed((CGEventFlags)flags_for(hk->modifiers));
     EventTime now = [[NSProcessInfo processInfo] systemUptime];
     for (UInt32 kind = kEventHotKeyPressed; kind <= kEventHotKeyReleased; kind++) {
         ACarbonEvent *event = [[ACarbonEvent alloc] init];
@@ -545,6 +550,20 @@ static void hotkey_pressed(int64_t tag)
                    charactersIgnoringModifiers:chars isARepeat:NO keyCode:(unsigned short)hk->keyCode];
         AGlobalMonitorsDeliver(e);
     }
+    AWindowsNeedUpdate();
+}
+
+/* The hotkey's Command, Option and Control keys were let go: a switcher
+ * that stays open while they are held (AltTab) learns it from its event
+ * tap (CGServices.m; freemac 1.299). */
+static void hotkey_released(int64_t tag)
+{
+    ACarbonHotKey *hk = hotkeys[@(tag)];
+    if (getenv("FERRY_HOTKEY_TRACE"))
+        fprintf(stderr, "hotkey %lld released (%s)\n", (long long)tag, hk ? "known" : "unknown");
+    if (!hk)
+        return;
+    ACGEventTapsModifiersReleased((CGEventFlags)flags_for(hk->modifiers));
     AWindowsNeedUpdate();
 }
 
@@ -566,6 +585,7 @@ OSStatus RegisterEventHotKey(UInt32 keyCode, UInt32 modifiers, EventHotKeyID hot
     hk->tag = next_tag++;
     int key = linux_key_for(keyCode);
     NSString *socket = AWayfireAvailable() ? AWayfireHotkeySocket(hotkey_pressed) : nil;
+    AWayfireSetHotkeyReleaseHandler(hotkey_released);
     if (!socket) {
         hotkeys_unavailable();
     } else if (key < 0) {
@@ -579,6 +599,9 @@ OSStatus RegisterEventHotKey(UInt32 keyCode, UInt32 modifiers, EventHotKeyID hot
             @"tag" : @(hk->tag),
         });
         NSString *error = AWayfireError(reply);
+        if (getenv("FERRY_HOTKEY_TRACE"))
+            fprintf(stderr, "hotkey %lld: key %u (linux %d) mods 0x%x -> %s\n", (long long)hk->tag,
+                    (unsigned)keyCode, key, (unsigned)modifiers, error ? error.UTF8String : "ok");
         if ([error isEqual:@"taken"]) {
             [hk release];
             return eventHotKeyExistsErr;
@@ -2074,6 +2097,21 @@ typedef void (*FerryAXObserverInfoCallback)(id observer, id element, CFStringRef
 static AAXObserver **live_observers;
 static size_t live_count, live_room;
 static NSTimer *observer_timer;
+/* Observers are made, given notifications and dropped on any thread (AltTab
+ * does it on threads of its own, an app at a time); their lists are kept
+ * under this lock, and callbacks are made outside it (freemac 1.299). */
+static pthread_mutex_t observer_mutex;
+static pthread_once_t observer_mutex_once = PTHREAD_ONCE_INIT;
+static void make_observer_mutex(void)
+{
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&observer_mutex, &a);
+    pthread_mutexattr_destroy(&a);
+}
+static void observers_lock(void) { pthread_once(&observer_mutex_once, make_observer_mutex); pthread_mutex_lock(&observer_mutex); }
+static void observers_unlock(void) { pthread_mutex_unlock(&observer_mutex); }
 
 static BOOL is_live(AAXObserver *o)
 {
@@ -2106,7 +2144,9 @@ static void set_live(AAXObserver *o, BOOL on)
 - (CFTypeID)_ferryCFTypeID { return (CFTypeID)[AAXObserver class]; }
 - (void)dealloc
 {
+    observers_lock();
     set_live(self, NO);
+    observers_unlock();
     [registrations release];
     [last release];
     if (source) {
@@ -2191,7 +2231,10 @@ static NSDictionary *app_windows(AAXObserver *o, NSArray *windows, NSDictionary 
 static void deliver(AAXObserver *o, AAXElement *target, NSString *notification)
 {
     /* copied, as a callback may remove registrations */
-    for (AAXRegistration *r in [[o->registrations copy] autorelease]) {
+    observers_lock();
+    NSArray *registered = [[o->registrations copy] autorelease];
+    observers_unlock();
+    for (AAXRegistration *r in registered) {
         if (![r->notification isEqual:notification])
             continue;
         AAXElement *on = r->element;
@@ -2206,7 +2249,10 @@ static void deliver(AAXObserver *o, AAXElement *target, NSString *notification)
     }
 }
 
-static void look(AAXObserver *o, NSArray *windows, NSDictionary *pids, int64_t focus)
+/* What changed for the observer's app since its last look, as
+ * [element, notification] pairs to deliver; the look is kept. Called under
+ * observers_lock(). */
+static NSArray *look(AAXObserver *o, NSArray *windows, NSDictionary *pids, int64_t focus)
 {
     NSDictionary *now = app_windows(o, windows, pids);
     BOOL mine = [pids[@(focus)] intValue] == o->pid;
@@ -2216,48 +2262,43 @@ static void look(AAXObserver *o, NSArray *windows, NSDictionary *pids, int64_t f
         o->last = [now retain];
         o->last_focus = my_focus;
         o->was_frontmost = mine;
-        return;
+        return @[];
     }
+    NSMutableArray *out = [NSMutableArray array];
     NSDictionary *before = o->last;
-    [o retain];
-    AAXElement *app = new_element(AX_APPLICATION, o->pid, nil, 0);
+    AAXElement *app = [new_element(AX_APPLICATION, o->pid, nil, 0) autorelease];
     for (NSNumber *view in now) {
         NSDictionary *n = now[view], *b = before[view];
-        AAXElement *w = new_element(AX_WINDOW, o->pid, nil, [view longLongValue]);
+        AAXElement *w = [new_element(AX_WINDOW, o->pid, nil, [view longLongValue]) autorelease];
         if (!b)
-            deliver(o, w, @"AXWindowCreated");
+            [out addObject:@[ w, @"AXWindowCreated" ]];
         else {
             if (![n[@"origin"] isEqual:b[@"origin"]])
-                deliver(o, w, @"AXWindowMoved");
+                [out addObject:@[ w, @"AXWindowMoved" ]];
             if (![n[@"size"] isEqual:b[@"size"]])
-                deliver(o, w, @"AXWindowResized");
+                [out addObject:@[ w, @"AXWindowResized" ]];
             if (![n[@"title"] isEqual:b[@"title"]])
-                deliver(o, w, @"AXTitleChanged");
+                [out addObject:@[ w, @"AXTitleChanged" ]];
             if ([n[@"minimized"] boolValue] != [b[@"minimized"] boolValue])
-                deliver(o, w, [n[@"minimized"] boolValue] ? @"AXWindowMiniaturized" : @"AXWindowDeminiaturized");
+                [out addObject:@[ w, [n[@"minimized"] boolValue] ? @"AXWindowMiniaturized" : @"AXWindowDeminiaturized" ]];
         }
-        [w release];
     }
     for (NSNumber *view in before)
-        if (!now[view]) {
-            AAXElement *w = new_element(AX_WINDOW, o->pid, nil, [view longLongValue]);
-            deliver(o, w, @"AXUIElementDestroyed");
-            [w release];
-        }
+        if (!now[view])
+            [out addObject:@[ [new_element(AX_WINDOW, o->pid, nil, [view longLongValue]) autorelease],
+                              @"AXUIElementDestroyed" ]];
     if (my_focus && my_focus != o->last_focus) {
-        AAXElement *w = new_element(AX_WINDOW, o->pid, nil, my_focus);
-        deliver(o, w, @"AXFocusedWindowChanged");
-        deliver(o, w, @"AXMainWindowChanged");
-        [w release];
+        AAXElement *w = [new_element(AX_WINDOW, o->pid, nil, my_focus) autorelease];
+        [out addObject:@[ w, @"AXFocusedWindowChanged" ]];
+        [out addObject:@[ w, @"AXMainWindowChanged" ]];
     }
     if (mine != o->was_frontmost)
-        deliver(o, app, mine ? @"AXApplicationActivated" : @"AXApplicationDeactivated");
-    [app release];
+        [out addObject:@[ app, mine ? @"AXApplicationActivated" : @"AXApplicationDeactivated" ]];
     [o->last release];
     o->last = [now retain];
     o->last_focus = my_focus;
     o->was_frontmost = mine;
-    [o release];
+    return out;
 }
 
 @interface AAXObserverTimer : NSObject
@@ -2273,14 +2314,18 @@ static void look(AAXObserver *o, NSArray *windows, NSDictionary *pids, int64_t f
         if (!windows || !pids)
             return;
         int64_t focus = focused_view();
-        /* a callback may make or drop observers, so each is looked up again */
-        size_t n = live_count;
-        AAXObserver **now = malloc((n ? n : 1) * sizeof *now);
-        memcpy(now, live_observers, n * sizeof *now);
-        for (size_t i = 0; i < n; i++)
-            if (is_live(now[i]))
-                look(now[i], windows, pids, focus);
-        free(now);
+        /* each observer's changes, found under the lock and delivered
+         * outside it, as a callback may make or drop observers */
+        NSMutableArray *observers = [NSMutableArray array], *changes = [NSMutableArray array];
+        observers_lock();
+        for (size_t i = 0; i < live_count; i++) {
+            [observers addObject:live_observers[i]];
+            [changes addObject:look(live_observers[i], windows, pids, focus)];
+        }
+        observers_unlock();
+        for (NSUInteger i = 0; i < [observers count]; i++)
+            for (NSArray *c in changes[i])
+                deliver(observers[i], c[0], c[1]);
     }
 }
 @end
@@ -2296,9 +2341,12 @@ AXError AXObserverAddNotification(AXObserverRef observer, AXUIElementRef element
     if (r)
         return r;
     AAXObserver *o = (AAXObserver *)observer;
+    observers_lock();
     for (AAXRegistration *x in o->registrations)
-        if ([x->element isEqual:(id)element] && [x->notification isEqual:(NSString *)notification])
+        if ([x->element isEqual:(id)element] && [x->notification isEqual:(NSString *)notification]) {
+            observers_unlock();
             return kAXErrorNotificationAlreadyRegistered;
+        }
     AAXRegistration *x = [[AAXRegistration alloc] init];
     x->element = [(id)element retain];
     x->notification = [(NSString *)notification copy];
@@ -2306,17 +2354,29 @@ AXError AXObserverAddNotification(AXObserverRef observer, AXUIElementRef element
     [o->registrations addObject:x];
     [x release];
     set_live(o, YES);
-    if (!o->looked && AWayfireAvailable()) {
+    BOOL first = !o->looked;
+    observers_unlock();
+    if (first && AWayfireAvailable()) {
         NSArray *windows = wayfire_windows();
         NSDictionary *pids = window_pids();
-        if (windows && pids)
-            look(o, windows, pids, focused_view());
+        int64_t focus = focused_view();
+        observers_lock();
+        if (windows && pids && !o->looked)
+            look(o, windows, pids, focus);    /* the first look only notes what there is */
+        observers_unlock();
     }
-    if (!observer_timer) {
-        observer_timer = [[NSTimer timerWithTimeInterval:0.25 target:[AAXObserverTimer class]
-                                                selector:@selector(fire:) userInfo:nil repeats:YES] retain];
-        [[NSRunLoop mainRunLoop] addTimer:observer_timer forMode:NSRunLoopCommonModes];
-    }
+    static dispatch_once_t timer_once;
+    dispatch_once(&timer_once, ^{
+        void (^start)(void) = ^{
+            observer_timer = [[NSTimer timerWithTimeInterval:0.25 target:[AAXObserverTimer class]
+                                                    selector:@selector(fire:) userInfo:nil repeats:YES] retain];
+            [[NSRunLoop mainRunLoop] addTimer:observer_timer forMode:NSRunLoopCommonModes];
+        };
+        if (pthread_main_np())
+            start();
+        else
+            dispatch_async(dispatch_get_main_queue(), start);
+    });
     return kAXErrorSuccess;
 }
 
@@ -2325,15 +2385,18 @@ AXError AXObserverRemoveNotification(AXObserverRef observer, AXUIElementRef elem
     if (![(id)observer isKindOfClass:[AAXObserver class]])
         return kAXErrorInvalidUIElementObserver;
     AAXObserver *o = (AAXObserver *)observer;
+    observers_lock();
     for (NSUInteger i = 0; i < [o->registrations count]; i++) {
         AAXRegistration *x = o->registrations[i];
         if ([x->element isEqual:(id)element] && [x->notification isEqual:(NSString *)notification]) {
             [o->registrations removeObjectAtIndex:i];
             if (![o->registrations count])
                 set_live(o, NO);
+            observers_unlock();
             return kAXErrorSuccess;
         }
     }
+    observers_unlock();
     return kAXErrorNotificationNotRegistered;
 }
 

@@ -404,6 +404,35 @@ void opj_stream_set_user_data(opj_stream_t *stream, void *data, void (*free_data
 void opj_stream_set_user_data_length(opj_stream_t *stream, uint64_t length);
 void opj_stream_destroy(opj_stream_t *stream);
 
+/* HEIF pictures (.heic, .avif), as apps built for a Mac now ship their
+ * pictures (AltTab), read by libheif's published API: a context reads the
+ * file from memory and decodes its primary image as interleaved RGB or RGBA
+ * (CGImage.m). libheif reads HEVC pictures with its libde265 plugin. */
+struct heif_context;
+struct heif_image_handle;
+struct heif_image;
+struct heif_error {
+    int code, subcode;
+    const char *message;
+};
+enum { heif_colorspace_RGB = 1, heif_chroma_interleaved_RGB = 10, heif_chroma_interleaved_RGBA = 11,
+       heif_channel_interleaved = 10 };
+/* weakly: NULL when libheif isn't installed */
+struct heif_context *heif_context_alloc(void) __attribute__((weak_import));
+struct heif_error heif_init(void *params) __attribute__((weak_import));
+void heif_context_free(struct heif_context *ctx);
+struct heif_error heif_context_read_from_memory_without_copy(struct heif_context *ctx, const void *mem, size_t size,
+                                                             const void *options);
+struct heif_error heif_context_get_primary_image_handle(struct heif_context *ctx, struct heif_image_handle **handle);
+int heif_image_handle_has_alpha_channel(const struct heif_image_handle *handle);
+void heif_image_handle_release(const struct heif_image_handle *handle);
+struct heif_error heif_decode_image(const struct heif_image_handle *handle, struct heif_image **image, int colorspace,
+                                    int chroma, const void *options);
+int heif_image_get_width(const struct heif_image *image, int channel);
+int heif_image_get_height(const struct heif_image *image, int channel);
+const uint8_t *heif_image_get_plane_readonly(const struct heif_image *image, int channel, int *stride);
+void heif_image_release(const struct heif_image *image);
+
 /* Shadows (CGContext.m): what a call draws is gathered in a group, whose
  * pixels are blurred into the shadow, and inline images in text, which
  * take the room of a shape in Pango's layout (CoreText.m). */

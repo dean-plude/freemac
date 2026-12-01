@@ -169,13 +169,32 @@ class strata_window_places
         std::rename(tmp.c_str(), path.c_str());
     }
 
-    /* Only ordinary app windows: not dialogs, and not windows that are
-     * filling the screen or tiled to one side. */
+    /* A window the app keeps at one size (a switcher, a panel, an About
+     * box): its size is the app's, not one to note or give back. */
+    static bool fixed_size(wayfire_toplevel_view view)
+    {
+        auto surface = view->get_wlr_surface();
+        auto xdg     = surface ? wlr_xdg_surface_try_from_wlr_surface(surface) : nullptr;
+        if (!xdg || (xdg->role != WLR_XDG_SURFACE_ROLE_TOPLEVEL) || !xdg->toplevel)
+        {
+            return false;
+        }
+
+        auto& s = xdg->toplevel->current;
+        return (s.max_width > 0) && (s.max_height > 0) && (s.min_width == s.max_width) &&
+               (s.min_height == s.max_height);
+    }
+
+    /* Only ordinary app windows: not dialogs, not windows of one fixed
+     * size, and not windows that are filling the screen or tiled to one
+     * side. (freemac 1.299: AltTab's switcher, a panel of its own size,
+     * came back as wide as the app's first window and off centre.) */
     static wayfire_toplevel_view ordinary(wayfire_view view)
     {
         auto toplevel = wf::toplevel_cast(view);
         if (!toplevel || toplevel->parent || !toplevel->get_output() ||
-            (toplevel->role != wf::VIEW_ROLE_TOPLEVEL) || toplevel->get_app_id().empty())
+            (toplevel->role != wf::VIEW_ROLE_TOPLEVEL) || toplevel->get_app_id().empty() ||
+            fixed_size(toplevel))
         {
             return nullptr;
         }

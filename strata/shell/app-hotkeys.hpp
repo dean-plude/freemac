@@ -14,15 +14,22 @@
  *   strata/hotkeys/unregister {"id": ID}
  *   strata/hotkeys/clear {"socket": PATH}     every hotkey sent to PATH
  *
- * When the combination is pressed, the key goes no further and Strata sends
- * one datagram, {"event": "hotkey", "tag": N, "id": ID}, to the app's socket.
+ * When the combination is pressed, the key goes no further, not even to
+ * freemac's own shortcut for the same keys (an app's hotkey wins, as on a
+ * Mac: AltTab's Option+Tab over freemac's Alt+Tab switcher, freemac 1.299),
+ * and Strata sends one datagram, {"event": "hotkey", "tag": N, "id": ID}, to the app's socket.
+ * Once the combination's Command, Option and Control keys are all let go,
+ * it sends {"event": "hotkey-released", "tag": N, "id": ID} (freemac 1.299):
+ * a switcher such as AltTab, held open while Option stays down, picks the
+ * window when it is let go. That says only when the app's own combination
+ * ends, nothing of other keys.
  * Only the registered combinations are ever sent, never other keys, and
  * each needs Command, Option or Control (or is a function key), so no app
  * can collect what is typed by registering plain letters. The socket must
  * be one of the user's own, in $XDG_RUNTIME_DIR/ferry/ and named
  * hotkeys-..., so the datagrams can't be aimed at anything else. When the
  * app has gone (its socket refuses the datagram), its hotkeys are dropped
- * and the key goes on to the focused window as if none were registered.
+ * (and a new one may take their keys) and the key goes on to the focused window as if none were registered.
  *
  * This Wayfire's IPC has no way for a plugin to send an event to the client
  * that asked (later Wayfire versions add command/register-binding), hence
@@ -34,6 +41,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,6 +57,8 @@
 #include <wayfire/config/option.hpp>
 #include <wayfire/config/types.hpp>
 #include <wayfire/core.hpp>
+#include <wayfire/seat.hpp>
+#include <wayfire/signal-definitions.hpp>
 #include <wayfire/plugins/ipc/ipc-method-repository.hpp>
 #include <wayfire/util.hpp>
 
@@ -58,15 +68,23 @@ class strata_app_hotkeys
     {
         std::string socket;
         int64_t tag;
-        std::shared_ptr<wf::config::option_t<wf::keybinding_t>> option;
-        std::unique_ptr<wf::key_callback> callback;
+        wf::keybinding_t binding;
     };
 
     std::map<int64_t, hotkey> hotkeys;
     int64_t next_id = 1;
     int sender = -1;
-    std::vector<std::string> gone;
-    wf::wl_idle_call drop_later;
+
+    /* the hotkey whose modifiers are still held down, if any */
+    int64_t held_id = 0;
+    std::string held_socket;
+    int64_t held_tag = 0;
+    uint32_t held_mods = 0;
+    wf::wl_idle_call check_held;
+
+    /* keys whose press went to an app as its hotkey: their release goes
+     * there too, not to the focused window */
+    std::set<uint32_t> swallowed;
 
     static constexpr size_t most_per_app = 100;
 
@@ -94,30 +112,150 @@ class strata_app_hotkeys
         return lstat(path.c_str(), &st) == 0 && S_ISSOCK(st.st_mode) && st.st_uid == getuid();
     }
 
+    /* Whether an app still listens on PATH: a datagram socket nobody
+     * reads refuses the connection. */
+    static bool alive(const std::string& path)
+    {
+        int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+        if (fd < 0)
+        {
+            return true;
+        }
+
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        strncpy(addr.sun_path, path.c_str(), sizeof(addr.sun_path) - 1);
+        bool ok = connect(fd, (sockaddr*)&addr, sizeof(addr)) == 0;
+        close(fd);
+        return ok;
+    }
+
     static bool function_key(uint32_t key)
     {
         return (key >= KEY_F1 && key <= KEY_F10) || key == KEY_F11 || key == KEY_F12 ||
                (key >= KEY_F13 && key <= KEY_F24);
     }
 
-    bool deliver(int64_t id, const hotkey& h)
+    bool send(const std::string& path, const nlohmann::json& what)
     {
         if (sender < 0)
         {
             sender = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
         }
 
-        if ((sender < 0) || !allowed_socket(h.socket))
+        if ((sender < 0) || !allowed_socket(path))
         {
             return false;
         }
 
         sockaddr_un addr{};
         addr.sun_family = AF_UNIX;
-        strncpy(addr.sun_path, h.socket.c_str(), sizeof(addr.sun_path) - 1);
-        std::string message = nlohmann::json{{"event", "hotkey"}, {"tag", h.tag}, {"id", id}}.dump();
+        strncpy(addr.sun_path, path.c_str(), sizeof(addr.sun_path) - 1);
+        std::string message = what.dump();
         return sendto(sender, message.data(), message.size(), MSG_DONTWAIT | MSG_NOSIGNAL,
             (sockaddr*)&addr, sizeof(addr)) == (ssize_t)message.size();
+    }
+
+    static constexpr uint32_t holding_mods =
+        wf::KEYBOARD_MODIFIER_LOGO | wf::KEYBOARD_MODIFIER_ALT | wf::KEYBOARD_MODIFIER_CTRL;
+
+    void release_held()
+    {
+        if (held_id)
+        {
+            send(held_socket, {{"event", "hotkey-released"}, {"tag", held_tag}, {"id", held_id}});
+        }
+
+        held_id = 0;
+        held_socket.clear();
+    }
+
+    static constexpr uint32_t binding_mods = wf::KEYBOARD_MODIFIER_LOGO | wf::KEYBOARD_MODIFIER_ALT |
+        wf::KEYBOARD_MODIFIER_CTRL | wf::KEYBOARD_MODIFIER_SHIFT;
+
+    /* Every key is seen here first, before freemac's own shortcuts and the
+     * focused window: an app's hotkey wins over a shortcut of the desktop's
+     * with the same keys (AltTab's Option+Tab over freemac's Alt+Tab
+     * switcher, freemac 1.299), as an app's does on a Mac. */
+    wf::signal::connection_t<wf::input_event_signal<wlr_keyboard_key_event>> on_key =
+        [=] (wf::input_event_signal<wlr_keyboard_key_event> *ev)
+    {
+        uint32_t key = ev->event->keycode;
+        if (ev->event->state == WL_KEYBOARD_KEY_STATE_PRESSED)
+        {
+            if (hotkeys.empty())
+            {
+                return;
+            }
+
+            wf::keybinding_t pressed{wf::get_core().seat->get_keyboard_modifiers() & binding_mods, key};
+            for (auto& [id, h] : hotkeys)
+            {
+                if (!(h.binding == pressed))
+                {
+                    continue;
+                }
+                if (deliver(id, h))
+                {
+                    hold(id, h);
+                    swallowed.insert(key);
+                    ev->mode = wf::input_event_processing_mode_t::IGNORE;
+                } else
+                {
+                    /* The app has gone: forget its hotkeys, and let this
+                     * key through. */
+                    std::string gone = h.socket;
+                    drop_socket(gone);
+                }
+
+                return;
+            }
+
+            return;
+        }
+
+        if (swallowed.erase(key))
+        {
+            ev->mode = wf::input_event_processing_mode_t::IGNORE;
+        }
+
+        if (!held_id)
+        {
+            return;
+        }
+
+        /* After a key is let go the keyboard's modifiers are up to date. */
+        check_held.run_once([this] ()
+        {
+            if (held_id && !(wf::get_core().seat->get_keyboard_modifiers() & held_mods))
+            {
+                release_held();
+            }
+        });
+    };
+
+    void hold(int64_t id, const hotkey& h)
+    {
+        uint32_t mods = h.binding.get_modifiers() & holding_mods;
+        if (held_id && (held_id != id))
+        {
+            release_held();
+        }
+
+        if (!mods)
+        {
+            return;
+        }
+
+        held_id     = id;
+        held_socket = h.socket;
+        held_tag    = h.tag;
+        held_mods   = mods;
+    }
+
+    bool deliver(int64_t id, const hotkey& h)
+    {
+        return send(h.socket, {{"event", "hotkey"}, {"tag", h.tag}, {"id", id}});
     }
 
     void drop_socket(const std::string& socket)
@@ -126,7 +264,11 @@ class strata_app_hotkeys
         {
             if (it->second.socket == socket)
             {
-                wf::get_core().bindings->rem_binding(it->second.callback.get());
+                if (held_id == it->first)
+                {
+                    held_id = 0;
+                }
+
                 it = hotkeys.erase(it);
             } else
             {
@@ -136,6 +278,11 @@ class strata_app_hotkeys
     }
 
   public:
+    strata_app_hotkeys()
+    {
+        wf::get_core().connect(&on_key);
+    }
+
     ~strata_app_hotkeys()
     {
         if (sender >= 0)
@@ -201,10 +348,22 @@ class strata_app_hotkeys
         }
 
         wf::keybinding_t binding{mods, (uint32_t)key};
+        for (auto& [id, h] : hotkeys)
+        {
+            /* an app that quit without saying so leaves its hotkeys behind
+             * (AltTab started again finds its own) */
+            if ((h.binding == binding) && !alive(h.socket))
+            {
+                std::string dead = h.socket;
+                drop_socket(dead);
+                break;
+            }
+        }
+
         size_t mine = 0;
         for (auto& [id, h] : hotkeys)
         {
-            if (h.option->get_value() == binding)
+            if (h.binding == binding)
             {
                 return wf::ipc::json_error("taken");
             }
@@ -218,39 +377,7 @@ class strata_app_hotkeys
         }
 
         int64_t id = next_id++;
-        hotkey h;
-        h.socket   = socket;
-        h.tag      = data["tag"];
-        h.option   = std::make_shared<wf::config::option_t<wf::keybinding_t>>("strata-app-hotkey", binding);
-        h.callback = std::make_unique<wf::key_callback>([this, id] (const wf::keybinding_t&)
-        {
-            auto it = hotkeys.find(id);
-            if (it == hotkeys.end())
-            {
-                return false;
-            }
-
-            if (deliver(id, it->second))
-            {
-                return true;
-            }
-
-            /* The app has gone: forget its hotkeys once the key is handled,
-             * and let this key through. */
-            gone.push_back(it->second.socket);
-            drop_later.run_once([this] ()
-            {
-                for (auto& s : gone)
-                {
-                    drop_socket(s);
-                }
-
-                gone.clear();
-            });
-            return false;
-        });
-        wf::get_core().bindings->add_key(h.option, h.callback.get());
-        hotkeys.emplace(id, std::move(h));
+        hotkeys.emplace(id, hotkey{socket, data["tag"].get<int64_t>(), binding});
         auto out = wf::ipc::json_ok();
         out["id"] = id;
         return out;
@@ -265,7 +392,11 @@ class strata_app_hotkeys
             return wf::ipc::json_error("no such hotkey");
         }
 
-        wf::get_core().bindings->rem_binding(it->second.callback.get());
+        if (held_id == it->first)
+        {
+            held_id = 0;
+        }
+
         hotkeys.erase(it);
         return wf::ipc::json_ok();
     }

@@ -1,0 +1,9 @@
+open -W -a Hello --args one two: exit 0, the app got: [one two]
+open -W -a hello.app note.txt: exit 0, the app got: [note.txt]
+open -W -b org.freemac.test.hello: exit 0, the app got: []
+open -W -n PATH: exit 0, the app got: []
+open -a Missing: exit 1, the app got: (not started)
+open -b org.example.missing: exit 1, the app got: (not started)
+open /no/such/file: exit 1, the app got: (not started)
+open with nothing: exit 1, the app got: (not started)
+exit=0

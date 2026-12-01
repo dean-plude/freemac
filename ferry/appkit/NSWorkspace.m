@@ -166,30 +166,92 @@ static NSString *file_address(NSString *path)
 
 /* ---- icons ---------------------------------------------------------------------------- */
 
+/* GTK's icon themes are not safe to use from two threads at once, and Mac
+ * apps ask for icons from threads of their own (AltTab loads every app's
+ * on one): every look-up in a theme is made under this lock, and off the
+ * main thread in a theme of its own, which GTK's own widgets don't share
+ * (freemac 1.299). */
+static pthread_mutex_t icon_mutex;
+static pthread_once_t icon_mutex_once = PTHREAD_ONCE_INIT;
+static void make_icon_mutex(void)
+{
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&icon_mutex, &a);
+    pthread_mutexattr_destroy(&a);
+}
+void AIconThemeLock(void)
+{
+    pthread_once(&icon_mutex_once, make_icon_mutex);
+    pthread_mutex_lock(&icon_mutex);
+}
+void AIconThemeUnlock(void) { pthread_mutex_unlock(&icon_mutex); }
+
+/* The icon theme the person's GTK settings name, as GTK reads it: their
+ * own settings.ini, then the system's; Adwaita where neither names one. */
+static NSString *settings_icon_theme(void)
+{
+    NSString *config = [[[NSProcessInfo processInfo] environment] objectForKey:@"XDG_CONFIG_HOME"];
+    if (![config length])
+        config = [NSHomeDirectory() stringByAppendingPathComponent:@".config"];
+    for (NSString *file in @[ [config stringByAppendingPathComponent:@"gtk-3.0/settings.ini"], @"/etc/gtk-3.0/settings.ini" ]) {
+        NSString *text = [NSString stringWithContentsOfFile:file encoding:NSUTF8StringEncoding error:NULL];
+        for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+            NSRange eq = [line rangeOfString:@"="];
+            if (eq.location == NSNotFound)
+                continue;
+            NSCharacterSet *space = [NSCharacterSet whitespaceCharacterSet];
+            NSString *key = [[line substringToIndex:eq.location] stringByTrimmingCharactersInSet:space];
+            NSString *value = [[line substringFromIndex:NSMaxRange(eq)] stringByTrimmingCharactersInSet:space];
+            if ([key isEqualToString:@"gtk-icon-theme-name"] && [value length])
+                return value;
+        }
+    }
+    return @"Adwaita";
+}
+
+/* The icon theme to look in from this thread; called under the lock. */
+static GtkIconTheme *icon_theme(void)
+{
+    static GtkIconTheme *main_theme, *other;
+    if (!ADisplayAvailable()) {
+        if (!other && (other = gtk_icon_theme_new()))
+            gtk_icon_theme_set_custom_theme(other, "Adwaita");
+        return other;
+    }
+    if (pthread_main_np()) {
+        if (!main_theme)
+            main_theme = gtk_icon_theme_get_default();
+        return main_theme;
+    }
+    if (!other && (other = gtk_icon_theme_new()))
+        gtk_icon_theme_set_custom_theme(other, [settings_icon_theme() UTF8String]);
+    return other;
+}
+
 /* The desktop's icon theme's icon for the first of these names it has, at
  * 32 points from a 64-pixel picture; nil where it has none of them. The
  * Adwaita theme stands in without a display. */
-NSImage *AThemeIcon(NSArray *names)
+NSImage *AThemeIcon(NSArray *names) { return AThemeIconSized(names, 64); }
+
+/* The same, drawn from a picture of this many pixels: an app's icon shown
+ * large (AltTab's switcher) stays sharp (1.299). */
+NSImage *AThemeIconSized(NSArray *names, int pixels)
 {
-    static GtkIconTheme *theme;
-    if (!theme) {
-        if (ADisplayAvailable()) {
-            theme = gtk_icon_theme_get_default();
-        } else {
-            theme = gtk_icon_theme_new();
-            if (theme)
-                gtk_icon_theme_set_custom_theme(theme, "Adwaita");
+    for (NSString *name in names) {
+        AIconThemeLock();
+        GtkIconTheme *theme = icon_theme();
+        GdkPixbuf *pixbuf = NULL;
+        if (theme && gtk_icon_theme_has_icon(theme, [name UTF8String])) {
+            GError *error = NULL;
+            pixbuf = gtk_icon_theme_load_icon(theme, [name UTF8String], pixels, GTK_ICON_LOOKUP_FORCE_SIZE, &error);
+            if (error)
+                g_error_free(error);
         }
+        AIconThemeUnlock();
         if (!theme)
             return nil;
-    }
-    for (NSString *name in names) {
-        if (!gtk_icon_theme_has_icon(theme, [name UTF8String]))
-            continue;
-        GError *error = NULL;
-        GdkPixbuf *pixbuf = gtk_icon_theme_load_icon(theme, [name UTF8String], 64, GTK_ICON_LOOKUP_FORCE_SIZE, &error);
-        if (error)
-            g_error_free(error);
         if (!pixbuf)
             continue;
         char *buffer = NULL;
@@ -339,6 +401,7 @@ static NSString *uti_for_extension(NSString *ext)
 }
 
 BOOL FerryOpenAccessibilitySettings(void);   /* Carbon.m */
+BOOL ACaptureOpenSettings(NSString *kind);    /* ACapture.m */
 
 - (BOOL)openURL:(NSURL *)url
 {
@@ -349,6 +412,15 @@ BOOL FerryOpenAccessibilitySettings(void);   /* Carbon.m */
     if ([[url scheme] caseInsensitiveCompare:@"x-apple.systempreferences"] == NSOrderedSame &&
         [[url absoluteString] rangeOfString:@"Privacy_Accessibility"].location != NSNotFound)
         return FerryOpenAccessibilitySettings();
+    /* its Screen Recording, Microphone and Camera panes (AltTab's
+     * permissions window; freemac 1.299) */
+    if ([[url scheme] caseInsensitiveCompare:@"x-apple.systempreferences"] == NSOrderedSame) {
+        NSString *u = [url absoluteString];
+        for (NSArray *pane in @[ @[ @"Privacy_ScreenCapture", @"screen-recording" ],
+                                 @[ @"Privacy_Microphone", @"microphone" ], @[ @"Privacy_Camera", @"camera" ] ])
+            if ([u rangeOfString:pane[0]].location != NSNotFound)
+                return ACaptureOpenSettings(pane[1]);
+    }
     /* an app's folder: the Mac app in it is started under Ferry, as the
      * Finder would start it (Sparkle relaunching an app it has just
      * updated; freemac 1.289) */

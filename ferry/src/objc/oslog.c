@@ -366,13 +366,51 @@ static void mac_os_log_internal(void *dso, struct os_log_s *log, uint8_t type, c
     va_end(ap);
 }
 
+/* The older questions of os/trace.h and os/log.h: whether debug and info
+ * messages are kept, as os_log_type_enabled answers (freemac 1.299, AltTab's
+ * crash reporter asks). */
+static bool mac_os_trace_debug_enabled(void)
+{
+    return getenv("OS_LOG_DEBUG") != NULL;
+}
+static bool mac_os_trace_info_enabled(void)
+{
+    return true;
+}
+static bool mac_os_trace_type_enabled(uint8_t type)
+{
+    return mac_os_log_type_enabled(&_os_log_default, type);
+}
+static bool mac_os_log_debug_enabled(struct os_log_s *log)
+{
+    return mac_os_log_type_enabled(log, TYPE_DEBUG);
+}
+static bool mac_os_log_info_enabled(struct os_log_s *log)
+{
+    return mac_os_log_type_enabled(log, TYPE_INFO);
+}
+
+/* What os_trace's macros call: the older activity tracing, kept nowhere
+ * (freemac 1.299). */
+static void mac_os_trace_with_buffer(void *dso, const char *format, uint8_t type, const void *buf, size_t size,
+                                     const void *pubdata)
+{
+    (void)dso, (void)format, (void)type, (void)buf, (void)size, (void)pubdata;
+}
+
 const struct ferry_symbol ferry_oslog_symbols[] = {
     {"os_log_create", mac_os_log_create},
     {"os_log_type_enabled", mac_os_log_type_enabled},
+    {"os_log_debug_enabled", mac_os_log_debug_enabled},
+    {"os_log_info_enabled", mac_os_log_info_enabled},
+    {"os_trace_debug_enabled", mac_os_trace_debug_enabled},
+    {"os_trace_info_enabled", mac_os_trace_info_enabled},
+    {"os_trace_type_enabled", mac_os_trace_type_enabled},
     {"ferry_os_log", mac_ferry_os_log},
     {"ferry_os_logv", mac_ferry_os_logv},
     {"ferry_os_log_message", mac_ferry_os_log_message},
     {"_os_log_impl", mac_os_log_impl},
+    {"_os_trace_with_buffer", mac_os_trace_with_buffer},
     {"_os_log_create", mac_os_log_create_dso},
     {"_os_log_internal", mac_os_log_internal},
     {"_os_log_error_impl", mac_os_log_impl},

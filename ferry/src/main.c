@@ -18,7 +18,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.119.0"
+#define FERRY_VERSION "0.120.0"
 
 static void usage(FILE *out)
 {
@@ -181,6 +181,9 @@ int main(int argc, char **argv, char **envp)
             for (const char *const *p = ferry_host_names; *p; p++)
                 printf("_%s\n", *p);
             return 0;
+        } else if (!strcmp(argv[i], "--open")) {
+            /* the Mac's open, which this system lacks (open.c) */
+            return ferry_open(argc - i - 1, argv + i + 1);
         } else if (!strcmp(argv[i], "--ditto")) {
             /* the Mac's ditto, which this system lacks (ditto.c) */
             return ferry_ditto(argc - i - 1, argv + i + 1);

@@ -49,12 +49,14 @@ static const char *const image_libraries[] = {"libgdk_pixbuf-2.0.so.0"};
 static const char *const pdf_libraries[] = {"libpoppler-glib.so.8"};
 static const char *const gio_libraries[] = {"libgio-2.0.so.0"};
 static const char *const jpeg2000_libraries[] = {"libopenjp2.so.7"};
+static const char *const heif_libraries[] = {"libheif.so.1"};
 static struct group drawing = {"drawing", drawing_libraries, 8, {0}, 0, 0};
 static struct group windows = {"windows", window_libraries, 2, {0}, 0, 0};
 static struct group images = {"reading image files", image_libraries, 1, {0}, 0, 1};
 static struct group pdf = {"reading PDF files", pdf_libraries, 1, {0}, 0, 1};
 static struct group gio = {"menu bar items and file icons", gio_libraries, 1, {0}, 0, 1};
 static struct group jpeg2000 = {"reading JPEG 2000 pictures", jpeg2000_libraries, 1, {0}, 0, 1};
+static struct group heif = {"reading HEIF pictures", heif_libraries, 1, {0}, 0, 1};
 
 static void open_group(struct group *g)
 {
@@ -78,6 +80,7 @@ void *ferry_host_lookup(const char *name)
     struct group *g = !strncmp(name, "gdk_pixbuf_", 11)                  ? &images
                       : !strncmp(name, "poppler_", 8)                   ? &pdf
                       : !strncmp(name, "opj_", 4)                       ? &jpeg2000
+                      : !strncmp(name, "heif_", 5)                      ? &heif
                       : !strncmp(name, "g_bus_", 6) || !strncmp(name, "g_dbus_", 7) ||
                               !strncmp(name, "g_content_type_", 15) || !strncmp(name, "g_themed_icon_", 14) ||
                               !strncmp(name, "g_menu_", 7) || !strncmp(name, "g_simple_action", 15) ||

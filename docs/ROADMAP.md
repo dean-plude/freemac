@@ -1183,6 +1183,24 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.299 "AltTab" (done)
+
+Ferry 0.120.0: AltTab 11.7.1, the window switcher written in Swift, runs from its official download. It is the first app that lists and switches other apps' windows. Holding Option and pressing Tab shows its switcher, a rounded panel in the middle of the screen with a tile for each open window and its app's icon; Tab moves along, and letting go of Option brings that window to the front. On first start AltTab asks for Accessibility and Screen Recording permission, as on a Mac.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The window server's private calls AltTab makes to list every window and bring one forward (SkyLight's CGS and SLS names), from the public window list and freemac's Wayfire | Ferry (AppKitAltTab.m) | done |
+| 2 | Global hotkeys that say when their key is let go, and the modifier keys' state, so Option+Tab works as on a Mac; Strata passes on the release of a held hotkey | Ferry (Carbon.m, CGServices.m), Strata (app-hotkeys.hpp) | done |
+| 3 | Accessibility observers made safe on many threads at once (AltTab watches every app from its own queues; it crashed within seconds) | Ferry (Carbon.m) | done |
+| 4 | App icons loaded off the main thread no longer crash GTK; Linux apps' windows get their real icons, large and sharp, from their desktop files | Ferry (NSWorkspace.m, NSRunningApplication.m) | done |
+| 5 | The switcher looks right: a panel with no title bar has no frame from the desktop either, an image with cap insets stretches only its middle (the rounded background had drawn as an oval), a clear window shows nothing where it draws nothing, overlay scrollers show only when needed, and a fixed-size panel is centred where the app puts it | Ferry (NSWindow.m, NSImage.m, NSScrollView.m), Strata (window-places.hpp) | done |
+| 6 | `open`, the Mac's command for opening files, addresses and apps, for programs that start it (AltTab restarts itself with it) | Ferry (src/open.c) | done |
+| 7 | HEIF pictures (.heic) read through libheif; text encodings converted safely from many threads; more of Swift's Dispatch, CoreMedia, Auto Layout and stack views | Ferry | done |
+| 8 | The image ships xdg-desktop-portal-wlr for screen capture through the portal | Image | done |
+| 9 | Tests (HEIF, `open`, encodings on many threads, the switcher's drawing), notes, README row and screenshot | Tests, Docs | done |
+
+Not yet: AltTab shows each window's app icon, not a live picture of the window; and its own menus show in the menu bar while the switcher is up.
+
 ## 1.298 "Fewer helpers" (done)
 
 More memory free on a 4 GB PC when nothing is open. In a 4 GB test PC, 790 MB was in use with only the desktop showing, about 310 MB of it in sixteen small Python helpers that start with the session. Four of them have no window and only wait (the idle timers and keep-awake service, Logbook's tracker, the Applications folder watcher and the daily look for updates): they now share one process. Five others now leave at once when they have nothing to do. With the desktop showing and nothing open, the test PC now uses about 70 MB less, and nine helpers fewer run.

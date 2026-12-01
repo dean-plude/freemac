@@ -60,6 +60,13 @@ void ALayoutConstraintsIfNeeded(NSView *view);
 void ALayoutWindowIfNeeded(NSView *contentView);   /* constraints, then views marked as needing layout */
 BOOL AConstraintFittingSize(NSView *view, NSSize *size);
 BOOL AConstraintStretches(NSView *view, BOOL vertical, NSLayoutPriority priority);
+/* Sizes worked out once while a stack view measures (NSLayoutConstraint.m):
+ * AMeasureEnd with what AMeasureBegin answered. A kind is 1 or more. */
+typedef struct { BOOL began; double pull; BOOL pullVertical; } AMeasure;
+AMeasure AMeasureBegin(void);
+void AMeasureEnd(AMeasure m);
+BOOL AMeasureRecall(NSView *view, int kind, NSSize *size);
+void AMeasureRemember(NSView *view, int kind, NSSize size);
 void AConstraintsViewChanged(NSView *view);
 void AConstraintsViewJoinedWindow(NSView *view);
 void AConstraintsViewRemoved(NSView *view, NSView *oldSuperview);
@@ -74,6 +81,7 @@ void AViewDecodeConstraints(NSView *view, NSCoder *coder);
 BOOL ADisplayAvailable(void);
 /* the icon theme's icon for the first of the names it has (NSWorkspace.m) */
 NSImage *AThemeIcon(NSArray *names);
+NSImage *AThemeIconSized(NSArray *names, int pixels);
 /* YES for a view in a HUD panel, which a Mac draws dark (its controls light
  * on dark, as in its dark appearance); NSWindow.m. And the colour a light
  * control's text takes there: the usual label colours turn white. */
@@ -128,6 +136,13 @@ void ASetMouseLocation(NSPoint screenPoint, NSUInteger buttons);
  * event handed to the global monitors (the app's own hotkeys). */
 NSEvent *ALocalMonitorsFilter(NSEvent *event);
 void AGlobalMonitorsDeliver(NSEvent *event);
+/* event taps (CGServices.m): the app's own events, and its shortcuts' release */
+CGEventRef ACGEventTapsDeliver(CGEventRef event);
+BOOL ACGEventTapsWant(CGEventType type);
+void ACGEventTapsModifiersPressed(CGEventFlags pressed);
+void AIconThemeLock(void);
+void AIconThemeUnlock(void);
+void ACGEventTapsModifiersReleased(CGEventFlags released);
 
 /* ---- windows and views --------------------------------------------------------------- */
 

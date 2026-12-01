@@ -38,10 +38,20 @@ static struct {
     UConvCallback toUStop, fromUStop, fromUSubstitute;
 } icu;
 
+/* Loaded once; many threads convert text at the same time (AltTab does,
+ * on its dispatch queues), so no thread may see the table half filled. */
+static void load_icu_once(void *unused);
+
 static BOOL load_icu(void)
 {
-    if (icu.tried)
-        return icu.ok;
+    static dispatch_once_t once;
+    dispatch_once_f(&once, NULL, load_icu_once);
+    return icu.ok;
+}
+
+static void load_icu_once(void *unused)
+{
+    (void)unused;
     icu.tried = YES;
     const char *lib = "/usr/lib/libicucore.A.dylib";
 #define LOAD(field, name) *(void **)&icu.field = ferry_twin_symbol(lib, name)
@@ -58,7 +68,6 @@ static BOOL load_icu(void)
 #undef LOAD
     icu.ok = icu.open && icu.close && icu.toUChars && icu.fromUChars && icu.setToUCallBack && icu.setFromUCallBack &&
              icu.setSubstChars && icu.toUStop && icu.fromUStop && icu.fromUSubstitute;
-    return icu.ok;
 }
 
 /* ---- the table ----------------------------------------------------------------------- */
@@ -203,27 +212,33 @@ CFStringEncoding CFStringConvertNSStringEncodingToEncoding(unsigned long ns)
     return kCFStringEncodingInvalidId;
 }
 
-/* Whether the converter of an ICU encoding opens here (remembered). */
+/* Whether the converter of an ICU encoding opens here (remembered). The
+ * answer is worked out in full before it is kept, so a thread that asks
+ * while another is still finding out does its own check rather than read
+ * a half-made answer (before 1.299 it read "no", and MacRoman text made on
+ * two threads at once came back nil about half the time). */
 static BOOL available(const FEncoding *e)
 {
     if (!e)
         return NO;
     if (e->builtin)
         return YES;
-    static signed char known[N_ENCODINGS];
+    static _Atomic signed char known[N_ENCODINGS];
     size_t i = (size_t)(e - encodings);
-    if (!known[i]) {
-        known[i] = -1;
+    signed char k = known[i];
+    if (!k) {
+        k = -1;
         if (load_icu()) {
             UErrorCode err = 0;
             UConverter *c = icu.open(e->icu, &err);
             if (c && !U_FAILURE(err))
-                known[i] = 1;
+                k = 1;
             if (c)
                 icu.close(c);
         }
+        known[i] = k;
     }
-    return known[i] == 1;
+    return k == 1;
 }
 
 /* ---- converting ---------------------------------------------------------------------- */

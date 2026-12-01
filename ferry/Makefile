@@ -21,6 +21,8 @@ SRC += src/compression.c
 SRC += src/libc_apps.c
 # ditto, for Mac programs that start it (Sparkle unpacks updates with it; freemac 1.289)
 SRC += src/ditto.c
+# open, for Mac programs that start it (AltTab starts itself again with it; freemac 1.299)
+SRC += src/open.c
 # Mach ports and exception ports that fail as when exhausted, confstr and more, for Audacity (freemac 1.263)
 SRC += src/libc_audacity.c
 # NXArchInfo, Mach clocks, regex, syslog and more, for Blender
@@ -201,10 +203,10 @@ src/%.o: src/%.c src/ferry.h src/macho.h src/objc/objc-private.h
 # C++ programs (src/cxx.c): this system's libc++, opened when a program links it.
 src/cxx.o src/cxx_unwind.o src/cxx_threads.o src/lookup.o src/loader.o src/objc/exception.o: src/cxx.h
 
-# The Cairo, Pango, fontconfig, HarfBuzz, GTK, GdkPixbuf, Poppler and OpenJPEG calls Ferry's frameworks
+# The Cairo, Pango, fontconfig, HarfBuzz, GTK, GdkPixbuf, Poppler, OpenJPEG and libheif calls Ferry's frameworks
 # may make: exactly the ones graphics/host.h, appkit/gtk.h and appkit/APoppler.h declare.
 src/host_names.h: graphics/host.h appkit/gtk.h appkit/APoppler.h webkit/WKHost.h
-	cat $^ | grep -oE '\b((cairo|pango|g|hb|gtk|gdk|poppler|opj)_[a-z0-9_]+|Fc[A-Z][A-Za-z]+)\(' | tr -d '(' | sort -u | sed 's/.*/    "&",/' > $@
+	cat $^ | grep -oE '\b((cairo|pango|g|hb|gtk|gdk|poppler|opj|heif)_[a-z0-9_]+|Fc[A-Z][A-Za-z]+)\(' | tr -d '(' | sort -u | sed 's/.*/    "&",/' > $@
 
 src/host.o: src/host_names.h src/webkit_names.h src/jsc_names.h
 

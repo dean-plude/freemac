@@ -65,7 +65,7 @@ run_one() {
         foundation_url*)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        appkit_panes|appkit_tables|appkit_table_dragging|appkit_controls|appkit_binding_controls|appkit_array_controller|appkit_tree_controller|appkit_nib_controllers|appkit_binding_validation|appkit_pdfkit)
+        appkit_panes|appkit_tables|appkit_table_dragging|appkit_controls|appkit_binding_controls|appkit_array_controller|appkit_tree_controller|appkit_nib_controllers|appkit_binding_validation|appkit_pdfkit|appkit_heif|appkit_alttab_ui)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= FERRY_TEST_DATA="$here/appkit" env -u WAYLAND_DISPLAY -u DISPLAY \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
@@ -959,6 +959,30 @@ else
     echo "FAIL foundation_ditto (did not compile)"; sed 's/^/    /' "$build/foundation_ditto.cc.log"
     fail=$((fail + 1))
 fi
+# open as AltTab runs it (freemac 1.299): Ferry's stand-in starting a Mac
+# app by name, by identifier and by path, with files and arguments
+owork="$build/foundation_open"; rm -rf "$owork"; mkdir -p "$owork/home/Applications/Hello.app/Contents/MacOS"
+printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0"><dict>' \
+    '<key>CFBundleExecutable</key><string>Hello</string>' \
+    '<key>CFBundleIdentifier</key><string>org.freemac.test.hello</string>' '</dict></plist>' \
+    > "$owork/home/Applications/Hello.app/Contents/Info.plist"
+if "$top/sdk/ferry-cc" -O1 -o "$owork/home/Applications/Hello.app/Contents/MacOS/Hello" \
+        "$here/foundation/open_hello.c" 2> "$build/foundation_open.cc.log" &&
+    "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$owork/open" "$here/foundation/open.m" -framework Foundation \
+        2>> "$build/foundation_open.cc.log"; then
+    (cd "$owork/home" && timeout 60 "$top/ferry" "$owork/open" "$owork/home") \
+        > "$build/foundation_open.got" 2> "$build/foundation_open.err"
+    echo "exit=$?" >> "$build/foundation_open.got"
+    if diff -u "$here/foundation/open.out" "$build/foundation_open.got" > "$build/foundation_open.diff"; then
+        echo "ok   foundation_open"; pass=$((pass + 1))
+    else
+        echo "FAIL foundation_open"; sed 's/^/    /' "$build/foundation_open.diff"
+        sed 's/^/    stderr: /' "$build/foundation_open.err"; fail=$((fail + 1))
+    fi
+else
+    echo "FAIL foundation_open (did not compile)"; sed 's/^/    /' "$build/foundation_open.cc.log"
+    fail=$((fail + 1))
+fi
 # An app's check of its own signature, from inside its bundle.
 app="$build/SelfCheck.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
@@ -1088,6 +1112,11 @@ if python3 -I "$top/sdk/ferry-ibtool" --compile "$build/polish/Polish.nib" "$her
 else
     echo "FAIL appkit_polish (ferry-ibtool)"; sed 's/^/    /' "$build/polish/ibtool.log"; fail=$((fail + 1))
 fi
+# HEIF pictures (freemac 1.299): AltTab's .heic pictures, read by libheif.
+run_one appkit_heif "$here/appkit/heif.m" "$here/appkit/heif.out" -fobjc-arc -framework Cocoa
+# AltTab's switcher (freemac 1.299): a rounded box drawn with cap insets, an
+# overlay scroller that shows only when needed, a clear panel.
+run_one appkit_alttab_ui "$here/appkit/alttab_ui.m" "$here/appkit/alttab_ui.out" -fobjc-arc -framework Cocoa
 run_one appkit_more_controls "$here/appkit/more_controls.m" "$here/appkit/more_controls.out" -fobjc-arc \
     -framework Cocoa
 run_one appkit_avaudioplayer "$here/appkit/avaudioplayer.m" "$here/appkit/avaudioplayer.out" -fobjc-arc \
@@ -1705,6 +1734,8 @@ fi
 # child windows and panels that hide with the app; NSAffineTransform and
 # the path elements.
 run_one foundation_encodings "$here/foundation/encodings.m" "$here/foundation/encodings.out" -framework Foundation
+# Text in an encoding made on many threads at once (freemac 1.299, AltTab).
+run_one foundation_encodings_threads "$here/foundation/encodings_threads.m" "$here/foundation/encodings_threads.out" -fblocks -framework Foundation
 run_one foundation_text "$here/foundation/text.m" "$here/foundation/text.out" -fblocks -framework Foundation
 run_one foundation_cfmore "$here/foundation/cfmore.c" "$here/foundation/cfmore.out" -framework CoreFoundation
 # Sets and bags with callbacks of their own, or none (freemac 1.220, Ferry 0.44.0).

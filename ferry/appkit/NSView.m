@@ -800,7 +800,15 @@ static void spread(CGFloat delta, BOOL flexMin, BOOL flexSize, BOOL flexMax, CGF
 /* From view's coordinates (the window's when view is nil) to this view's. */
 static CGAffineTransform between(NSView *from, NSView *to)
 {
-    CGAffineTransform a = from ? [from _transformToWindow] : CGAffineTransformIdentity;
+    /* from the view up to the window, stopping early at to when it is one
+     * of the view's own superviews (the layout solver asks that of every
+     * view, many times) */
+    CGAffineTransform a = CGAffineTransformIdentity;
+    for (NSView *v = from; v; v = v->_superview) {
+        if (v == to)
+            return a;
+        a = CGAffineTransformConcat(a, [v _transformToSuperview]);
+    }
     CGAffineTransform b = to ? [to _transformToWindow] : CGAffineTransformIdentity;
     return CGAffineTransformConcat(a, CGAffineTransformInvert(b));
 }
@@ -1400,5 +1408,29 @@ static char content_filters_key, background_filters_key, compositing_filter_key;
 - (void)setCompositingFilter:(id)filter
 {
     objc_setAssociatedObject(self, &compositing_filter_key, filter, OBJC_ASSOCIATION_RETAIN);
+}
+@end
+
+/* A view's shadow (freemac 1.299, AltTab's tiles): kept, and on a view
+ * with a layer handed to the layer, which Ferry draws with its shadow, as
+ * a Mac does for a layer-backed view. */
+@implementation NSView (FerryShadow)
+static char shadow_key;
+- (NSShadow *)shadow { return objc_getAssociatedObject(self, &shadow_key); }
+- (void)setShadow:(NSShadow *)shadow
+{
+    objc_setAssociatedObject(self, &shadow_key, shadow, OBJC_ASSOCIATION_COPY);
+    CALayer *layer = [self layer];
+    if (!layer)
+        return;
+    if (!shadow) {
+        layer.shadowOpacity = 0;
+        return;
+    }
+    NSColor *color = [shadow shadowColor] ?: [NSColor colorWithCalibratedWhite:0 alpha:1.0 / 3];
+    layer.shadowColor = [color CGColor];
+    layer.shadowOpacity = 1;
+    layer.shadowOffset = CGSizeMake([shadow shadowOffset].width, [shadow shadowOffset].height);
+    layer.shadowRadius = [shadow shadowBlurRadius];
 }
 @end

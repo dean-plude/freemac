@@ -810,8 +810,8 @@ static NSError *launch_error(NSInteger code, NSString *path, int err)
         FRaise(NSInvalidArgumentException, @"*** -[NSConcreteTask launchAndReturnError:]: task already launched");
     NSString *path = [_url path];
     /* a Mac tool this system lacks, which Ferry stands in for when it is
-     * started (ditto; libc_apps.c, freemac 1.289) */
-    BOOL standIn = [path isEqualToString:@"/usr/bin/ditto"];
+     * started (ditto, freemac 1.289; open, 1.299; libc_apps.c) */
+    BOOL standIn = [path isEqualToString:@"/usr/bin/ditto"] || [path isEqualToString:@"/usr/bin/open"];
     if (!path || (access([path fileSystemRepresentation], X_OK) < 0 && !standIn)) {
         int err = path ? errno : ENOENT;
         FSetError(error, launch_error(err == ENOENT || err == ENOTDIR ? NSFileNoSuchFileError
