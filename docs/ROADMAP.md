@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.295 "qBittorrent" (done)
+
+Ferry 0.117.0: qBittorrent 5.2.3, the BitTorrent client, runs from its official Mac download. It is the first Qt 6 app tested that draws its controls the Mac way, by asking AppKit's own controls to draw into its windows. Its main window, Preferences, the Add torrent links sheet, the file picker and the add-torrent dialog all work, and a test torrent of a file already on the disk was added, checked and shown seeding, on the freemac desktop too. Check boxes, pop-up menus, combo boxes and the default button now look right in every Qt app that uses the Mac style.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A check box drawn through its cell takes which way is up from the context it draws into, so the tick in Qt's flipped picture points the right way | Ferry AppKit | done |
+| 2 | A pop-up button's cell draws its bezel alone (`drawBezelWithFrame:inView:`), the white rounded rectangle with the coloured arrow box, as Qt's non-editable combo boxes ask | Ferry AppKit | done |
+| 3 | A combo box's cell lends its button's cell (the private key `_buttonCell`) and draws the field, the button and its chevron (`drawWithFrame:inView:`); Qt's add-torrent dialog stayed blank without it | Ferry AppKit | done |
+| 4 | A push button's bezel drawn through its cell is filled with the accent colour when Return is its key, so Qt's default button shows its white title | Ferry AppKit | done |
+| 5 | The application answers `validateMenuItem:` and `validateUserInterfaceItem:`, as Qt's menu loader asks it to for Hide; qBittorrent stopped on the freemac desktop without it | Ferry AppKit | done |
+| 6 | Test: the four controls drawn into a flipped context as Qt draws them, and the application checking its own menu items | Tests | done |
+| 7 | Ferry notes, README row and screenshots, taken on the freemac desktop | Docs | done |
+
 ## 1.294 "Quicker start" (done)
 
 freemac starts about a quarter faster and does less while it waits. Every start-up from the download used to rebuild the system's library list and message catalogue, because the image never recorded that they were up to date; in a test computer that took 46 of the 89 seconds before the desktop. The image now does both while it is built. The menu bar no longer reads the keyboard settings file twice a second, asks the sound server three times every ten seconds or lists every device file to look for a camera, so the menu bar, the sound server and the window manager together use about half the processor time they did while nothing is happening.

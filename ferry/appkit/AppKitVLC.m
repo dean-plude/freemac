@@ -362,6 +362,16 @@ static char border_inside_key;
     if ([self isTransparent] || ![self isBordered])
         return;
     CGFloat dim = [self isEnabled] ? 1 : 0.5;
+    /* the default button (Return its key, as Qt's Mac style marks its
+     * default push button) is filled with the accent colour, its title
+     * white, as a Mac's is */
+    if ([[self keyEquivalent] isEqualToString:@"\r"]) {
+        NSColor *accent = [NSColor controlAccentColor];
+        if ([self isHighlighted])
+            accent = [accent shadowWithLevel:0.2];
+        AFillRoundedRect(NSInsetRect(frame, 0.5, 1.5), 5, [accent colorWithAlphaComponent:dim], nil);
+        return;
+    }
     NSColor *face = [self isHighlighted] ? [NSColor colorWithWhite:0.86 alpha:1] : [NSColor whiteColor];
     AFillRoundedRect(NSInsetRect(frame, 0.5, 1.5), 5, face, [NSColor colorWithWhite:0 alpha:0.2 * dim]);
 }

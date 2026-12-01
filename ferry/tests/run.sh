@@ -2294,6 +2294,7 @@ run_one appkit_avalonia "$here/appkit/avalonia.m" "$here/appkit/avalonia.out" -f
 # what Tk's Aqua port asks of AppKit, HITheme, Core Text and Core Graphics (freemac 1.NEXT, Thonny)
 run_one appkit_tk "$here/appkit/tk.m" "$here/appkit/tk.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa
+run_one appkit_qt_style "$here/appkit/qt_style.m" "$here/appkit/qt_style.out" -fobjc-arc -fblocks -framework Cocoa
 # (1.277) a window as Flutter's window_manager orders it, the app's occlusion state, a text view's content type
 run_one appkit_flutter_window "$here/appkit/flutter_window.m" "$here/appkit/flutter_window.out" -fobjc-arc -fblocks \
     -framework Cocoa

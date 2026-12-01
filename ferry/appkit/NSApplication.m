@@ -948,6 +948,12 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
 - (void)unhideAllApplications:(id)sender {}
 - (void)arrangeInFront:(id)sender {}
 - (void)miniaturizeAll:(id)sender { [self hide:sender]; }
+/* The application checks its own menu items (Hide, Hide Others, Show All,
+ * Bring All to Front) as on a Mac, where Qt's menu loader passes Hide on to
+ * it with [NSApp validateMenuItem:] (freemac 1.295, qBittorrent): they are
+ * always there to choose. */
+- (BOOL)validateMenuItem:(NSMenuItem *)item { return [self validateUserInterfaceItem:item]; }
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item { return YES; }
 - (void)orderFrontStandardAboutPanel:(id)sender { [self orderFrontStandardAboutPanelWithOptions:@{}]; }
 /* The standard About panel (freemac 1.231): the app's icon, its name,
  * its version and build, any credits and its copyright, centred in a small

@@ -378,7 +378,11 @@ static NSColor *cell_text_color(NSCell *cell, NSColor *own)
 }
 - (void)drawInteriorWithFrame:(NSRect)frame inView:(NSView *)view
 {
-    BOOL flipped = [view isFlipped];
+    /* which way is up comes from the context drawn into: Qt's Mac style
+     * draws its check boxes into its own flipped context, though the button
+     * it passes as the view is not flipped */
+    NSGraphicsContext *gc = [NSGraphicsContext currentContext];
+    BOOL flipped = gc ? [gc isFlipped] : [view isFlipped];
     CGFloat dim = [self isEnabled] ? 1 : 0.45;
     NSString *title = [self title];
     if ([self _isCheck]) {
