@@ -345,6 +345,51 @@ static const CGFloat button_width = 18;
     }
     return nil;
 }
+/* Qt's Mac style draws an editable combo box through its cell: it asks the
+ * cell for its button's cell (the private key "_buttonCell") to show the
+ * button pressed, then has the cell draw the field and the button
+ * ([combo.cell drawWithFrame:inView:]); Qt's own line edit shows the text.
+ * Which way is up comes from the context drawn into. */
+static char button_cell_key;
+- (NSButtonCell *)_buttonCell
+{
+    NSButtonCell *b = objc_getAssociatedObject(self, &button_cell_key);
+    if (!b) {
+        b = [[[NSButtonCell alloc] initTextCell:@""] autorelease];
+        objc_setAssociatedObject(self, &button_cell_key, b, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return b;
+}
+- (void)drawWithFrame:(NSRect)frame inView:(NSView *)view
+{
+    NSGraphicsContext *gc = [NSGraphicsContext currentContext];
+    BOOL flipped = gc ? [gc isFlipped] : [view isFlipped];
+    CGFloat dim = [self isEnabled] ? 1 : 0.5;
+    NSRect field = frame;
+    field.size.width -= button_width - 1;
+    [[NSColor textBackgroundColor] setFill];
+    NSRectFill(field);
+    [[NSColor colorWithWhite:0 alpha:0.25 * dim] setFill];
+    NSFrameRect(field);
+    CGFloat h = fmin(frame.size.height, 22);
+    NSRect r = NSInsetRect(NSMakeRect(NSMaxX(frame) - button_width, round(NSMidY(frame) - h / 2), button_width, h), 0.5, 0.5);
+    BOOL pressed = [objc_getAssociatedObject(self, &button_cell_key) isHighlighted];
+    if ([self isButtonBordered])
+        AFillRoundedRect(r, 4, pressed ? [NSColor colorWithWhite:0.88 alpha:1] : [NSColor whiteColor],
+                         [NSColor colorWithWhite:0 alpha:0.22 * dim]);
+    CGFloat cx = NSMidX(r), cy = NSMidY(r), dir = flipped ? 1 : -1;
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    [p moveToPoint:NSMakePoint(cx - 3.5, cy - dir * 1.75)];
+    [p lineToPoint:NSMakePoint(cx, cy + dir * 1.75)];
+    [p lineToPoint:NSMakePoint(cx + 3.5, cy - dir * 1.75)];
+    [p setLineWidth:1.5];
+    [p setLineCapStyle:NSLineCapStyleRound];
+    [p setLineJoinStyle:NSLineJoinStyleRound];
+    [[NSColor colorWithWhite:0 alpha:0.6 * dim] setStroke];
+    [p stroke];
+    [self drawInteriorWithFrame:field inView:view];   /* the text, in a table's column */
+}
+
 @end
 
 /* ---- the open list --------------------------------------------------------------------- */

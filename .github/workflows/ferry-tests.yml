@@ -38,6 +38,8 @@ jobs:
 
       - name: Install build tools and test dependencies
         run: |
+          # Ubuntu's package servers sometimes answer 503 for a few minutes: retry with backoff
+          echo 'Acquire::Retries "8";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             clang lld llvm make python3 python3-gi gir1.2-glib-2.0 \

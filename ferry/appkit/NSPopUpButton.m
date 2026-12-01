@@ -58,6 +58,56 @@ static void check_mark(NSRect r, NSColor *color)
     [p stroke];
 }
 
+/* A pop-up button's bezel, a white rounded rectangle with the coloured arrow
+ * box at its right end (or, borderless, just the grey arrows), drawn in
+ * bezel; up says which way is up on the screen. Returns the arrows' rect. */
+static NSRect popup_bezel(NSRect bezel, NSPopUpButtonCell *cell, BOOL bordered, BOOL pressed, BOOL focused,
+                          CGFloat dim, BOOL dark, BOOL up)
+{
+    BOOL pulls = [cell pullsDown];
+    NSRect arrows;
+    if (bordered) {
+        NSColor *fill = dark ? [NSColor colorWithWhite:1 alpha:pressed ? 0.3 : 0.18]
+                      : pressed ? [NSColor colorWithWhite:0.86 alpha:1] : [NSColor whiteColor];
+        CGContextRef cg = [[NSGraphicsContext currentContext] CGContext];
+        CGContextSaveGState(cg);
+        CGColorRef shadow = CGColorCreateGenericRGB(0, 0, 0, 0.12 * dim);
+        CGContextSetShadowWithColor(cg, CGSizeMake(0, -0.5), 1, shadow);
+        CGColorRelease(shadow);
+        AFillRoundedRect(bezel, 5, [fill colorWithAlphaComponent:[fill alphaComponent] * dim], nil);
+        CGContextRestoreGState(cg);
+        AFillRoundedRect(bezel, 5, nil, [NSColor colorWithWhite:dark ? 1 : 0 alpha:(dark ? 0.12 : 0.16) * dim]);
+        if (focused)
+            AFillRoundedRect(NSInsetRect(bezel, -2.5, -2.5), 7.5, nil, [NSColor keyboardFocusIndicatorColor]);
+        /* the arrow box at the right end */
+        CGFloat s = bezel.size.height - 4;
+        arrows = NSMakeRect(NSMaxX(bezel) - 2 - s, bezel.origin.y + 2, s, s);
+        if ([cell arrowPosition] != NSPopUpNoArrow) {
+            NSColor *box = pressed ? [accent() shadowWithLevel:0.2] : accent();
+            AFillRoundedRect(arrows, 4, [box colorWithAlphaComponent:dim], nil);
+            NSColor *white = [NSColor colorWithWhite:1 alpha:dim];
+            if (pulls) {
+                chevron(NSMakeRect(NSMidX(arrows) - 3.5, NSMidY(arrows) - 2, 7, 3.5), !up, white, 1.6);
+            } else {
+                chevron(NSMakeRect(NSMidX(arrows) - 3, NSMidY(arrows) + (up ? 1.5 : -4.5), 6, 3), up, white, 1.5);
+                chevron(NSMakeRect(NSMidX(arrows) - 3, NSMidY(arrows) + (up ? -4.5 : 1.5), 6, 3), !up, white, 1.5);
+            }
+        }
+    } else {
+        arrows = NSMakeRect(NSMaxX(bezel) - 12, bezel.origin.y, 10, bezel.size.height);
+        NSColor *gray = [NSColor colorWithWhite:dark ? 1 : 0 alpha:(pressed ? 0.8 : dark ? 0.6 : 0.5) * dim];
+        if ([cell arrowPosition] != NSPopUpNoArrow) {
+            if (pulls) {
+                chevron(NSMakeRect(NSMidX(arrows) - 3, NSMidY(arrows) - 2, 6, 3), !up, gray, 1.4);
+            } else {
+                chevron(NSMakeRect(NSMidX(arrows) - 2.5, NSMidY(arrows) + (up ? 1.5 : -4), 5, 2.5), up, gray, 1.3);
+                chevron(NSMakeRect(NSMidX(arrows) - 2.5, NSMidY(arrows) + (up ? -4 : 1.5), 5, 2.5), !up, gray, 1.3);
+            }
+        }
+    }
+    return arrows;
+}
+
 /* ---- the menu ---------------------------------------------------------------------- */
 
 enum { MENU_ROW = 22, MENU_SEPARATOR = 11, MENU_PAD = 5, MENU_INDENT = 22, MENU_RIGHT = 18, MENU_RADIUS = 7 };
@@ -1228,6 +1278,20 @@ NSString *AMenuShortcut(NSMenuItem *item)
     else if ([self action])
         [NSApp sendAction:[self action] to:[self target] from:self];
 }
+/* The bezel alone, as Qt's Mac style draws its non-editable combo boxes
+ * ([popUp.cell drawBezelWithFrame:inView:]), and draws the title itself.
+ * Which way is up comes from the context drawn into, which need not be the
+ * view's own. */
+- (void)drawBezelWithFrame:(NSRect)frame inView:(NSView *)view
+{
+    NSGraphicsContext *gc = [NSGraphicsContext currentContext];
+    BOOL up = gc ? ![gc isFlipped] : ![view isFlipped];
+    BOOL pressed = [self isHighlighted] || ([view isKindOfClass:[NSControl class]] && [(NSControl *)view isHighlighted]);
+    CGFloat h = fmin(frame.size.height - 2, 21);
+    NSRect bezel = NSMakeRect(frame.origin.x + 3, round(NSMidY(frame) - h / 2), frame.size.width - 6, h);
+    popup_bezel(bezel, self, [self isBordered], pressed, NO, [self isEnabled] ? 1 : 0.45, NO, up);
+}
+
 @end
 
 /* ---- NSPopUpButton ------------------------------------------------------------------- */
@@ -1435,55 +1499,16 @@ NSString *AMenuShortcut(NSMenuItem *item)
 - (void)drawRect:(NSRect)dirty
 {
     NSPopUpButtonCell *cell = [self _popUpCell];
-    BOOL enabled = [self isEnabled], pressed = [self isHighlighted], pulls = [cell pullsDown];
+    BOOL enabled = [self isEnabled], pressed = [self isHighlighted];
     CGFloat dim = enabled ? 1 : 0.45;
     BOOL focused = [[self window] firstResponder] == self && [[self window] isKeyWindow];
     NSRect bezel = [self _bezelRect];
     BOOL up = ![self isFlipped];       /* "up" on the screen */
     BOOL dark = AViewIsDark(self);   /* in a HUD panel: light on dark */
     NSColor *text = [NSColor colorWithWhite:dark ? 1 : 0 alpha:(dark ? 0.9 : 0.85) * dim];
-    NSRect arrows;
-    if ([self isBordered]) {
-        NSColor *fill = dark ? [NSColor colorWithWhite:1 alpha:pressed ? 0.3 : 0.18]
-                      : pressed ? [NSColor colorWithWhite:0.86 alpha:1] : [NSColor whiteColor];
-        CGContextRef cg = [[NSGraphicsContext currentContext] CGContext];
-        CGContextSaveGState(cg);
-        CGColorRef shadow = CGColorCreateGenericRGB(0, 0, 0, 0.12 * dim);
-        CGContextSetShadowWithColor(cg, CGSizeMake(0, -0.5), 1, shadow);
-        CGColorRelease(shadow);
-        AFillRoundedRect(bezel, 5, [fill colorWithAlphaComponent:[fill alphaComponent] * dim], nil);
-        CGContextRestoreGState(cg);
-        AFillRoundedRect(bezel, 5, nil, [NSColor colorWithWhite:dark ? 1 : 0 alpha:(dark ? 0.12 : 0.16) * dim]);
-        if (focused)
-            AFillRoundedRect(NSInsetRect(bezel, -2.5, -2.5), 7.5, nil, [NSColor keyboardFocusIndicatorColor]);
-        /* the arrow box at the right end */
-        CGFloat s = bezel.size.height - 4;
-        arrows = NSMakeRect(NSMaxX(bezel) - 2 - s, bezel.origin.y + 2, s, s);
-        if ([cell arrowPosition] != NSPopUpNoArrow) {
-            NSColor *box = pressed ? [accent() shadowWithLevel:0.2] : accent();
-            AFillRoundedRect(arrows, 4, [box colorWithAlphaComponent:dim], nil);
-            NSColor *white = [NSColor colorWithWhite:1 alpha:dim];
-            if (pulls) {
-                chevron(NSMakeRect(NSMidX(arrows) - 3.5, NSMidY(arrows) - 2, 7, 3.5), !up, white, 1.6);
-            } else {
-                chevron(NSMakeRect(NSMidX(arrows) - 3, NSMidY(arrows) + (up ? 1.5 : -4.5), 6, 3), up, white, 1.5);
-                chevron(NSMakeRect(NSMidX(arrows) - 3, NSMidY(arrows) + (up ? -4.5 : 1.5), 6, 3), !up, white, 1.5);
-            }
-        }
-    } else {
-        arrows = NSMakeRect(NSMaxX(bezel) - 12, bezel.origin.y, 10, bezel.size.height);
-        NSColor *gray = [NSColor colorWithWhite:dark ? 1 : 0 alpha:(pressed ? 0.8 : dark ? 0.6 : 0.5) * dim];
-        if ([cell arrowPosition] != NSPopUpNoArrow) {
-            if (pulls) {
-                chevron(NSMakeRect(NSMidX(arrows) - 3, NSMidY(arrows) - 2, 6, 3), !up, gray, 1.4);
-            } else {
-                chevron(NSMakeRect(NSMidX(arrows) - 2.5, NSMidY(arrows) + (up ? 1.5 : -4), 5, 2.5), up, gray, 1.3);
-                chevron(NSMakeRect(NSMidX(arrows) - 2.5, NSMidY(arrows) + (up ? -4 : 1.5), 5, 2.5), !up, gray, 1.3);
-            }
-        }
-        if (pressed)
-            text = [NSColor colorWithWhite:dark ? 1 : 0 alpha:dim];
-    }
+    NSRect arrows = popup_bezel(bezel, cell, [self isBordered], pressed, focused, dim, dark, up);
+    if (![self isBordered] && pressed)
+        text = [NSColor colorWithWhite:dark ? 1 : 0 alpha:dim];
     /* the title, and the item's image before it */
     CGFloat x = bezel.origin.x + 8, right = arrows.origin.x - 4;
     NSMenuItem *shown = [cell _shownItem];

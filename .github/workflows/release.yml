@@ -41,6 +41,8 @@ jobs:
 
       - name: Install build tools
         run: |
+          # Ubuntu's package servers sometimes answer 503 for a few minutes: retry with backoff
+          echo 'Acquire::Retries "8";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
           sudo apt-get update
           sudo apt-get install -y debootstrap squashfs-tools xorriso grub-pc-bin \
             grub-efi-amd64-bin grub-common mtools dosfstools qemu-system-x86 ovmf file

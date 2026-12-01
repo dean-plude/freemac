@@ -1520,7 +1520,7 @@ enum { NSModalResponseStop = -1000, NSModalResponseAbort = -1001, NSModalRespons
 - (BOOL)applicationSupportsSecureRestorableState:(NSApplication *)app;
 @end
 
-@interface NSApplication : NSResponder
+@interface NSApplication : NSResponder <NSMenuItemValidation>
 @property (class, readonly, strong) NSApplication * FERRY_SWIFT_NONNULL sharedApplication;
 @property (assign) id<NSApplicationDelegate> delegate;
 @property (retain) NSMenu *mainMenu;
