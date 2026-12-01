@@ -1,0 +1,7 @@
+functions: fs_air_lod, fs_air_ring, fs_air_tex, k_wave, vs_air
+k_wave: same (out[0] 4.7221, out[37] 5.0517, sum 892.36)
+a texture and a sampler: same (checksum 5198497)
+a constant sampler at a level: same (checksum 6048645)
+fwidth, dfdx and discard: same (checksum 5049174)
+the card runs them as the processor does
+exit=0
