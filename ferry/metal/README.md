@@ -58,17 +58,21 @@ no OpenGL to draw with: Java tries Metal first, then OpenGL.
 `FERRY_METAL=1` turns Metal on for any program, and `FERRY_METAL=0` turns it
 off.
 
-## On the graphics card (steps G1 and G3, opt-in)
+## On the graphics card (steps G1, G2 and G3, opt-in)
 
-With `FERRY_METAL_GPU=1`, compute kernels and draws built from shader
-source run on the PC's graphics card through this system's Vulkan, instead
+With `FERRY_METAL_GPU=1`, compute kernels and draws, whether built from
+shader source or from a precompiled `.metallib`, run on the PC's graphics card through this system's Vulkan, instead
 of on the processor. See the plan in `docs/ferry-gui.md` ("Metal on the
 graphics card").
 
 - **`ferry-gpuc`** translates a kernel, vertex function or fragment
   function for the card. `ferry-mslc` keeps the shader source it built next
-  to the library (`.clcpp`); `ferry-gpuc` builds that to LLVM IR (with
-  everything inlined into the entry point) and turns the function's wrapper
+  to the library (`.clcpp`), and `ferry-airc` keeps each precompiled
+  module's rewritten LLVM IR (`.ir/mN.ll`: its `air.*` calls given bodies
+  that call the same Metal.framework helpers the source path uses);
+  `ferry-gpuc` builds either to LLVM IR with everything inlined into the
+  entry point (a precompiled shader's constant samplers and tables become
+  GLSL constants) and turns the function's wrapper
   into a GLSL shader, which `glslangValidator` (package `glslang-tools`)
   turns into SPIR-V. Every memory the function touches (a bound buffer,
   threadgroup memory, a local array, a vertex's results) becomes an array
@@ -97,8 +101,7 @@ graphics card").
   against `<vulkan/vulkan_core.h>`.
 - **What stays on the processor:** kernels that read or write textures;
   functions that take pointers kept in memory (argument buffers), use
-  doubles, call functions the translator doesn't know, or come from a
-  precompiled `.metallib`; a grid that isn't whole threadgroups in a kernel
+  doubles, or call functions the translator doesn't know; a grid that isn't whole threadgroups in a kernel
   with a barrier; draws with a stencil attachment, multisampling, several
   viewports or layers, clip distances, alpha to coverage, a visibility
   result, textures other than 2D and 2D arrays (cubes, 3D) or formats the

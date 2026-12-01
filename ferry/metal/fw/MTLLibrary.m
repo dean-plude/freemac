@@ -559,7 +559,7 @@ id<MTLLibrary> FerryMTLNewLibraryWithMetallib(NSData *bytes, NSString *what, NSE
         return nil;
     }
     uint64_t h = 0xcbf29ce484222325ull;
-    fnv(&h, "ferry-air-1", 12);
+    fnv(&h, "ferry-air-2", 12);
     struct stat st;
     if (stat([airc fileSystemRepresentation], &st) == 0) {
         fnv(&h, &st.st_mtime, sizeof st.st_mtime);
@@ -595,6 +595,7 @@ id<MTLLibrary> FerryMTLNewLibraryWithMetallib(NSData *bytes, NSString *what, NSE
         if (rc != 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
             [fm removeItemAtPath:tmpLib error:NULL];
             [fm removeItemAtPath:[tmpLib stringByAppendingString:@".json"] error:NULL];
+            [fm removeItemAtPath:[tmpLib stringByAppendingString:@".ir"] error:NULL];
             if (rc != 0) log = [NSString stringWithFormat:@"couldn't run %@: %s", airc, strerror(rc)];
             mtl_log("%s: its precompiled shaders couldn't be rebuilt for this processor:\n%s", [what UTF8String],
                     [log UTF8String]);
@@ -603,6 +604,10 @@ id<MTLLibrary> FerryMTLNewLibraryWithMetallib(NSData *bytes, NSString *what, NSE
                                        @"precompiled Metal library couldn't be run: %@", log);
             return nil;
         }
+        /* (each module's IR, for the graphics card: ferry-gpuc) */
+        NSString *ir = [lib stringByAppendingString:@".ir"];
+        [fm removeItemAtPath:ir error:NULL];
+        rename([[tmpLib stringByAppendingString:@".ir"] fileSystemRepresentation], [ir fileSystemRepresentation]);
         rename([[tmpLib stringByAppendingString:@".json"] fileSystemRepresentation], [json fileSystemRepresentation]);
         rename([tmpLib fileSystemRepresentation], [lib fileSystemRepresentation]);
     }
@@ -639,9 +644,13 @@ static FerryMTLFunction *make_function(FerryMTLLibrary *lib, NSDictionary *info)
     /* ferry-airc says per function; otherwise the library's code decides */
     NSNumber *w = nonnull(info[@"waits"]);
     f->_fn.waits = [w isKindOfClass:[NSNumber class]] ? [w boolValue] : lib->_waits;
-    /* a kernel built from source can be translated for the graphics card
-     * (MTLGpu.c); the strings live as long as the process */
-    NSString *src = [lib->_path stringByAppendingString:@".clcpp"];
+    /* a function built from source, or from a precompiled library's IR
+     * (ferry-airc keeps it beside the library), can be translated for the
+     * graphics card (MTLGpu.c); the strings live as long as the process */
+    NSString *ir = nonnull(info[@"ir"]);
+    NSString *src = [ir isKindOfClass:[NSString class]] && [ir length] && ![ir containsString:@"/"]
+        ? [[lib->_path stringByAppendingString:@".ir"] stringByAppendingPathComponent:ir]
+        : [lib->_path stringByAppendingString:@".clcpp"];
     if (sym && [[NSFileManager defaultManager] fileExistsAtPath:src]) {
         f->_fn.gpu_src = strdup([src fileSystemRepresentation]);
         f->_fn.gpu_sym = strdup([sym UTF8String]);

@@ -237,6 +237,13 @@ run_one() {
             rm -rf "$build/cache_$name"
             env -u WAYLAND_DISPLAY -u DISPLAY -u FERRY_METAL_GPU XDG_CACHE_HOME="$build/cache_$name" \
                 FERRY_METAL_GPU_VERBOSE=1 timeout 300 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # a precompiled library's shaders (step G2): the .metallib built
+        # from tests/metal/air, the GPU turned on and off by the program
+        metal_gpuair)
+            rm -rf "$build/cache_$name"
+            env -u WAYLAND_DISPLAY -u DISPLAY -u FERRY_METAL_GPU XDG_CACHE_HOME="$build/cache_$name" \
+                FERRY_METAL_GPU_VERBOSE=1 timeout 300 "$top/ferry" "$exe" "$build/air.metallib" \
+                > "$build/$name.got" 2> "$build/$name.err" ;;
         # Metal: no display, and a shader cache of its own
         metal_*)
             rm -rf "$build/cache_$name"
@@ -1824,8 +1831,19 @@ if command -v Xvfb > /dev/null 2>&1; then
     rm -f "$build/xvfb.display"
     Xvfb -displayfd 3 -screen 0 1280x1024x24 -nolisten tcp 3> "$build/xvfb.display" > "$build/xvfb.log" 2>&1 &
     xvfb_pid=$!
-    for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$build/xvfb.display" ] && break; sleep 0.5; done
-    webkit_display=":$(cat "$build/xvfb.display")"
+    # (it says its display number once it is ready, which can take more
+    # than five seconds on a busy machine: up to thirty)
+    i=0
+    while [ ! -s "$build/xvfb.display" ] && [ $i -lt 60 ] && kill -0 "$xvfb_pid" 2> /dev/null; do
+        sleep 0.5; i=$((i + 1))
+    done
+    if [ -s "$build/xvfb.display" ]; then
+        webkit_display=":$(cat "$build/xvfb.display")"
+    else
+        echo "FAIL xvfb (the tests' X display didn't start in 30 seconds)"
+        sed 's/^/    /' "$build/xvfb.log" | grep -v 'Could not resolve keysym'; fail=$((fail + 1))
+        kill "$xvfb_pid" 2> /dev/null; xvfb_pid=
+    fi
 fi
 if [ -n "$webkit_found" ] && [ -n "${xvfb_pid:-}" ]; then
     run_one webkit_wkwebview "$here/webkit/wkwebview.m" "$here/webkit/wkwebview.out" $webkit_flags
@@ -2335,6 +2353,17 @@ if metal_tools > /dev/null 2>&1 && \
     # run every one of the four on the card
     run_one metal_gpu "$here/metal/gpu.m" "$here/metal/gpu.out" -fobjc-arc -fblocks -framework Foundation \
         -framework Metal
+    # a precompiled library (a .metallib) built here from LLVM IR written
+    # by hand (tests/metal/air, llvm-as), its shaders rebuilt by ferry-airc
+    # and run on the processor and, where there is Vulkan, on the card
+    rm -f "$build/air.metallib"
+    if python3 "$here/tools/make_metallib.py" "$build/air.metallib" "$here/metal/air/kernel.ll" \
+            "$here/metal/air/draw.ll" > "$build/air.metallib.log" 2>&1; then
+        run_one metal_gpuair "$here/metal/gpuair.m" "$here/metal/gpuair.out" -fobjc-arc -fblocks \
+            -framework Foundation -framework Metal
+    else
+        echo "skip metal_gpuair (needs llvm-as, package llvm)"
+    fi
     if sh "$top/metal/tests/gpu.sh" > "$build/metal_gpuc.log" 2>&1; then
         echo "ok   metal_gpuc"; pass=$((pass + 1))
     else
@@ -2363,8 +2392,19 @@ if metal_tools > /dev/null 2>&1 && \
             echo "FAIL metal_gpudraw_drew ($drew of 6 pipelines drew on the card)"
             sed 's/^/    stderr: /' "$build/metal_gpudraw.err"; fail=$((fail + 1))
         fi
+        # a precompiled library's shaders (step G2): a kernel and three
+        # drawings, compared with the processor; all four must run on the card
+        if [ -s "$build/air.metallib" ]; then
+            ran=$(grep -c -e ' ran on ' -e ' drew on ' "$build/metal_gpuair.err" || true)
+            if [ "$ran" = 4 ]; then
+                echo "ok   metal_gpuair_ran"; pass=$((pass + 1))
+            else
+                echo "FAIL metal_gpuair_ran ($ran of 4 ran on the card)"
+                sed 's/^/    stderr: /' "$build/metal_gpuair.err"; fail=$((fail + 1))
+            fi
+        fi
     else
-        echo "skip metal_gpu_vulkan, metal_gpudraw (need Vulkan, a Vulkan driver and glslangValidator)"
+        echo "skip metal_gpu_vulkan, metal_gpudraw, metal_gpuair_ran (need Vulkan, a Vulkan driver and glslangValidator)"
     fi
 elif ! metal_tools > /dev/null 2>&1; then
     echo "skip metal_mslc, metal_draw, metal_lanes, metal_layer, metal_gpu (Metal's shaders need clang and lld)"

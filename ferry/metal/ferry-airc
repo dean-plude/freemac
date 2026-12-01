@@ -22,12 +22,15 @@
 #     which results go where
 #
 # clang and ld64.lld (packages clang and lld) do the compiling, as for
-# ferry-mslc. A shader that calls a GPU function this script doesn't know
+# ferry-mslc. Each module's rewritten IR is kept beside the library
+# (LIBRARY.dylib.ir/mN.ll), for ferry-gpuc to translate for the graphics
+# card. A shader that calls a GPU function this script doesn't know
 # yet fails to build, and the message names the function.
 
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -1282,6 +1285,8 @@ def main(argv):
         lls, entries = [], []
         for i, bc in enumerate(mods):
             ll, es = translate(bc, i, clang, tmp)
+            for e in es:
+                e["ir"] = os.path.basename(ll)
             lls.append(ll)
             entries += es
         if mode == "list":
@@ -1315,6 +1320,13 @@ def main(argv):
         if r.returncode:
             sys.stderr.write(r.stderr[:8000])
             return 1
+        # each module's code as LLVM IR, beside the library: what Ferry
+        # translates for the graphics card (ferry-gpuc, freemac 1.NEXT)
+        ir = out + ".ir"
+        shutil.rmtree(ir, ignore_errors=True)
+        os.makedirs(ir)
+        for ll in lls:
+            shutil.copyfile(ll, os.path.join(ir, os.path.basename(ll)))
     refl = {"functions": [], "function_constants": [], "precompiled": True}
     for e in entries:
         f = {"name": e["name"], "stage": e["stage"], "symbol": e["symbol"], "info": e["info"],
@@ -1322,7 +1334,7 @@ def main(argv):
              "threadgroup": e["threadgroup"],
              "stage_in": [{k: v for k, v in s.items() if k in ("name", "attribute")} for s in e["stage_in"]
                           if "attribute" in s],
-             "max_threads": None, "waits": e["symbol"] in waiting}
+             "max_threads": None, "waits": e["symbol"] in waiting, "ir": e["ir"]}
         refl["functions"].append(f)
     with open(out + ".json", "w") as fh:
         json.dump(refl, fh, indent=1)

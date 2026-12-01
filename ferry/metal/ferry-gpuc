@@ -26,6 +26,7 @@
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -402,6 +403,58 @@ def read_module(text, symbol):
     return types, params, blocks, order
 
 
+def read_constants(text, types):
+    """The module's constant globals (a precompiled shader's constant
+    samplers, tables): name -> their bytes, read from their initializers."""
+    out = {}
+    for m in re.finditer(r'^(@[-a-zA-Z$._0-9]+|@"[^"]*") = (?:(?:internal|private|dso_local|local_unnamed_addr|'
+                         r'unnamed_addr|hidden)\s+)*constant (.*?)(?:, align \d+)?\s*$', text, re.M):
+        try:
+            pr = P(lex(m.group(2)), types)
+            t = pr.type()
+            out[m.group(1)[1:].strip('"')] = const_bytes(pr, t)
+        except (Refuse, ValueError, KeyError, IndexError, struct.error):
+            pass
+    return out
+
+
+def const_bytes(pr, t):
+    """The bytes of a constant of type t, read from pr, as memory holds them."""
+    k, v = pr.next()
+    if v in ("zeroinitializer", "undef", "poison", "null"):
+        return bytes(alloc_size(t))
+    if t.kind == "i":
+        n = 1 if v == "true" else 0 if v == "false" else int(v, 0)
+        return (n & ((1 << (8 * size_of(t))) - 1)).to_bytes(size_of(t), "little")
+    if t.kind == "f":
+        x = parse_float(v, t)
+        return struct.pack({16: "<e", 32: "<f", 64: "<d"}[t.bits], x)
+    if t.kind == "a" and k == "str":
+        b = v[2:-1].encode("latin-1")
+        b = re.sub(rb"\\([0-9A-Fa-f]{2})", lambda m: bytes([int(m.group(1), 16)]), b)
+        return b.ljust(alloc_size(t), b"\0")
+    if t.kind in ("a", "v", "s"):
+        close = {"[": "]", "<": ">", "{": "}"}[v]
+        packed = v == "<" and pr.peek()[1] == "{"
+        if packed:
+            pr.next()
+        out = bytearray()
+        for i in range(t.n if t.kind != "s" else len(t.fields)):
+            if i:
+                pr.expect(",")
+            et = pr.type()
+            if t.kind == "s":
+                out += bytes(field_offset(t, i) - len(out))
+            out += const_bytes(pr, et)
+            if t.kind != "s":
+                out += bytes(alloc_size(et) - size_of(et))
+        if packed:
+            pr.expect("}")
+        pr.expect(close)
+        return bytes(out.ljust(alloc_size(t), b"\0"))
+    raise Refuse("constant of %r" % (t,))
+
+
 # ---- the translator ------------------------------------------------------------------------
 # ferry_call's layout (ferry_metal_abi.h), in bytes
 CALL_BUFFERS = 0
@@ -478,6 +531,9 @@ class Gen:
         self.priv = {}
         self.uses_barrier = False
         self.uses_i64 = False
+        self.consts = {}       # constant globals, by name: their bytes
+        self.cgs = {}          # constant global -> its number in the shader
+        self.known = {}        # i1 values known while translating (a bound resource isn't null)
         self.nvar = 0
         self.phis = {}     # block -> [(name, type, [(val, pred)])]
         self.blockid = {b: i for i, b in enumerate(order)}
@@ -533,6 +589,9 @@ class Gen:
         return self.const(t, v)
 
     def pointer(self, v):
+        if v[0] == "glob" and v[1][1:].strip('"') in self.consts:
+            name = v[1][1:].strip('"')
+            return Ptr(("cg", self.cgs.setdefault(name, len(self.cgs))), "0")
         if v[0] != "ssa":
             raise Refuse("pointer constant %r" % (v,))
         x = self.vals.get(v[1])
@@ -589,6 +648,8 @@ class Gen:
             return "tga%d[%s]" % (base[1], idx)
         if k == "priv":
             return "pv%d[%s]" % (base[1], idx)
+        if k == "cg":
+            return "cg%d[%s]" % (base[1], idx)
         if k in ("vo", "vi", "fo"):
             return "%s[%s]" % (k, idx)
         if k == "smp":
@@ -636,8 +697,8 @@ class Gen:
         a = self.addr(p) if not extra else "(%s + %d)" % (self.addr(p), extra)
         wi = lambda d: "(%s + %d) >> 2" % (a, d) if d else "%s >> 2" % a
         shared = p.base[0] != "priv"
-        if p.base[0] in ("smp", "tex"):
-            raise Refuse("a store into a sampler")
+        if p.base[0] in ("smp", "tex", "cg"):
+            raise Refuse("a store into a sampler or a constant")
         if p.base[0] == "buf":
             self.written.add(p.base[1])
         if t.kind == "i" and t.bits == 32:
@@ -926,7 +987,8 @@ class Gen:
                 # a bound resource against null: the runtime binds samplers (their
                 # defaults when none is set) and refuses unbound textures
                 pv = self.pointer(av if bv[0] in ("zero", "null") else bv)
-                if pv.base[0] in ("smp", "tex", "buf"):
+                if pv.base[0] in ("smp", "tex", "buf", "cg"):
+                    self.known[name] = pred == "ne"
                     return self.define(name, I1, "true" if pred == "ne" else "false")
             if t.kind == "p" or t.kind == "v" and t.elem.kind == "p":
                 raise Refuse("comparing pointers")
@@ -941,6 +1003,13 @@ class Gen:
             pr.expect(",")
             _, bv = pr.typed()
             if t.kind == "p":
+                if cv[0] == "ssa" and cv[1] in self.known:
+                    # (a precompiled shader's default sampler, chosen when none is bound)
+                    self.vals[name] = self.pointer(av if self.known[cv[1]] else bv)
+                    return
+                if cv[0] == "i":
+                    self.vals[name] = self.pointer(av if cv[1] & 1 else bv)
+                    return
                 pa, pb = self.pointer(av), self.pointer(bv)
                 if pa.base != pb.base:
                     raise Refuse("choosing between memories")
@@ -1878,6 +1947,7 @@ class Gen:
             out.append("shared uint tgm%d[TGM%d];" % (n, n))
         for k, words in sorted(self.tga.items()):
             out.append("shared uint tga%d[%d];" % (k, words))
+        out += cg_glsl(self)
         for i, i2 in enumerate(bufs):
             out.append("#define BIAS%d %d" % (i2, i))
         out.append("void main() {")
@@ -1998,6 +2068,18 @@ uvec4 tsample@I@(uvec3 w, float lmin, float lmax, vec3 u, int nc, int layer, int
 """
 
 
+def cg_glsl(self):
+    """the constant globals the shader reads, as words"""
+    out = []
+    for name, i in sorted(self.cgs.items(), key=lambda x: x[1]):
+        b = self.consts[name]
+        b = b + bytes(-len(b) % 4) if b else bytes(4)
+        words = struct.unpack("<%dI" % (len(b) // 4), b)
+        out.append("const uint cg%d[%d] = uint[%d](%s);" % (i, len(words), len(words),
+                                                           ", ".join("%du" % w for w in words)))
+    return out
+
+
 def tex_glsl(self):
     """the texture bindings and the helpers above for each texture used"""
     if not self.texs:
@@ -2040,6 +2122,7 @@ def glsl_draw(self):
             if kind >= 0:
                 out.append("layout(location = %d) out %s C%d;" % (i, {2: "ivec4", 3: "uvec4"}.get(kind, "vec4"), i))
     out += tex_glsl(self)
+    out += cg_glsl(self)
     for _, code in self.fetch_fns.values():
         out.append(code)
     out.append("void main() {")
@@ -2071,6 +2154,7 @@ def translate(ir_text, symbol, opts=None):
     opts = dict(opts or {})
     opts["stage"] = "vs" if symbol.startswith("__ferry_vs_") else "fs" if symbol.startswith("__ferry_fs_") else "cs"
     g = Gen(types, params, blocks, order, opts)
+    g.consts = read_constants(ir_text, types)
     g.run()
     text = g.glsl()
     info = {"stage": opts["stage"], "buffers": sorted(g.bufs), "written": sorted(g.written),
@@ -2118,7 +2202,19 @@ def main(argv):
     opts = parse_opts(argv[5:])
     with tempfile.TemporaryDirectory(prefix="ferry-gpuc-") as tmp:
         if src.endswith(".ll"):
-            ir_path = src
+            # LLVM IR already (a precompiled library's shaders, as ferry-airc
+            # rewrote them): everything inlined into the entry point as well
+            clang = find_tool(["clang", "clang-18", "clang-19", "clang-17"])
+            if not clang:
+                sys.stderr.write("ferry-gpuc: clang isn't installed\n")
+                return 2
+            ir_path = os.path.join(tmp, "shader.ll")
+            r = subprocess.run([clang, "-x", "ir", "-target", "x86_64-apple-macosx11", "-Wno-override-module",
+                                "-O2", "-mllvm", "-inline-threshold=100000", "-ffp-contract=off", "-S", "-emit-llvm",
+                                src, "-o", ir_path], capture_output=True, text=True)
+            if r.returncode:
+                sys.stderr.write(r.stderr)
+                return 2
         else:
             clang = find_tool(["clang", "clang-18", "clang-19", "clang-17"])
             msl = find_msl_dir()

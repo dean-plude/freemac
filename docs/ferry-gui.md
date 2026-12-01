@@ -4184,3 +4184,45 @@ processor for now (the full list is in `metal/README.md`). It stays off by
 default: each pass still sends its attachments and textures to the card
 and back (G4 keeps them there), so it may not be faster than the
 processor until G4 and G5, and it needs trying on Dean's PC first.
+
+
+### Step G2: precompiled shaders on the card (freemac 1.NEXT)
+
+**What it does:** with `FERRY_METAL_GPU=1`, a kernel, vertex function or
+fragment function from a precompiled `.metallib` runs on the card the way
+one built from source does. `ferry-airc` already rebuilt a `.metallib`'s
+bitcode for the processor by giving each `air.*` built-in a body that calls
+Metal.framework's helpers (texture sampling, the quad's values for
+derivatives, discard, vertex fetch), the same helpers `ferry-mslc`'s
+output calls. It now keeps each module's rewritten IR beside the library
+(`LIBRARY.dylib.ir/mN.ll`) and names it in the library's description, so
+`ferry-gpuc` translates it like source: clang inlines everything into the
+entry point, and the translator reads the result. Two things were new to
+the translator: a precompiled shader's constant samplers (and any other
+constant table) live in constant globals, which become GLSL constant
+arrays; and the default sampler a sampler argument falls back to when
+nothing is bound is chosen at translation time, since a bound sampler is
+never null on the card.
+
+**Clean-room test library.** No `.metallib` made by Apple's tools is used.
+`tests/metal/air/` holds a kernel and four drawing functions written by
+hand as LLVM IR with `air.*` calls and `!air.kernel`/`!air.vertex`/
+`!air.fragment` descriptions, in the form `ferry-airc` reads; the tests
+build them into a `.metallib` with `llvm-as` and LLVM's public bitcode
+wrapper (`tests/tools/make_metallib.py`). Only the `MTLB` magic and the
+bitcode modules are filled in, since that is all Ferry reads.
+
+**Tested** in the cloud on Mesa's software Vulkan (lavapipe):
+`tests/metal/gpuair.m` loads that library, runs the kernel (a loop,
+`fract`, `sqrt`, `clamp`, `fmax`) and draws three scenes (a texture with a
+sampler argument; a constant sampler at an explicit level plus
+`get_width`; `length`, `fwidth`, `smoothstep`, `dfdx` and discard) on the
+processor and on the card in one run: all four are the same, and all four
+ran on the card.
+
+**Still on the processor:** kernels that use textures (from source or
+precompiled; the rest of G2), and precompiled shaders that call an `air.*`
+built-in `ferry-airc` doesn't know yet (the same limit as on the
+processor). Real apps' `.metallib` files (Zed, Flutter, Java 2D) haven't
+been tried on the card yet, since there are none in the tests; it stays
+off by default.
