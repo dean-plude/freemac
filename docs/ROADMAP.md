@@ -1183,6 +1183,27 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.294 "Quicker start" (done)
+
+freemac starts about a quarter faster and does less while it waits. Every start-up from the download used to rebuild the system's library list and message catalogue, because the image never recorded that they were up to date; in a test computer that took 46 of the 89 seconds before the desktop. The image now does both while it is built. The menu bar no longer reads the keyboard settings file twice a second, asks the sound server three times every ten seconds or lists every device file to look for a camera, so the menu bar, the sound server and the window manager together use about half the processor time they did while nothing is happening.
+
+Measured in the same test computer (a slow emulated PC, so real computers are quicker in every row):
+
+| | 1.293 | 1.294 |
+| --- | --- | --- |
+| Start-up, to the desktop | 1 min 49 s | 1 min 22 s |
+| System start-up (after the kernel) | 89 s | 60 s |
+| Desktop processor time while idle, 30 s | 324 ticks | 165 ticks |
+| Memory used | 859 MB | 864 MB |
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The library cache and the journal's message catalogue are made when the image is built, and systemd's update stamps (`/etc/.updated`, `/var/.updated`) are written, so `ldconfig.service` and the other first-start jobs don't run at every start-up | build | done |
+| 2 | The input menu reads the keyboard layouts from `wayfire.ini` only when the file changes, and asks Strata which one is in use only when there is more than one | Topline | done |
+| 3 | The sound menu checks the volume on a timer only when `pactl subscribe` isn't running; before, it started `pactl` three times every ten seconds | Topline | done |
+| 4 | The printing icon keeps one connection to the printing service and asks for the printer list only while something is printing | Topline | done |
+| 5 | The camera-in-use check looks at the kernel's short list of video devices rather than all of `/dev` | Topline | done |
+
 ## 1.293 "Faster" (done)
 
 Ferry 0.116.0: apps that already ran now rest when they have nothing to do. Ice, the menu bar app written in SwiftUI, used a whole processor core while idle and now uses about 1%; Hex Fiend used 14% while its update prompt was open and now uses none. Ferry has a sampling profiler of its own for finding where an app's time goes.

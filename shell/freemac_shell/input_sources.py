@@ -76,8 +76,27 @@ def _ini_get(section, key, default=""):
     return default
 
 
+_cached = (None, None)
+
+
 def sources():
-    """The input sources in wayfire.ini, in order: [(layout, variant)]."""
+    """The input sources in wayfire.ini, in order: [(layout, variant)].
+    The menu bar asks every second, so the file is read again only when it
+    has changed."""
+    global _cached
+    try:
+        st = os.stat(WAYFIRE_INI)
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        stamp = None
+    if stamp is not None and _cached[0] == stamp:
+        return list(_cached[1])
+    found = _read_sources()
+    _cached = (stamp, found)
+    return list(found)
+
+
+def _read_sources():
     layouts = [p.strip() for p in (_ini_get("input", "xkb_layout", "us") or "us").split(",")]
     variants = [p.strip() for p in (_ini_get("input", "xkb_variant", "") or "").split(",")]
     found = []

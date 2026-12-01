@@ -63,8 +63,14 @@ def _proc_name(pid):
 
 def camera_users():
     """Names of the apps holding a camera open themselves."""
-    if not glob.glob("/dev/video*"):
-        return set()
+    # The kernel's short list of video devices, rather than all of /dev
+    # (this runs every few seconds).
+    try:
+        if not os.listdir("/sys/class/video4linux"):
+            return set()
+    except OSError:
+        if not glob.glob("/dev/video*"):
+            return set()
     found, me = set(), os.getuid()
     for entry in os.scandir("/proc"):
         if not entry.name.isdigit():

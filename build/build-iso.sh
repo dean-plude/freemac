@@ -345,11 +345,26 @@ cp "$(readlink -f "$ROOTFS/boot/vmlinuz")" "$ISOTREE/live/vmlinuz" 2>/dev/null \
 cp "$(readlink -f "$ROOTFS/boot/initrd.img")" "$ISOTREE/live/initrd.img" 2>/dev/null \
   || cp "$ROOTFS"/boot/initrd.img-* "$ISOTREE/live/initrd.img"
 
+# Done here once, so the live system doesn't redo them on every start-up:
+# systemd rebuilds the library cache and the journal's message catalogue
+# whenever /etc or /var looks older than /usr (the stamps below), and on a
+# slow computer the library cache alone took most of the start-up.
+in_chroot ldconfig
+in_chroot journalctl --update-catalog || true
+
 umount_chroot
 
 log "Normalising timestamps"
 find "$ROOTFS" -newermt "@$SOURCE_DATE_EPOCH" -print0 \
   | xargs -0r touch --no-dereference --date="@$SOURCE_DATE_EPOCH"
+# systemd-update-done's stamps, as new as /usr now is: ldconfig.service,
+# systemd-journal-catalog-update.service and the other first-start jobs that
+# check ConditionNeedsUpdate see nothing to do. A Software Update that changes
+# /usr makes it newer again, so they still run once after one.
+for stamp in "$ROOTFS/etc/.updated" "$ROOTFS/var/.updated"; do
+  printf '# This file was created by build-iso.sh.\nTIMESTAMP_NSEC=%s000000000\n' "$SOURCE_DATE_EPOCH" > "$stamp"
+  touch --date="@$SOURCE_DATE_EPOCH" "$stamp"
+done
 
 log "Checking file owners"
 # Nothing outside /home may belong to a person's account (1000 and up, apart

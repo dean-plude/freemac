@@ -249,7 +249,10 @@ class Sound(StatusButton):
         self.changed_timer = None
         self.listener = None
         self._listen()
-        GLib.timeout_add_seconds(10, lambda: self._changed() or True)
+        # `pactl subscribe` reports every change; looking again on a timer is
+        # only for when it isn't running (each look starts pactl three times,
+        # which kept the sound server busy while nothing was happening).
+        GLib.timeout_add_seconds(10, lambda: self.listener is None and self._changed() or True)
         self._changed()
 
     # -- following the sound server ---------------------------------------------
@@ -605,16 +608,19 @@ class Printing(StatusButton):
         self.connect("clicked", lambda *_: launch("freemac-dials", "--panel", "printers"))
         self.jobs = {}          # job id -> (document name, printer name)
         self.stopped = set()    # printers we've already said have stopped
+        self.conn = None        # kept between looks, rather than one each time
         GLib.timeout_add_seconds(5, lambda: self.update() or True)
         self.update()
 
     def _connection(self):
         if not cups:
             return None
-        try:
-            return cups.Connection()
-        except (RuntimeError, cups.IPPError):
-            return None
+        if self.conn is None:
+            try:
+                self.conn = cups.Connection()
+            except (RuntimeError, cups.IPPError):
+                return None
+        return self.conn
 
     @staticmethod
     def _printer_of(attrs):
@@ -629,8 +635,12 @@ class Printing(StatusButton):
         try:
             pending = conn.getJobs(which_jobs="not-completed", my_jobs=True,
                                    requested_attributes=["job-id", "job-name", "job-printer-uri"])
-            printers = conn.getPrinters()
-        except cups.IPPError:
+            # The printers matter only while something is printing or has
+            # just finished.
+            printers = conn.getPrinters() if pending or self.jobs else {}
+        except (cups.IPPError, RuntimeError):
+            # Printing may have restarted: connect again next time.
+            self.conn = None
             self.hide()
             return
         for job_id, attrs in pending.items():
@@ -857,7 +867,9 @@ class InputMenu(Gtk.MenuButton):
 
     def update(self):
         configured = self.sources.sources()
-        state = self.sources.current(self.wf) if self.wf else None
+        # With one source there's nothing to show, so Strata isn't asked:
+        # this runs every second.
+        state = self.sources.current(self.wf) if self.wf and len(configured) >= 2 else None
         if (len(configured) < 2 or not state or len(state[0]) < 2
                 or not style.prefs().get("input_menu", True)):
             self.shown = None
