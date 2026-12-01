@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.297 "Lighter" (done)
+
+Ferry 0.119.0: freemac on a PC with 4 GB of memory and a small processor, after a first try on such a laptop found everything a bit slow and Mac apps most of all. A Mac app's window now draws again only the part that changed and hands only that part to the screen. Before, a small change such as a spinning refresh button or a feed's icon made Ferry draw the whole window and send all of it to the screen; NetNewsWire's window was drawn whole three times a second while it refreshed. Mac apps open a little sooner, their program files take less of the memory that can't be given back, and freemac now keeps swap in compressed memory, so a 4 GB PC slows down far less when many apps are open.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A view with a layer that changed draws again as one rectangle of its window, like any other view, unless its layer is turned, moved, animating, casts a shadow or reaches outside it; before, the whole window was drawn again | Ferry AppKit | done |
+| 2 | A window tells the screen only which rectangles changed, not that the whole window did, so the compositor copies and shows far less on every change | Ferry AppKit | done |
+| 3 | An app's icon for its windows is made straight from its pixels, not written to a PNG file and read back at every start, and its icon file for the Dock and Launchpad is written only when the app is new or changed: 7 ms instead of 25 for NetNewsWire, 16 instead of 38 for Hex Fiend | Ferry AppKit | done |
+| 4 | A Mac program's code is mapped from its file rather than copied into memory, so it is shared, read only as needed and can be dropped when memory runs short | Ferry loader | done |
+| 5 | Swap in compressed memory (zram, half the memory, at most 8 GB, with zstd), preferred to dropping files from memory; PCs brought up to date by Software Update get it too, without a new package | image | done |
+| 6 | Ferry can count how much of each window it draws (`FERRY_DRAW_STATS=1`), for finding apps that draw more than they need | Ferry AppKit | done |
+| 7 | Test: a view with a layer draws alone, and its window draws whole when its layer is turned | Tests | done |
+| 8 | Ferry notes, README row and screenshot | Docs | done |
+
 ## 1.296 "KiCad" (done)
 
 Ferry 0.118.0: KiCad 10.0.8, the electronics design suite, runs from its official Mac download. It is the first wxWidgets app tested. Its project window, the schematic editor, the PCB editor and the 3D viewer all open the pic_programmer demo project: the schematic and the board draw, items can be picked and zoomed, and the 3D viewer shows the board and turns it with the mouse. Apps that draw with OpenGL inside a window now redraw only what changed, so KiCad sits at no processor use when idle instead of two whole cores.

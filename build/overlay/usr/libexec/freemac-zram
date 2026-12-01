@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# freemac-zram start|stop: swap in compressed memory, as zram-generator.conf
+# asks of the systemd-zram-generator package, for PCs that haven't it (see
+# /etc/systemd/system-generators/freemac-zram): half the memory, at most
+# 8 GB, compressed with zstd, ahead of any swap on disk (freemac 1.297).
+# Original freemac code.
+state=/run/freemac-zram
+case "$1" in
+start)
+    modprobe zram || exit 1
+    kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+    mb=$((kb / 2048))
+    [ "$mb" -gt 8192 ] && mb=8192
+    dev=$(zramctl --find --size "${mb}M" --algorithm zstd 2>/dev/null) ||
+        dev=$(zramctl --find --size "${mb}M") || exit 1
+    mkswap -q "$dev" || exit 1
+    swapon -p 100 "$dev" || exit 1
+    echo "$dev" > "$state"
+    ;;
+stop)
+    [ -r "$state" ] || exit 0
+    dev=$(cat "$state")
+    swapoff "$dev"
+    zramctl --reset "$dev"
+    ;;
+*)
+    echo "usage: freemac-zram start|stop" >&2
+    exit 2
+    ;;
+esac

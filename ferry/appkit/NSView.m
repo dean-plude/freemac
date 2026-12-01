@@ -1002,12 +1002,45 @@ static void add_dirty(NSRect r, NSRect *rects, int *n, int max)
     }
     rects[(*n)++] = r;
 }
+/* A view with a layer shows inside its own frame, so drawing it again
+ * can be one rectangle of its window like any other view's: unless its
+ * layer is moved, turned, scaled or animating, casts a shadow, or holds
+ * a sublayer reaching out of it. */
+static BOOL layer_stays_inside(CALayer *layer)
+{
+    if (!CATransform3DIsIdentity([layer transform]) || !CATransform3DIsIdentity([layer sublayerTransform]) ||
+        [layer shadowOpacity] > 0 || !CGAffineTransformIsIdentity(FerryCALayerPresentationOffset(layer)))
+        return NO;
+    if ([layer masksToBounds])
+        return YES;
+    CGRect inside = CGRectInset([layer bounds], -0.5, -0.5);
+    for (CALayer *sub in [layer sublayers])
+        if (![sub isHidden] && !CGRectContainsRect(inside, [sub frame]))
+            return NO;
+    return YES;
+}
+
 - (BOOL)_collectDirty:(NSRect *)rects count:(int *)n max:(int)max
 {
     if (_hidden)
         return YES;
-    if (_layer && [self _needsDisplayAnywhere])
-        return NO;
+    if (_layer && [self _needsDisplayAnywhere]) {
+        /* Its rectangle (the whole view: the layer's content is drawn
+         * whole, its updateLayer having changed it) is drawn again, the
+         * window around it left as it is; the view keeps its mark, so its
+         * drawing knows the layer is to be updated, and clears it. Drawing
+         * the window whole whenever a view with a layer changed (a spinning
+         * button, a feed's icon) had NetNewsWire's window drawn whole
+         * three times a second (freemac 1.297). */
+        if (!layer_stays_inside(_layer))
+            return NO;
+        if (_needsDisplay)
+            add_dirty(CGRectApplyAffineTransform(_bounds, [self _transformToWindow]), rects, n, max);
+        for (NSView *v in _subviews)
+            if (![v _collectDirty:rects count:n max:max])
+                return NO;
+        return YES;
+    }
     if (_needsDisplay) {
         NSRect r = NSIntersectionRect(NSIsEmptyRect(_dirtyRect) ? _bounds : _dirtyRect, _bounds);
         if (!NSIsEmptyRect(r))

@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Swap in compressed memory (zram) on a freemac PC that hasn't the
+# systemd-zram-generator package: one installed before 1.297 and brought
+# up to date by Software Update, which changes freemac's files but adds no
+# packages. With the package (new installs), its own generator reads
+# zram-generator.conf and this one does nothing. The swap itself is set up
+# by /usr/libexec/freemac-zram (freemac 1.297).
+# Original freemac code.
+[ -x /usr/lib/systemd/system-generators/zram-generator ] && exit 0
+[ -x /usr/libexec/freemac-zram ] || exit 0
+out=${1:-/run/systemd/generator}
+mkdir -p "$out/swap.target.wants"
+cat > "$out/freemac-zram.service" <<'UNIT'
+[Unit]
+Description=Swap in compressed memory
+DefaultDependencies=no
+Before=swap.target
+ConditionVirtualization=!container
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/freemac-zram start
+ExecStop=/usr/libexec/freemac-zram stop
+UNIT
+ln -sf ../freemac-zram.service "$out/swap.target.wants/freemac-zram.service"

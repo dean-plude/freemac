@@ -2,7 +2,10 @@
  * A window draws again only the part its views marked, as on a Mac: a
  * meter asking for its bar doesn't redraw the whole window (Audacity's
  * playhead and clock stood still while every view repainted, freemac 1.263).
- * Also lockFocus outside drawRect:, and sorting subviews. */
+ * A view with a layer marked draws again alone too, not the whole window
+ * (NetNewsWire's window was drawn whole three times a second, 1.297),
+ * unless its layer is turned or moved. Also lockFocus outside drawRect:,
+ * and sorting subviews. */
 #import <Cocoa/Cocoa.h>
 
 @interface Probe : NSView
@@ -58,6 +61,28 @@ int main(void)
         [w setViewsNeedDisplay:YES];
         [w displayIfNeeded];
         printf("window marked: root %d, left %d, right %d\n", root.draws, left.draws, right.draws);
+
+        /* a view with a layer */
+        Probe *layered = [[Probe alloc] initWithFrame:NSMakeRect(100, 20, 40, 40)];
+        [layered setWantsLayer:YES];
+        [root addSubview:layered];
+        [w display];
+        int rd = root.draws, ld = left.draws, rgd = right.draws, yd = layered.draws;
+        [layered setNeedsDisplay:YES];
+        [w displayIfNeeded];
+        printf("layered view marked: it drew %d, root %d, left %d, right %d\n", layered.draws - yd, root.draws - rd,
+               left.draws - ld, right.draws - rgd);
+        rr = root.last;
+        printf("root drew only around it: %s\n",
+               NSContainsRect(NSMakeRect(99, 19, 42, 42), rr) && rr.size.width <= 42 ? "yes" : "no");
+        [w displayIfNeeded];
+        printf("then settled: %s\n", layered.draws - yd == 1 ? "yes" : "no");
+        [[layered layer] setTransform:CATransform3DMakeRotation(0.3, 0, 0, 1)];
+        rd = root.draws, ld = left.draws;
+        [layered setNeedsDisplay:YES];
+        [w displayIfNeeded];
+        printf("turned, the window draws whole: %s\n", root.draws > rd && left.draws > ld ? "yes" : "no");
+        [layered removeFromSuperview];
 
         /* lockFocus: drawing outside drawRect: lands in the window */
         BOOL can = [left lockFocusIfCanDraw];

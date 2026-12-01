@@ -1036,7 +1036,7 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
  * layers do, with the icon beside it; FERRY_NO_DESKTOP_ENTRY=1 turns that
  * off. X11 window managers take the icon from the windows themselves. */
 
-static NSData *icon_png(NSImage *icon, CGFloat side)
+static NSBitmapImageRep *icon_rep(NSImage *icon, CGFloat side)
 {
     NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:(NSInteger)side
         pixelsHigh:(NSInteger)side bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
@@ -1046,7 +1046,46 @@ static NSData *icon_png(NSImage *icon, CGFloat side)
     [icon drawInRect:NSMakeRect(0, 0, side, side) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
             fraction:1];
     [NSGraphicsContext restoreGraphicsState];
-    return [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+    return rep;
+}
+
+static void free_pixels(unsigned char *pixels, void *data) { free(pixels); }
+
+/* The icon's pixels as GTK's window icon, straight from the drawing, its
+ * alpha taken out of its colours as GdkPixbuf keeps them */
+static GdkPixbuf *icon_pixbuf(NSBitmapImageRep *rep)
+{
+    int w = (int)[rep pixelsWide], h = (int)[rep pixelsHigh];
+    const unsigned char *src = [rep bitmapData];
+    NSInteger bpr = [rep bytesPerRow];
+    unsigned char *px = src && w > 0 && h > 0 ? malloc((size_t)w * h * 4) : NULL;
+    if (!px)
+        return NULL;
+    for (int y = 0; y < h; y++) {
+        const unsigned char *p = src + y * bpr;
+        unsigned char *q = px + (size_t)y * w * 4;
+        for (int x = 0; x < w; x++, p += 4, q += 4) {
+            unsigned a = p[3];
+            for (int c = 0; c < 3; c++)
+                q[c] = a ? (unsigned char)((p[c] * 255 + a / 2) / a > 255 ? 255 : (p[c] * 255 + a / 2) / a) : 0;
+            q[3] = (unsigned char)a;
+        }
+    }
+    return gdk_pixbuf_new_from_data(px, 0 /* RGB */, 1, 8, w, h, w * 4, free_pixels, NULL);
+}
+
+/* YES when the file at path was written after every file in paths */
+static BOOL newer_than_all(NSString *path, NSArray *paths)
+{
+    struct stat mine;
+    if (stat([path fileSystemRepresentation], &mine))
+        return NO;
+    for (NSString *other in paths) {
+        struct stat st;
+        if (!stat([other fileSystemRepresentation], &st) && st.st_mtime >= mine.st_mtime)
+            return NO;
+    }
+    return YES;
 }
 
 static BOOL write_if_changed(NSString *path, NSData *data)
@@ -1088,17 +1127,13 @@ static void register_app_icon(void)
     NSImage *icon = [NSApp applicationIconImage];
     if (![icon isValid])
         return;
-    NSData *png = icon_png(icon, 256);
-    if (!png)
-        return;
-    GdkPixbufLoader *loader = gdk_pixbuf_loader_new();
-    if (loader) {
-        gdk_pixbuf_loader_write(loader, [png bytes], [png length], NULL);
-        gdk_pixbuf_loader_close(loader, NULL);
-        GdkPixbuf *pixbuf = gdk_pixbuf_loader_get_pixbuf(loader);
-        if (pixbuf)
-            gtk_window_set_default_icon(pixbuf);
-        g_object_unref(loader);
+    NSBitmapImageRep *rep = icon_rep(icon, 256);
+    /* Its pixels go to GTK as they are: making a PNG of them at every
+     * start and reading it back took 12 to 40 ms (freemac 1.297). */
+    GdkPixbuf *pixbuf = icon_pixbuf(rep);
+    if (pixbuf) {
+        gtk_window_set_default_icon(pixbuf);
+        g_object_unref(pixbuf);
     }
     const char *off = getenv("FERRY_NO_DESKTOP_ENTRY");
     if (off && *off && strcmp(off, "0"))
@@ -1110,8 +1145,14 @@ static void register_app_icon(void)
     if (!share)
         return;
     NSString *iconPath = [share stringByAppendingFormat:@"/icons/hicolor/256x256/apps/%@.png", ident];
-    if (!write_if_changed(iconPath, png))
-        return;
+    /* the PNG the desktop shows, made again only when the app changed */
+    NSString *iconFile = [main pathForResource:file ofType:[[file pathExtension] length] ? nil : @"icns"];
+    NSString *plist = [[main bundlePath] stringByAppendingPathComponent:@"Contents/Info.plist"];
+    if (!newer_than_all(iconPath, iconFile ? @[ plist, iconFile ] : @[ plist ])) {
+        NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        if (!png || !write_if_changed(iconPath, png))
+            return;
+    }
     NSString *name = [main objectForInfoDictionaryKey:@"CFBundleDisplayName"]
                          ?: [main objectForInfoDictionaryKey:@"CFBundleName"]
                          ?: [[[main bundlePath] lastPathComponent] stringByDeletingPathExtension];

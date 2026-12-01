@@ -5,6 +5,10 @@ root drew only around it: yes
 both marked: left 2, right 3
 then settled: left 2, right 3
 window marked: root 5, left 3, right 4
+layered view marked: it drew 1, root 1, left 0, right 0
+root drew only around it: yes
+then settled: yes
+turned, the window draws whole: yes
 lockFocusIfCanDraw: yes, focus view is left: yes
 after unlockFocus, focus view: none
 sorted: first subview is right

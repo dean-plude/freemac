@@ -3495,6 +3495,20 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Lighter for 4 GB PCs (freemac 1.297, Ferry 0.119.0)
+
+The first try of freemac on a real laptop, with an i3 and 4 GB of memory, found everything a bit slow and Mac apps most of all. What changed for Mac apps:
+
+- **A view with a layer draws as one rectangle.** A window collects the rectangles its views marked and draws only those. A view with a layer (one that called `setWantsLayer:`, or that AppKit gave one) used to end that and have the whole window drawn, because its layer might reach past its frame. Now its own frame is drawn again like any other view's, unless its layer is turned, scaled or moved by its transform, is animating, casts a shadow, or holds a visible sublayer that reaches outside it; then the window is drawn whole, as before. NetNewsWire's spinning refresh button and its feeds' icons had the window drawn whole three times a second.
+- **Only the changed part goes to the screen.** A window drew the changed rectangles into its picture but then told GTK the whole window had changed, so the compositor copied all of it every time. It now passes on each rectangle, and only a window drawn whole is sent whole.
+- **App icons without a round trip.** At every start Ferry turned an app's icon into a PNG file in memory, then read it back to give its windows their icon, and wrote the icon file for the Dock and Launchpad again. The window icon is now made straight from the pixels, and the icon file is written only when it is older than the app's Info.plist or its icon file.
+- **Code mapped from its file.** The loader maps a Mac program's segments from the file itself where the file system allows running code from it, instead of reading them into memory of their own. That memory is shared and read only as it is used, and the system can drop it when memory runs short.
+- **Counting what is drawn.** With `FERRY_DRAW_STATS=1`, Ferry prints once a second how many times its windows were drawn whole and how many rectangles were drawn in part, and how many thousand points each covered.
+
+The image also keeps swap in compressed memory (zram, with zstd, half the memory up to 8 GB) and prefers it to dropping files from memory, so a 4 GB PC slows down far less with several apps open. A PC brought up to date by Software Update, which adds no packages, sets it up with a small generator of freemac's own.
+
+Not changed yet: Ice's SwiftUI window still redraws now and then while idle, as its own Combine publishers announce changes; and the desktop's own helpers, about 25 small programs, take most of the memory used while idle.
+
 ## KiCad, the first wxWidgets app (freemac 1.296, Ferry 0.118.0)
 
 KiCad 10.0.8, the open source electronics design suite, runs from its official Mac download. It is built with wxWidgets 3.2, which draws with AppKit's own controls, and its board and schematic canvases and its 3D viewer draw with OpenGL. With the pic_programmer demo project, the project window, the schematic editor, the PCB editor and the 3D viewer all open; the schematic and the board draw, items can be picked, their properties show, the view zooms, and the 3D viewer shows the board with its parts and turns it with the mouse. What it needed:
