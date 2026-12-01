@@ -660,6 +660,13 @@ class Lifeboat(Gtk.Application):
             self.watcher.cancel()
             return 0
         if options.get("watch") and not args:
+            if not store.settings().get("drive") and not self.get_windows() and not self.watcher.busy() \
+                    and not getattr(self, "let_go", False):
+                # No backup drive chosen: nothing to watch for, so don't wait
+                # in memory all session (freemac 1.298). Dials starts
+                # freemac-lifeboat --watch again when a drive is chosen.
+                self.let_go = True
+                self.release()
             return 0
         window = next((w for w in self.get_windows() if isinstance(w, Window)), None) or Window(self)
         if args:

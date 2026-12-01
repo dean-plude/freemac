@@ -70,6 +70,12 @@ def set_receiving(on):
     with open(path + ".tmp", "w") as f:
         json.dump(prefs, f, indent=1)
     os.replace(path + ".tmp", path)
+    if on:
+        try:
+            subprocess.Popen(["freemac-hail", "--background"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
 
 
 def device_name():
@@ -207,7 +213,11 @@ class Hail(Gtk.Application):
             self.started = True
             self.start()
         if "--background" in args:
-            if not self.background:
+            # Only while receiving is on: with it off (as it starts), nothing
+            # needs this computer to be found, so the listener doesn't wait in
+            # memory all session (freemac 1.298). Turning receiving on starts
+            # it (set_receiving).
+            if not self.background and receiving():
                 self.background = True
                 self.hold()
         paths = [a for a in args if not a.startswith("--")]

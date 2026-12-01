@@ -897,7 +897,10 @@ def check_loop():
 
 def main():
     if "--check" in sys.argv[1:]:
-        sys.exit(check_loop())
+        # The daily look runs in freemac-agents, with the session's other
+        # background jobs, in one process (agents.py).
+        from . import agents
+        sys.exit(agents.run())
     if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
         print(__doc__.strip())
         return

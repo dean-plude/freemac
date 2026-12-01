@@ -581,6 +581,19 @@ colour the big arrow a shake shows. The theme is named after its colours
 because Wayfire and apps load a theme afresh only under a new name; older
 ones are removed. Reset goes back to the `freemac` theme.
 
+Background jobs (1.298, `agents.py`): the session's jobs that have no
+window (the idle timers and keep-awake service, Logbook's tracker, the
+Applications folder watcher and the daily look for updates) run in one
+Python process, `freemac-agents`, which holds a lock in
+`$XDG_RUNTIME_DIR/freemac-agents.lock`. The commands that used to run each
+of them (`freemac-lock --watch`, `freemac-logbook --track`,
+`freemac-mac-app watch`, `freemac-harbor --check`) still work and run the
+same thing, so a wayfire.ini from before still ends with one process.
+Sync, Hail, Lifeboat and Stickies leave at once when they have nothing to
+do (no account, not receiving, no backup drive, no notes) and are started
+again when that changes; Glyph's background helper doesn't start on a PC
+with less than 6 GB of memory.
+
 Keeping the computer awake (1.103, `awake.py`): `freemac-lock --watch`,
 which runs the idle timers, also owns `org.freedesktop.ScreenSaver` and
 `org.freedesktop.PowerManagement` on the session bus, the usual way Linux
