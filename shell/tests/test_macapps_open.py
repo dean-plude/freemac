@@ -265,6 +265,23 @@ class CantOpen(unittest.TestCase):
         self.assertEqual(macapps.why_not(""), "Ferry can't run this app yet.")
         self.assertEqual(macapps.why_not("ferry:  "), "Ferry can't run this app yet.")
 
+    def test_the_reason_rather_than_the_last_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, "App.log")
+            with open(log, "w") as f:
+                f.write("ferry: opened this system's libc++ for the program's C++\n"
+                        "ferry: process 40 thread 41 crashed: signal 11 (code 1), address 0x8\n"
+                        "  rdi 0x0 rsi 0x7f (\"init\") rdx 0x0 rsp 0x7ffd\n"
+                        "  stack words into code:\n"
+                        "    0x10003f2a0 AppKit+0x3f2a0\n")
+            self.assertEqual(macapps.why_not(macapps.reason_line(log)),
+                             "Ferry can't run this app yet. It stopped unexpectedly.")
+            with open(log, "w") as f:
+                f.write("Starting up\nferry: opened this system's libc++ for the program's C++\n"
+                        "Abort: no window\n\n")
+            self.assertEqual(macapps.reason_line(log), "Abort: no window")
+            self.assertEqual(macapps.reason_line(os.path.join(folder, "none.log")), "")
+
 
 if __name__ == "__main__":
     unittest.main()

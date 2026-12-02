@@ -633,7 +633,7 @@ def open_app(path, files=()):
     except subprocess.TimeoutExpired:
         return 0
     if status != 0:
-        notify(f"“{name}” can't open yet", why_not(last_line(log)))
+        notify(f"“{name}” can't open yet", why_not(reason_line(log)))
         return 1
     return 0
 
@@ -691,15 +691,26 @@ def log_path(name):
     return os.path.join(LOG_DIR, safe[:80] + ".log")
 
 
-def last_line(path):
+def _tail_lines(path, size=16384):
     try:
         with open(path, "rb") as handle:
             handle.seek(0, os.SEEK_END)
-            handle.seek(max(0, handle.tell() - 4096))
-            lines = handle.read().decode("utf-8", "replace").strip().splitlines()
+            handle.seek(max(0, handle.tell() - size))
+            return handle.read().decode("utf-8", "replace").strip().splitlines()
     except OSError:
-        return ""
-    return lines[-1].strip() if lines else ""
+        return []
+
+
+def reason_line(path):
+    """The line of the log that says why Ferry stopped: the last one that
+    names a reason it knows (a crash report's registers and stack come after
+    its first line, and Ferry's notes on what it did aren't reasons), or else
+    the last line."""
+    lines = [line.strip() for line in _tail_lines(path)]
+    for line in reversed(lines):
+        if any(pattern.search(line) for pattern, _words in _REASONS):
+            return line
+    return next((line for line in reversed(lines) if line), "")
 
 
 def main(argv=None):
