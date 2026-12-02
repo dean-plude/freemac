@@ -28,6 +28,8 @@ import ssl
 import uuid
 from email.message import EmailMessage
 
+from . import region
+
 TIMEOUT = 30            # seconds for a server to answer
 KEEP = 300              # newest messages listed per mailbox
 BATCH = 100             # messages asked for in one go
@@ -697,7 +699,7 @@ def _prefixed(prefix, subject):
 def _when_text(msg):
     try:
         when = email.utils.parsedate_to_datetime(msg.get("Date", "")).astimezone()
-        return when.strftime("%b %-d, %Y at %-I:%M %p")
+        return when.strftime(f"%b %-d, %Y at {region.time_format()}")
     except (TypeError, ValueError, IndexError):
         return ""
 
@@ -854,7 +856,7 @@ def date_text(timestamp, now=None):
     now = now or dt.datetime.now()
     days = (now.date() - when.date()).days
     if days == 0:
-        return when.strftime("%-I:%M %p")
+        return when.strftime(region.time_format())
     if days == 1:
         return "Yesterday"
     if 1 < days < 7:

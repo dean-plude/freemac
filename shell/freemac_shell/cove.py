@@ -39,6 +39,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 from . import alert, menus, share, style  # noqa: E402
 from . import photos_store as store  # noqa: E402
 from .cove_slideshow import Slideshow  # noqa: E402
+from . import region  # noqa: E402
 
 APP_ID = "org.freemac.Cove"
 SIZES = (90, 120, 160, 210, 260)   # tile sizes, smallest to largest
@@ -90,7 +91,7 @@ def long_date(when):
 
 
 def clock(when):
-    return time.strftime("%-I:%M %p", time.localtime(when))
+    return time.strftime(region.time_format(), time.localtime(when))
 
 
 def square_crop(picture, side):

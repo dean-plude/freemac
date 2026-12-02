@@ -17,6 +17,7 @@ from gi.repository import Gio, GLib, Gtk, Pango  # noqa: E402
 from . import alert, volumes  # noqa: E402
 from . import backup_store as store  # noqa: E402
 from .lifeboat import chosen_drive, drive_id  # noqa: E402
+from . import region  # noqa: E402
 
 NONE = "none"
 
@@ -214,7 +215,7 @@ class BackupPanel(Gtk.Box):
         elif last:
             due = last + store.EVERY
             self.next.set_text("In a minute" if due - time.time() < 90 else
-                               time.strftime("%I:%M %p", time.localtime(due)).lstrip("0"))
+                               time.strftime(region.time_format(), time.localtime(due)))
         else:
             self.next.set_text("In a minute")
         self.room.set_text(store.size_words(store.free(found[1])) if found else "—")

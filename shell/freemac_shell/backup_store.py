@@ -23,6 +23,8 @@ import socket
 import stat
 import time
 
+from . import region
+
 TOP = "freemac-backups"
 STAMP = "%Y-%m-%d-%H%M%S"
 WORKING = ".inprogress"
@@ -381,7 +383,7 @@ def describe(when, now=None):
     """'Today, 3:14 PM', 'Yesterday, 9:02 AM' or 'Friday 14 November, 6:00 PM'."""
     now = now or time.time()
     t = time.localtime(when)
-    clock = time.strftime("%I:%M %p", t).lstrip("0")
+    clock = time.strftime(region.time_format(), t)
     today = time.localtime(now)
     days = (time.mktime(today[:3] + (0, 0, 0, 0, 0, -1)) - time.mktime(t[:3] + (0, 0, 0, 0, 0, -1))) / 86400
     if round(days) == 0:

@@ -20,6 +20,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import menus, quick_note, spelling, style  # noqa: E402
+from . import region  # noqa: E402
 
 APP_ID = "org.freemac.Jot"
 SAVE_DELAY = 800   # ms after the last key press
@@ -82,7 +83,7 @@ def when(stamp):
     now = time.localtime()
     t = time.localtime(stamp)
     if t[:3] == now[:3]:
-        return time.strftime("%-I:%M %p", t)
+        return time.strftime(region.time_format(), t)
     if t.tm_year == now.tm_year:
         return time.strftime("%b %-d", t)
     return time.strftime("%b %-d, %Y", t)

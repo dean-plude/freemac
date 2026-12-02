@@ -56,6 +56,17 @@ class ClockChoice(unittest.TestCase):
         r.due, r.due_time = dt.datetime(2027, 1, 5, 17, 5), True
         self.assertTrue(store.due_text(r, dt.date(2026, 12, 2), month_first=True, clock24=True).endswith("17:05"))
 
+    def test_other_apps_follow_it(self):
+        from unittest import mock
+
+        from freemac_shell import backup_store, mail_store
+        stamp = dt.datetime(2026, 12, 2, 17, 5).timestamp()
+        now = dt.datetime(2026, 12, 2, 18, 0)
+        for twenty_four, clock in ((True, "17:05"), (False, "5:05 PM")):
+            with mock.patch.object(region, "h24", return_value=twenty_four):
+                self.assertEqual(mail_store.date_text(stamp, now), clock)
+                self.assertIn(clock, backup_store.describe(stamp, now.timestamp()))
+
 
 if __name__ == "__main__":
     unittest.main()
