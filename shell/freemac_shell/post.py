@@ -777,7 +777,8 @@ class Window(Gtk.ApplicationWindow):
 
 # --- writing ---------------------------------------------------------------------
 class Compose(Gtk.ApplicationWindow):
-    def __init__(self, app, account, to="", cc="", subject="", body="", files=(), reply_to=None, draft=None):
+    def __init__(self, app, account, to="", cc="", subject="", body="", files=(), reply_to=None, draft=None,
+                 bcc=""):
         super().__init__(application=app, title="New Message")
         self.app = app
         self.reply_to = reply_to     # the message answered, for In-Reply-To
@@ -812,7 +813,7 @@ class Compose(Gtk.ApplicationWindow):
             box.pack_start(self._field("From:", self.from_combo), False, False, 0)
         self.to = self._entry(to)
         self.cc = self._entry(cc)
-        self.bcc = self._entry("")
+        self.bcc = self._entry(bcc)
         self.subject = Gtk.Entry(text=subject, hexpand=True)
         self.subject.connect("changed", lambda e: header.set_title(e.get_text() or "New Message"))
         header.set_title(subject or "New Message")
@@ -841,7 +842,7 @@ class Compose(Gtk.ApplicationWindow):
                                  "close": self.close, "show-bcc": self.show_bcc})
         self.connect("delete-event", self._closing)
         self.show_all()
-        self.bcc_row.set_visible(False)
+        self.bcc_row.set_visible(bool(bcc))
         self.chips.set_visible(bool(self.files))
         if to:
             self.body.grab_focus()
@@ -1217,7 +1218,8 @@ class Post(Gtk.Application):
     def compose_from_draft(self, account, name, uid, message):
         files = [(n, c, p.get_payload(decode=True) or b"") for n, c, p in store.attachments_of(message)]
         Compose(self, account, str(message.get("To", "")), str(message.get("Cc", "")),
-                str(message.get("Subject", "")), store.plain_text(message), files, draft=(account, name, uid))
+                str(message.get("Subject", "")), store.plain_text(message), files, draft=(account, name, uid),
+                bcc=str(message.get("Bcc", "")), reply_to=store.draft_parent(message))
 
     def sent(self, account, message, draft):
         """After sending: a copy in Sent (Gmail keeps its own), and the draft
