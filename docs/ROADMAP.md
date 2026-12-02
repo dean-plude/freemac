@@ -1183,6 +1183,32 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.302 "Safe keeping" (done)
+
+Fixes for things that could lose your files, contacts or calendar changes, a way standard accounts could read saved Wi-Fi passwords, and many smaller faults.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Drawer keeps both items when two with the same name go into one folder, and pasting a file into its own folder through a symlink no longer puts it in the Trash | Drawer (transfer.py) | done |
+| 2 | Standard accounts and the Guest User can't read the Wi-Fi passwords saved for everyone; a network they join is saved as their own | Image (polkit), wifi_owner.py | done |
+| 3 | A calendar or contacts server's error page no longer empties what's on this computer | dav.py | done |
+| 4 | Crew keeps a contact's middle names, prefix, suffix, departments, apartment and PO box | contacts_store.py | done |
+| 5 | Post forgets kept messages when the server renumbers a mailbox, so a message never opens with another one's text | mail_store.py | done |
+| 6 | Post keeps the plus sign in an email link's address, text and attachments | mail_store.py | done |
+| 7 | Canceled dates of a repeating event don't show, and a moved one shows once | calendar_store.py | done |
+| 8 | Invitations from Outlook show at the right hour | windows_zones.py | done |
+| 9 | Compress keeps everything when the items come from different folders | drawer_archive.py | done |
+| 10 | Jot keeps the names and extensions you gave your notes | jot.py | done |
+| 11 | Deleting an account deletes its Screen Time limits and history | Image (freemac-screen-time-helper) | done |
+| 12 | Turning on File Sharing keeps Samba's other settings, so guests get in without a password | Image (freemac-system-helper) | done |
+| 13 | Dates follow Language & Region and times follow Date & Time's clock choice across the apps | region.py | done |
+| 14 | File sizes never read 1000.0 KB or 1 bytes | sizes.py | done |
+| 15 | Voice memos with quotes in their names show their waveform and can be trimmed | echo.py | done |
+| 16 | A computer name can start with a dash | Image (freemac-system-helper) | done |
+| 17 | Seek's calculator copes with huge sums | seek.py | done |
+| 18 | What's New leaves out work you wouldn't notice, such as tests | whats_new.py | done |
+| 19 | Tests for each of these | Tests | done |
+
 ## 1.301 "AeroSpace" (done)
 
 Ferry 0.121.0: AeroSpace 0.21.3-Beta, the tiling window manager written in Swift, runs from its official download. It lays open windows side by side so they fill the screen without overlapping, keeps them on numbered workspaces, and is driven by Option-key shortcuts (the Windows key on a PC keyboard) and by its `aerospace` command in Terminal. Its menu bar item shows the current workspace's number. Software Update also works again for computers that reached 1.144 to 1.299 with a helper that couldn't run.
