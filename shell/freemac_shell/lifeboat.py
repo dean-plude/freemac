@@ -477,7 +477,7 @@ class Window(Gtk.ApplicationWindow):
             except OSError:
                 continue
             is_dir = os.path.isdir(path) and not os.path.islink(path)
-            modified = time.strftime(f"%-d %b %Y, {region.time_format()}", time.localtime(st.st_mtime))
+            modified = time.strftime(f"{region.date_format()}, {region.time_format()}", time.localtime(st.st_mtime))
             size = "" if is_dir else store.size_words(st.st_size)
             self.model.append([name, _icon_for(path, is_dir), modified, size,
                                -1 if is_dir else st.st_size, is_dir,

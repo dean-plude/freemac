@@ -181,7 +181,7 @@ def file_facts(path):
         facts.append(size_text(info.get_size()))
     changed = info.get_attribute_uint64("time::modified")
     if changed:
-        facts.append("Modified " + time.strftime(f"%-d %b %Y, {region.time_format()}", time.localtime(changed)))
+        facts.append("Modified " + time.strftime(f"{region.date_format()}, {region.time_format()}", time.localtime(changed)))
     return facts
 
 

@@ -13,7 +13,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-from . import drawer_settings, sounds, storage, transfer  # noqa: E402
+from . import drawer_settings, region, sounds, storage, transfer  # noqa: E402
 
 BAR_HEIGHT = 20
 
@@ -29,6 +29,16 @@ def _launch(*cmd):
         Gio.Subprocess.new(list(cmd), Gio.SubprocessFlags.NONE)
     except GLib.Error:
         pass
+
+
+def found_text(count, total):
+    """What Review Files found, in words."""
+    large = storage.human(storage.LARGE)
+    if count == 1:
+        return (f"1 file of {large} or more, {storage.human(total)}. Choose it to show it in Drawer, "
+                "or move it to the Trash if you don't need it.")
+    return (f"{count} files of {large} or more, {storage.human(total)} in all. Choose one to show it in Drawer, "
+            "or move the ones you don't need to the Trash.")
 
 
 class Bar(Gtk.DrawingArea):
@@ -180,12 +190,10 @@ class ReviewFiles(Gtk.Dialog):
         for size, modified, path in found:
             shown = path[len(home) + 1:] if path.startswith(home + "/") else path
             self.store.append([path, shown, storage.human(size),
-                               time.strftime("%-d %b %Y", time.localtime(modified)), size, modified])
+                               time.strftime(region.date_format(), time.localtime(modified)), size, modified])
         if found:
             total = sum(size for size, _m, _p in found)
-            self.note.set_label(f"{len(found)} files of {storage.human(storage.LARGE)} or more, "
-                                f"{storage.human(total)} in all. Choose one to show it in Drawer, "
-                                "or move the ones you don't need to the Trash.")
+            self.note.set_label(found_text(len(found), total))
         else:
             self.note.set_label(f"No files of {storage.human(storage.LARGE)} or more in your home folder.")
         return False
