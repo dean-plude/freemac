@@ -230,7 +230,13 @@ def back_up(root, progress=None, stop=None, source=None):
     NoRoom, Stopped or OSError."""
     source = source or home()
     base = folder_on(root)
-    os.makedirs(base, exist_ok=True)
+    os.makedirs(base, mode=0o700, exist_ok=True)
+    try:
+        # Only this person's: a home folder is private, and so is its backup.
+        # Set each time, for backups made before this was done.
+        os.chmod(base, 0o700)
+    except OSError:
+        pass   # a drive with no permissions
     for name in os.listdir(base):
         if name.endswith(WORKING):
             shutil.rmtree(os.path.join(base, name), ignore_errors=True)
