@@ -1,0 +1,7 @@
+connecting to nothing: failed, POSIXErrorCode(rawValue: 2): No such file or directory
+listener ready
+connection ready
+server got: {"args":["list-workspaces","--all"]}
+client sent: true, got: {"exitCode":0,"stdout":"1\n2\n3"}
+socket file left: false
+exit=0

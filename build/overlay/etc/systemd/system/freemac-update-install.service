@@ -9,7 +9,9 @@ Before=greetd.service display-manager.service systemd-user-sessions.service free
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/freemac-update-helper apply
+# (through python3, so a helper that lost its execute bit, as 1.144 to
+# 1.299 shipped it, still installs)
+ExecStart=/usr/bin/python3 /usr/libexec/freemac-update-helper apply
 TimeoutStartSec=30min
 StandardOutput=journal
 

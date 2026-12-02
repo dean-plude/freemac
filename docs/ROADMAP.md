@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.300 "Updates again" (done)
+
+Software Update works again. From 1.144 the update helper reached computers without its execute bit, so Dials' Update button could not run it and an update downloaded by hand was not installed at restart. Computers on 1.144 to 1.299 need one command in Terminal, once: `sudo chmod +x /usr/libexec/freemac-update-helper`. Ferry 0.121.0 also adds Network's classic sockets, the first part of running AeroSpace, the tiling window manager written in Swift.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The update helper is a program again, and the image build makes every freemac helper in /usr/libexec one whatever mode the checkout gives it | Image (overlay, build-iso.sh) | done |
+| 2 | The restart's install runs the helper through python3, so a helper without its execute bit still installs | Image (freemac-update-install.service) | done |
+| 3 | Network's classic NWListener and NWConnection (TCP and Unix sockets, sends and receives on the app's queue), which AeroSpace's server and its `aerospace` command use to talk | Ferry (swift/overlays/Network/Classic.swift) | done |
+| 4 | Test: a Unix socket's listener and a connection to it, a request answered and read to its end | Tests | done |
+
+Not yet: AeroSpace itself, which needs its windows tiled through the Accessibility layer AltTab uses.
+
 ## 1.299 "AltTab" (done)
 
 Ferry 0.120.0: AltTab 11.7.1, the window switcher written in Swift, runs from its official download. It is the first app that lists and switches other apps' windows. Holding Option and pressing Tab shows its switcher, a rounded panel in the middle of the screen with a tile for each open window and its app's icon; Tab moves along, and letting go of Option brings that window to the front. On first start AltTab asks for Accessibility and Screen Recording permission, as on a Mac.

@@ -170,6 +170,10 @@ log "Applying freemac overlay"
 # the second account made on the computer.
 cp -a --no-preserve=ownership "$REPO/build/overlay/." "$ROOTFS/"
 chmod 0440 "$ROOTFS/etc/sudoers.d/freemac-live"
+# The helpers are programs whatever mode the checkout gave them: Software
+# Update's lost its execute bit in 1.144, and Dials' pkexec and the restart's
+# install could no longer run it.
+chmod 0755 "$ROOTFS"/usr/libexec/freemac-*
 # freemac's own shell (Topline, Pier, Seek, ...).
 mkdir -p "$ROOTFS/usr/lib/python3/dist-packages"
 rm -rf "$ROOTFS/usr/lib/python3/dist-packages/freemac_shell"
