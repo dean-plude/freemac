@@ -447,6 +447,9 @@ def chart_data(sheet, c1, r1, c2, r2):
     return labels, series[:4]
 
 
+LARGEST = 50 * 1024 * 1024     # bytes in a file it opens
+
+
 def table_file(path):
     return path.lower().endswith((".csv", ".tsv"))
 
@@ -1295,9 +1298,13 @@ class Window(Gtk.ApplicationWindow):
     def load(self, path):
         try:
             with open(path, "rb") as f:
-                raw = f.read(50 * 1024 * 1024)
+                raw = f.read(LARGEST + 1)
         except OSError as err:
             alert.tell(self, f"“{os.path.basename(path)}” couldn’t be opened.", str(err.strerror or err))
+            return False
+        if len(raw) > LARGEST:
+            alert.tell(self, f"“{os.path.basename(path)}” is too large for Ledger.",
+                       f"Ledger opens files up to {LARGEST // 1024 ** 2} MB.")
             return False
         try:
             table = table_file(path) or not raw.lstrip().startswith(b"{")
@@ -1315,7 +1322,8 @@ class Window(Gtk.ApplicationWindow):
             return False
         self.sheet = sheet
         self.path = os.path.abspath(path)
-        self.other_kind = table and not table_file(path)   # a table in a .txt, say: not written over
+        # A table in a .txt, say, or one that doesn't all fit: not written over.
+        self.other_kind = table and (sheet.cut or not table_file(path))
         self.modified = False
         self.undo_stack.clear()
         self.redo_stack.clear()
@@ -1324,6 +1332,10 @@ class Window(Gtk.ApplicationWindow):
         self._update_title()
         self._update_extent()
         self._selection_changed()
+        if sheet.cut:
+            alert.tell(self, f"Ledger can’t show all of “{os.path.basename(path)}”.",
+                       "The rows and columns past its limit are left out. Saving asks for a new file. "
+                       "Give it a different name: replacing the original would lose what was left out.")
         return True
 
     def write(self, path):

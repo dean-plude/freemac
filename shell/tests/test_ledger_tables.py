@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from freemac_shell import ledger  # noqa: E402
+from freemac_shell import ledger, ledger_calc  # noqa: E402
 from freemac_shell.ledger_calc import Sheet, format_value  # noqa: E402
 
 
@@ -62,6 +62,29 @@ class Files(unittest.TestCase):
         ledger.Window.save(win)
         win.save_as.assert_called_once()
         self.assertEqual(self.read(path), "a,b\n")
+
+    def test_more_than_fits(self):
+        with mock.patch.object(ledger_calc, "MAX_ROWS", 2), mock.patch.object(ledger_calc, "MAX_COLS", 2), \
+                mock.patch.object(ledger.alert, "tell") as tell:
+            for text in ("a\nb\nc\n", "a,b,c\n"):
+                win, path = self.window("big.csv", text)
+                ledger.Window.save(win)
+                win.save_as.assert_called_once()
+                self.assertEqual(self.read(path), text)
+            self.assertEqual(tell.call_count, 2)
+            win, _path = self.window("small.csv", "a,b\nc,d\n")
+            ledger.Window.save(win)
+            win.save_as.assert_not_called()
+
+    def test_too_large(self):
+        path = os.path.join(self.folder, "big.csv")
+        with open(path, "wb") as f:
+            f.truncate(50 * 1024 * 1024 + 1)
+        with mock.patch.object(ledger.alert, "tell") as tell, mock.patch.object(ledger.Sheet, "from_csv") as read, \
+                mock.patch.object(ledger.Gtk, "RecentManager"):
+            self.assertFalse(ledger.Window.load(mock.Mock(), path))
+        tell.assert_called_once()
+        read.assert_not_called()
 
 
 if __name__ == "__main__":

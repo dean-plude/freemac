@@ -307,6 +307,7 @@ def _need(args, low, high=None):
 class Sheet:
     def __init__(self):
         self.delimiter = ","      # between cells in a table file
+        self.cut = False          # a table file had more than fits here
         self.cells = {}        # (col, row) -> text typed
         self.formats = {}      # (col, row) -> "number" | "currency" | "percent"
         self.bold = set()
@@ -587,7 +588,10 @@ class Sheet:
         sheet.delimiter = delimiter
         for r, row in enumerate(csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=spaced)):
             if r >= MAX_ROWS:
+                sheet.cut = True
                 break
+            if any(row[MAX_COLS:]):
+                sheet.cut = True
             for c, cell in enumerate(row[:MAX_COLS]):
                 if cell:
                     # A cell that looks like a formula comes in as text, so a
