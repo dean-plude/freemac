@@ -17,6 +17,7 @@ Drawer and the Desktop both use this:
 
 Original freemac code.
 """
+import errno
 import json
 import os
 import shutil
@@ -70,13 +71,17 @@ def _split(name):
     return stem, ext
 
 
-def free_name(folder, name):
-    """name, or "name 2", "name 3"… when the folder already has one."""
-    if not os.path.lexists(os.path.join(folder, name)):
+def free_name(folder, name, taken=()):
+    """name, or "name 2", "name 3"… when the folder already has one (or
+    taken, the paths a job has already given out, holds it)."""
+    def used(candidate):
+        path = os.path.join(folder, candidate)
+        return os.path.lexists(path) or path in taken
+    if not used(name):
         return name
     stem, ext = _split(name)
     n = 2
-    while os.path.lexists(os.path.join(folder, f"{stem} {n}{ext}")):
+    while used(f"{stem} {n}{ext}"):
         n += 1
     return f"{stem} {n}{ext}"
 
@@ -566,6 +571,7 @@ class Job:
         if self.given is not None:
             return [(a, b) for a, b in self.given]
         plan = []
+        planned = set()   # destinations already given out in this job
         for n, src in enumerate(self.paths):
             if self.stopped.is_set():
                 break
@@ -583,7 +589,12 @@ class Job:
                 plan.append((src, os.path.join(self.folder, copy_name(self.folder, name))))
                 continue
             dest = os.path.join(self.folder, name)
-            if os.path.lexists(dest):
+            if dest in planned:
+                # Two items of the same name from different folders (from
+                # Recents, a search or a tag): the second gets "name 2"
+                # rather than landing on the first.
+                dest = os.path.join(self.folder, free_name(self.folder, name, planned))
+            elif os.path.lexists(dest):
                 choice = self.apply_all
                 if choice is None:
                     choice, every = self._ask(name, os.path.isdir(dest), len(self.paths) - n - 1)
@@ -593,7 +604,7 @@ class Job:
                     self.stopped.set()
                     break
                 if choice == KEEP:
-                    dest = os.path.join(self.folder, free_name(self.folder, name))
+                    dest = os.path.join(self.folder, free_name(self.folder, name, planned))
                 elif inside(dest, src):
                     self.errors.append((src, f"It is inside “{name}”, which it would replace."))
                     continue
@@ -604,6 +615,7 @@ class Job:
                         continue
                     self.replaced.append(dest)
             plan.append((src, dest))
+            planned.add(dest)
         return plan
 
     def _measure(self, plan):
@@ -648,6 +660,8 @@ class Job:
             existed = os.path.lexists(dest)
             try:
                 if self.move and same_disk(src, os.path.dirname(dest)):
+                    if existed:   # rename would replace it without a word
+                        raise FileExistsError(errno.EEXIST, "An item with this name is already there.")
                     os.rename(src, dest)
                     self.index += 1
                 else:
