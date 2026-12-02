@@ -760,6 +760,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title="Tide")
         self.set_default_size(980, 660)
         self.set_icon_name("freemac-tide")
+        self.written = self._stamp()   # before reading, so a change since is noticed
         self.events = store.load()
         self.birthdays = birthday_events()
         self.saved = [e.copy() for e in self.events]   # as last written, for Undo
@@ -768,7 +769,6 @@ class Window(Gtk.ApplicationWindow):
         self.view = "month"
         self.selected = None
         self.editor = None
-        self.written = 0
         self.load_calendars()
 
         header = Gtk.HeaderBar(show_close_button=True)
@@ -1075,26 +1075,35 @@ class Window(Gtk.ApplicationWindow):
             self.refresh()
 
     def _save(self, undoable=True):
+        if self._stamp() not in (None, self.written):
+            # A sync or an import wrote the file since: keep what it did.
+            theirs = store.load()
+            self.events = store.merge(self.saved, self.events, theirs)
+            self.saved = [e.copy() for e in theirs]
+            self.undos, self.redos = [], []
         if undoable:
             self.undos = (self.undos + [self.saved])[-50:]
             self.redos = []
         self.saved = [e.copy() for e in self.events]
         store.save(self.events)
+        self.written = self._stamp()
+
+    @staticmethod
+    def _stamp():
         try:
-            self.written = os.stat(store.store_path()).st_mtime
+            return os.stat(store.store_path()).st_mtime_ns
         except OSError:
-            pass
+            return None
 
     def _file_changed(self, _monitor, _file, _other, kind):
         if kind not in (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.CREATED,
                         Gio.FileMonitorEvent.RENAMED, Gio.FileMonitorEvent.MOVED_IN):
             return
-        try:
-            if os.stat(store.store_path()).st_mtime == self.written:
-                return
-        except OSError:
+        stamp = self._stamp()
+        if stamp in (None, self.written):
             return
         if self.editor is None:
+            self.written = stamp
             self.events = store.load()
             self.saved = [e.copy() for e in self.events]
             self.undos, self.redos = [], []
