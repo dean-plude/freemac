@@ -16,6 +16,7 @@ account's first calendar and address book; what was here before stays here.
 Reminder lists from the account sync as a whole. No GTK. Original freemac
 code.
 """
+import copy
 import hashlib
 import json
 import os
@@ -485,6 +486,21 @@ def sync_collection(client, store, key, url, state):
     return changed
 
 
+def _sync_and_save(client, store, key, url, entry):
+    """sync_collection, with what came saved here at once. When either fails,
+    entry goes back to what it was: an item noted as here that isn't would
+    look deleted here, and the next sync would delete it on the server."""
+    before = copy.deepcopy(entry)
+    try:
+        changed = sync_collection(client, store, key, url, entry)
+        store.save()
+    except BaseException:
+        entry.clear()
+        entry.update(before)
+        raise
+    return changed
+
+
 # -- one account ---------------------------------------------------------------------
 def forget(account, kinds=("events", "contacts", "reminders")):
     """Take an account's items off this computer (the account was removed,
@@ -555,17 +571,16 @@ def sync_account(account, password, accounts=None):
                     first_events = first_events or key
                     entry = state.setdefault(url, {"kind": "events"})
                     entry.update(kind="events", name=name, color=color)
-                    changed += sync_collection(client, events_store, key, url, entry)
+                    changed += _sync_and_save(client, events_store, key, url, entry)
                 elif reminders_store_ is not None and "VTODO" in kinds and "VEVENT" not in kinds:
                     key = _key(account, url)
                     reminders_store_.ensure_list(key, name, color)
                     reminders_store_.use(key)
                     entry = state.setdefault(url, {"kind": "reminders"})
                     entry.update(kind="reminders", name=name, color=color)
-                    changed += sync_collection(client, reminders_store_, key, url, entry)
+                    changed += _sync_and_save(client, reminders_store_, key, url, entry)
             if events_store is not None:
                 changed += _adopt(client, events_store, account, accounts, first_events, state)
-                events_store.save()
             if reminders_store_ is not None:
                 present = {_key(account, u) for u, _n, _c, k in calendars if "VTODO" in k and "VEVENT" not in k}
                 for rlist in list(reminders_store_.lists):
@@ -582,9 +597,8 @@ def sync_account(account, password, accounts=None):
                 first_book = first_book or key
                 entry = state.setdefault(url, {"kind": "contacts"})
                 entry.update(kind="contacts", name=name)
-                changed += sync_collection(client, contacts, key, url, entry)
+                changed += _sync_and_save(client, contacts, key, url, entry)
             changed += _adopt(client, contacts, account, accounts, first_book, state)
-            contacts.save()
     finally:
         client.close()
         save_state(account, state)
@@ -603,7 +617,7 @@ def _adopt(client, store, account, accounts, key, state):
     for uid in fresh:
         store.tag(uid, key)
     url = key.split(" ", 1)[1]
-    return sync_collection(client, store, key, url, state[url])
+    return _sync_and_save(client, store, key, url, state[url])
 
 
 def sync_all():
