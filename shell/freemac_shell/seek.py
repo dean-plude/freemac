@@ -7,6 +7,7 @@ seek_index), and answers simple sums.
 """
 import ast
 import datetime as dt
+import math
 import operator
 import os
 import re
@@ -54,9 +55,16 @@ def calculate(text):
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
             return node.value
         if isinstance(node, ast.BinOp) and type(node.op) in OPS:
-            if isinstance(node.op, ast.Pow) and abs(ev(node.right)) > 100:
+            left, right = ev(node.left), ev(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 100:
                 raise ValueError("exponent too large")
-            return OPS[type(node.op)](ev(node.left), ev(node.right))
+            answer = OPS[type(node.op)](left, right)
+            # A whole number too long to show ((9**100)**100), infinity, or a
+            # negative number's square root has no answer to give.
+            if isinstance(answer, complex) or (answer.bit_length() > 1024 if isinstance(answer, int)
+                                               else not math.isfinite(answer)):
+                raise ValueError("no answer to show")
+            return answer
         if isinstance(node, ast.UnaryOp) and type(node.op) in OPS:
             return OPS[type(node.op)](ev(node.operand))
         raise ValueError("not arithmetic")
