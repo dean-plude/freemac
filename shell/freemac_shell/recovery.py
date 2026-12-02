@@ -150,6 +150,13 @@ def launch(*cmd):
         return False
 
 
+def restore_text(count, failed):
+    """What happened when some files couldn't be brought back."""
+    shown = "\n".join(failed[:5]) + (f"\nand {len(failed) - 5:,} more" if len(failed) > 5 else "")
+    return (f"{count:,} file{'s' if count != 1 else ''} came back. {len(failed):,} couldn’t be copied, and "
+            f"stayed as {'they were' if len(failed) != 1 else 'it was'}:\n\n{shown}")
+
+
 class Page(Gtk.Box):
     """A page of the card: a heading, a few lines, its content and buttons."""
 
@@ -597,14 +604,18 @@ class Recovery(Gtk.ApplicationWindow):
             GLib.idle_add(lambda: (self.bar.set_fraction(max(fraction, 0.01)), self.bar_words.set_text(rel))
                           and False)
 
+        failed = []
+
         def work():
             store.writable(system)
-            return store.restore(path, home, uid, gid, progress)
+            return store.restore(path, home, uid, gid, progress, failed=failed)
 
         def finished(count, error):
             self.end_work()
             if error:
                 self.done("The files couldn’t all be restored.", str(error), "freemac-lifeboat")
+            elif failed:
+                self.done("Some files couldn’t be restored.", restore_text(count, failed), "freemac-lifeboat")
             else:
                 self.done("Your files are back",
                           f"{count:,} files were brought back into {full}’s home folder. Restart the "
