@@ -25,6 +25,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 import whats_new  # noqa: E402
 
+RESOLVE = {"etc/os-release"}  # links shipped as the file they point to
 HELPER = os.path.join(REPO, "build", "overlay", "usr", "libexec", "freemac-update-helper")
 ARCH = "amd64"
 
@@ -112,7 +113,10 @@ def make(rootfs, version, kind, outdir):
     files, links = {}, {}
     for path in paths:
         here = os.path.join(rootfs, path)
-        if os.path.islink(here):
+        # /etc/os-release is a link to ../usr/lib/os-release on Debian and
+        # Ubuntu, and build-iso.sh writes the version through it. Shipping the
+        # link would leave the old version text behind, so ship what it holds.
+        if os.path.islink(here) and path not in RESOLVE:
             links[path] = os.readlink(here)
         elif os.path.isfile(here):
             files[path] = {"sha256": sha256(here), "mode": stat.S_IMODE(os.stat(here).st_mode),
@@ -129,11 +133,12 @@ def make(rootfs, version, kind, outdir):
         info.size, info.mtime, info.mode = len(data), epoch, 0o644
         tar.addfile(info, io.BytesIO(data))
         for path in sorted(files):
-            info = tar.gettarinfo(os.path.join(rootfs, path), "files/" + path)
-            info.uid = info.gid = 0
-            info.uname = info.gname = "root"
-            info.mtime = epoch
             with open(os.path.join(rootfs, path), "rb") as f:
+                # From the open file, so a resolved link goes in as a file.
+                info = tar.gettarinfo(arcname="files/" + path, fileobj=f)
+                info.uid = info.gid = 0
+                info.uname = info.gname = "root"
+                info.mtime = epoch
                 tar.addfile(info, f)
     with open(target + ".sha256", "w") as f:
         f.write(f"{sha256(target)}  {name}\n")

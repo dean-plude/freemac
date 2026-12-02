@@ -1183,18 +1183,15 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
-## 1.300 "Updates again" (done)
+## 1.300 "Right version" (done)
 
-Software Update works again. From 1.144 the update helper reached computers without its execute bit, so Dials' Update button could not run it and an update downloaded by hand was not installed at restart. Computers on 1.144 to 1.299 need one command in Terminal, once: `sudo chmod +x /usr/libexec/freemac-update-helper`. Ferry 0.121.0 also adds Network's classic sockets, the first part of running AeroSpace, the tiling window manager written in Swift.
+Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself. 1.300 also puts Ferry back, which releases 1.296 to 1.299 left out, and lets Software Update run its helper again.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
-| 1 | The update helper is a program again, and the image build makes every freemac helper in /usr/libexec one whatever mode the checkout gives it | Image (overlay, build-iso.sh) | done |
-| 2 | The restart's install runs the helper through python3, so a helper without its execute bit still installs | Image (freemac-update-install.service) | done |
-| 3 | Network's classic NWListener and NWConnection (TCP and Unix sockets, sends and receives on the app's queue), which AeroSpace's server and its `aerospace` command use to talk | Ferry (swift/overlays/Network/Classic.swift) | done |
-| 4 | Test: a Unix socket's listener and a connection to it, a request answered and read to its end | Tests | done |
-
-Not yet: AeroSpace itself, which needs its windows tiled through the Accessibility layer AltTab uses.
+| 1 | After an update, the computer shows the version it was updated to: the update carries /etc/os-release itself rather than its link to /usr/lib/os-release | Image (make-update-bundle.py) | done |
+| 2 | Ferry is back on the ISO and in the update: from 1.296 to 1.299 the release couldn't build it (the build machine lacked the OpenGL headers), so those versions came with no Ferry and Mac apps didn't open; the release now says so plainly if Ferry doesn't build | Release (release.yml) | done |
+| 3 | Software Update can start its helper again: the helper went out without permission to run, so after 1.299 Dials couldn't download an update and the restart couldn't install one | Image (build-iso.sh, freemac-update-helper) | done |
 
 ## 1.299 "AltTab" (done)
 
