@@ -31,6 +31,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
+from . import sizes  # noqa: E402
+
 CHUNK = 1 << 20
 SYNC_EVERY = 16 << 20
 SHOW_AFTER = 600        # ms before a job shows its window
@@ -770,11 +772,7 @@ def ask_taken(parent, name, is_dir, move, folder, more):
 
 # ---- the progress window ---------------------------------------------------
 def _size(n):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if n < 1000 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
-        n /= 1000
-    return f"{n} bytes"
+    return sizes.words(n)
 
 
 def _icon_of(paths):

@@ -24,6 +24,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gio, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 from . import aliases, alert, app_list, comments, custom_icons, default_apps, locks, macapps, permissions, region, tags  # noqa: E402
+from . import sizes  # noqa: E402
 from .apps import DESKTOP_WINDOW  # noqa: E402
 
 ATTRS = ",".join((
@@ -50,13 +51,7 @@ def item_info(path, content_type):
 
 
 def nice_size(size):
-    """Sizes as a Mac shows them: 1,234,567 bytes (1.2 MB on disk)."""
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if size < 1000 or unit == "TB":
-            short = f"{size:,.0f} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
-            break
-        size /= 1000
-    return short
+    return sizes.words(size)
 
 
 def stamp_text(stamp):

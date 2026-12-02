@@ -22,6 +22,7 @@ gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell  # noqa: E402
 
 from . import calendar_store, contacts_store, dials_pages, guide_topics, reminders_store, seek_index, seek_settings, style, words  # noqa: E402
+from . import sizes  # noqa: E402
 from .ready_panel import ReadyPanel  # noqa: E402
 from .convert import convert  # noqa: E402
 from . import region  # noqa: E402
@@ -156,11 +157,7 @@ class Result:
 
 
 def size_text(size):
-    for unit in ("bytes", "KB", "MB", "GB"):
-        if size < 1000 or unit == "GB":
-            return f"{size:,} {unit}" if unit == "bytes" else f"{size:,.1f} {unit}"
-        size /= 1000
-    return ""
+    return sizes.words(size, largest="GB")
 
 
 def file_facts(path):
