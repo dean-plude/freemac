@@ -323,22 +323,46 @@ def folder_with(paths):
     return folder, error
 
 
+def _erase(path):
+    """Delete an item for good, with any folder in it that can't be written
+    to (a locked one, or Go's downloaded modules)."""
+    if not os.path.isdir(path) or os.path.islink(path):
+        os.unlink(path)
+        return
+    try:
+        shutil.rmtree(path)
+    except OSError:
+        os.chmod(path, 0o700)
+        for where, folders, _files in os.walk(path):
+            for name in folders:
+                inner = os.path.join(where, name)
+                if not os.path.islink(inner):
+                    os.chmod(inner, 0o700)
+        shutil.rmtree(path)
+
+
 def empty_trash(trash=None):
-    """Delete everything in the Trash for good (the files and their notes)."""
+    """Delete everything in the Trash for good (the files and their notes).
+    Returns the names that couldn't be deleted; they keep their notes, so
+    they can still be put back."""
     trash = trash or os.path.join(GLib.get_user_data_dir(), "Trash")
-    for part in ("files", "info", "expunged"):
-        folder = os.path.join(trash, part)
+
+    def names(part):
         try:
-            names = os.listdir(folder)
+            return os.listdir(os.path.join(trash, part))
         except OSError:
-            continue
-        for name in names:
-            path = os.path.join(folder, name)
+            return []
+    for part in ("files", "expunged"):
+        for name in names(part):
             try:
-                if os.path.isdir(path) and not os.path.islink(path):
-                    shutil.rmtree(path)
-                else:
-                    os.unlink(path)
+                _erase(os.path.join(trash, part, name))
+            except OSError:
+                pass
+    left = names("files")
+    for note in names("info"):
+        if not (note.endswith(".trashinfo") and note[:-len(".trashinfo")] in left):
+            try:
+                _erase(os.path.join(trash, "info", note))
             except OSError:
                 pass
     from . import sounds
@@ -347,6 +371,7 @@ def empty_trash(trash=None):
         os.unlink(os.path.join(trash, "directorysizes"))
     except OSError:
         pass
+    return left
 
 
 def purge_old_trash(days=30, now=None, trash=None):
@@ -375,10 +400,8 @@ def purge_old_trash(days=30, now=None, trash=None):
             continue
         path = os.path.join(trash, "files", note[:-len(".trashinfo")])
         try:
-            if os.path.isdir(path) and not os.path.islink(path):
-                shutil.rmtree(path)
-            elif os.path.lexists(path):
-                os.unlink(path)
+            if os.path.lexists(path):
+                _erase(path)
             os.unlink(os.path.join(info, note))
             gone += 1
         except OSError:
