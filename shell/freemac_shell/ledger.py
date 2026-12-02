@@ -1364,11 +1364,9 @@ class Window(Gtk.ApplicationWindow):
             self.commit_from(self._active_entry(), None)
         stem = os.path.splitext(os.path.basename(self.path))[0] if self.path else "Untitled"
         folder = os.path.dirname(self.path) if self.path else None
-        path = savesheet.ask(self, stem + ".ledger", folder)
+        path = savesheet.ask(self, stem + ".ledger", folder, (".ledger", ".csv"))
         if not path:
             return False
-        if not path.lower().endswith((".ledger", ".csv")):
-            path += ".ledger"
         if self.write(path):
             self.path = os.path.abspath(path)
             self.modified = False
@@ -1378,10 +1376,9 @@ class Window(Gtk.ApplicationWindow):
 
     def export_csv(self):
         stem = os.path.splitext(os.path.basename(self.path))[0] if self.path else "Untitled"
-        path = savesheet.ask(self, stem + ".csv", os.path.dirname(self.path) if self.path else None)
+        path = savesheet.ask(self, stem + ".csv", os.path.dirname(self.path) if self.path else None,
+                             (".csv",))
         if path:
-            if not path.lower().endswith(".csv"):
-                path += ".csv"
             self.write(path)
 
     def open_dialog(self):

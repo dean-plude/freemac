@@ -858,11 +858,9 @@ class Window(Gtk.ApplicationWindow):
 
     def save_as(self):
         folder = os.path.dirname(self.path) if self.path else None
-        path = savesheet.ask(self, self._stem() + ".lantern", folder)
+        path = savesheet.ask(self, self._stem() + ".lantern", folder, (".lantern",))
         if not path:
             return False
-        if not path.lower().endswith(".lantern"):
-            path += ".lantern"
         if self.write(path):
             self.path = os.path.abspath(path)
             self.modified = False
@@ -871,11 +869,10 @@ class Window(Gtk.ApplicationWindow):
         return False
 
     def export_pdf(self):
-        path = savesheet.ask(self, self._stem() + ".pdf", os.path.dirname(self.path) if self.path else None)
+        path = savesheet.ask(self, self._stem() + ".pdf", os.path.dirname(self.path) if self.path else None,
+                             (".pdf",))
         if not path:
             return
-        if not path.lower().endswith(".pdf"):
-            path += ".pdf"
         try:
             write_pdf(self.doc, path)
         except (OSError, Exception) as err:  # cairo raises its own errors
