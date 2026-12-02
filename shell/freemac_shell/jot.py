@@ -39,13 +39,26 @@ def title_of(text):
     return "New Note"
 
 
+def _base_name(text):
+    return re.sub(r"[^\w\- ]+", "", title_of(text)).strip()[:60] or "Note"
+
+
+def named_after(path, text):
+    """Whether a note's file has the name its title gave it ("Plan.txt" or
+    "Plan 2.txt" for "Plan"), not one the user chose."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return re.fullmatch(re.escape(_base_name(text)) + r"( \d+)?", stem) is not None
+
+
 def file_name_for(text, folder, current=None):
-    """A file name from the title, unique in folder (current keeps its own)."""
-    base = re.sub(r"[^\w\- ]+", "", title_of(text)).strip()[:60] or "Note"
-    name = f"{base}.txt"
+    """A file name from the title, unique in folder (current keeps its own,
+    and its extension)."""
+    base = _base_name(text)
+    ext = (os.path.splitext(current)[1] if current else "") or ".txt"
+    name = f"{base}{ext}"
     n = 2
     while os.path.exists(os.path.join(folder, name)) and os.path.join(folder, name) != current:
-        name = f"{base} {n}.txt"
+        name = f"{base} {n}{ext}"
         n += 1
     return os.path.join(folder, name)
 
@@ -289,7 +302,7 @@ class Window(Gtk.ApplicationWindow):
                 text = self.text()
                 path = row.path
                 # The file follows the title, as long as it isn't the user's own name for it.
-                if os.path.basename(path).startswith(re.sub(r"[^\w\- ]+", "", title_of(row.text))[:60] or "Note"):
+                if named_after(path, row.text):
                     wanted = file_name_for(text, os.path.dirname(path), current=path)
                     if wanted != path:
                         try:
