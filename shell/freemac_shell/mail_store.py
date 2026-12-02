@@ -676,6 +676,18 @@ def _tidy_list(text):
     return re.sub(r"(\s*,\s*)+", ", ", text.replace(";", ",")).strip(" ,")
 
 
+def draft_parent(draft):
+    """What a saved draft answers, as compose's reply_to (the headers it
+    uses), or None."""
+    parent = str(draft.get("In-Reply-To") or "").strip()
+    if not parent:
+        return None
+    refs = str(draft.get("References") or "").split()
+    if refs and refs[-1] == parent:
+        refs.pop()   # compose adds it again
+    return {"Message-ID": parent, "References": " ".join(refs)}
+
+
 def compose(account, to, cc="", bcc="", subject="", body="", attachments=(), reply_to=None):
     msg = EmailMessage()
     msg["From"] = account.from_header
