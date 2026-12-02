@@ -57,6 +57,14 @@ def person(name):
     return entry
 
 
+def exists(name):
+    try:
+        pwd.getpwnam(name)
+    except KeyError:
+        return False
+    return True
+
+
 def write(path, data, mode=0o644):
     os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
     tmp = path + ".tmp"
@@ -139,7 +147,14 @@ def main(args):
         fail("This needs to run as root (through pkexec).")
     if len(args) < 2:
         fail(__doc__)
-    what, entry = args[0], person(args[1])
+    what = args[0]
+    if what == "off" and NAME.match(args[1] or "") and not exists(args[1]):
+        # The account was just deleted (freemac-users-helper delete): its
+        # Screen Time goes too, so a new account given the same name
+        # doesn't start with the old one's limits and history.
+        entry = pwd.struct_passwd((args[1], "x", -1, -1, "", "", ""))
+    else:
+        entry = person(args[1])
     settings = os.path.join(SETTINGS, entry.pw_name + ".json")
     grants = os.path.join(SHARED, entry.pw_name + ".grants.json")
     if what == "set":
