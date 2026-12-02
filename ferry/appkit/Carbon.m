@@ -1299,7 +1299,14 @@ Boolean AXAPIEnabled(void) { return AXIsProcessTrusted(); }
 
 /* ---- Accessibility: elements and values ------------------------------------------- */
 
-enum { AX_SYSTEM_WIDE, AX_APPLICATION, AX_WINDOW };
+/* A window's title-bar buttons are elements of their own (freemac 1.301):
+ * window managers such as AeroSpace tile a window only when it has an
+ * enabled full-screen button, as a Mac's resizable windows do, and close
+ * a window by pressing its close button. */
+enum { AX_SYSTEM_WIDE, AX_APPLICATION, AX_WINDOW, AX_BUTTON };
+enum { AX_CLOSE, AX_MINIMIZE, AX_ZOOM, AX_FULLSCREEN };
+static NSString *const button_names[] = {@"AXCloseButton", @"AXMinimizeButton", @"AXZoomButton",
+                                         @"AXFullScreenButton"};
 
 @interface AAXElement : NSObject {
 @public
@@ -1307,6 +1314,7 @@ enum { AX_SYSTEM_WIDE, AX_APPLICATION, AX_WINDOW };
     pid_t pid;              /* the application's, 0 when only its app id is known */
     NSString *appID;
     int64_t view;           /* the window's Wayfire view */
+    int button;             /* which of the window's buttons */
 }
 @end
 @implementation AAXElement
@@ -1321,15 +1329,20 @@ enum { AX_SYSTEM_WIDE, AX_APPLICATION, AX_WINDOW };
         return NO;
     if (kind == AX_WINDOW)
         return e->view == view;
+    if (kind == AX_BUTTON)
+        return e->view == view && e->button == button;
     if (kind == AX_APPLICATION)
         return (pid && e->pid == pid) || (!pid && !e->pid && [appID isEqual:e->appID]);
     return YES;
 }
-- (NSUInteger)hash { return (NSUInteger)kind * 31 + (NSUInteger)(kind == AX_WINDOW ? view : pid); }
+- (NSUInteger)hash
+{
+    return (NSUInteger)kind * 31 + (NSUInteger)(kind == AX_WINDOW || kind == AX_BUTTON ? view * 4 + button : pid);
+}
 - (CFTypeID)_ferryCFTypeID { return (CFTypeID)[AAXElement class]; }
 - (NSString *)description
 {
-    static const char *names[] = {"system-wide", "application", "window"};
+    static const char *names[] = {"system-wide", "application", "window", "button"};
     return [NSString stringWithFormat:@"<AXUIElement %s pid %d view %lld>", names[kind], (int)pid, (long long)view];
 }
 - (void)dealloc
@@ -1639,9 +1652,11 @@ static NSArray *names_for(AAXElement *e)
     case AX_APPLICATION:
         return @[ @"AXRole", @"AXTitle", @"AXWindows", @"AXFocusedWindow", @"AXMainWindow", @"AXFrontmost",
                   @"AXHidden" ];
+    case AX_BUTTON: return @[ @"AXRole", @"AXSubrole", @"AXEnabled", @"AXParent", @"AXWindow" ];
     default:
         return @[ @"AXRole", @"AXSubrole", @"AXTitle", @"AXPosition", @"AXSize", @"AXMinimized", @"AXFullScreen",
-                  @"AXMain", @"AXFocused", @"AXParent" ];
+                  @"AXMain", @"AXFocused", @"AXParent", @"AXCloseButton", @"AXMinimizeButton", @"AXZoomButton",
+                  @"AXFullScreenButton" ];
     }
 }
 
@@ -1655,6 +1670,41 @@ AXError AXUIElementCopyAttributeNames(AXUIElementRef element, CFArrayRef *names)
     return kAXErrorSuccess;
 }
 
+/* A window with a parent among the windows is a dialog: a sheet or a
+ * panel of that window. */
+static BOOL window_is_dialog(NSDictionary *w, NSArray *windows)
+{
+    id parent = w[@"parent"];
+    return [parent isKindOfClass:[NSNumber class]] && [parent longLongValue] >= 0 &&
+           window_by_id(windows, [parent longLongValue]) != nil;
+}
+
+static AXError button_attribute(AAXElement *e, NSString *a, id *out)
+{
+    if ([a isEqual:@"AXRole"]) {
+        *out = [@"AXButton" retain];
+        return kAXErrorSuccess;
+    }
+    if ([a isEqual:@"AXSubrole"]) {
+        *out = [button_names[e->button] retain];
+        return kAXErrorSuccess;
+    }
+    NSArray *windows = wayfire_windows();
+    if (!windows)
+        return kAXErrorCannotComplete;
+    NSDictionary *w = window_by_id(windows, e->view);
+    if (!w)
+        return kAXErrorInvalidUIElement;
+    if ([a isEqual:@"AXEnabled"])
+        /* a dialog is not made bigger: its zoom and full-screen buttons are off, as on a Mac */
+        *out = ax_bool(e->button == AX_CLOSE || e->button == AX_MINIMIZE || !window_is_dialog(w, windows));
+    else if ([a isEqual:@"AXParent"] || [a isEqual:@"AXWindow"])
+        *out = new_element(AX_WINDOW, e->pid, e->appID, e->view);
+    else
+        return kAXErrorAttributeUnsupported;
+    return kAXErrorSuccess;
+}
+
 static AXError window_attribute(AAXElement *e, NSString *a, id *out)
 {
     NSArray *windows = wayfire_windows();
@@ -1665,11 +1715,17 @@ static AXError window_attribute(AAXElement *e, NSString *a, id *out)
         return kAXErrorInvalidUIElement;
     if ([a isEqual:@"AXRole"])
         *out = [@"AXWindow" retain];
-    else if ([a isEqual:@"AXSubrole"]) {
-        id parent = w[@"parent"];
-        BOOL dialog = [parent isKindOfClass:[NSNumber class]] && [parent longLongValue] >= 0 &&
-                      window_by_id(windows, [parent longLongValue]);
-        *out = [(dialog ? @"AXDialog" : @"AXStandardWindow") retain];
+    else if ([a isEqual:@"AXSubrole"])
+        *out = [(window_is_dialog(w, windows) ? @"AXDialog" : @"AXStandardWindow") retain];
+    else if ([a hasSuffix:@"Button"]) {
+        for (int b = AX_CLOSE; b <= AX_FULLSCREEN; b++)
+            if ([a isEqual:button_names[b]]) {
+                AAXElement *button = new_element(AX_BUTTON, e->pid, e->appID, e->view);
+                button->button = b;
+                *out = button;
+                return kAXErrorSuccess;
+            }
+        return kAXErrorAttributeUnsupported;
     } else if ([a isEqual:@"AXTitle"])
         *out = [([w[@"title"] isKindOfClass:[NSString class]] ? w[@"title"] : @"") retain];
     else if ([a isEqual:@"AXPosition"] || [a isEqual:@"AXSize"]) {
@@ -1775,6 +1831,7 @@ AXError AXUIElementCopyAttributeValue(AXUIElementRef element, CFStringRef attrib
     id out = nil;
     @autoreleasepool {
         r = e->kind == AX_WINDOW        ? window_attribute(e, a, &out)
+            : e->kind == AX_BUTTON      ? button_attribute(e, a, &out)
             : e->kind == AX_APPLICATION ? application_attribute(e, a, &out)
                                         : system_wide_attribute(e, a, &out);
     }
@@ -1920,13 +1977,40 @@ AXError AXUIElementSetAttributeValue(AXUIElementRef element, CFStringRef attribu
     }
 }
 
+/* What a click on one of a window's buttons does. */
+static AXError press_button(AAXElement *e)
+{
+    id reply = nil;
+    @autoreleasepool {
+        NSArray *windows = wayfire_windows();
+        if (!windows)
+            return kAXErrorCannotComplete;
+        NSDictionary *w = window_by_id(windows, e->view);
+        if (!w)
+            return kAXErrorInvalidUIElement;
+        switch (e->button) {
+        case AX_CLOSE: reply = AWayfireCall(@"strata/close", @{@"id" : @(e->view)}); break;
+        case AX_MINIMIZE:
+            reply = AWayfireCall(@"wm-actions/set-minimized", @{@"view_id" : @(e->view), @"state" : @YES});
+            break;
+        case AX_ZOOM: reply = AWayfireCall(@"strata/zoom", @{@"id" : @(e->view)}); break;
+        default:
+            reply = AWayfireCall(@"wm-actions/set-fullscreen",
+                                 @{@"view_id" : @(e->view), @"state" : @(![w[@"fullscreen"] boolValue])});
+        }
+        return !reply ? kAXErrorCannotComplete : AWayfireError(reply) ? kAXErrorCannotComplete : kAXErrorSuccess;
+    }
+}
+
 AXError AXUIElementCopyActionNames(AXUIElementRef element, CFArrayRef *names)
 {
     AXError r = usable(element);
     if (r)
         return r;
     if (names)
-        *names = (CFArrayRef)[(((AAXElement *)element)->kind == AX_WINDOW ? @[ @"AXRaise" ] : @[]) copy];
+        *names = (CFArrayRef)[(((AAXElement *)element)->kind == AX_WINDOW   ? @[ @"AXRaise" ]
+                               : ((AAXElement *)element)->kind == AX_BUTTON ? @[ @"AXPress" ]
+                                                                            : @[]) copy];
     return kAXErrorSuccess;
 }
 
@@ -1936,6 +2020,8 @@ AXError AXUIElementPerformAction(AXUIElementRef element, CFStringRef action)
     if (r)
         return r;
     AAXElement *e = (AAXElement *)element;
+    if (e->kind == AX_BUTTON && [(NSString *)action isEqual:@"AXPress"])
+        return press_button(e);
     if (e->kind != AX_WINDOW || ![(NSString *)action isEqual:@"AXRaise"])
         return kAXErrorActionUnsupported;
     return focus(e->view);
@@ -1949,7 +2035,7 @@ AXError AXUIElementGetPid(AXUIElementRef element, pid_t *pid)
     if (e->kind == AX_SYSTEM_WIDE)
         return kAXErrorIllegalArgument;
     pid_t found = e->pid;
-    if (!found && e->kind == AX_WINDOW && AWayfireAvailable())
+    if (!found && (e->kind == AX_WINDOW || e->kind == AX_BUTTON) && AWayfireAvailable())
         found = [window_pids()[@(e->view)] intValue];
     if (!found)
         return kAXErrorCannotComplete;
@@ -2044,6 +2130,11 @@ AXError AXUIElementCopyActionDescription(AXUIElementRef element, CFStringRef act
     AXError r = usable(element);
     if (r)
         return r;
+    if (((AAXElement *)element)->kind == AX_BUTTON && [(NSString *)action isEqual:@"AXPress"]) {
+        if (description)
+            *description = (CFStringRef)[@"press" copy];
+        return kAXErrorSuccess;
+    }
     if (((AAXElement *)element)->kind != AX_WINDOW || ![(NSString *)action isEqual:@"AXRaise"])
         return kAXErrorActionUnsupported;
     if (description)
@@ -2308,6 +2399,18 @@ static NSArray *look(AAXObserver *o, NSArray *windows, NSDictionary *pids, int64
 {
     if (!live_count || !AWayfireAvailable())
         return;
+    /* While Wayfire's events are watched, it is asked only after one, and
+     * every 2 seconds besides (a title can change without one): an app that
+     * watches windows (AeroSpace) costs a 4 GB PC nothing while nothing
+     * happens (freemac 1.301). */
+    static unsigned long seen;
+    static CFAbsoluteTime asked;
+    unsigned long now_count = AWayfireEventCount();
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (AWayfireWatching() && now_count == seen && now - asked < 2)
+        return;
+    seen = now_count;
+    asked = now;
     @autoreleasepool {
         NSArray *windows = wayfire_windows();
         NSDictionary *pids = window_pids();
@@ -2366,6 +2469,7 @@ AXError AXObserverAddNotification(AXObserverRef observer, AXUIElementRef element
         observers_unlock();
     }
     static dispatch_once_t timer_once;
+    AWayfireWatchEvents();
     dispatch_once(&timer_once, ^{
         void (^start)(void) = ^{
             observer_timer = [[NSTimer timerWithTimeInterval:0.25 target:[AAXObserverTimer class]

@@ -375,7 +375,9 @@ class Extra(Gtk.Button):
             self.image.set_from_icon_name(name, Gtk.IconSize.MENU)
             self.image.set_pixel_size(SIZE)
             return
-        pixbuf = pixmap_to_pixbuf(pixmaps)
+        # A Mac app's picture (Ferry's) is the Mac's whole 22-point bar, with
+        # its margins: shown that high, its icon is the size of freemac's own.
+        pixbuf = pixmap_to_pixbuf(pixmaps, WIDE if self.props.get("XFreemacMacBar") else SIZE)
         if pixbuf is not None:
             self.image.set_from_pixbuf(pixbuf)
         else:

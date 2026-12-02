@@ -17,6 +17,14 @@ moved: "Other notes" AXStandardWindow at 100,100 size 500x300 (0 0 0 0)
 browser window: "Web" AXStandardWindow at -1920,0 size 1920x1080 (0 0 0 0)
 minimize 0, raise 0
 focused app now pid 5151, the browser 1
+AXCloseButton: AXButton AXCloseButton, enabled 1, on a dialog 1, its window's 1, actions AXPress (0 0 0)
+AXMinimizeButton: AXButton AXMinimizeButton, enabled 1, on a dialog 1, its window's 1, actions AXPress (0 0 0)
+  pressed 0
+AXZoomButton: AXButton AXZoomButton, enabled 1, on a dialog 0, its window's 1, actions AXPress (0 0 0)
+  pressed 0
+AXFullScreenButton: AXButton AXFullScreenButton, enabled 1, on a dialog 0, its window's 1, actions AXPress (0 0 0)
+  pressed 0
+the dialog closed 0
 unknown attribute -25205 NULL
 position from a size -25201, read as a point 0, type 2
 a rectangle and back 1 1 2 3 4, value type 1
@@ -31,6 +39,10 @@ wayfire: configure-view 10 0,28 640x772
 wayfire: configure-view 11 100,100 500x300 output 2
 wayfire: set-minimized 12 true
 wayfire: focus-view 12
+wayfire: set-minimized 11 true
+wayfire: zoom 11
+wayfire: set-fullscreen 11 true
+wayfire: close 13
 kept for the app: appkit_accessibility, allowed 1
 turned off: trusted 0, move -25211
 exit=0

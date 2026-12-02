@@ -39,6 +39,7 @@ static const char *const ITEM_XML =
     "<property name='AttentionIconName' type='s' access='read'/>"
     "<property name='ToolTip' type='(sa(iiay)ss)' access='read'/>"
     "<property name='ItemIsMenu' type='b' access='read'/>"
+    "<property name='XFreemacMacBar' type='b' access='read'/>"
     "<property name='Menu' type='o' access='read'/>"
     "<signal name='NewTitle'/><signal name='NewIcon'/><signal name='NewToolTip'/>"
     "<signal name='NewStatus'><arg type='s'/></signal>"
@@ -742,6 +743,11 @@ static void menu_will_open(NSMenu *menu)
                               g_variant_new_string([[_button toolTip] ?: @"" UTF8String]), g_variant_new_string("")};
         return g_variant_new_tuple(parts, 4);
     }
+    /* Its pictures are a Mac's 22-point bar, margins and all: the bar shows
+     * them that high, so a Mac app's 16-point icon is 16 pixels, as freemac's
+     * own (freemac 1.301). */
+    if (!strcmp(name, "XFreemacMacBar"))
+        return g_variant_new_boolean(TRUE);
     if (!strcmp(name, "ItemIsMenu"))
         return g_variant_new_boolean(_menu != nil);
     if (!strcmp(name, "Menu")) {

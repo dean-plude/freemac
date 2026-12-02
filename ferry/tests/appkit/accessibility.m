@@ -6,8 +6,9 @@
  * Allow); then the focused app and window, their titles, a window's place
  * and size from the main display's top left, moving and resizing it (and
  * onto another display) through window-rules/configure-view, minimizing and
- * raising; AXValues; NSScreen's frames from Wayfire's outputs; and turning
- * it off again, as Dials does. */
+ * raising; a window's title bar buttons, pressed (freemac 1.301); AXValues;
+ * NSScreen's frames from Wayfire's outputs; and turning it off again, as
+ * Dials does. */
 #import <Cocoa/Cocoa.h>
 #include <ApplicationServices/ApplicationServices.h>
 #include "wayfire_fake.h"
@@ -128,6 +129,39 @@ int main(void)
         AXUIElementGetPid(front, &pid);
         printf("focused app now pid %d, the browser %d\n", pid, CFEqual(front, browser));
         CFRelease(front);
+
+        /* a window's title bar buttons, as AeroSpace reads them (freemac
+         * 1.301): a window that can be made full screen is one it tiles,
+         * and pressing them closes, minimizes and zooms */
+        AXUIElementRef dialog = (AXUIElementRef)CFArrayGetValueAtIndex(windows, 2);
+        const CFStringRef buttons[] = {kAXCloseButtonAttribute, kAXMinimizeButtonAttribute, kAXZoomButtonAttribute,
+                                       kAXFullScreenButtonAttribute};
+        for (int i = 0; i < 4; i++) {
+            AXUIElementRef b = (AXUIElementRef)copy(other, buttons[i], &err), d = (AXUIElementRef)copy(dialog, buttons[i], &err);
+            AXError e1, e2, e3;
+            CFTypeRef role = copy(b, kAXRoleAttribute, &e1), sub = copy(b, kAXSubroleAttribute, &e2);
+            CFTypeRef on = copy(b, kAXEnabledAttribute, &e3), don = copy(d, kAXEnabledAttribute, &err);
+            CFTypeRef parent = copy(b, kAXWindowAttribute, &err);
+            CFArrayRef actions = NULL;
+            AXUIElementCopyActionNames(b, &actions);
+            printf("%s: %s %s, enabled %d, on a dialog %d, its window's %d, actions %s (%d %d %d)\n",
+                   [(__bridge NSString *)buttons[i] UTF8String], [str(role) UTF8String], [str(sub) UTF8String],
+                   on == kCFBooleanTrue, don == kCFBooleanTrue, parent && CFEqual(parent, other),
+                   [[(__bridge NSArray *)actions componentsJoinedByString:@","] UTF8String], e1, e2, e3);
+            if (role) CFRelease(role);
+            if (sub) CFRelease(sub);
+            if (on) CFRelease(on);
+            if (don) CFRelease(don);
+            if (parent) CFRelease(parent);
+            if (actions) CFRelease(actions);
+            if (i != 0)   /* minimize, zoom and full screen pressed; the window isn't closed */
+                printf("  pressed %d\n", AXUIElementPerformAction(b, kAXPressAction));
+            if (b) CFRelease(b);
+            if (d) CFRelease(d);
+        }
+        AXUIElementRef close_button = (AXUIElementRef)copy(dialog, kAXCloseButtonAttribute, &err);
+        printf("the dialog closed %d\n", AXUIElementPerformAction(close_button, kAXPressAction));
+        CFRelease(close_button);
 
         /* what doesn't work */
         CFTypeRef none = copy(win, CFSTR("AXNoSuchThing"), &err);

@@ -1,0 +1,9 @@
+picture made: true, taller than wide: true, at least 26 high: true
+drawn: true
+scale 2 doubles it: true
+shown at half size: true
+signposts enabled: false
+ids differ: true, not null: true
+interval ran: 5
+first end: none, second: doubleEnd
+exit=0

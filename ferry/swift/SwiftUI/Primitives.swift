@@ -547,12 +547,17 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
         provider = AnyImageProviderBox(name, picture: (bundle ?? Bundle.main).image(forResource: NSImage.Name(name)) ?? NSImage(named: NSImage.Name(name)))
     }
     public init(nsImage: NSImage) { provider = AnyImageProviderBox("", picture: nsImage) }
+    /// A picture of so many pixels a point: one rendered at scale 2 is
+    /// shown at half its pixels' size, as on a Mac (freemac 1.301, AeroSpace).
     public init(_ cgImage: CGImage, scale: CGFloat, orientation: Orientation = .up, label: Text) {
-        provider = AnyImageProviderBox("", picture: NSImage(cgImage: cgImage, size: .zero))
+        let k = scale > 0 ? scale : 1
+        let size = NSSize(width: CGFloat(CGImageGetWidth(cgImage)) / k, height: CGFloat(CGImageGetHeight(cgImage)) / k)
+        provider = AnyImageProviderBox("", picture: NSImage(cgImage: cgImage, size: size))
+        provider.label = label._title
     }
     init(provider: AnyImageProviderBox) { self.provider = provider }
 
-    var _title: String { "" }
+    var _title: String { provider.label }
 
     /// How big a symbol is drawn beside text.
     public enum Scale: Hashable, Sendable { case small, medium, large }
@@ -643,6 +648,8 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     let picture: NSImage?
     var resizable = false
     var template = false
+    /// The words a picture stands for, as its label gives them.
+    var label = ""
     init(_ name: String, picture: NSImage? = nil) { self.name = name; self.picture = picture }
 }
 

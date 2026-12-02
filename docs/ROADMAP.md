@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.301 "AeroSpace" (done)
+
+Ferry 0.121.0: AeroSpace 0.21.3-Beta, the tiling window manager written in Swift, runs from its official download. It lays open windows side by side so they fill the screen without overlapping, keeps them on numbered workspaces, and is driven by Option-key shortcuts (the Windows key on a PC keyboard) and by its `aerospace` command in Terminal. Its menu bar item shows the current workspace's number. Software Update also works again for computers that reached 1.144 to 1.299 with a helper that couldn't run.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Network's classic NWListener and NWConnection (TCP and Unix sockets), which AeroSpace's server and its `aerospace` command use to talk | Ferry (swift/overlays/Network/Classic.swift) | done |
+| 2 | Signposts as a Mac app calls them: OSSignposter, signpost ids and intervals, with signposts off as on a Mac where nothing records them | Ferry (swift/overlays/os/Signpost.swift, os/signpost.h) | done |
+| 3 | A window's title bar buttons through the Accessibility API (close, minimize, zoom and full screen), which AeroSpace presses to close and resize other apps' windows | Ferry (Carbon.m) | done |
+| 4 | SwiftUI's ImageRenderer, and a MenuBarExtra whose label follows the app's state, so the workspace number in the menu bar changes as you switch | Ferry (SwiftUI) | done |
+| 5 | A Mac app's menu bar icon shows at full size: its picture is the Mac's whole 22-point bar, margins and all, and the menu bar showed it 16 pixels high | Ferry (NSStatusBar.m), Shell (extras.py) | done |
+| 6 | Apps that watch other apps' windows hear from the window manager when something changes instead of asking ten times a second: AeroSpace's idle cost on a 4 GB PC went from 4.5% of the processor to 1.3% | Ferry (AWayfire.m, Carbon.m) | done |
+| 7 | The restart's install runs the update helper through python3, so a helper without its execute bit still installs | Image (freemac-update-install.service) | done |
+| 8 | Tests (sockets, signposts, ImageRenderer, title bar buttons, window events), notes, README row and screenshot | Tests, Docs | done |
+
+Not yet: a window that can't be made narrow enough (Quill wants 495 points) overlaps its neighbour when tiled; each `aerospace` command takes about a second.
+
 ## 1.300 "Right version" (done)
 
 Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself. 1.300 also puts Ferry back, which releases 1.296 to 1.299 left out, and lets Software Update run its helper again.
