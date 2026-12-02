@@ -17,7 +17,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, GLib, Gtk, GtkLayerShell  # noqa: E402
 
-from . import alert, beacon, style  # noqa: E402
+from . import alert, beacon, style, wifi_owner  # noqa: E402
 
 try:
     gi.require_version("NM", "1.0")
@@ -476,6 +476,7 @@ class WifiMenu(Gtk.Button):
                                     "sae" if security == "WPA3 Personal" else "wpa-psk")
                 secure.set_property(NM.SETTING_WIRELESS_SECURITY_PSK, password)
             connection.add_setting(secure)
+        wifi_owner.claim(connection, NM)
         self.client.add_and_activate_connection_async(connection, device, ap.get_path(), None,
                                                       self._added, (ssid, password is not None))
 

@@ -386,8 +386,12 @@ takes those presses so they do not reach the desktop underneath.
 Known Networks (1.121, `known_networks.py`): Dials > Network lists
 NetworkManager's saved Wi-Fi connections (libnm, newest `connection.timestamp`
 first). Join Automatically sets `connection.autoconnect` and Forget deletes
-the connection, both through libnm, which freemac's polkit rule already allows
-for people in the sudo or netdev group. The password is kept for the whole
+the connection, both through libnm. freemac's polkit rule allows that without
+a prompt for administrators (sudo); a standard account or the Guest User gets
+NetworkManager's own administrator prompt for networks saved for everyone,
+since whoever may modify a saved network may also read its password. A network
+a standard account joins is saved as its own (`wifi_owner.py` sets
+`connection.permissions`). The password is kept for the whole
 computer, so showing or copying it runs `/usr/libexec/freemac-wifi-password
 UUID` through pkexec (its own polkit action, `org.freemac.wifi.password`,
 auth_admin_keep, so the prompt says what it's for). The helper reads only a
