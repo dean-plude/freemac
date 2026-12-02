@@ -303,7 +303,12 @@ def _copy_to(p, value, ui):
     if not os.path.isdir(folder):
         raise StepFailed(f"There's no folder at {folder}.")
     made = []
-    for path in _need_files(value):
+    files = _need_files(value)
+    for path in files:
+        if os.path.isdir(path) and not os.path.islink(path) \
+                and transfer.inside(os.path.realpath(path), os.path.realpath(folder)):
+            raise StepFailed(f"{os.path.basename(path.rstrip(os.sep))} can't be copied into itself.")
+    for path in files:
         target = os.path.join(folder, transfer.free_name(folder, os.path.basename(path.rstrip(os.sep))))
         try:
             if os.path.isdir(path) and not os.path.islink(path):
