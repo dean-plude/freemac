@@ -930,11 +930,11 @@ def read_picture(path):
 def check_document(doc):
     """Keep only what Lantern knows from a file, so a damaged or odd file can't upset it."""
     slides = []
-    for raw in doc["slides"][:500]:
+    for raw in doc["slides"]:
         layout = raw.get("layout") if raw.get("layout") in dict(LAYOUTS) else "points"
         picture = raw.get("picture") if isinstance(raw.get("picture"), str) else None
-        slides.append({"layout": layout, "title": str(raw.get("title", ""))[:500],
-                       "points": str(raw.get("points", ""))[:5000], "picture": picture})
+        slides.append({"layout": layout, "title": str(raw.get("title", "")),
+                       "points": str(raw.get("points", "")), "picture": picture})
     if not slides:
         slides.append(new_slide("title"))
     theme = doc.get("theme") if doc.get("theme") in THEMES else "paper"
