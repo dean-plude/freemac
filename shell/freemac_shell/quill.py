@@ -11,6 +11,7 @@ Quill also publishes a File / Edit / View menu bar. On freemac Topline shows it
 at the top of the screen (Strata passes on where to find it); elsewhere GTK
 shows it in the window.
 """
+import codecs
 import os
 import sys
 
@@ -43,11 +44,39 @@ def guess_language(path, content_type):
 PROSE = {None, "markdown", "text", "latex", "rst", "asciidoc"}
 
 
+MARKS = ((codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"))
+
+
+def decode(raw):
+    """(text, encoding) of a file's bytes; (None, None) for one that isn't
+    text. GTK's text ends at a zero byte, so a file with one can't be shown
+    whole, and saving it would cut it short."""
+    for mark, encoding in MARKS:
+        if raw.startswith(mark):
+            try:
+                text = raw[len(mark):].decode(encoding)
+            except UnicodeDecodeError:
+                return None, None
+            return (None, None) if "\0" in text else (text, encoding)
+    if b"\0" in raw:
+        return None, None
+    try:
+        return raw.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        return raw.decode("latin-1"), "utf-8"   # saved as UTF-8 from here on
+
+
+def encode(text, encoding):
+    """A file's bytes, in the encoding it was opened in."""
+    return dict((e, m) for m, e in MARKS).get(encoding, b"") + text.encode(encoding)
+
+
 class Editor(Gtk.ApplicationWindow):
     def __init__(self, app, path=None):
         super().__init__(application=app, title="Untitled")
         self.set_default_size(820, 620)
         self.path = None
+        self.encoding = "utf-8"
         self.font_size = 11
 
         header = Gtk.HeaderBar(show_close_button=True)
@@ -200,10 +229,11 @@ class Editor(Gtk.ApplicationWindow):
         except OSError as err:
             self.alert(f"“{os.path.basename(path)}” couldn’t be opened.", str(err.strerror or err))
             return False
-        try:
-            text = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            text = raw.decode("latin-1")
+        text, encoding = decode(raw)
+        if text is None:
+            self.alert(f"“{os.path.basename(path)}” couldn’t be opened.", "It isn’t a text file Quill can read.")
+            return False
+        self.encoding = encoding
         self.buffer.begin_not_undoable_action()
         self.buffer.set_text(text)
         self.buffer.end_not_undoable_action()
@@ -221,8 +251,8 @@ class Editor(Gtk.ApplicationWindow):
         text = self.buffer.get_text(start, end, True)
         tmp = path + ".quill-tmp"
         try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(text)
+            with open(tmp, "wb") as f:
+                f.write(encode(text, self.encoding))
             if os.path.exists(path):
                 os.chmod(tmp, os.stat(path).st_mode & 0o7777)
             os.replace(tmp, path)
