@@ -722,8 +722,12 @@ class Chime(Gtk.Application):
                 if not alarm.get("on", True):
                     continue
                 due = next_ring(alarm, self.last_check)
-                if due is not None and self.last_check < due <= minute and minute - due < datetime.timedelta(minutes=5):
-                    self.ring(alarm.get("label") or "Alarm", clock_text(due, uses_24h(self.data)))
+                if due is not None and self.last_check < due <= minute:
+                    label, at = alarm.get("label") or "Alarm", clock_text(due, uses_24h(self.data))
+                    if minute - due < datetime.timedelta(minutes=5):
+                        self.ring(label, at)
+                    else:     # the computer was asleep: too late to ring
+                        beacon.send("Missed alarm", f"{label}, {at}", icon="freemac-chime", app="Chime")
                     if not alarm.get("days"):
                         alarm["on"] = False
                         changed = True
