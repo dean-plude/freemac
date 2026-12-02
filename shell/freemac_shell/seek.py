@@ -24,6 +24,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell  # noqa:
 from . import calendar_store, contacts_store, dials_pages, guide_topics, reminders_store, seek_index, seek_settings, style, words  # noqa: E402
 from .ready_panel import ReadyPanel  # noqa: E402
 from .convert import convert  # noqa: E402
+from . import region  # noqa: E402
 
 MAX_RESULTS = 8
 PREVIEW = 280      # width of the preview beside the results
@@ -175,7 +176,7 @@ def file_facts(path):
         facts.append(size_text(info.get_size()))
     changed = info.get_attribute_uint64("time::modified")
     if changed:
-        facts.append("Modified " + time.strftime("%-d %b %Y, %-I:%M %p", time.localtime(changed)))
+        facts.append("Modified " + time.strftime(f"%-d %b %Y, {region.time_format()}", time.localtime(changed)))
     return facts
 
 

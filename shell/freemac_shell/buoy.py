@@ -28,6 +28,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango, WebKit2  # noqa: E402
 
 from . import alert, menus, style  # noqa: E402
 from . import buoy_feeds as feeds  # noqa: E402
+from . import region  # noqa: E402
 
 try:
     gi.require_version("Gst", "1.0")
@@ -93,7 +94,7 @@ def when_text(stamp):
         minutes = max(1, int((now - stamp) // 60))
         return f"{minutes} min ago"
     if time.localtime(stamp)[:3] == time.localtime(now)[:3]:
-        return time.strftime("%-I:%M %p", time.localtime(stamp))
+        return time.strftime(region.time_format(), time.localtime(stamp))
     if now - stamp < 6 * 86400:
         return time.strftime("%A", time.localtime(stamp))
     if time.localtime(stamp).tm_year == time.localtime(now).tm_year:
