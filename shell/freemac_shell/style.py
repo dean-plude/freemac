@@ -156,10 +156,11 @@ def prefs():
 def h24(values=None):
     """Whether times are shown on a 24-hour clock: the choice in Dials >
     Date & Time, or else the region's own (Language & Region)."""
-    values = prefs() if values is None else values
+    from . import region
+    if values is None:
+        return region.h24()
     if values.get("clock") in ("12", "24"):
         return values["clock"] == "24"
-    from . import region
     return region.uses_24_hour()
 
 

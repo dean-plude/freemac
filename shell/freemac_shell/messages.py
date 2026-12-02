@@ -129,7 +129,7 @@ CSS = b"""
 def clock(ms):
     try:
         from . import region
-        twenty_four = region.uses_24_hour()
+        twenty_four = region.h24()
     except Exception:   # noqa: BLE001 - no region file
         twenty_four = False
     t = time.localtime(ms / 1000)
