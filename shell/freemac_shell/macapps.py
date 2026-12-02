@@ -633,11 +633,51 @@ def open_app(path, files=()):
     except subprocess.TimeoutExpired:
         return 0
     if status != 0:
-        reason = last_line(log)
-        notify(f"“{name}” can't open yet",
-               ((reason + " ") if reason else "") + "Ferry can't run this app yet.")
+        notify(f"“{name}” can't open yet", why_not(last_line(log)))
         return 1
     return 0
+
+
+# What Ferry says when it stops, in words a person can use. Its messages are
+# written for whoever works on Ferry ("ferry: this program uses
+# os_unfair_lock_lock_with_options, which Ferry doesn't support yet").
+_REASONS = (
+    (re.compile(r"this program uses (\S+), which Ferry doesn't support yet"),
+     "It needs {0}, which this version of Ferry doesn't have yet. A newer freemac may run it: "
+     "see Dials > Software Update."),
+    (re.compile(r"this program uses (\S+), but (\S+) isn't installed"),
+     "It needs {1}, which isn't installed on this computer."),
+    (re.compile(r"(?:^|\s)\S+ needs (\S+), which isn't installed"),
+     "It needs {0}, which isn't installed on this computer."),
+    (re.compile(r"this processor lacks (\w+)"),
+     "This computer's processor lacks {0}, which every Intel Mac had."),
+    (re.compile(r"ended on an Objective-C exception \((.+)\) that nothing caught"),
+     "It stopped on an error it didn't handle ({0})."),
+    (re.compile(r"crashed: signal \d+"),
+     "It stopped unexpectedly."),
+    (re.compile(r"isn't an app: it has no program"),
+     "It has no program inside it."),
+)
+
+
+def why_not(line):
+    """The notice's text for an app Ferry couldn't run, from the last thing
+    Ferry said (empty when it said nothing)."""
+    lead = "Ferry can't run this app yet."
+    line = line.strip()
+    if line.startswith("ferry:"):
+        line = line[len("ferry:"):].strip()
+    if not line:
+        return lead
+    for pattern, words in _REASONS:
+        found = pattern.search(line)
+        if found:
+            return lead + " " + words.format(*found.groups())
+    # Anything else, as a sentence of its own.
+    line = line[0].upper() + line[1:]
+    if line[-1] not in ".!?":
+        line += "."
+    return lead + " " + line
 
 
 LOG_DIR = os.path.join(GLib.get_user_cache_dir(), "freemac", "ferry")
