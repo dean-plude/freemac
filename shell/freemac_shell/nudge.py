@@ -332,6 +332,7 @@ class Window(Gtk.ApplicationWindow):
         self.set_default_size(860, 580)
         self.set_icon_name("freemac-nudge")
         self.lists = store.load()
+        self.read = store.snapshot(self.lists)   # as the files had them
         self.showing = "today"
         self.show_completed = False
         self.written = 0
@@ -696,11 +697,17 @@ class Window(Gtk.ApplicationWindow):
         source, target = self.list_of(old), self.list_of(new)
         if source is None or target is None:
             return
+        # By uid: the list may have been read again since old was shown.
+        at = next((n for n, r in enumerate(source.reminders) if r.uid == old.uid), None)
         if source is target:
-            source.reminders[source.reminders.index(old)] = new
+            if at is None:
+                source.reminders.append(new)
+            else:
+                source.reminders[at] = new
             self._save(source)
         else:
-            source.reminders.remove(old)
+            if at is not None:
+                del source.reminders[at]
             target.reminders.append(new)
             self._save(source)
             self._save(target)
@@ -836,7 +843,11 @@ class Window(Gtk.ApplicationWindow):
         if not rlist.reminders and not os.path.exists(store.path_of(rlist)) and len(self.lists) == 1:
             pass   # don't make a file for the first, still empty list
         else:
+            theirs = store.load_list(rlist.id)
+            if theirs is not None and rlist.id in self.read:
+                store.merge(self.read[rlist.id], rlist, theirs)
             store.save(rlist)
+            self.read.update(store.snapshot([rlist]))
         self.written = GLib.get_monotonic_time()
 
     def _files_changed(self, _monitor, _file, _other, kind):
@@ -861,6 +872,7 @@ class Window(Gtk.ApplicationWindow):
         if row is not None:
             self.focus_uid = row.reminder.uid
         self.lists = store.load()
+        self.read = store.snapshot(self.lists)
         if self.showing not in SMART and self.showing != "search" and \
                 not any(l.id == self.showing for l in self.lists):
             self.showing = "today"

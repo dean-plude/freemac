@@ -228,6 +228,45 @@ def save(rlist):
     os.replace(path + ".new", path)
 
 
+def load_list(list_id):
+    """One list as its file has it now, or None."""
+    try:
+        with open(os.path.join(store_dir(), f"{list_id}.ics"), encoding="utf-8", errors="replace") as f:
+            return parse(f.read(), list_id)
+    except OSError:
+        return None
+
+
+def snapshot(lists):
+    """The lists as they are now, for merge() to compare with later."""
+    found = {}
+    for rlist in lists:
+        twin = ReminderList(rlist.name, rlist.color, rlist.id)
+        twin.order, twin.extra = rlist.order, list(rlist.extra)
+        twin.reminders = [r.copy() for r in rlist.reminders]
+        found[rlist.id] = twin
+    return found
+
+
+def merge(base, mine, theirs):
+    """Put into mine what another program (a sync) did to the list's file,
+    theirs, since base was read. What was changed here is kept."""
+    for name in ("name", "color", "order", "extra"):
+        if getattr(mine, name) == getattr(base, name):
+            setattr(mine, name, getattr(theirs, name))
+    was = {r.uid: vars(r) for r in base.reminders}
+    there = {r.uid: r for r in theirs.reminders}
+    kept = []
+    for r in mine.reminders:
+        other = there.pop(r.uid, None)
+        if was.get(r.uid) == vars(r):       # not changed here
+            if other is None:
+                continue
+            vars(r).update(vars(other))     # the same object: a row shows it
+        kept.append(r)
+    mine.reminders = kept + [r for uid, r in there.items() if uid not in was]
+
+
 def remove(rlist):
     try:
         os.remove(path_of(rlist))
