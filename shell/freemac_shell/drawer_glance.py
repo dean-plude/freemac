@@ -18,6 +18,7 @@ import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+from . import region  # noqa: E402
 
 Gst = None   # GStreamer loads the first time a movie or song is shown
 
@@ -287,7 +288,7 @@ class Glance(Gtk.Window):
             st = os.stat(path)
         except OSError:
             st = None
-        stamp = time.strftime("%b %-d, %Y %-I:%M %p", time.localtime(st.st_mtime)) if st else ""
+        stamp = time.strftime(f"%b %-d, %Y {region.time_format()}", time.localtime(st.st_mtime)) if st else ""
         if os.path.isdir(path):
             try:
                 count = len([n for n in os.listdir(path) if not n.startswith(".")])

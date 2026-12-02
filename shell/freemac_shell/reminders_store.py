@@ -255,7 +255,7 @@ def due_text(reminder, today=None, month_first=None, clock24=None):
     if month_first is None or clock24 is None:
         from . import region
         month_first = region.month_first() if month_first is None else month_first
-        clock24 = region.uses_24_hour() if clock24 is None else clock24
+        clock24 = region.h24() if clock24 is None else clock24
     today = today or dt.date.today()
     day = reminder.due.date()
     gap = (day - today).days

@@ -189,6 +189,28 @@ def uses_24_hour(path=FILE):
     return REGIONS[settings(path)["region"]][2]
 
 
+SHELL_PREFS = os.path.join(CONFIG, "shell.json")
+
+
+def h24(prefs_path=SHELL_PREFS, path=FILE):
+    """Whether times are shown on a 24-hour clock: the choice in Dials >
+    Date & Time (shell.json's "clock"), or else the region's own."""
+    try:
+        with open(prefs_path) as f:
+            values = json.load(f)
+    except (OSError, ValueError):
+        values = {}
+    if isinstance(values, dict) and values.get("clock") in ("12", "24"):
+        return values["clock"] == "24"
+    return uses_24_hour(path)
+
+
+def time_format(twenty_four=None):
+    """strftime's format for a time of day on this person's clock: 17:05
+    or 5:05 PM."""
+    return "%H:%M" if (h24() if twenty_four is None else twenty_four) else "%-I:%M %p"
+
+
 def fahrenheit(path=FILE):
     setting = settings(path)
     if setting["temperature"] != "auto":

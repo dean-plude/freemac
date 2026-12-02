@@ -21,7 +21,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import aliases, app_list, custom_icons, batch_rename, drawer_archive, drawer_background, drawer_clipboard, drawer_settings, drawer_info, drawer_summary, locks, macapps, menus, neighbours, quick_actions, recent_folders, recents, servers, services, share, smart_folders, tags, transfer, volumes  # noqa: E402
+from . import aliases, app_list, custom_icons, batch_rename, region, drawer_archive, drawer_background, drawer_clipboard, drawer_settings, drawer_info, drawer_summary, locks, macapps, menus, neighbours, quick_actions, recent_folders, recents, servers, services, share, smart_folders, tags, transfer, volumes  # noqa: E402
 from .drawer_glance import Glance  # noqa: E402
 
 CONFIG = os.path.join(GLib.get_user_config_dir(), "freemac", "drawer.json")
@@ -95,14 +95,14 @@ def when(stamp):
     if not stamp:
         return ""
     if not RELATIVE_DATES[0]:
-        return time.strftime("%b %-d, %Y at %-I:%M %p", time.localtime(stamp))
+        return time.strftime(f"%b %-d, %Y at {region.time_format()}", time.localtime(stamp))
     now = time.localtime()
     day = time.localtime(stamp)
     yesterday = time.localtime(time.time() - 86400)
     if day[:3] == now[:3]:
-        return time.strftime("Today %-I:%M %p", day)
+        return time.strftime(f"Today {region.time_format()}", day)
     if day[:3] == yesterday[:3]:
-        return time.strftime("Yesterday %-I:%M %p", day)
+        return time.strftime(f"Yesterday {region.time_format()}", day)
     return time.strftime("%b %-d, %Y", day)
 
 

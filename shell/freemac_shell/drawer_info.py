@@ -23,7 +23,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gio, GdkPixbuf, GLib, Gtk  # noqa: E402
 
-from . import aliases, alert, app_list, comments, custom_icons, default_apps, locks, macapps, permissions, tags  # noqa: E402
+from . import aliases, alert, app_list, comments, custom_icons, default_apps, locks, macapps, permissions, region, tags  # noqa: E402
 from .apps import DESKTOP_WINDOW  # noqa: E402
 
 ATTRS = ",".join((
@@ -62,7 +62,7 @@ def nice_size(size):
 def stamp_text(stamp):
     if not stamp:
         return "Not known"
-    return time.strftime("%A, %-d %B %Y at %-I:%M %p", time.localtime(stamp))
+    return time.strftime(f"%A, %-d %B %Y at {region.time_format()}", time.localtime(stamp))
 
 
 def folder_total(path, stop):
