@@ -288,7 +288,7 @@ class Glance(Gtk.Window):
             st = os.stat(path)
         except OSError:
             st = None
-        stamp = time.strftime(f"%b %-d, %Y {region.time_format()}", time.localtime(st.st_mtime)) if st else ""
+        stamp = time.strftime(f"{region.date_format()} {region.time_format()}", time.localtime(st.st_mtime)) if st else ""
         if os.path.isdir(path):
             try:
                 count = len([n for n in os.listdir(path) if not n.startswith(".")])

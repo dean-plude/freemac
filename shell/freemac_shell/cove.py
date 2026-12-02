@@ -87,7 +87,7 @@ def human_size(size):
 
 
 def long_date(when):
-    return time.strftime("%B %-d, %Y", time.localtime(when))
+    return time.strftime(region.date_format(full=True), time.localtime(when))
 
 
 def clock(when):
@@ -1024,8 +1024,8 @@ class Window(Gtk.ApplicationWindow):
             if shown and self.view == "library":
                 first, last = shown[-1].taken, shown[0].taken
                 span = (long_date(first) if long_date(first) == long_date(last)
-                        else f"{time.strftime('%b %-d, %Y', time.localtime(first))} – "
-                             f"{time.strftime('%b %-d, %Y', time.localtime(last))}")
+                        else f"{time.strftime(region.date_format(), time.localtime(first))} – "
+                             f"{time.strftime(region.date_format(), time.localtime(last))}")
                 self.header.set_subtitle(span)
             elif shown:
                 self.header.set_subtitle(plural(len(shown), "photo"))

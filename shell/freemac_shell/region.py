@@ -18,6 +18,7 @@ import json
 import os
 import re
 import subprocess
+import time as time_module
 
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "freemac")
 FILE = os.path.join(CONFIG, "region.json")
@@ -276,10 +277,40 @@ def english_env(env=None):
     return env
 
 
-def long_date_format():
+def long_date_format(year=False, first=None):
     """"Tuesday, November 24" where the month comes first, else
-    "Tuesday 24 November"."""
-    return "%A, %B %-d" if month_first() else "%A %-d %B"
+    "Tuesday 24 November"; with the year, "Tuesday, November 24, 2026" or
+    "Tuesday 24 November 2026"."""
+    first = month_first() if first is None else first
+    fmt = "%A, %B %-d" if first else "%A %-d %B"
+    return fmt + (", %Y" if first else " %Y") if year else fmt
+
+
+def date_format(full=False, year=True, weekday=False, first=None):
+    """A strftime date the region's way: "Nov 24, 2026" where the month
+    comes first, else "24 Nov 2026". full spells the month out; year=False
+    leaves the year off; weekday puts "Tue, " (or "Tue ") in front."""
+    first = month_first() if first is None else first
+    month = "%B" if full else "%b"
+    if first:
+        fmt = f"{month} %-d" + (", %Y" if year else "")
+    else:
+        fmt = f"%-d {month}" + (" %Y" if year else "")
+    if weekday:
+        fmt = ("%a, " if first else "%a ") + fmt
+    return fmt
+
+
+def numeric_date(when, first=None):
+    """A short all-number date, "11/24/26" where the month comes first, else
+    "24/11/26". when is a date, datetime or struct_time."""
+    first = month_first() if first is None else first
+    if isinstance(when, time_module.struct_time):
+        day, month, year = when.tm_mday, when.tm_mon, when.tm_year
+    else:
+        day, month, year = when.day, when.month, when.year
+    yy = f"{year % 100:02d}"
+    return f"{month}/{day}/{yy}" if first else f"{day}/{month}/{yy}"
 
 
 # ---- Examples, as Dials shows them -----------------------------------------------------

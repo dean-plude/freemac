@@ -85,8 +85,8 @@ def when(stamp):
     if t[:3] == now[:3]:
         return time.strftime(region.time_format(), t)
     if t.tm_year == now.tm_year:
-        return time.strftime("%b %-d", t)
-    return time.strftime("%b %-d, %Y", t)
+        return time.strftime(region.date_format(year=False), t)
+    return time.strftime(region.date_format(), t)
 
 
 def preview(text):

@@ -699,7 +699,7 @@ def _prefixed(prefix, subject):
 def _when_text(msg):
     try:
         when = email.utils.parsedate_to_datetime(msg.get("Date", "")).astimezone()
-        return when.strftime(f"%b %-d, %Y at {region.time_format()}")
+        return when.strftime(f"{region.date_format()} at {region.time_format()}")
     except (TypeError, ValueError, IndexError):
         return ""
 
@@ -861,4 +861,4 @@ def date_text(timestamp, now=None):
         return "Yesterday"
     if 1 < days < 7:
         return when.strftime("%A")
-    return f"{when.month}/{when.day}/{when:%y}"
+    return region.numeric_date(when)
