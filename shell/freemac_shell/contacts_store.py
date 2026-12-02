@@ -28,6 +28,8 @@ class Contact:
         self.addresses = []  # [(kind, street, city, region, postcode, country)]
         self.birthday = ""   # YYYY-MM-DD, or --MM-DD with no year
         self.notes = ""
+        self.more_names = ["", "", ""]   # N's middle names, prefix and suffix, which Crew doesn't show
+        self.departments = []            # ORG's units after the company
         self.extra = []      # lines we don't show, kept as they were
         self.path = None
 
@@ -48,6 +50,7 @@ class Contact:
         twin.job, twin.birthday, twin.notes = self.job, self.birthday, self.notes
         twin.phones, twin.emails = list(self.phones), list(self.emails)
         twin.addresses, twin.extra, twin.path = list(self.addresses), list(self.extra), self.path
+        twin.more_names, twin.departments = list(self.more_names), list(self.departments)
         return twin
 
     def matches(self, words):
@@ -152,6 +155,7 @@ def parse(text):
         elif name == "N":
             parts = _split(value) + [""] * 5
             card.last, card.first = parts[0], parts[1]
+            card.more_names = parts[2:5]
             card.named = True
         elif name == "FN":
             # FN is only a fallback: a card with N, even an empty one (a
@@ -160,7 +164,8 @@ def parse(text):
                 full = _unescape(value).split(" ", 1)
                 card.first, card.last = full[0], full[1] if len(full) > 1 else ""
         elif name == "ORG":
-            card.company = _split(value)[0]
+            company, *card.departments = _split(value)
+            card.company = company
         elif name == "TITLE":
             card.job = _unescape(value)
         elif name == "TEL":
@@ -169,7 +174,10 @@ def parse(text):
             card.emails.append((_kind(params), _unescape(value)))
         elif name == "ADR":
             parts = _split(value) + [""] * 7
-            card.addresses.append((_kind(params), parts[2], parts[3], parts[4], parts[5], parts[6]))
+            # Crew has one street line: an apartment (extended address) or a
+            # PO box goes on it rather than being lost.
+            street = ", ".join(p for p in (parts[2], parts[1], parts[0]) if p)
+            card.addresses.append((_kind(params), street, parts[3], parts[4], parts[5], parts[6]))
         elif name == "BDAY":
             v = value.strip()
             if re.fullmatch(r"\d{8}", v):
@@ -200,10 +208,10 @@ def dump(card):
     kind = {"mobile": "CELL", "home": "HOME", "work": "WORK", "other": "OTHER"}
     lines = ["BEGIN:VCARD", "VERSION:3.0", "PRODID:-//freemac//Crew//EN",
              f"UID:{card.uid}",
-             f"N:{_escape(card.last)};{_escape(card.first)};;;",
+             "N:" + ";".join(_escape(p) for p in [card.last, card.first] + (list(card.more_names) + ["", "", ""])[:3]),
              f"FN:{_escape(card.name)}"]
-    if card.company:
-        lines.append(f"ORG:{_escape(card.company)}")
+    if card.company or any(card.departments):
+        lines.append("ORG:" + ";".join(_escape(p) for p in [card.company] + list(card.departments)))
     if card.job:
         lines.append(f"TITLE:{_escape(card.job)}")
     for k, number in card.phones:
