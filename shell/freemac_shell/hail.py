@@ -50,6 +50,7 @@ API = "/api/localsend/v2"
 VERSION = "2.0"
 ASK_FOR = 60           # seconds an offer waits for Accept or Decline
 SEEN_FOR = 30          # seconds a device stays listed after it was last heard
+IDLE = 30             # seconds without data before a transfer is given up
 CHUNK = 1 << 16
 STATE = os.path.join(GLib.get_user_data_dir(), "freemac", "hail")
 ICON = "freemac-share-symbolic"
@@ -189,6 +190,12 @@ def request(peer, method, path, body=None, timeout=10):
         conn.close()
 
 
+def port_of(message):
+    """The port a device names, or the usual one when it isn't a port."""
+    port = message.get("port")
+    return port if type(port) is int and 0 < port < 65536 else PORT
+
+
 class Hail(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
@@ -276,7 +283,7 @@ class Hail(Gtk.Application):
             try:
                 data, (ip, _port) = self.udp.recvfrom(65536)
                 message = json.loads(data)
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
                 continue
             if not isinstance(message, dict) or message.get("fingerprint") == self.fingerprint:
                 continue
@@ -287,7 +294,8 @@ class Hail(Gtk.Application):
     def _answer(self, ip, message):
         """Answer a device that asked who's there: over HTTP if it can be
         reached, else on the network as the protocol asks."""
-        peer = {"ip": ip, "port": int(message.get("port") or PORT), "protocol": message.get("protocol", "https")}
+        peer = {"ip": ip, "port": port_of(message),
+                "protocol": "http" if message.get("protocol") == "http" else "https"}
         try:
             request(peer, "POST", "/register", self.info(), timeout=3)
         except (OSError, http.client.HTTPException, ssl.SSLError):
@@ -295,11 +303,11 @@ class Hail(Gtk.Application):
 
     def saw(self, ip, message):
         """Remember a device that was heard from."""
-        key = message.get("fingerprint") or ip
+        key = str(message.get("fingerprint") or ip)
         alias = str(message.get("alias") or "Unknown device")[:60]
-        peer = {"ip": ip, "port": int(message.get("port") or PORT), "alias": alias,
+        peer = {"ip": ip, "port": port_of(message), "alias": alias,
                 "protocol": message.get("protocol") if message.get("protocol") in ("http", "https") else "https",
-                "deviceType": message.get("deviceType") or "desktop", "seen": time.monotonic()}
+                "deviceType": str(message.get("deviceType") or "desktop"), "seen": time.monotonic()}
         with self.lock:
             old = self.peers.get(key)
             if old:
@@ -353,7 +361,7 @@ class Hail(Gtk.Application):
         if not receiving():
             return 403, None
         with self.lock:
-            if self.session is not None:
+            if self.session is not None and not self._stalled(self.session):
                 return 409, None
             self.session = {"id": "pending"}
         try:
@@ -372,7 +380,8 @@ class Hail(Gtk.Application):
                 return 403, None
             tokens = {fid: secrets.token_urlsafe(16) for fid in files}
             session = {"id": secrets.token_urlsafe(12), "ip": ip, "sender": sender, "files": files,
-                       "tokens": tokens, "folder": folder, "done": {}, "names": names}
+                       "tokens": tokens, "folder": folder, "done": {}, "names": names,
+                       "busy": 0, "active": time.monotonic()}
             with self.lock:
                 self.session = session
             return 200, {"sessionId": session["id"], "files": tokens}
@@ -399,10 +408,28 @@ class Hail(Gtk.Application):
         dialog.show()
         return False
 
+    @staticmethod
+    def _stalled(session):
+        """Whether an accepted offer has come to nothing: the sender broke off
+        or went out of reach, with no file on its way for a while."""
+        return "active" in session and not session["busy"] and time.monotonic() - session["active"] > IDLE
+
     def receive(self, session_id, file_id, token, ip, length, stream):
         """Save one file of the accepted offer. Returns an HTTP status."""
         with self.lock:
             session = self.session
+            mine = bool(session) and session.get("id") == session_id and session["ip"] == ip
+            if mine:
+                session["busy"] += 1
+        try:
+            return self._receive(session, session_id, file_id, token, ip, length, stream)
+        finally:
+            if mine:
+                with self.lock:
+                    session["busy"] -= 1
+                    session["active"] = time.monotonic()
+
+    def _receive(self, session, session_id, file_id, token, ip, length, stream):
         if not session or session.get("id") != session_id:
             return 409
         if session["ip"] != ip or session["tokens"].get(file_id) != token or file_id in session["done"]:
@@ -473,6 +500,7 @@ class Hail(Gtk.Application):
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    timeout = IDLE     # a sender that goes silent, such as a phone out of reach
     server_version = "freemac-hail"
     protocol_version = "HTTP/1.1"
 
