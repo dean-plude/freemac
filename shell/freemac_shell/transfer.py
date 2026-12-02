@@ -100,6 +100,13 @@ def copy_name(folder, name):
     return f"{stem} copy {n}{ext}"
 
 
+def _same_folder(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.abspath(a) == os.path.abspath(b)
+
+
 def inside(path, folder):
     """Is folder path itself, or somewhere inside it?"""
     path, folder = os.path.abspath(path), os.path.abspath(folder)
@@ -578,7 +585,10 @@ class Job:
             name = os.path.basename(src.rstrip(os.sep))
             if not os.path.lexists(src):
                 continue
-            here = os.path.dirname(src) == self.folder
+            # The folder it is already in, even when one of the two paths
+            # goes through a symlink: then it's a copy beside itself (or a
+            # move to nowhere), never a clash to replace it with itself.
+            here = _same_folder(os.path.dirname(src), self.folder)
             if self.move and here:
                 continue
             if os.path.isdir(src) and not os.path.islink(src) and inside(src, self.folder):

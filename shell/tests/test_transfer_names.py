@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
@@ -59,6 +60,41 @@ class SameName(unittest.TestCase):
         job._work()
         found = {name: open(os.path.join(self.dest, name)).read() for name in os.listdir(self.dest)}
         self.assertEqual(found, {"notes.txt": "OLD", "notes 2.txt": "ONE", "notes 3.txt": "TWO"})
+
+
+class ThroughASymlink(unittest.TestCase):
+    """Pasting into the folder an item is already in, opened through a
+    symlink, makes a copy beside it; it never puts the original in the
+    Trash to 'replace' it with itself."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.real = os.path.join(self.tmp.name, "real")
+        os.mkdir(self.real)
+        self.file = os.path.join(self.real, "a.txt")
+        with open(self.file, "w") as f:
+            f.write("PRECIOUS")
+        self.link = os.path.join(self.tmp.name, "link")
+        os.symlink(self.real, self.link)
+        # Never the real Trash: record what would have gone there.
+        self.trashed = []
+        patcher = mock.patch.object(transfer, "to_trash", lambda paths: (self.trashed.extend(paths) or (paths, None)))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_copy_beside_itself(self):
+        job = transfer.Job([self.file], self.link)
+        job.apply_all = transfer.REPLACE
+        job._work()
+        self.assertEqual((job.errors, job.replaced, self.trashed), ([], [], []))
+        self.assertEqual(sorted(os.listdir(self.real)), ["a copy.txt", "a.txt"])
+
+    def test_move_does_nothing(self):
+        job = transfer.Job([self.file], self.link, move=True)
+        job.apply_all = transfer.REPLACE
+        job._work()
+        self.assertEqual((job.errors, job.replaced, self.trashed, os.listdir(self.real)), ([], [], [], ["a.txt"]))
 
 
 if __name__ == "__main__":
