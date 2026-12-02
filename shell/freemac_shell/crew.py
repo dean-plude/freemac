@@ -19,7 +19,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-from . import alert, menus, spelling, style  # noqa: E402
+from . import alert, menus, region, spelling, style  # noqa: E402
 from . import contacts_store as store  # noqa: E402
 
 APP_ID = "org.freemac.Crew"
@@ -65,31 +65,39 @@ def initials_tile(contact, size):
     return area
 
 
-def birthday_text(value):
+def birthday_text(value, month_first=None):
+    """March 15, 1990 (15 March 1990 where the region puts the day first),
+    or March 15 for a birthday with no year."""
     import datetime as dt
+    if month_first is None:
+        month_first = region.month_first()
     try:
         if value.startswith("--"):
             day = dt.date(2000, int(value[2:4]), int(value[5:7]))
-            return f"{day:%B} {day.day}"
+            return f"{day:%B} {day.day}" if month_first else f"{day.day} {day:%B}"
         day = dt.date.fromisoformat(value)
-        return f"{day:%B} {day.day}, {day.year}"
+        return f"{day:%B} {day.day}, {day.year}" if month_first else f"{day.day} {day:%B} {day.year}"
     except ValueError:
         return value
 
 
-def parse_birthday(text):
-    """A birthday typed loosely (March 15, 3/15/1990, 1990-03-15) as
-    YYYY-MM-DD or --MM-DD; None when it can't be read."""
+def parse_birthday(text, month_first=None):
+    """A birthday typed loosely (March 15, 15 March, 1990-03-15, and 3/15/1990
+    or 15/3/1990 in the region's order) as YYYY-MM-DD or --MM-DD; None when
+    it can't be read."""
     import datetime as dt
+    if month_first is None:
+        month_first = region.month_first()
     t = text.strip()
     if not t:
         return ""
-    for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%B %d, %Y", "%b %d, %Y", "%B %d %Y", "%d %B %Y"):
+    numeric = ("%m/%d/%Y", "%m/%d") if month_first else ("%d/%m/%Y", "%d/%m")
+    for fmt in ("%Y-%m-%d", numeric[0], "%B %d, %Y", "%b %d, %Y", "%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y"):
         try:
             return dt.datetime.strptime(t, fmt).date().isoformat()
         except ValueError:
             pass
-    for fmt in ("%m/%d", "%B %d", "%b %d", "%d %B"):
+    for fmt in (numeric[1], "%B %d", "%b %d", "%d %B", "%d %b"):
         try:
             day = dt.datetime.strptime(t + " 2000", fmt + " %Y")
             return f"--{day.month:02d}-{day.day:02d}"
@@ -141,7 +149,7 @@ class Card(Gtk.ScrolledWindow):
             self.address_rows = [self._address(places, a) for a in contact.addresses]
             self._adder(places, "add address", lambda: self.address_rows.append(
                 self._address(places, ("home", "", "", "", "", ""), True)))
-            self.birthday = self._entry(birthday_text(contact.birthday) if contact.birthday else "", "Month Day, Year")
+            self.birthday = self._entry(birthday_text(contact.birthday) if contact.birthday else "", "Month Day, Year" if region.month_first() else "Day Month Year")
             self._place("birthday", self.birthday)
             self.notes = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
             spelling.attach(self.notes)

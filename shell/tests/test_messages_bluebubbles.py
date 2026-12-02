@@ -96,6 +96,8 @@ class AgainstAServer(unittest.TestCase):
         with self.assertRaises(bb.ServerError) as caught:
             client.check()
         self.assertIn("password", str(caught.exception))
+        # The server's answer is closed, though the error keeps it as context.
+        self.assertTrue(caught.exception.__context__.fp is None or caught.exception.__context__.closed)
 
     def test_unreachable(self):
         client = bb.BlueBubbles(self.listener, "http://127.0.0.1:9", "x")

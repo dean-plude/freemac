@@ -246,11 +246,16 @@ def due_nudges(lists, since, until):
     return sorted(found, key=lambda r: r.due_at())
 
 
-def due_text(reminder, today=None):
-    """Today, Tomorrow, Yesterday, Friday or 11/28/26, then the time if it
-    has one: how Nudge writes a due date."""
+def due_text(reminder, today=None, month_first=None, clock24=None):
+    """Today, Tomorrow, Yesterday, Friday or 11/28/26 (28/11/26 where the
+    region puts the day first), then the time if it has one, on the region's
+    clock: how Nudge writes a due date, which parse_due reads back."""
     if reminder.due is None:
         return ""
+    if month_first is None or clock24 is None:
+        from . import region
+        month_first = region.month_first() if month_first is None else month_first
+        clock24 = region.uses_24_hour() if clock24 is None else clock24
     today = today or dt.date.today()
     day = reminder.due.date()
     gap = (day - today).days
@@ -263,8 +268,10 @@ def due_text(reminder, today=None):
     elif 1 < gap < 7:
         words = f"{day:%A}"
     else:
-        words = f"{day.month}/{day.day}/{day:%y}"
-    if reminder.due_time:
+        words = f"{day.month}/{day.day}/{day:%y}" if month_first else f"{day.day}/{day.month}/{day:%y}"
+    if reminder.due_time and clock24:
+        words += f", {reminder.due.hour}:{reminder.due.minute:02d}"
+    elif reminder.due_time:
         hour = reminder.due.hour % 12 or 12
         suffix = "AM" if reminder.due.hour < 12 else "PM"
         clock = f"{hour} {suffix}" if reminder.due.minute == 0 else f"{hour}:{reminder.due.minute:02d} {suffix}"
@@ -272,12 +279,32 @@ def due_text(reminder, today=None):
     return words
 
 
-def parse_due(text, today=None):
+def _next_date(text, fmt, today):
+    """The first date on or after today that text names with no year (in
+    fmt), up to four years on, so 29 February finds the next leap year."""
+    for year in range(today.year, today.year + 5):
+        try:
+            found = dt.datetime.strptime(f"{text} {year}", fmt + " %Y").date()
+        except ValueError:
+            continue
+        if found >= today:
+            return found
+    return None
+
+
+def parse_due(text, today=None, month_first=None):
     """A due date typed loosely: today, tomorrow, friday, 11/28, Nov 28,
     2026-11-28, each with an optional time (5pm, 17:30, at 9:15 am).
+    Numbers alone are read in the region's order (Dials > Language &
+    Region): 11/28 in the United States, 28/11 in the United Kingdom.
     (datetime, has_time), (None, False) for empty text, or None when it
     can't be read."""
     from .calendar_store import parse_time
+    if month_first is None:
+        from . import region
+        month_first = region.month_first()
+    numeric = ("%m/%d/%Y", "%m/%d/%y") if month_first else ("%d/%m/%Y", "%d/%m/%y")
+    no_year = "%m/%d" if month_first else "%d/%m"
     t = text.strip().lower()
     if not t:
         return None, False
@@ -305,20 +332,18 @@ def parse_due(text, today=None):
             ahead = (want - today.weekday()) % 7 or 7
             day = today + dt.timedelta(days=ahead)
         else:
-            for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%B %d %Y", "%b %d %Y", "%B %d, %Y", "%b %d, %Y"):
+            for fmt in ("%Y-%m-%d",) + numeric + ("%B %d %Y", "%b %d %Y", "%B %d, %Y", "%b %d, %Y",
+                                                  "%d %B %Y", "%d %b %Y"):
                 try:
                     day = dt.datetime.strptime(t, fmt).date()
                     break
                 except ValueError:
                     pass
             if day is None:
-                for fmt in ("%m/%d", "%B %d", "%b %d", "%d %B", "%d %b"):
-                    try:
-                        found = dt.datetime.strptime(f"{t} {today.year}", fmt + " %Y").date()
-                    except ValueError:
-                        continue
-                    day = found if found >= today else found.replace(year=today.year + 1)
-                    break
+                for fmt in (no_year, "%B %d", "%b %d", "%d %B", "%d %b"):
+                    day = _next_date(t, fmt, today)
+                    if day is not None:
+                        break
     if day is None:
         return None
     if clock is None:
