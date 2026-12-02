@@ -1183,6 +1183,30 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.303 "Safe return" (done)
+
+Fixes for things that could delete calendar events, lose files when restoring or saving, or share private files.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A failed calendar, reminder or contacts sync never makes the next one delete things online | dav_sync.py | done |
+| 2 | Tide keeps events that sync while you're editing | tide.py, calendar_store.py | done |
+| 3 | Changing or deleting one date of a repeating event keeps the rest | tide.py, calendar_store.py | done |
+| 4 | A link can't attach your files to an email | Post, share.py | done |
+| 5 | Only the phone whose code you saw can be paired with Messages | messages_kdeconnect.py | done |
+| 6 | Restore in Recovery never deletes a file it couldn't replace, and can't write outside the home folder | recovery_store.py | done |
+| 7 | Lifeboat never keeps a cut-off file, and only you can open your backups | backup_store.py | done |
+| 8 | Renaming the computer no longer hides its backups | backup_store.py | done |
+| 9 | Ledger saves CSV and TSV files without changing cells you didn't touch | ledger.py, ledger_calc.py | done |
+| 10 | Rotating a JPEG keeps its date and camera details, rotating any picture keeps its tags and privacy, and locked pictures are left alone | quick_actions.py | done |
+| 11 | Post never loses a draft it couldn't save, keeps a draft's Bcc people, and replaces a draft when you save it again | post.py, mail_store.py | done |
+| 12 | Lantern keeps long text and long presentations | lantern.py | done |
+| 13 | Lantern and Ledger ask before replacing a file when the ending is added for you | savesheet.py | done |
+| 14 | Quill opens UTF-16 files whole | quill.py | done |
+| 15 | One bad link no longer stops every Buoy feed | buoy.py | done |
+| 16 | Wi-Fi passwords with a colon or backslash are shown right | Image (freemac-wifi-password) | done |
+| 17 | Tests for each of these | Tests | done |
+
 ## 1.302 "Safe keeping" (done)
 
 Fixes for things that could lose your files, contacts or calendar changes, a way standard accounts could read saved Wi-Fi passwords, and many smaller faults.
