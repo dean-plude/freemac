@@ -22,7 +22,7 @@ class Marks(unittest.TestCase):
         self.folder = tmp.name
         win = self.win = mock.Mock(files=[os.path.join(self.folder, n) for n in ("a.png", "b.png")], index=0, page=0,
                                    document=None, marks_by_page={}, undo_marks=[], last_copy=None,
-                                   unsaved={})
+                                   unsaved={}, drawn_on={})
         for name in ("key", "marks", "_remember", "save_copy", "_save_copy_of", "_may_leave", "_copy_path"):
             if hasattr(frame.Viewer, name):
                 setattr(win, name, getattr(frame.Viewer, name).__get__(win))
@@ -58,6 +58,23 @@ class Marks(unittest.TestCase):
         self.win._save_picture = mock.Mock(side_effect=[OSError("full"), None])
         self.assertEqual(self.leave(Gtk.ResponseType.OK), (False, True))
         self.assertEqual(list(self.win.unsaved), [self.win.files[0]])
+
+    def test_turned_then_drawn_on(self):
+        self.win.show_current = frame.Viewer.show_current.__get__(self.win)
+        plain = mock.Mock()
+        plain.apply_embedded_orientation.return_value = plain
+        with mock.patch.object(frame.pdf, "is_pdf", lambda _p: False), \
+                mock.patch.object(frame, "GdkPixbuf") as pixbufs:
+            pixbufs.Pixbuf.new_from_file.return_value = plain
+            turned = self.win.original = mock.Mock()      # rotated, then drawn on
+            self.win._remember()
+            self.win.index = 0
+            self.win.marks_by_page[self.win.key()] = []   # nothing drawn on this one
+            self.win.show_current()
+            self.assertIs(self.win.original, plain)
+            self.win.index = 1
+            self.win.show_current()
+            self.assertIs(self.win.original, turned)
 
 
 if __name__ == "__main__":

@@ -75,6 +75,7 @@ class Viewer(Gtk.ApplicationWindow):
         self.drawing = None       # the mark being drawn
         self.drag_from = None
         self.unsaved = {}         # file with marks not yet saved -> its picture, as drawn on
+        self.drawn_on = {}        # file -> its picture when drawn on, as it was turned
         self.last_copy = None     # (file, the copy last saved from it)
         self.scale = 1.0
         self.words = []           # Live Text: words found in the picture shown
@@ -207,7 +208,7 @@ class Viewer(Gtk.ApplicationWindow):
     def open_path(self, path):
         if not self._may_leave():
             return
-        self.marks_by_page, self.undo_marks, self.unsaved = {}, [], {}
+        self.marks_by_page, self.undo_marks, self.unsaved, self.drawn_on = {}, [], {}, {}
         path = os.path.abspath(path)
         self.document, self.page = None, 0
         if pdf.is_pdf(path):
@@ -249,6 +250,9 @@ class Viewer(Gtk.ApplicationWindow):
             self.stack.set_visible_child_name("empty")
             self.header.set_title(os.path.basename(path))
             return
+        if self.marks_by_page.get((path, 0)) and path in self.drawn_on:
+            # Turned as it was when drawn on, so the marks are where they were put.
+            pixbuf, self.animation = self.drawn_on[path], None
         self.original = pixbuf
         self.zoom = None
         self.stack.set_visible_child_name("image")
@@ -482,7 +486,7 @@ class Viewer(Gtk.ApplicationWindow):
     def _remember(self):
         self.undo_marks.append((self.key(), copy.deepcopy(self.marks())))
         self.undo_marks = self.undo_marks[-100:]
-        self.unsaved[self.key()[0]] = self.original
+        self.unsaved[self.key()[0]] = self.drawn_on[self.key()[0]] = self.original
 
     def undo(self):
         if not self.undo_marks:
