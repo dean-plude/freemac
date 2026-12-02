@@ -19,8 +19,10 @@ to write down. /boot is then a small ext4 partition of its own, since the
 boot loader reads the kernel before anything is unlocked.
 """
 import secrets
+import grp
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -36,7 +38,23 @@ PASSWORD_SLOT, RECOVERY_SLOT = 0, 1
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,30}$")
 HOST_RE = re.compile(r"^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
 RESERVED = {"root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail", "news", "uucp", "proxy",
-            "www-data", "backup", "list", "irc", "nobody", "systemd-network", "messagebus", "_greetd", "freemac"}
+            "www-data", "backup", "list", "irc", "nobody", "systemd-network", "messagebus", "_greetd", "freemac",
+            "guest"}
+
+
+def name_taken(name):
+    """Whether a user name can't be used: kept for the system, or already a
+    user or group there (useradd makes a group of the same name). The live
+    system has the same ones as the system being installed."""
+    if name in RESERVED:
+        return True
+    for find in (pwd.getpwnam, grp.getgrnam):
+        try:
+            find(name)
+            return True
+        except KeyError:
+            pass
+    return False
 
 
 class InstallError(Exception):
@@ -91,8 +109,10 @@ def validate(request):
     disk = request.get("disk", "")
     if disk not in [d["path"] for d in disks()]:
         raise InstallError(f"{disk or 'No disk'} isn't a disk freemac can install to.")
-    if not USER_RE.match(request.get("username", "")) or request["username"] in RESERVED:
+    if not USER_RE.match(request.get("username", "")):
         raise InstallError("Choose a user name made of lower-case letters, digits, - or _.")
+    if name_taken(request["username"]):
+        raise InstallError("That user name is used by the system. Choose another one.")
     if not HOST_RE.match(request.get("hostname", "")):
         raise InstallError("Choose a computer name made of letters, digits and -.")
     if len(request.get("password", "")) < 4:
