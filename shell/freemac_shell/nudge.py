@@ -21,7 +21,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-from . import alert, launcher_badge, menus, spelling, style  # noqa: E402
+from . import alert, launcher_badge, menus, region, spelling, style  # noqa: E402
 from . import reminders_store as store  # noqa: E402
 
 APP_ID = "org.freemac.Nudge"
@@ -258,7 +258,7 @@ class Info(Gtk.Popover):
         else:
             probe = store.Reminder()
             probe.due, probe.due_time = found
-            self.due_hint.set_text(f"{probe.due:%A, %B} {probe.due.day}" + (
+            self.due_hint.set_text(probe.due.strftime(region.long_date_format()) + (
                 f", {store.due_text(probe).split(', ', 1)[1]}" if probe.due_time else ""))
 
     def _closed(self, *_args):
