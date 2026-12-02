@@ -58,6 +58,9 @@ is_guest() {
   [ "$(id -un)" = guest ] && [ -e /etc/freemac/guest-user ] && [ "$HOME" = /home/guest ]
 }
 empty_guest_home() {
+  # A locked folder (no write permission) can't be emptied: unlock each one
+  # before find goes into it, which needs "\;" and not "+".
+  find /home/guest -type d -exec chmod u+rwx {} \; 2>/dev/null
   find /home/guest -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
   cp -a /etc/skel/. /home/guest/ 2>/dev/null
   mkdir -p /home/guest/.config/freemac
