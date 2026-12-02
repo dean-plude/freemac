@@ -200,17 +200,26 @@ def _same(st, old):
 
 
 def _copy(src, dst, st, stop, room):
-    with open(src, "rb") as fin, open(dst, "wb") as fout:
-        while True:
-            if stop is not None and stop.is_set():
-                raise Stopped()
-            chunk = fin.read(CHUNK)
-            if not chunk:
-                break
-            room(len(chunk))
-            fout.write(chunk)
-    os.chmod(dst, stat.S_IMODE(st.st_mode))
-    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+    """Copy one file; on any failure nothing is left at dst, so a piece of a
+    file is never taken for the whole."""
+    try:
+        with open(src, "rb") as fin, open(dst, "wb") as fout:
+            while True:
+                if stop is not None and stop.is_set():
+                    raise Stopped()
+                chunk = fin.read(CHUNK)
+                if not chunk:
+                    break
+                room(len(chunk))
+                fout.write(chunk)
+        os.chmod(dst, stat.S_IMODE(st.st_mode))
+        os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+    except BaseException:
+        try:
+            os.remove(dst)
+        except OSError:
+            pass
+        raise
 
 
 def back_up(root, progress=None, stop=None, source=None):
@@ -301,7 +310,16 @@ def back_up(root, progress=None, stop=None, source=None):
                     if linked:
                         summary["linked"] += 1
                     else:
-                        _copy(src, dst, st, stop, room)
+                        try:
+                            _copy(src, dst, st, stop, room)
+                        except OSError:
+                            # Keep the last good copy of a file that can't be read now.
+                            if old is not None and stat.S_ISREG(old.st_mode):
+                                try:
+                                    os.link(old_path, dst)
+                                except OSError:
+                                    pass
+                            raise
                         summary["copied"] += 1
                         summary["bytes"] += st.st_size
                 else:
