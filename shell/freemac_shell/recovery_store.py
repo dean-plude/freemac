@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import stat
+import tempfile
 import subprocess
 
 from . import backup_store
@@ -355,10 +356,39 @@ def count_files(source):
     return total
 
 
-def restore(source, home, uid, gid, progress=None, stop=None):
+def _put_back(src, dst, st, uid, gid):
+    """Copy one file or link from a backup to dst. What was there goes only
+    once the copy is whole and in place."""
+    new = tempfile.mktemp(prefix=".freemac-restore-", dir=os.path.dirname(dst))
+    aside = None
+    try:
+        if stat.S_ISLNK(st.st_mode):
+            os.symlink(os.readlink(src), new)
+        else:
+            shutil.copy2(src, new)
+        os.lchown(new, uid, gid)
+        if os.path.isdir(dst) and not os.path.islink(dst):
+            aside = tempfile.mktemp(prefix=".freemac-restore-", dir=os.path.dirname(dst))
+            os.rename(dst, aside)
+        try:
+            os.replace(new, dst)
+        except OSError:
+            if aside:
+                os.rename(aside, dst)
+            raise
+    except OSError:
+        if os.path.lexists(new):
+            os.remove(new)
+        raise
+    if aside:
+        shutil.rmtree(aside, ignore_errors=True)
+
+
+def restore(source, home, uid, gid, progress=None, stop=None, failed=None):
     """Copy a whole backup back into a home folder. Files in the backup replace
     the ones of the same name; anything made since the backup is kept. Every
-    copy is given to the person (uid, gid). Returns how many files came back."""
+    copy is given to the person (uid, gid). Returns how many files came back;
+    the ones that couldn't are added to the list failed, and stay as they were."""
     total = max(1, count_files(source))
     done = 0
     copied = 0
@@ -388,19 +418,13 @@ def restore(source, home, uid, gid, progress=None, stop=None):
             dst = os.path.join(target_dir, name)
             try:
                 st = os.lstat(src)
-                if os.path.isdir(dst) and not os.path.islink(dst):
-                    shutil.rmtree(dst)
-                elif os.path.lexists(dst):
-                    os.remove(dst)
-                if stat.S_ISLNK(st.st_mode):
-                    os.symlink(os.readlink(src), dst)
-                elif stat.S_ISREG(st.st_mode):
-                    shutil.copy2(src, dst)
-                else:
+                if not (stat.S_ISLNK(st.st_mode) or stat.S_ISREG(st.st_mode)):
                     continue
-                os.lchown(dst, uid, gid)
+                _put_back(src, dst, st, uid, gid)
                 copied += 1
             except OSError:
+                if failed is not None:
+                    failed.append(os.path.join(rel, name) if rel != "." else name)
                 continue
             if progress and done % 50 == 0:
                 progress(done / total, os.path.join(rel, name) if rel != "." else name)
