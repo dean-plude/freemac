@@ -334,17 +334,47 @@ def _starts(event, until, since):
         yield when
 
 
+def _times(event, property_name):
+    """The times named by event's kept lines of one property (EXDATE,
+    RECURRENCE-ID), each value moved into local time as DTSTART is."""
+    found = set()
+    for line in event.extra:
+        head, _sep, value = line.partition(":")
+        name, *param_list = head.split(";")
+        if name.upper() != property_name:
+            continue
+        params = dict(p.split("=", 1) for p in param_list if "=" in p)
+        for one in value.split(","):
+            try:
+                found.add(_when(one.strip(), params)[0])
+            except ValueError:
+                pass
+    return found
+
+
 def occurrences(events, first, last):
     """Occurrences that touch any date from first to last (dates, inclusive),
-    by start time, all-day ones first on a day."""
+    by start time, all-day ones first on a day. A repeating event's dates
+    left out with EXDATE aren't shown, and one moved or changed by its own
+    VEVENT (same UID, with RECURRENCE-ID, as Google and iCloud write them)
+    is shown once, as changed."""
     since = dt.datetime.combine(first, dt.time())
     until = dt.datetime.combine(last + dt.timedelta(days=1), dt.time())
+    moved = set()
+    for event in events:
+        for when in _times(event, "RECURRENCE-ID"):
+            moved.add((event.uid, when))
     found = []
     for event in events:
         if event.start >= until:
             continue
         length = event.end - event.start
+        skipped = set()
+        if event.repeat:
+            skipped = _times(event, "EXDATE") | {when for uid, when in moved if uid == event.uid}
         for start in _starts(event, until, since):
+            if start in skipped:
+                continue
             end = start + length
             if end > since or (end == start and start >= since):
                 found.append(Occurrence(event, start, end))
