@@ -88,6 +88,7 @@ class QuickNote(Gtk.ApplicationWindow):
         self.folder = folder(jot.notes_dir())
         os.makedirs(self.folder, exist_ok=True)
         self.path = None
+        self.known = ""        # what the file held when last read or saved
         self.save_timer = None
         self.set_default_size(WIDTH, HEIGHT)
         self.set_icon_name("freemac-jot")
@@ -117,18 +118,27 @@ class QuickNote(Gtk.ApplicationWindow):
         self.add(scroll)
         self.connect("delete-event", self._closing)
         self.connect("key-press-event", self._key)
+        self.connect("focus-in-event", self.look_again)
 
     # -- which note ------------------------------------------------------------
     def start(self, path):
         """Show `path`, or a new empty quick note when it is None."""
         self.save_now()
         self.path = path
+        self.known = self.jot.read(path) if path else ""
         with self.buffer.handler_block(self.changed):
-            self.buffer.set_text(self.jot.read(path) if path else "")
+            self.buffer.set_text(self.known)
             self._style_title()
             self.buffer.place_cursor(self.buffer.get_end_iter())
         write_prefs(quick_last=path)
         self.view.grab_focus()
+
+    def look_again(self, *_args):
+        """Show what Jot wrote to this note meanwhile."""
+        if self.path and not self.save_timer and os.path.isfile(self.path) \
+                and self.jot.read(self.path) != self.known:
+            self.start(self.path)
+        return False
 
     def show_up(self):
         self.show_all()
@@ -160,6 +170,8 @@ class QuickNote(Gtk.ApplicationWindow):
         GLib.source_remove(self.save_timer)
         self.save_timer = None
         text = self.text()
+        if self.path and os.path.isfile(self.path) and self.jot.read(self.path) not in (self.known, text):
+            self.path = None      # Jot changed the note: keep both, this one as a new note
         if self.path is None:
             if not text.strip():
                 return False      # nothing typed yet: no file
@@ -177,6 +189,7 @@ class QuickNote(Gtk.ApplicationWindow):
         with open(temporary, "w", encoding="utf-8") as handle:
             handle.write(text)
         os.replace(temporary, self.path)
+        self.known = text
         write_prefs(quick_last=self.path)
         return False
 
