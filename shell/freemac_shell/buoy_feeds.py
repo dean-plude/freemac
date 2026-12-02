@@ -44,8 +44,8 @@ def normal_url(text):
         text = text[len("feed:"):]
     if "://" not in text:
         text = "https://" + text
-    parts = urllib.parse.urlsplit(text)
     try:
+        parts = urllib.parse.urlsplit(text)   # raises for http://[bad
         host = parts.hostname or ""
         parts.port                     # raises for a port that isn't a number
     except ValueError:
@@ -189,8 +189,11 @@ def _item_id(link, guid, title, date):
 def _safe_link(base, link):
     if not link:
         return ""
-    link = urllib.parse.urljoin(base, link.strip())
-    return link if urllib.parse.urlsplit(link).scheme in ("http", "https") else ""
+    try:
+        link = urllib.parse.urljoin(base, link.strip())
+        return link if urllib.parse.urlsplit(link).scheme in ("http", "https") else ""
+    except ValueError:   # a link no one could follow, such as http://[your-site]/
+        return ""
 
 
 def parse(data, url):
@@ -331,7 +334,10 @@ def clean_html(text, base):
 
     def whole(match):
         name, quote, value = match.group(1), match.group(2), match.group(3)
-        value = urllib.parse.urljoin(base, value.strip()) if base else value
+        try:
+            value = urllib.parse.urljoin(base, value.strip()) if base else value
+        except ValueError:
+            value = "#"
         if not value.lower().startswith(("http:", "https:", "data:image/", "#")):
             value = "#"
         return f"{name}={quote}{value}{quote}"

@@ -83,6 +83,8 @@ blockquote {{ margin: 0 0 0 12px; padding-left: 12px; border-left: 3px solid {ru
 .none {{ color: {soft}; }}
 </style></head><body>{body}</body></html>"""
 
+ODD_FEED = "Something in that feed couldn't be read."
+
 
 def when_text(stamp):
     if not stamp:
@@ -920,6 +922,8 @@ class BuoyWindow(Gtk.ApplicationWindow):
                 GLib.idle_add(self._subscribed, url, info, items, None)
             except feeds.FeedError as err:
                 GLib.idle_add(self._subscribed, None, None, None, str(err))
+            except Exception:   # never leave Buoy waiting
+                GLib.idle_add(self._subscribed, None, None, None, ODD_FEED)
         threading.Thread(target=work, daemon=True).start()
 
     def _subscribed(self, url, info, items, error):
@@ -953,6 +957,8 @@ class BuoyWindow(Gtk.ApplicationWindow):
                     results.append((url, info, items, None))
                 except feeds.FeedError as err:
                     results.append((url, None, None, str(err)))
+                except Exception:   # one odd feed mustn't stop the others
+                    results.append((url, None, None, ODD_FEED))
             GLib.idle_add(self._refreshed, results)
         threading.Thread(target=work, daemon=True).start()
 
