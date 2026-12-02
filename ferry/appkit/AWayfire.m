@@ -166,6 +166,9 @@ id AWayfireCall(NSString *method, NSDictionary *data)
             request_fd = -1;
         }
     }
+    if (getenv("FERRY_WAYFIRE_TRACE"))  /* each call, to see which one a compositor leaves unanswered */
+        fprintf(stderr, "AppKit (Ferry): wayfire %s: %s\n", [method UTF8String],
+                reply ? ([AWayfireError(reply) UTF8String] ?: "ok") : "no answer");
     if (!reply && connected && !said_unreachable) {
         said_unreachable = YES;
         fflush(stdout);
@@ -249,6 +252,98 @@ NSArray *AWayfireOutputs(void)
         [first release];
     }
     return [out count] ? out : nil;
+}
+
+/* ---- window events ----------------------------------------------------------- */
+
+static volatile int watching;
+static volatile unsigned long event_count;
+
+BOOL AWayfireWatching(void) { return __atomic_load_n(&watching, __ATOMIC_ACQUIRE) != 0; }
+unsigned long AWayfireEventCount(void) { return __atomic_load_n(&event_count, __ATOMIC_ACQUIRE); }
+
+/* One message, waiting as long as it takes: NO when the connection ends. */
+static BOOL read_event(int fd, NSMutableData *body)
+{
+    unsigned char head[4];
+    size_t got = 0;
+    while (got < 4) {
+        ssize_t n = recv(fd, head + got, 4 - got, 0);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return NO;
+        got += (size_t)n;
+    }
+    uint32_t len = head[0] | (head[1] << 8) | (head[2] << 16) | ((uint32_t)head[3] << 24);
+    if (len > (64u << 20))
+        return NO;
+    [body setLength:len];
+    char *p = [body mutableBytes];
+    got = 0;
+    while (got < len) {
+        ssize_t n = recv(fd, p + got, len - got, 0);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return NO;
+        got += (size_t)n;
+    }
+    return YES;
+}
+
+static void *watch_thread(void *unused)
+{
+    (void)unused;
+    for (int tries = 0;; tries++) {
+        NSString *path = AWayfireSocketPath();
+        int fd = path ? connect_socket(path) : -1;
+        id reply = nil;
+        if (fd >= 0) {
+            NSData *request = [NSJSONSerialization
+                dataWithJSONObject:@{@"method" : @"window-rules/events/watch", @"data" : @{}}
+                           options:0
+                             error:NULL];
+            reply = exchange(fd, request);
+        }
+        if (reply && AWayfireError(reply)) {    /* a Wayfire without events: it is asked */
+            close(fd);
+            return NULL;
+        }
+        if (reply) {
+            tries = 0;
+            __atomic_add_fetch(&event_count, 1, __ATOMIC_RELEASE);  /* what happened before, unseen */
+            __atomic_store_n(&watching, 1, __ATOMIC_RELEASE);
+            NSMutableData *body = [NSMutableData data];
+            for (;;) {
+                @autoreleasepool {
+                    if (!read_event(fd, body))
+                        break;
+                }
+                __atomic_add_fetch(&event_count, 1, __ATOMIC_RELEASE);
+            }
+            __atomic_store_n(&watching, 0, __ATOMIC_RELEASE);
+        }
+        if (fd >= 0)
+            close(fd);
+        if (tries >= 20)                        /* no Wayfire for a minute: none */
+            return NULL;
+        sleep(3);
+    }
+}
+
+static void start_watch(void)
+{
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, watch_thread, NULL) == 0)
+        pthread_detach(thread);
+}
+
+void AWayfireWatchEvents(void)
+{
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    if (AWayfireAvailable())
+        pthread_once(&once, start_watch);
 }
 
 /* ---- hotkey presses ----------------------------------------------------------- */

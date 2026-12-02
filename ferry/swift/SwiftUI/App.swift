@@ -151,6 +151,8 @@ final class SceneSpec {
     var size: CGSize?
     var id: String?
     var menus: [(String, () -> any View)] = []
+    /// A menu bar item's label, when it is views of the app's own.
+    var label: (() -> any View)?
     init(_ kind: Kind, title: String, image: String? = nil, content: @escaping () -> any View) {
         self.kind = kind
         self.title = title
@@ -369,24 +371,32 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene, _PrimitiveScene {
     let image: String?
     let isInserted: Binding<Bool>?
     let content: () -> Content
+    /// The label's views, when they are the app's own: the item shows them
+    /// as a picture, drawn again when they change (freemac 1.301, AeroSpace's
+    /// workspaces).
+    var label: Label?
     init(_title title: String, image: String?, isInserted: Binding<Bool>?, content: @escaping () -> Content) {
         self.title = title
         self.image = image
         self.isInserted = isInserted
         self.content = content
     }
-    /// An item whose label is the app's views; Ferry shows the words in them.
+    /// An item whose label is the app's views.
     public init(isInserted: Binding<Bool>, @ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
-        let c = content()
-        self.init(_title: _words(of: label()), image: nil, isInserted: isInserted, content: { c })
+        let c = content(), l = label()
+        self.init(_title: _words(of: l), image: nil, isInserted: isInserted, content: { c })
+        if !(l is Text) { self.label = l }
     }
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
-        let c = content()
-        self.init(_title: _words(of: label()), image: nil, isInserted: nil, content: { c })
+        let c = content(), l = label()
+        self.init(_title: _words(of: l), image: nil, isInserted: nil, content: { c })
+        if !(l is Text) { self.label = l }
     }
     func _specs() -> [SceneSpec] {
         if let isInserted, !isInserted.wrappedValue { return [] }
-        return [SceneSpec(.menuBarExtra(menu: true), title: title, image: image, content: content)]
+        let spec = SceneSpec(.menuBarExtra(menu: true), title: title, image: image, content: content)
+        if let label { spec.label = { label } }
+        return [spec]
     }
 }
 
@@ -785,6 +795,7 @@ extension App {
         let app = _attachProperties(Self(), slot: core.slot("app"),
                                     cx: ResolveContext(host: core, path: "app", environment: EnvironmentValues()))
         appPropertiesCore = core
+        core.onInvalidate = { for f in appStateFollowers { f() } }
         let scenes = specs(app.body)
         // A menu bar item's views are made with the app's body, once, as on
         // a Mac; its menu is filled again from a body run afresh, so that
@@ -796,6 +807,14 @@ extension App {
                 let now = specs(app.body)
                 if i < now.count, case .menuBarExtra = now[i].kind, now[i].title == title { return now[i].content() }
                 return made()
+            }
+            // and its label too, from the app's state as it is now
+            if let first = s.label {
+                s.label = {
+                    let now = specs(app.body)
+                    if i < now.count, case .menuBarExtra = now[i].kind, let l = now[i].label { return l() }
+                    return first()
+                }
             }
         }
         AppRunner.run(scenes, name: String(describing: Self.self))
@@ -843,6 +862,7 @@ final class AppRunner: NSObject, NSApplicationDelegate {
     var windows: [NSWindow] = []
     var settingsWindow: NSWindow?
     var statusItems: [(NSStatusItem, MenuBuilder?)] = []
+    var labels: [StatusLabel] = []
     var menuBuilders: [MenuBuilder] = []
     var targets: [ActionTarget] = []
     var extraWindows: [NSWindow] = []
@@ -977,6 +997,7 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         let glyph = s.image.map { Image.glyph($0) } ?? ""
         item.button?.title = glyph.isEmpty ? s.title : glyph
         item.button?.toolTip = s.title
+        if let label = s.label { labels.append(StatusLabel(item, label)) }
         if menu {
             let b = MenuBuilder(s.content)
             let m = NSMenu(title: s.title)
@@ -1153,3 +1174,51 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         return s + " " + at
     }
 }
+
+/// A menu bar item whose label is views of the app's own: the views are kept
+/// in a hosting view of their own, and drawn into the item's picture each
+/// time they change, or the app's state does (freemac 1.301).
+final class StatusLabel {
+    let item: NSStatusItem
+    let host: _HostingViewBase
+    var drawn: Data?
+
+    init(_ item: NSStatusItem, _ label: @escaping () -> any View) {
+        self.item = item
+        host = _HostingViewBase(root: label)
+        host.core.onUpdate = { [weak self] in self?.draw() }
+        // the label is made from the app's state: when that changes, again
+        appStateFollowers.append { [weak self] in self?.host.core.invalidate() }
+        host.core.update()
+    }
+
+    func draw() {
+        var size = host.core.fittingSize(nil)
+        size = CGSize(width: ceil(min(size.width, 1000)), height: ceil(min(size.height, 22)))
+        guard size.width >= 1, size.height >= 1 else { return }
+        if host.frame.size != size {
+            host.frame = NSRect(origin: .zero, size: size)
+            host.core.layout()
+        }
+        let k: CGFloat = 2
+        let made: NSBitmapImageRep? = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * k),
+                                         pixelsHigh: Int(size.height * k), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: "NSDeviceRGBColorSpace",
+                                         bytesPerRow: 0, bitsPerPixel: 0)
+        guard let rep = made else { return }
+        rep.size = size
+        host.cacheDisplay(in: host.bounds, to: rep)
+        // the same picture as last time is not sent to the menu bar again
+        let bytes = rep.tiffRepresentation
+        if let bytes, bytes == drawn { return }
+        drawn = bytes
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        item.button?.image = image
+        item.button?.title = ""
+    }
+}
+
+/// Who is told when the app's own state changes: what it shows in the menu
+/// bar is made from it.
+var appStateFollowers: [() -> Void] = []

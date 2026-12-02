@@ -26,4 +26,13 @@ NSString *AWayfireHotkeySocket(AWayfireHotkeyHandler handler);
 /* called when a pressed hotkey's Command, Option and Control keys are all
  * let go (Strata's "hotkey-released", freemac 1.299) */
 void AWayfireSetHotkeyReleaseHandler(AWayfireHotkeyHandler handler);
+/* Watches Wayfire's window events (window-rules/events/watch) on a thread of
+ * its own, made the first time: each event bumps a count, which a poller can
+ * compare with the count it last saw instead of asking Wayfire again
+ * (freemac 1.301). AWayfireWatching() is NO while there is no watch (no
+ * Wayfire, a Wayfire that doesn't send events, or the connection lost);
+ * then nothing is known, and a poller asks. */
+void AWayfireWatchEvents(void);
+BOOL AWayfireWatching(void);
+unsigned long AWayfireEventCount(void);
 #endif

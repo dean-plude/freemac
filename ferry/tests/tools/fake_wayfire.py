@@ -11,8 +11,9 @@ length, then JSON {"method": ..., "data": ...}), from two displays and a
 few windows of its own:
 
   window-rules/list-outputs, list-views, view-info, get-focused-view,
-  configure-view, focus-view; wm-actions/set-minimized, set-fullscreen;
-  strata/view-pids; strata/hotkeys/register, unregister, clear (checked as
+  configure-view, focus-view, events/watch (the connection then gets an
+  event after each change below, freemac 1.301); wm-actions/set-minimized,
+  set-fullscreen; strata/view-pids, strata/close and strata/zoom (noted); strata/hotkeys/register, unregister, clear (checked as
   Strata checks them: the app's own socket in $XDG_RUNTIME_DIR/ferry/, a
   modifier, at most 100 each, no combination twice); strata/press-key and
   strata/release-keys (as screen-keyboard.hpp checks them: evdev keys 1 to
@@ -85,11 +86,22 @@ class Fake:
         self.hotkeys = {}
         self.next_id = 1
         self.sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.watchers = []
 
     def note(self, line):
         self.log.append(line)
         with open(self.log_path, "a") as f:
             f.write(line + "\n")
+        self.emit()
+
+    def emit(self, name="view-geometry-changed"):
+        """Tells the connections watching events that something changed."""
+        out = json.dumps({"event": name}).encode()
+        for conn in list(self.watchers):
+            try:
+                conn.sendall(struct.pack("<I", len(out)) + out)
+            except OSError:
+                self.watchers.remove(conn)
 
     def call(self, method, data):
         with self.lock:
@@ -144,10 +156,16 @@ class Fake:
                      data["geometry"], int(data.get("focus", 0)))
             self.views[v["id"]] = v
             self.pids[v["id"]] = int(data["pid"])
+            self.emit("view-mapped")
             return {"result": "ok"}
         if method.startswith("strata/") and self.strata:
             if method == "strata/view-pids":
                 return {"result": "ok", "views": [{"id": k, "pid": p} for k, p in self.pids.items()]}
+            if method in ("strata/close", "strata/zoom"):
+                if data.get("id") not in self.views:
+                    return {"error": "no such view"}
+                self.note("%s %d" % (method.split("/")[1], data["id"]))
+                return {"result": "ok"}
             if method == "strata/press-key":
                 return self.press_key(data)
             if method == "strata/release-keys":
@@ -257,13 +275,18 @@ def serve(conn, fake):
             body = read_exact(conn, struct.unpack("<I", head)[0])
             if body is None:
                 return
+            watch = False
             try:
                 req = json.loads(body)
-                reply = fake.call(req.get("method", ""), req.get("data"))
-            except ValueError:
+                watch = req.get("method") == "window-rules/events/watch"
+                reply = {"result": "ok"} if watch else fake.call(req.get("method", ""), req.get("data"))
+            except (ValueError, AttributeError):
                 reply = {"error": "bad json"}
             out = json.dumps(reply).encode()
-            conn.sendall(struct.pack("<I", len(out)) + out)
+            with fake.lock:
+                conn.sendall(struct.pack("<I", len(out)) + out)
+                if watch:
+                    fake.watchers.append(conn)
 
 
 def load_scene(path):

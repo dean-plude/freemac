@@ -700,6 +700,10 @@ module os [system] {
         header "os/lock.h"
         export *
     }
+    module signpost {
+        header "os/signpost.h"
+        export *
+    }
 }
 
 module Darwin [system] {

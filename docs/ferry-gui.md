@@ -3495,6 +3495,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## AeroSpace, a tiling window manager in Swift (freemac 1.301, Ferry 0.121.0)
+
+AeroSpace 0.21.3-Beta, from its official download, tiles open windows side by side, keeps them on numbered workspaces and moves them with Option-key shortcuts or its `aerospace` command. It is the second app tested that works with other apps' windows, after AltTab, and the first that moves and resizes them. What it needed:
+
+- **Network's classic sockets.** AeroSpace's server listens on a Unix socket, and the `aerospace` command connects to it. Ferry's Network now has NWListener and NWConnection over TCP and Unix sockets, sending and receiving on the app's own queue.
+- **Signposts.** AeroSpace times its work with OSSignposter. Ferry has the Mac's names and shapes; signposts are off, as on a Mac where no tool records them, and an interval ended twice is still caught.
+- **Title bar buttons through Accessibility.** AeroSpace closes, minimizes and zooms other apps' windows by pressing their buttons through the Accessibility API. Each window now has those four buttons as elements, pressed through freemac's Wayfire.
+- **ImageRenderer and a live menu bar label.** The workspace number in the menu bar is SwiftUI text drawn into a picture. ImageRenderer draws views into a bitmap at any scale, and a MenuBarExtra's label is drawn again when the app's state changes.
+- **Full-size menu bar icons.** A Mac app's status item picture is the Mac's whole 22-point bar, margins included. Ferry now says so to the menu bar (`XFreemacMacBar`), which shows it 22 pixels high instead of 16, so the icon is the size of freemac's own.
+- **Window events instead of polling.** Accessibility observers asked Wayfire about every window ten times a second. Ferry now keeps one connection to Wayfire's event watch on a thread of its own and asks again only when something changed (or every two seconds), which took AeroSpace's idle cost on a 4 GB PC from 4.5% of the processor to 1.3%.
+
+Not yet: a window whose smallest width is more than its tile's overlaps its neighbour, and each `aerospace` command takes about a second, most of it Swift starting up.
+
 ## AltTab, a window switcher in Swift (freemac 1.299, Ferry 0.120.0)
 
 AltTab 11.7.1, from its official download, lists every open window and switches between them with Option+Tab. It is the first app tested that works with other apps' windows. What it needed:

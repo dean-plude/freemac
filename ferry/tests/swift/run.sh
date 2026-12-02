@@ -83,6 +83,15 @@
 #                      @ViewLoading, layout priorities as numbers, Swift
 #                      6.2's Observations and a TCP listener answering a
 #                      connection over loopback; built for macOS 26
+#   aerospace          Network's classic NWListener and NWConnection, as
+#                      AeroSpace's server and its command talk (freemac
+#                      1.300): a Unix socket's listener, a connection to it,
+#                      a request answered and read to its end, and a
+#                      connection to nothing failing
+#   aerospace_ui       AeroSpace's menu bar label and tracing (freemac
+#                      1.301): ImageRenderer drawing a view to a picture,
+#                      Image(cgImage:scale:label:) showing it at half size,
+#                      and OSSignposter's intervals
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -92,7 +101,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_ice_settings swift_coteditor swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -165,6 +174,8 @@ else
     # Menu whose items are a picker's choices
     swift_one ice_settings
     swift_one coteditor
+    swift_one aerospace
+    swift_one aerospace_ui
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links

@@ -94,6 +94,12 @@ if [ -f "$inc/os/log.h" ]; then
         echo "        export *"
         echo "    }"
     fi
+    if [ -f "$inc/os/signpost.h" ]; then
+        echo "    module signpost {"
+        echo "        header \"os/signpost.h\""
+        echo "        export *"
+        echo "    }"
+    fi
     echo "}"
 fi
 
