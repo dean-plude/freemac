@@ -255,7 +255,8 @@ class Store:
                 m.read = m.read or old.read
                 paths = {a.get("id"): a.get("path") for a in old.attachments if a.get("path")}
                 for a in m.attachments:
-                    a.setdefault("path", paths.get(a.get("id"), ""))
+                    # A backend gives "" for one it hasn't downloaded itself.
+                    a["path"] = a.get("path") or paths.get(a.get("id"), "")
             self.db.execute("INSERT OR REPLACE INTO messages VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                             (m.id, m.chat_id, m.text, m.date, int(m.from_me), m.sender, m.service,
                              m.status, m.status_date, int(m.read), json.dumps(m.attachments), m.remote_id))
