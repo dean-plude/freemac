@@ -89,7 +89,7 @@ def when_text(stamp):
         return ""
     now = time.time()
     if now - stamp < 0:
-        return time.strftime("%b %-d", time.localtime(stamp))
+        return time.strftime(region.date_format(year=False), time.localtime(stamp))
     if now - stamp < 3600:
         minutes = max(1, int((now - stamp) // 60))
         return f"{minutes} min ago"
@@ -98,8 +98,8 @@ def when_text(stamp):
     if now - stamp < 6 * 86400:
         return time.strftime("%A", time.localtime(stamp))
     if time.localtime(stamp).tm_year == time.localtime(now).tm_year:
-        return time.strftime("%b %-d", time.localtime(stamp))
-    return time.strftime("%b %-d, %Y", time.localtime(stamp))
+        return time.strftime(region.date_format(year=False), time.localtime(stamp))
+    return time.strftime(region.date_format(), time.localtime(stamp))
 
 
 def clock(seconds):

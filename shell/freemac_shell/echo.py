@@ -27,7 +27,7 @@ gi.require_version("Gst", "1.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gst, Gtk, Pango  # noqa: E402
 
-from . import menus, style  # noqa: E402
+from . import menus, region, style  # noqa: E402
 
 APP_ID = "org.freemac.Echo"
 EXT = ".ogg"
@@ -112,7 +112,7 @@ def when_words(stamp):
         return f"Today, {hour}"
     if time.mktime(now) - stamp < 6 * 86400:
         return time.strftime("%A", then)
-    return time.strftime("%b %-d, %Y", then)
+    return time.strftime(region.date_format(), then)
 
 
 def _db_to_level(values):

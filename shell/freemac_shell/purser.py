@@ -36,7 +36,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import alert, codes, known_networks, logins, menus, style  # noqa: E402
+from . import alert, codes, known_networks, logins, menus, region, style  # noqa: E402
 
 APP_ID = "org.freemac.Purser"
 ACTION = "org.freemac.passwords.unlock"
@@ -105,7 +105,7 @@ def when(stamp):
     if not stamp:
         return ""
     day = GLib.DateTime.new_from_unix_local(stamp)
-    return "Changed " + day.format("%B %-d, %Y")
+    return "Changed " + day.format(region.date_format(full=True))
 
 
 # -- unlocking -------------------------------------------------------------

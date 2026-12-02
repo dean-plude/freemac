@@ -95,7 +95,7 @@ def when(stamp):
     if not stamp:
         return ""
     if not RELATIVE_DATES[0]:
-        return time.strftime(f"%b %-d, %Y at {region.time_format()}", time.localtime(stamp))
+        return time.strftime(f"{region.date_format()} at {region.time_format()}", time.localtime(stamp))
     now = time.localtime()
     day = time.localtime(stamp)
     yesterday = time.localtime(time.time() - 86400)
@@ -103,7 +103,7 @@ def when(stamp):
         return time.strftime(f"Today {region.time_format()}", day)
     if day[:3] == yesterday[:3]:
         return time.strftime(f"Yesterday {region.time_format()}", day)
-    return time.strftime("%b %-d, %Y", day)
+    return time.strftime(region.date_format(), day)
 
 
 def applications_folder():

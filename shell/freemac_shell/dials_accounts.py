@@ -15,7 +15,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-from . import alert, dav, dav_sync  # noqa: E402
+from . import alert, dav, dav_sync, region  # noqa: E402
 
 KINDS = (("calendars", "events", "Calendars", "In Tide"),
          ("contacts", "contacts", "Contacts", "In Crew"),
@@ -41,7 +41,7 @@ def ago(when):
     hours = minutes // 60
     if hours < 24:
         return f"Synced {hours} hour{'s' if hours != 1 else ''} ago"
-    return "Synced " + time.strftime("%b %-d", time.localtime(when))
+    return "Synced " + time.strftime(region.date_format(year=False), time.localtime(when))
 
 
 def mark_error(widget, text):
