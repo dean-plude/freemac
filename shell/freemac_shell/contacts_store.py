@@ -110,9 +110,14 @@ def _kind(params):
     return "other"
 
 
+_BREAKS = re.compile(r"\r\n|\r|\n")
+
+
 def _lines(text):
     lines = []
-    for raw in text.splitlines():
+    # Only CR and LF end a line here. str.splitlines() also breaks at form
+    # feeds, U+0085 and U+2028, which can sit inside a value, and cut it.
+    for raw in _BREAKS.split(text):
         if raw[:1] in (" ", "\t") and lines:
             lines[-1] += raw[1:]
         elif raw:

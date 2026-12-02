@@ -11,6 +11,7 @@ Original freemac code.
 import calendar
 import datetime as dt
 import os
+import re
 import uuid
 import zoneinfo
 
@@ -108,10 +109,15 @@ def _when(value, params):
     return stamp, False
 
 
+_BREAKS = re.compile(r"\r\n|\r|\n")
+
+
 def _lines(text):
     """The file's content lines, with folded lines joined back up."""
     lines = []
-    for raw in text.splitlines():
+    # Only CR and LF end a line here. str.splitlines() also breaks at form
+    # feeds, U+0085 and U+2028, which can sit inside a value, and cut it.
+    for raw in _BREAKS.split(text):
         if raw[:1] in (" ", "\t") and lines:
             lines[-1] += raw[1:]
         elif raw:
