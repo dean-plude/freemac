@@ -222,5 +222,49 @@ class DockEntry(unittest.TestCase):
         self.assertIsNone(apps._mac_app_entry(None))
 
 
+class CantOpen(unittest.TestCase):
+    """The notice for an app Ferry stopped, in plain words rather than
+    Ferry's own log line."""
+
+    def test_a_call_ferry_doesnt_have(self):
+        text = macapps.why_not("ferry: this program uses os_unfair_lock_lock_with_options, "
+                               "which Ferry doesn't support yet")
+        self.assertTrue(text.startswith("Ferry can't run this app yet. It needs "
+                                        "os_unfair_lock_lock_with_options, which this version"))
+        self.assertIn("Software Update", text)
+        self.assertNotIn("ferry:", text)
+
+    def test_a_library_that_isnt_installed(self):
+        self.assertEqual(macapps.why_not("ferry: this program uses _vlc_new, but libvlc.so.5 isn't installed"),
+                         "Ferry can't run this app yet. It needs libvlc.so.5, which isn't installed "
+                         "on this computer.")
+        self.assertEqual(macapps.why_not("ferry: Qt needs libQt6Core.so.6, which isn't installed (apt)"),
+                         "Ferry can't run this app yet. It needs libQt6Core.so.6, which isn't installed "
+                         "on this computer.")
+
+    def test_a_crash_and_an_exception(self):
+        self.assertEqual(macapps.why_not("ferry: process 12 thread 3 crashed: signal 11 (code 1), address 0x0"),
+                         "Ferry can't run this app yet. It stopped unexpectedly.")
+        self.assertEqual(macapps.why_not("ferry: the program ended on an Objective-C exception "
+                                         "(NSRangeException) that nothing caught"),
+                         "Ferry can't run this app yet. It stopped on an error it didn't handle "
+                         "(NSRangeException).")
+
+    def test_an_old_processor(self):
+        self.assertIn("processor lacks SSSE3",
+                      macapps.why_not("ferry: this processor lacks SSSE3, which every Intel Mac had; a Mac "
+                                      "program may stop"))
+
+    def test_anything_else_becomes_a_sentence(self):
+        self.assertEqual(macapps.why_not("ferry: couldn't link libfoo to libbar: no such file"),
+                         "Ferry can't run this app yet. Couldn't link libfoo to libbar: no such file.")
+        self.assertEqual(macapps.why_not("Segmentation fault!"),
+                         "Ferry can't run this app yet. Segmentation fault!")
+
+    def test_nothing_said(self):
+        self.assertEqual(macapps.why_not(""), "Ferry can't run this app yet.")
+        self.assertEqual(macapps.why_not("ferry:  "), "Ferry can't run this app yet.")
+
+
 if __name__ == "__main__":
     unittest.main()
