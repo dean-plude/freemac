@@ -87,5 +87,42 @@ class Saving(Base):
         self.assertEqual(self.titles(), ["From server", "Mine", "Other"])
 
 
+class OneDate(Base):
+    def setUp(self):
+        super().setUp()
+        series = event("Weekly", "w", repeat="WEEKLY")
+        changed = event("Moved", "w")
+        changed.start, changed.end = dt.datetime(2026, 12, 8, 11), dt.datetime(2026, 12, 8, 12)
+        changed.extra = ["RECURRENCE-ID:20261208T090000"]
+        self.win = self.window(series, changed)
+
+    def december(self):
+        return [(o.start.day, o.event.title) for o in
+                store.occurrences(store.load(), dt.date(2026, 12, 1), dt.date(2026, 12, 21))]
+
+    def test_edit(self):
+        edited = self.win.events[1].copy()
+        edited.title = "Moved, renamed"
+        self.win.replace_event(edited)
+        self.assertEqual(self.december(), [(1, "Weekly"), (8, "Moved, renamed"), (15, "Weekly")])
+
+    def test_delete_the_changed_date(self):
+        self.win.delete_event(self.win.events[1])
+        self.assertEqual(self.december(), [(1, "Weekly"), (15, "Weekly")])
+
+    def test_delete_the_one_chosen(self):
+        self.win.selected = ("w", "20261208T090000")
+        self.win.delete_chosen()
+        self.assertEqual(self.december(), [(1, "Weekly"), (15, "Weekly")])
+
+    def test_opened_from_an_alert(self):
+        for day, key in ((1, ("w", "")), (8, ("w", "20261208T090000")), (9, ("w", ""))):
+            self.assertEqual(store.key_on(self.win.events, "w", dt.date(2026, 12, day)), key)
+
+    def test_delete_the_series(self):
+        self.win.delete_event(self.win.events[0])
+        self.assertEqual(store.load(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

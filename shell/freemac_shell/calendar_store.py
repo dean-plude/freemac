@@ -346,6 +346,37 @@ def event_key(event):
     return event.uid, ""
 
 
+def without(events, event):
+    """events less one, and less the changed dates that go with it. When it is
+    itself a changed date, its series is told to leave that date out."""
+    key = event_key(event)
+    if not key[1]:
+        return [e for e in events if e.uid != event.uid]
+    skip = None
+    for line in event.extra:
+        if line.partition(":")[0].split(";")[0].upper() == "RECURRENCE-ID":
+            head, _sep, value = line.partition(":")
+            params = [p for p in head.split(";")[1:] if not p.upper().startswith("RANGE=")]
+            skip = ";".join(["EXDATE", *params]) + ":" + value
+    kept = []
+    for e in events:
+        if event_key(e) == key:
+            continue
+        if e.uid == event.uid and not event_key(e)[1] and skip not in e.extra:
+            e = e.copy()
+            e.extra.append(skip)
+        kept.append(e)
+    return kept
+
+
+def key_on(events, uid, day):
+    """The key of the event with this UID on a day: the changed date's when
+    the day has one."""
+    for occ in occurrences([e for e in events if e.uid == uid], day, day):
+        return event_key(occ.event)
+    return uid, ""
+
+
 def merge(base, mine, theirs):
     """theirs (the file now) with what changed between base and mine put into
     it: an app's own changes, kept beside those a sync made meanwhile."""
