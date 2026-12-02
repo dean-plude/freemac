@@ -733,13 +733,27 @@ def forward_fields(msg):
     return _prefixed("Fwd:", str(msg.get("Subject", ""))), "\n".join(lines), files
 
 
+def _mailto_query(query):
+    """A mailto: link's hfields as (name, value) pairs. RFC 6068 keeps "+" as
+    a plus (jane+news@example.com, "1+1"), unlike a web form's query, which
+    parse_qsl reads it as a space."""
+    import urllib.parse
+    pairs = []
+    for part in query.split("&"):
+        if not part:
+            continue
+        key, _, value = part.partition("=")
+        pairs.append((urllib.parse.unquote(key), urllib.parse.unquote(value)))
+    return pairs
+
+
 def mailto_fields(uri):
     """(to, cc, subject, body) from a mailto: link."""
     import urllib.parse
     rest = uri.split(":", 1)[1] if ":" in uri else uri
     path, _, query = rest.partition("?")
     path = path.lstrip("/")   # GIO hands "mailto:?…" on as "mailto:///?…"
-    fields = {k.lower(): v for k, v in urllib.parse.parse_qsl(query, keep_blank_values=True)}
+    fields = {k.lower(): v for k, v in _mailto_query(query)}
     to = ", ".join(filter(None, [urllib.parse.unquote(path), fields.get("to", "")]))
     return to, fields.get("cc", ""), fields.get("subject", ""), fields.get("body", "")
 
@@ -750,7 +764,7 @@ def mailto_files(uri):
     import urllib.parse
     query = uri.partition("?")[2]
     found = []
-    for key, value in urllib.parse.parse_qsl(query, keep_blank_values=True):
+    for key, value in _mailto_query(query):
         if key.lower() not in ("attach", "attachment"):
             continue
         path = urllib.parse.unquote(urllib.parse.urlparse(value).path) if value.startswith("file:") else value
