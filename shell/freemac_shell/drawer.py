@@ -2419,10 +2419,14 @@ class DrawerWindow(Gtk.ApplicationWindow):
             child.show()
         return self.trash_bar
 
+    def _tell_left(self, left):
+        if left:
+            self.notify(f"{len(left)} item{'s' if len(left) != 1 else ''} couldn’t be deleted.")
+
     def empty_trash(self):
         from . import alert
         if not drawer_settings.get("warn_empty_trash"):
-            transfer.empty_trash()
+            self._tell_left(transfer.empty_trash())
             self.refresh()
             return
         answer = alert.ask(self, "Are you sure you want to permanently erase the items in the Trash?",
@@ -2430,7 +2434,7 @@ class DrawerWindow(Gtk.ApplicationWindow):
                            [("Cancel", Gtk.ResponseType.CANCEL), ("Empty Trash", Gtk.ResponseType.OK)],
                            default=Gtk.ResponseType.OK, destructive=Gtk.ResponseType.OK, icon="user-trash-full")
         if answer == Gtk.ResponseType.OK:
-            transfer.empty_trash()
+            self._tell_left(transfer.empty_trash())
             self.refresh()
 
     def put_back(self, paths=None):
