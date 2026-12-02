@@ -74,7 +74,7 @@ class Viewer(Gtk.ApplicationWindow):
         self.chosen = None        # the mark chosen with the arrow
         self.drawing = None       # the mark being drawn
         self.drag_from = None
-        self.unsaved = False
+        self.unsaved = {}         # file with marks not yet saved -> its picture, as drawn on
         self.last_copy = None     # (file, the copy last saved from it)
         self.scale = 1.0
         self.words = []           # Live Text: words found in the picture shown
@@ -207,7 +207,7 @@ class Viewer(Gtk.ApplicationWindow):
     def open_path(self, path):
         if not self._may_leave():
             return
-        self.marks_by_page, self.undo_marks, self.unsaved = {}, [], False
+        self.marks_by_page, self.undo_marks, self.unsaved = {}, [], {}
         path = os.path.abspath(path)
         self.document, self.page = None, 0
         if pdf.is_pdf(path):
@@ -482,7 +482,7 @@ class Viewer(Gtk.ApplicationWindow):
     def _remember(self):
         self.undo_marks.append((self.key(), copy.deepcopy(self.marks())))
         self.undo_marks = self.undo_marks[-100:]
-        self.unsaved = True
+        self.unsaved[self.key()[0]] = self.original
 
     def undo(self):
         if not self.undo_marks:
@@ -653,29 +653,35 @@ class Viewer(Gtk.ApplicationWindow):
         if not self.files or self.original is None:
             return
         path = self.files[self.index]
-        if not self.unsaved and self.last_copy and self.last_copy[0] == path and os.path.exists(self.last_copy[1]):
+        if path not in self.unsaved and self.last_copy and self.last_copy[0] == path \
+                and os.path.exists(self.last_copy[1]):
             return   # nothing new since the last copy (a held ⌘S repeats)
+        self._save_copy_of(path, self.original)
+
+    def _save_copy_of(self, path, picture):
+        """Save a copy of one file with its marks; False when it couldn't be."""
         target = self._copy_path(path)
         try:
             if self.document is not None:
                 self._save_pdf(path, target)
             else:
-                self._save_picture(target)
+                self._save_picture(target, picture, self.marks_by_page.get((path, 0), []))
         except (OSError, GLib.Error) as error:
             alert.tell(self, "The copy couldn’t be saved.", str(error))
-            return
-        self.unsaved = False
+            return False
+        self.unsaved.pop(path, None)
         self.last_copy = (path, target)
         self.header.set_subtitle(f"Saved “{os.path.basename(target)}”")
+        return True
 
-    def _save_picture(self, target):
+    def _save_picture(self, target, picture, marks):
         import cairo
-        w, h = self.original.get_width(), self.original.get_height()
+        w, h = picture.get_width(), picture.get_height()
         surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
         cr = cairo.Context(surface)
-        Gdk.cairo_set_source_pixbuf(cr, self.original, 0, 0)
+        Gdk.cairo_set_source_pixbuf(cr, picture, 0, 0)
         cr.paint()
-        markup.draw_marks(cr, self.marks())
+        markup.draw_marks(cr, marks)
         surface.flush()
         out = Gdk.pixbuf_get_from_surface(surface, 0, 0, w, h)
         if target.lower().endswith((".jpg", ".jpeg")):
@@ -710,15 +716,16 @@ class Viewer(Gtk.ApplicationWindow):
 
     def _may_leave(self):
         """Ask about marks not yet saved; False to stay."""
-        if not self.unsaved or not any(self.marks_by_page.values()):
+        marked = {path for (path, _page), marks in self.marks_by_page.items() if marks}
+        waiting = [path for path in self.unsaved if path in marked]
+        if not waiting:
             return True
         answer = alert.ask(self, "Save a copy with your markup?",
                            "Your marks will be lost if you don’t save them.",
                            [("Don’t Save", Gtk.ResponseType.NO), ("Cancel", Gtk.ResponseType.CANCEL),
                             ("Save a Copy", Gtk.ResponseType.OK)], default=Gtk.ResponseType.OK)
         if answer == Gtk.ResponseType.OK:
-            self.save_copy()
-            return not self.unsaved
+            return all([self._save_copy_of(path, self.unsaved[path]) for path in waiting])
         return answer == Gtk.ResponseType.NO
 
     def _closing(self, *_):
