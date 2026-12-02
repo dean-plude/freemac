@@ -126,9 +126,29 @@ def machine():
     return f"{host}-{user}"
 
 
+def machine_id():
+    try:
+        with open("/etc/machine-id") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def folder_name():
+    """The backups' folder: named for the computer, and the same name from
+    then on, so renaming the computer doesn't lose them. A name that came
+    here with another computer's settings isn't used."""
+    found = settings()
+    name = found.get("folder")
+    if isinstance(name, str) and name and "/" not in name and name not in (".", "..") \
+            and found.get("folder_machine") == machine_id():
+        return name
+    return machine()
+
+
 def folder_on(root):
     """Where this computer's backups go on the drive mounted at root."""
-    return os.path.join(root, TOP, machine())
+    return os.path.join(root, TOP, folder_name())
 
 
 def stamp_time(name):
@@ -228,6 +248,8 @@ def back_up(root, progress=None, stop=None, source=None):
     progress(files, copied_bytes, rel) is called now and then from this
     thread. stop is a threading.Event. Returns a summary dict; raises
     NoRoom, Stopped or OSError."""
+    if source is None:
+        save_settings(folder=folder_name(), folder_machine=machine_id())
     source = source or home()
     base = folder_on(root)
     os.makedirs(base, mode=0o700, exist_ok=True)
