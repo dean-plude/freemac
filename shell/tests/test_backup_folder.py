@@ -40,5 +40,29 @@ class Private(Base):
         self.assertEqual(stat.S_IMODE(os.stat(base).st_mode), 0o700)
 
 
+class Renamed(Base):
+    def back_up(self):
+        with mock.patch.object(store, "home", lambda: self.home):
+            return store.back_up(self.drive)
+
+    def called(self, name):
+        return mock.patch.object(store.socket, "gethostname", lambda: name)
+
+    def test_same_folder_after_renaming(self):
+        with self.called("oldname"):
+            first = self.back_up()
+        with self.called("newname"):
+            self.assertEqual([path for _when, path in store.backups(self.drive)], [first["path"]])
+            second = self.back_up()
+        self.assertEqual(os.path.dirname(second["path"]), os.path.dirname(first["path"]))
+        self.assertEqual((second["linked"], second["copied"]), (1, 0))
+
+    def test_settings_from_another_computer(self):
+        with self.called("oldname"):
+            self.back_up()
+        with self.called("newname"), mock.patch.object(store, "machine_id", lambda: "another"):
+            self.assertEqual(store.backups(self.drive), [])
+
+
 if __name__ == "__main__":
     unittest.main()
