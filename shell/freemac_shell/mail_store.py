@@ -365,6 +365,21 @@ def cached_body(account, mailbox_name, uid):
         return None
 
 
+def forget_bodies(account, mailbox_name):
+    """Remove the messages kept for reading offline in this mailbox."""
+    folder = mailbox_dir(account, mailbox_name)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for entry in names:
+        if entry.endswith((".eml", ".eml.new")):
+            try:
+                os.remove(os.path.join(folder, entry))
+            except OSError:
+                pass
+
+
 def _keep_body(account, mailbox_name, uid, raw):
     folder = mailbox_dir(account, mailbox_name)
     os.makedirs(folder, exist_ok=True)
@@ -505,6 +520,9 @@ class Session:
         typ, data = self.conn.response("UIDVALIDITY")
         validity = data[0].decode() if data and data[0] else None
         if validity != index.get("uidvalidity"):
+            # The server numbers this mailbox afresh: the bodies kept here
+            # under the old numbers belong to other messages now.
+            forget_bodies(account, name)
             index = {"name": name, "uidvalidity": validity, "messages": []}
         typ, data = self.conn.uid("SEARCH", None, "ALL")
         uids = [int(u) for u in (data[0] or b"").split()][-KEEP:] if typ == "OK" else []
