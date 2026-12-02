@@ -41,11 +41,15 @@ class SameName(unittest.TestCase):
             f.write(text)
         return path
 
+    def read(self, name):
+        with open(os.path.join(self.dest, name)) as f:
+            return f.read()
+
     def run_job(self, **kwargs):
         job = transfer.Job([self.a, self.b], self.dest, **kwargs)
         job._work()
         self.assertEqual(job.errors, [])
-        return {name: open(os.path.join(self.dest, name)).read() for name in os.listdir(self.dest)}
+        return {name: self.read(name) for name in os.listdir(self.dest)}
 
     def test_move_keeps_both(self):
         self.assertEqual(self.run_job(move=True), {"notes.txt": "ONE", "notes 2.txt": "TWO"})
@@ -58,7 +62,7 @@ class SameName(unittest.TestCase):
         job = transfer.Job([self.a, self.b], self.dest, move=True)
         job.apply_all = transfer.KEEP
         job._work()
-        found = {name: open(os.path.join(self.dest, name)).read() for name in os.listdir(self.dest)}
+        found = {name: self.read(name) for name in os.listdir(self.dest)}
         self.assertEqual(found, {"notes.txt": "OLD", "notes 2.txt": "ONE", "notes 3.txt": "TWO"})
 
 
