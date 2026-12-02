@@ -4,8 +4,8 @@ them to a drive.
 
 Drawer, Cove and Frame offer it the same way: a Share button in the
 toolbar, Share in the right-click menu, and File > Share. Mail opens a new
-message in Post with the files attached (a mailto: link with attach=
-fields, which Post reads); a drive copy runs in the background and says
+message in Post with the files attached (freemac-post --attach; never by a
+mailto: link, which any web page can hold); a drive copy runs in the background and says
 when it is done, or why it failed. Original freemac code.
 """
 import mimetypes
@@ -13,7 +13,6 @@ import os
 import shutil
 import subprocess
 import threading
-import urllib.parse
 
 import gi
 
@@ -36,26 +35,13 @@ def subject_for(paths):
     return f"{len(paths)} {_kind(paths)}s"
 
 
-def mailto_for(paths):
-    """The mailto: link that opens a message in Post with these files attached."""
-    fields = [("subject", subject_for(paths))] + [("attach", p) for p in paths]
-    return "mailto:?" + urllib.parse.urlencode(fields, quote_via=urllib.parse.quote)
-
-
 def can_mail(paths):
     return bool(paths) and all(os.path.isfile(p) for p in paths)
 
 
 def mail(paths):
-    uri = mailto_for(paths)
-    app = Gio.DesktopAppInfo.new("freemac-post.desktop")
     try:
-        if app is not None and app.launch_uris([uri], None):
-            return
-    except GLib.Error:
-        pass
-    try:
-        subprocess.Popen(["freemac-post", uri], start_new_session=True)
+        subprocess.Popen(["freemac-post", "--attach", *map(os.path.abspath, paths)], start_new_session=True)
     except OSError:
         pass
 
