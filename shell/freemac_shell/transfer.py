@@ -733,7 +733,7 @@ class Job:
                 if self.stopped.is_set():
                     return
                 self._copy(entry.path, os.path.join(dest, entry.name))
-            shutil.copystat(src, dest, follow_symlinks=False)
+            _keep_stat(src, dest)
             return
         since = 0
         with open(src, "rb") as reader, open(dest, "xb") as writer:
@@ -752,8 +752,17 @@ class Job:
                     writer.flush()
                     os.fdatasync(writer.fileno())
                     since = 0
-        shutil.copystat(src, dest)
+        _keep_stat(src, dest)
         self.index += 1
+
+
+def _keep_stat(src, dest):
+    """Give a copy its original's times and permissions. A drive or server
+    that can't hold them is no reason to lose the copy, which is whole."""
+    try:
+        shutil.copystat(src, dest, follow_symlinks=False)
+    except OSError:
+        pass
 
 
 def _remove(path):
