@@ -1183,6 +1183,14 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.300 "Right version" (done)
+
+Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | After an update, the computer shows the version it was updated to: the update carries /etc/os-release itself rather than its link to /usr/lib/os-release | Image (make-update-bundle.py) | done |
+
 ## 1.299 "AltTab" (done)
 
 Ferry 0.120.0: AltTab 11.7.1, the window switcher written in Swift, runs from its official download. It is the first app that lists and switches other apps' windows. Holding Option and pressing Tab shows its switcher, a rounded panel in the middle of the screen with a tile for each open window and its app's icon; Tab moves along, and letting go of Option brings that window to the front. On first start AltTab asks for Accessibility and Screen Recording permission, as on a Mac.
