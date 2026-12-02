@@ -19,7 +19,8 @@ class Long(unittest.TestCase):
     def test_nothing_is_cut(self):
         slide = {"layout": "points", "title": "t" * 700, "points": "p" * 9000, "picture": None}
         doc = lantern.check_document({"theme": "paper", "slides": [slide] * 600})
-        self.assertEqual(doc["slides"], [slide] * 600)
+        # assertTrue: assertEqual would spend minutes describing a difference this long.
+        self.assertTrue(doc["slides"] == [slide] * 600)
 
 
 if __name__ == "__main__":

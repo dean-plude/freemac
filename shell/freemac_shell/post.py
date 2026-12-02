@@ -978,14 +978,36 @@ class Compose(Gtk.ApplicationWindow):
         # smtplib sends to the Bcc addresses and leaves that line out of what goes.
         in_background(lambda: store.send(account, password, message), done, failed)
 
-    def save_draft(self):
+    def save_draft(self, then_close=False):
+        """Save in Drafts, and then close if asked. The window stays, with
+        everything in it, until the server has the draft."""
+        if self.sending:
+            return
         try:
             message = self._message()
-        except OSError:
-            return False
-        self.app.save_draft(self.account(), message, self.draft)
-        self.saved_state = self._state()
-        return True
+        except OSError as error:
+            alert.tell(self, "A file couldn't be attached.", str(error))
+            return
+        self.sending = True
+        self.set_sensitive(False)
+        self.spinner.start()
+
+        def ready():
+            self.spinner.stop()
+            self.sending = False
+            self.set_sensitive(True)
+
+        def done():
+            ready()
+            self.draft = None   # the old one is gone; the new one's number isn't known
+            self.saved_state = self._state()
+            if then_close:
+                self.destroy()
+
+        def failed(text):
+            ready()
+            alert.tell(self, "The draft couldn't be saved.", text)
+        self.app.save_draft(self.account(), message, self.draft, done, failed)
 
     def _closing(self, *_):
         if self.sending:
@@ -998,8 +1020,8 @@ class Compose(Gtk.ApplicationWindow):
                            [("Don't Save", Gtk.ResponseType.REJECT), ("Cancel", Gtk.ResponseType.CANCEL),
                             ("Save", Gtk.ResponseType.OK)], default=Gtk.ResponseType.OK)
         if answer == Gtk.ResponseType.OK:
-            self.save_draft()
-            return False
+            self.save_draft(then_close=True)   # closes once it's saved
+            return True
         return answer != Gtk.ResponseType.REJECT
 
 
@@ -1206,14 +1228,19 @@ class Post(Gtk.Application):
             self.worker(account).submit(lambda s: s.append(sent_box, raw), None, self.problem)
         self._drop_draft(draft)
 
-    def save_draft(self, account, message, draft):
+    def save_draft(self, account, message, draft, done, failed):
+        """Put message in Drafts, and only then remove the draft it came from."""
         drafts = self.box_of(account, "drafts")
         if not drafts:
+            failed("This account has no Drafts mailbox.")
             return
         raw = message.as_bytes()
-        self.worker(account).submit(lambda s: s.append(drafts, raw, "(\\Seen \\Draft)"),
-                                    lambda _r: self.refresh(account, drafts), self.problem)
-        self._drop_draft(draft)
+
+        def saved(_result):
+            self.refresh(account, drafts)
+            self._drop_draft(draft)
+            done()
+        self.worker(account).submit(lambda s: s.append(drafts, raw, "(\\Seen \\Draft)"), saved, failed)
 
     def _drop_draft(self, draft):
         if draft:
