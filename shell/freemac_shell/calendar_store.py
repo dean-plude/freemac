@@ -336,6 +336,32 @@ def _starts(event, until, since):
         yield when
 
 
+def event_key(event):
+    """What tells one event from another: its UID and, for a changed date of
+    a repeating event (which shares the UID), the date it stands for."""
+    for line in event.extra:
+        head, _sep, value = line.partition(":")
+        if head.split(";")[0].upper() == "RECURRENCE-ID":
+            return event.uid, value.strip()
+    return event.uid, ""
+
+
+def merge(base, mine, theirs):
+    """theirs (the file now) with what changed between base and mine put into
+    it: an app's own changes, kept beside those a sync made meanwhile."""
+    was = {event_key(e): vars(e) for e in base}
+    now = {event_key(e): e for e in mine}
+    changed = {key: e for key, e in now.items() if was.get(key) != vars(e)}
+    merged = []
+    for event in theirs:
+        key = event_key(event)
+        if key in changed:
+            merged.append(changed.pop(key))
+        elif key in now or key not in was:
+            merged.append(event)
+    return merged + list(changed.values())
+
+
 def _times(event, property_name):
     """The times named by event's kept lines of one property (EXDATE,
     RECURRENCE-ID), each value moved into local time as DTSTART is."""
