@@ -86,6 +86,8 @@ def read_number(text):
         value = float(t.replace(",", ""))
     except ValueError:
         return None
+    if math.isinf(value):     # 5e400: more likely a part number
+        return None
     if negative:
         value = -value
     return value / 100 if percent else value
@@ -304,6 +306,7 @@ def _need(args, low, high=None):
 
 class Sheet:
     def __init__(self):
+        self.delimiter = ","      # between cells in a table file
         self.cells = {}        # (col, row) -> text typed
         self.formats = {}      # (col, row) -> "number" | "currency" | "percent"
         self.bold = set()
@@ -550,29 +553,47 @@ class Sheet:
                 sheet.widths[column_number(name)] = max(24, min(800, int(width)))
         return sheet
 
-    def to_csv(self):
+    def csv_cell(self, col, row):
+        """A cell as a table file holds it: what was typed (02134 keeps its
+        zero, a long number all its figures), or a formula's result."""
+        text = self.cells.get((col, row))
+        if text is None:
+            return ""
+        if not text.startswith("=") or len(text) == 1:
+            return text[1:] if text.startswith("'") else text
+        value = self.value(col, row)
+        if isinstance(value, float) and not value.is_integer():
+            return f"{value:.15g}"
+        return as_text(value)
+
+    def to_csv(self, delimiter=None):
         cols, rows = self.extent()
         out = io.StringIO()
-        writer = csv.writer(out, lineterminator="\n")
+        writer = csv.writer(out, lineterminator="\n", delimiter=delimiter or self.delimiter)
         for r in range(rows):
-            writer.writerow([as_text(self.value(c, r)) for c in range(cols)])
+            writer.writerow([self.csv_cell(c, r) for c in range(cols)])
         return out.getvalue()
 
     @classmethod
-    def from_csv(cls, text):
+    def from_csv(cls, text, delimiter=None):
         sheet = cls()
-        try:
-            dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
-        except csv.Error:
-            dialect = csv.excel
-        for r, row in enumerate(csv.reader(io.StringIO(text), dialect)):
+        spaced = False
+        if delimiter is None:
+            try:
+                dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+                delimiter, spaced = dialect.delimiter, dialect.skipinitialspace
+            except csv.Error:
+                delimiter = ","
+        sheet.delimiter = delimiter
+        for r, row in enumerate(csv.reader(io.StringIO(text), delimiter=delimiter, skipinitialspace=spaced)):
             if r >= MAX_ROWS:
                 break
             for c, cell in enumerate(row[:MAX_COLS]):
                 if cell:
                     # A cell that looks like a formula comes in as text, so a
-                    # file can't run formulas it carried in.
-                    sheet.cells[(c, r)] = "'" + cell if cell.startswith("=") else cell
+                    # file can't run formulas it carried in. The ' that marks
+                    # text isn't part of it, so one in the file gets its own.
+                    sheet.cells[(c, r)] = "'" + cell if cell.startswith(("=", "'")) else cell
         return sheet
 
 
