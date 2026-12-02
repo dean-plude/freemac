@@ -233,6 +233,8 @@ class Window(Gtk.ApplicationWindow):
                 chosen = row
                 if self.current is not None and self.current.path == path:
                     self.current = row    # same note: keep what's in the editor
+                    if self.save_timer is None and text != self.text():
+                        self._show(text)  # unless it was changed elsewhere, as by Quick Note
         self.listbox.show_all()
         rows = self.listbox.get_children()
         self.count.set_text(f"{len(rows)} note{'s' if len(rows) != 1 else ''}")
@@ -253,24 +255,28 @@ class Window(Gtk.ApplicationWindow):
             return
         self.save_now()
         self.current = row
-        with self.buffer.handler_block(self.changed_handler):
-            self.buffer.set_text(read(row.path))
-            self.buffer.place_cursor(self.buffer.get_start_iter())
-            self._style_title()
+        self._show(read(row.path))
         self.stack.set_visible_child_name("note")
         self.set_title(f"{title_of(row.text)} – Jot")
 
+    def _show(self, text):
+        with self.buffer.handler_block(self.changed_handler):
+            self.buffer.set_text(text)
+            self.buffer.place_cursor(self.buffer.get_start_iter())
+            self._style_title()
+
     def _folder_changed(self, _monitor, _file, _other, event):
         if event in (Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.DELETED,
+                     Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED,
                      Gio.FileMonitorEvent.MOVED_IN, Gio.FileMonitorEvent.MOVED_OUT):
             if not self.check_timer:
                 self.check_timer = GLib.timeout_add(400, self._check_folder)
 
     def _check_folder(self):
-        """Reload only when notes were added or removed by something else."""
+        """Reload only when notes were added, removed or changed by something else."""
         self.check_timer = None
-        on_disk = {path for path, _m, _t in list_notes(self.folder)}
-        if on_disk != {row.path for row in self.listbox.get_children()}:
+        on_disk = {path: text for path, _m, text in list_notes(self.folder)}
+        if on_disk != {row.path: row.text for row in self.listbox.get_children()}:
             self.reload()
         return False
 
