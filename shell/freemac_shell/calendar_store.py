@@ -15,6 +15,8 @@ import re
 import uuid
 import zoneinfo
 
+from . import windows_zones
+
 REPEATS = {"": "Never", "DAILY": "Every Day", "WEEKLY": "Every Week",
            "MONTHLY": "Every Month", "YEARLY": "Every Year"}
 # Minutes before the start; None is no alert. An all-day event's alert
@@ -102,7 +104,7 @@ def _when(value, params):
         # A time in a named zone (as online calendars write them): moved
         # into this computer's local time.
         try:
-            zone = zoneinfo.ZoneInfo(params["TZID"].strip('"'))
+            zone = zoneinfo.ZoneInfo(windows_zones.iana(params["TZID"].strip('"')))
             stamp = stamp.replace(tzinfo=zone).astimezone().replace(tzinfo=None)
         except (zoneinfo.ZoneInfoNotFoundError, ValueError):
             pass
