@@ -22,6 +22,13 @@ def ini_get(path, section, key, default=None):
     return default
 
 
+def _write(path, text):
+    with open(path, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+
+
 def ini_set(path, section, key, value):
     """Set one value in a Wayfire-style ini file, keeping comments and order.
 
@@ -30,9 +37,10 @@ def ini_set(path, section, key, value):
     value = str(value).replace("#", "\\#")
     try:
         with open(path) as f:
-            lines = f.read().splitlines()
-    except OSError:
-        lines = []
+            before = f.read()
+    except FileNotFoundError:
+        before = None
+    lines = (before or "").splitlines()
     current, section_end, done = None, None, False
     for index, line in enumerate(lines):
         stripped = line.strip()
@@ -64,5 +72,23 @@ def ini_set(path, section, key, value):
     # file itself for a finished write, and loses track of it when a new file
     # is renamed over it, so later changes would only apply after logging in
     # again.
-    with open(path, "w") as f:
-        f.write("\n".join(lines) + "\n")
+    # The new text goes to a spare file first: on a full disk that fails, and
+    # the settings are left as they were. The spare goes only when all is done.
+    text = "\n".join(lines) + "\n"
+    spare = path + ".freemac-new"
+    try:
+        _write(spare, text)
+        try:
+            _write(path, text)
+        except OSError:
+            if before is not None:
+                try:
+                    _write(path, before)
+                except OSError:
+                    pass
+            raise
+    finally:
+        try:
+            os.unlink(spare)
+        except OSError:
+            pass
