@@ -43,5 +43,18 @@ class Dates(unittest.TestCase):
         self.assertEqual(region.numeric_date(dt.date(2005, 3, 4), first=False), "4/3/05")
 
 
+class DateAndTimeClock(unittest.TestCase):
+    def test_follows_the_region(self):
+        try:
+            from freemac_shell import dials_time
+        except (ImportError, ValueError):   # no gi bindings for this Python
+            self.skipTest("needs Python's gi bindings")
+        from unittest import mock
+        with mock.patch.object(region, "month_first", return_value=True):
+            self.assertEqual(shown(dials_time.now_format(False)), "Tuesday, November 24, 2026   2:30:00 PM")
+        with mock.patch.object(region, "month_first", return_value=False):
+            self.assertEqual(shown(dials_time.now_format(True)), "Tuesday 24 November 2026   14:30:00")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -76,6 +76,15 @@ def am_pm(when=None):
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
+def now_format(twenty_four):
+    """Date & Time's own clock: the whole date in the region's order and the
+    time to the second, "Tuesday, November 24, 2026   2:30:05 PM" in the US
+    and "Tuesday 24 November 2026   14:30:05" in the UK on a 24-hour clock."""
+    from . import region
+    hour = "%H:%M:%S" if twenty_four else "%-I:%M:%S " + am_pm()
+    return f"{region.long_date_format(year=True)}   {hour}"
+
+
 def clock_format(prefs, when=None):
     """The menu bar clock's strftime format from the shell preferences. The
     day and month are in English, as freemac's menus are, in the region's
@@ -199,8 +208,7 @@ class DateTimePanel(Gtk.Box):
 
     def _tick(self):
         time.tzset()
-        fmt = "%A %-d %B %Y   %H:%M:%S" if style.h24() else "%A %-d %B %Y   %-I:%M:%S " + am_pm()
-        self.now_label.set_text(time.strftime(fmt))
+        self.now_label.set_text(time.strftime(now_format(style.h24())))
         return self.get_mapped() or self.get_parent() is not None
 
     def say(self, text):
