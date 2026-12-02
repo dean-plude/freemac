@@ -263,10 +263,17 @@ def list_items(client, collection, suffix):
     """{absolute url: etag} of the items in a collection (files ending in
     suffix, .ics or .vcf; sub-collections are left out)."""
     where, found = client.propfind(collection, ["d:getetag", "d:resourcetype"], depth=1)
-    own = urllib.parse.urlsplit(where).path.rstrip("/")
+    own = urllib.parse.unquote(urllib.parse.urlsplit(where).path).rstrip("/")
+    # A real listing always names the collection itself. Without it (a
+    # maintenance page, a login page, a proxy's error sent as 200) "nothing
+    # listed" doesn't mean "nothing there", and taking it so would delete
+    # every item here, edits not yet sent included.
+    if not any(urllib.parse.urlsplit(href).path.rstrip("/") == own for href in found):
+        raise DavError("The server's answer didn't list this calendar or address book. "
+                       "Nothing was changed; it will try again later.")
     items = {}
     for href, props in found.items():
-        if href.rstrip("/") == own or href.endswith("/"):
+        if urllib.parse.urlsplit(href).path.rstrip("/") == own or href.endswith("/"):
             continue
         kind = props.get(_q("d:resourcetype"))
         if kind is not None and len(kind):
