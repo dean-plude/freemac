@@ -255,12 +255,15 @@ class BlueBubbles:
             with urllib.request.urlopen(request, timeout=UPLOAD_TIMEOUT if upload else TIMEOUT) as reply:
                 payload = reply.read()
         except urllib.error.HTTPError as e:
-            if e.code == 401:
-                raise ServerError("The server's password isn't right.") from None
-            try:
-                message = json.loads(e.read().decode("utf-8")).get("message")
-            except (ValueError, AttributeError, OSError):
-                message = None
+            # The error holds the server's connection open until it's closed,
+            # and the ServerError raised here keeps it as its context.
+            with e:
+                if e.code == 401:
+                    raise ServerError("The server's password isn't right.") from None
+                try:
+                    message = json.loads(e.read().decode("utf-8")).get("message")
+                except (ValueError, AttributeError, OSError):
+                    message = None
             raise ServerError(message or f"The server answered {e.code}.") from None
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise ServerError(f"Couldn't reach the server ({getattr(e, 'reason', e)}).") from None
