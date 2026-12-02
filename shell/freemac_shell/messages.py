@@ -1758,7 +1758,7 @@ class Messages(Gtk.Application):
 
         def answer(response):
             if backend:
-                backend.accept_pair(device_id, response == "Pair")
+                backend.accept_pair(device_id, response == "Pair", code)
         self._pair_dialog(f"“{name}” wants to pair with this computer",
                           f"Pair only if the phone shows the same code: {spaced(code)}",
                           ("Not Now", "Pair"), answer)
