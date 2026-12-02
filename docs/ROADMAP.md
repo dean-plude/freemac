@@ -1185,11 +1185,13 @@ The menu bar's Bluetooth menu, as on a Mac.
 
 ## 1.300 "Right version" (done)
 
-Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself.
+Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself. 1.300 also puts Ferry back, which releases 1.296 to 1.299 left out, and lets Software Update run its helper again.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
 | 1 | After an update, the computer shows the version it was updated to: the update carries /etc/os-release itself rather than its link to /usr/lib/os-release | Image (make-update-bundle.py) | done |
+| 2 | Ferry is back on the ISO and in the update: from 1.296 to 1.299 the release couldn't build it (the build machine lacked the OpenGL headers), so those versions came with no Ferry and Mac apps didn't open; the release now says so plainly if Ferry doesn't build | Release (release.yml) | done |
+| 3 | Software Update can start its helper again: the helper went out without permission to run, so after 1.299 Dials couldn't download an update and the restart couldn't install one | Image (build-iso.sh, freemac-update-helper) | done |
 
 ## 1.299 "AltTab" (done)
 

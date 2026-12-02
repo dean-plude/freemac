@@ -63,7 +63,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 45
         run: |
-          sudo apt-get install -y clang lld llvm libcurl4-openssl-dev libedit2 libncurses-dev libpython3-dev \
+          sudo apt-get install -y clang lld llvm libgl-dev libcurl4-openssl-dev libedit2 libncurses-dev libpython3-dev \
             libsqlite3-0 libstdc++-13-dev libxml2-dev libz3-dev zlib1g-dev
           sh ferry/packaging/build-swift.sh "$RUNNER_TEMP/ferry-swift"
           rm -rf "$RUNNER_TEMP/ferry-swift"
@@ -74,7 +74,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: |
-          sudo apt-get install -y clang lld llvm
+          # libgl-dev: Ferry's OpenGL framework is built from this system's
+          # GL headers; without them the build stops at GLU (1.296 to 1.299
+          # shipped with no Ferry because of it).
+          sudo apt-get install -y clang lld llvm libgl-dev
           OUTDIR="$PWD/out-ferry" sh ferry/packaging/build-deb.sh
           ls -la out-ferry
 
@@ -85,6 +88,9 @@ jobs:
           # Ferry goes on the image from the package the step above built;
           # its sources aren't needed for the rest of the build.
           FERRY_DEB=$(ls "$PWD"/out-ferry/freemac-ferry_*_amd64.deb 2>/dev/null | head -1 || true)
+          if [ -z "$FERRY_DEB" ]; then
+            echo "::warning title=No Ferry::Ferry's package didn't build: this ISO and its update have no Ferry, and Mac apps won't open"
+          fi
           rm -rf ferry
           sudo env BASE=ubuntu WORKDIR=/mnt/fm-work OUTDIR="$PWD/out" FERRY_DEB="$FERRY_DEB" ./build/build-iso.sh
           sudo rm -rf /mnt/fm-work
