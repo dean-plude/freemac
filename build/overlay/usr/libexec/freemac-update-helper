@@ -432,6 +432,28 @@ def _save(path, data):
     os.replace(path + ".new", path)
 
 
+def _save_previous(root, previous, files, links, installed):
+    """Copy everything an update will replace or remove into previous/.
+    Returns its record, or None when it couldn't all be saved."""
+    record = {"version": current_version(root), "replaced": [], "added": [], "removed": [], "modes": {},
+              "time": time.time()}
+    gone = [p for p in list((installed.get("files") or {})) + list(installed.get("links") or {})
+            if p not in files and p not in links and allowed(p)]
+    try:
+        shutil.rmtree(previous, ignore_errors=True)
+        os.makedirs(os.path.join(previous, "files"), mode=0o755)
+        if installed:
+            _save(os.path.join(previous, "installed.json"), installed)
+        for path in sorted(files) + sorted(links):
+            (record["replaced"] if _backup(root, path, previous, record["modes"]) else record["added"]).append(path)
+        for path in gone:
+            if _backup(root, path, previous, record["modes"]):
+                record["removed"].append(path)
+    except OSError:
+        return None
+    return record
+
+
 def apply(root="/"):
     """Install what's in pending/, keeping what it replaces in previous/.
     If anything goes wrong, put back what was changed."""
@@ -449,31 +471,44 @@ def apply(root="/"):
         raise
     _plymouth(f"Installing freemac {manifest.get('version')}…")
     previous = state(root, "previous")
-    shutil.rmtree(previous, ignore_errors=True)
-    os.makedirs(os.path.join(previous, "files"), mode=0o755)
-    installed = _load(state(root, "installed.json"), {})
-    if installed:
-        _save(os.path.join(previous, "installed.json"), installed)
+    progress = os.path.join(previous, "progress.json")
     files = manifest["files"]
     links = manifest.get("links") or {}
-    gone = [p for p in list((installed.get("files") or {})) + list(installed.get("links") or {})
-            if p not in files and p not in links and allowed(p)]
-    record = {"version": was, "replaced": [], "added": [], "removed": [], "modes": {}, "time": time.time()}
+    installed = _load(state(root, "installed.json"), {})
+    begun = _load(progress)
+    if begun and begun.get("to") != manifest.get("version"):
+        # Another update was cut off partway: go back before starting this one.
+        if installed.get("version") != begun.get("to"):
+            _undo(root, previous, begun["record"])
+        begun = None
+    if begun:
+        # This one was (the power went): what it replaces is all saved already.
+        record = begun["record"]
+        was = record["version"]
+    else:
+        record = _save_previous(root, previous, files, links, installed)
+        if record is None:
+            error = "there wasn’t enough room to save the version you have"
+            shutil.rmtree(pending, ignore_errors=True)
+            shutil.rmtree(previous, ignore_errors=True)
+            _save(state(root, "result.json"), {"ok": False, "from": was, "to": manifest.get("version"),
+                                               "error": error, "time": time.time()})
+            raise Failed(f"The update couldn’t be installed ({error}). Nothing was changed.")
+        # Saved for good before anything changes.
+        os.sync()
+        _save(progress, {"to": manifest.get("version"), "record": record})
+        os.sync()
     done = []
     try:
         for path, info in sorted(files.items()):
-            (record["replaced"] if _backup(root, path, previous, record["modes"]) else record["added"]).append(path)
             _put(os.path.join(pending, "files", path), os.path.join(root, path), int(info.get("mode", 0o644)))
             done.append(path)
         for path, points_to in sorted(links.items()):
-            (record["replaced"] if _backup(root, path, previous, record["modes"]) else record["added"]).append(path)
             _link(os.path.join(root, path), points_to)
             done.append(path)
-        for path in gone:
-            if _backup(root, path, previous, record["modes"]):
-                record["removed"].append(path)
-                _remove(os.path.join(root, path))
-                done.append(path)
+        for path in record["removed"]:
+            _remove(os.path.join(root, path))
+            done.append(path)
     except OSError as error:
         _undo(root, previous, record)
         _save(os.path.join(previous, "manifest.json"), record)
@@ -488,7 +523,13 @@ def apply(root="/"):
     after(root, done)
     _save(state(root, "result.json"), {"ok": True, "from": was, "to": manifest.get("version"),
                                        "whats_new": manifest.get("whats_new") or [], "time": time.time()})
-    shutil.rmtree(pending, ignore_errors=True)
+    os.sync()
+    # In one step, so a half-deleted update is never taken for a whole one.
+    staging = state(root, "staging")
+    shutil.rmtree(staging, ignore_errors=True)
+    os.replace(pending, staging)
+    _remove(progress)
+    shutil.rmtree(staging, ignore_errors=True)
     say("installed", manifest.get("version"))
 
 
@@ -508,6 +549,11 @@ def rollback(root="/"):
     """Put back the version from before the last update."""
     previous = state(root, "previous")
     record = _load(os.path.join(previous, "manifest.json"))
+    if not record:
+        # An update the power cut off: go back from where it got to.
+        record = (_load(os.path.join(previous, "progress.json")) or {}).get("record")
+        if record:
+            cancel(root)
     if not record:
         raise Failed("There’s no earlier version of freemac to go back to.")
     now = current_version(root)
