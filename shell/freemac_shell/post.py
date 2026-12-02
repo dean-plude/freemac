@@ -998,9 +998,9 @@ class Compose(Gtk.ApplicationWindow):
             self.sending = False
             self.set_sensitive(True)
 
-        def done():
+        def done(draft):
             ready()
-            self.draft = None   # the old one is gone; the new one's number isn't known
+            self.draft = draft   # what the next save, or sending, replaces
             self.saved_state = self._state()
             if then_close:
                 self.destroy()
@@ -1238,10 +1238,10 @@ class Post(Gtk.Application):
             return
         raw = message.as_bytes()
 
-        def saved(_result):
+        def saved(uid):
             self.refresh(account, drafts)
             self._drop_draft(draft)
-            done()
+            done((account, drafts, uid) if uid else None)
         self.worker(account).submit(lambda s: s.append(drafts, raw, "(\\Seen \\Draft)"), saved, failed)
 
     def _drop_draft(self, draft):

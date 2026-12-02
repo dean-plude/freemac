@@ -597,9 +597,13 @@ class Session:
             self.conn.expunge()
 
     def append(self, name, raw, flags="(\\Seen)"):
+        """Put a message in a mailbox. Returns its number there, or None when
+        the server doesn't say (one without UIDPLUS)."""
         typ, data = self.conn.append(quote(name), flags, imaplib.Time2Internaldate(dt.datetime.now().astimezone()), raw)
         if typ != "OK":
             raise MailError(f"Post couldn't save the message in “{name}”.")
+        found = re.search(rb"\[APPENDUID \d+ (\d+)\]", (data or [b""])[0] or b"")
+        return int(found.group(1)) if found else None
 
 
 def check_account(account, password):
