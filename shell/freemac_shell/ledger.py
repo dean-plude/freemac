@@ -447,12 +447,17 @@ def chart_data(sheet, c1, r1, c2, r2):
     return labels, series[:4]
 
 
+def table_file(path):
+    return path.lower().endswith((".csv", ".tsv"))
+
+
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app, path=None):
         super().__init__(application=app, title="Untitled")
         self.set_default_size(980, 640)
         self.sheet = Sheet()
         self.path = None
+        self.other_kind = False
         self.modified = False
         self.cursor = (0, 0)
         self.anchor = (0, 0)
@@ -1295,12 +1300,13 @@ class Window(Gtk.ApplicationWindow):
             alert.tell(self, f"“{os.path.basename(path)}” couldn’t be opened.", str(err.strerror or err))
             return False
         try:
-            if path.lower().endswith(".csv") or path.lower().endswith(".tsv") or not raw.lstrip().startswith(b"{"):
+            table = table_file(path) or not raw.lstrip().startswith(b"{")
+            if table:
                 try:
                     text = raw.decode("utf-8-sig")
                 except UnicodeDecodeError:
                     text = raw.decode("latin-1")
-                sheet = Sheet.from_csv(text)
+                sheet = Sheet.from_csv(text, "\t" if path.lower().endswith(".tsv") else None)
             else:
                 sheet = Sheet.from_json(json.loads(raw.decode("utf-8")))
         except (ValueError, AttributeError, TypeError):
@@ -1309,6 +1315,7 @@ class Window(Gtk.ApplicationWindow):
             return False
         self.sheet = sheet
         self.path = os.path.abspath(path)
+        self.other_kind = table and not table_file(path)   # a table in a .txt, say: not written over
         self.modified = False
         self.undo_stack.clear()
         self.redo_stack.clear()
@@ -1320,8 +1327,8 @@ class Window(Gtk.ApplicationWindow):
         return True
 
     def write(self, path):
-        csv_file = path.lower().endswith(".csv")
-        data = self.sheet.to_csv() if csv_file else json.dumps(self.sheet.to_json(), indent=1, ensure_ascii=False)
+        tabs = "\t" if path.lower().endswith(".tsv") else None
+        data = self.sheet.to_csv(tabs) if table_file(path) else json.dumps(self.sheet.to_json(), indent=1, ensure_ascii=False)
         tmp = path + ".ledger-tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
@@ -1339,7 +1346,7 @@ class Window(Gtk.ApplicationWindow):
     def save(self):
         if self.editing is not None:
             self.commit_from(self._active_entry(), None)
-        if not self.path or self.path.lower().endswith(".csv") and not self._csv_is_enough():
+        if not self.path or self.other_kind or table_file(self.path) and not self._csv_is_enough():
             return self.save_as()
         if self.write(self.path):
             self.modified = False
@@ -1352,10 +1359,10 @@ class Window(Gtk.ApplicationWindow):
         lost = any(t.startswith("=") for t in self.sheet.cells.values()) or self.sheet.formats or self.sheet.bold
         if not lost:
             return True
-        answer = alert.ask(self, "Keep this as a CSV file?",
-                           "A CSV file keeps only what the cells show: formulas, formats and bold are lost. "
+        answer = alert.ask(self, f"Keep this as a {os.path.splitext(self.path)[1][1:].upper()} file?",
+                           "A file like this keeps only what the cells show: formulas, formats and bold are lost. "
                            "Save as a Ledger file to keep them.",
-                           [("Save as Ledger File…", Gtk.ResponseType.NO), ("Keep CSV", Gtk.ResponseType.OK)],
+                           [("Save as Ledger File…", Gtk.ResponseType.NO), ("Keep As Is", Gtk.ResponseType.OK)],
                            default=Gtk.ResponseType.NO)
         return answer == Gtk.ResponseType.OK
 
@@ -1364,11 +1371,12 @@ class Window(Gtk.ApplicationWindow):
             self.commit_from(self._active_entry(), None)
         stem = os.path.splitext(os.path.basename(self.path))[0] if self.path else "Untitled"
         folder = os.path.dirname(self.path) if self.path else None
-        path = savesheet.ask(self, stem + ".ledger", folder, (".ledger", ".csv"))
+        path = savesheet.ask(self, stem + ".ledger", folder, (".ledger", ".csv", ".tsv"))
         if not path:
             return False
         if self.write(path):
             self.path = os.path.abspath(path)
+            self.other_kind = False
             self.modified = False
             self._update_title()
             return True
