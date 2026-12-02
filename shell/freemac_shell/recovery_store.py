@@ -392,6 +392,8 @@ def restore(source, home, uid, gid, progress=None, stop=None, failed=None):
     total = max(1, count_files(source))
     done = 0
     copied = 0
+    if os.path.islink(home):
+        raise OSError(f"{home} is a link to another folder, so nothing was restored.")
     os.makedirs(home, exist_ok=True)
     os.chown(home, uid, gid)
     for root, dirs, files in os.walk(source):
@@ -405,10 +407,12 @@ def restore(source, home, uid, gid, progress=None, stop=None, failed=None):
             src = os.path.join(root, name)
             if os.path.islink(src):
                 continue
-            if os.path.lexists(path) and not os.path.isdir(path):
+            # A link here may lead out of the home folder, and this runs as
+            # root: the folder takes the link's place. What it led to is kept.
+            if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
                 os.remove(path)
             os.makedirs(path, exist_ok=True)
-            os.chown(path, uid, gid)
+            os.lchown(path, uid, gid)
             shutil.copystat(src, path)
         # os.walk lists links to folders as folders; copy those as links.
         names = files + [d for d in dirs if os.path.islink(os.path.join(root, d))]

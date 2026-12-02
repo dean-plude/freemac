@@ -73,5 +73,24 @@ class Restore(Base):
         self.assertEqual(sorted(os.listdir(self.home)), ["a", "link", "thing"])
 
 
+class Links(Base):
+    def test_stays_in_the_home_folder(self):
+        self.make("backup/docs/passwd", "from the backup")
+        self.make("outside/passwd", "SYSTEM")
+        os.symlink(os.path.join(self.root, "outside"), os.path.join(self.home, "docs"))
+        self.assertEqual(self.restore(), 1)
+        self.assertEqual((self.read("outside/passwd"), self.read("home/docs/passwd")), ("SYSTEM", "from the backup"))
+        self.assertFalse(os.path.islink(os.path.join(self.home, "docs")))
+
+    def test_home_is_a_link(self):
+        self.make("backup/a", "x")
+        os.rmdir(self.home)
+        os.makedirs(os.path.join(self.root, "outside"))
+        os.symlink(os.path.join(self.root, "outside"), self.home)
+        with self.assertRaises(OSError):
+            self.restore()
+        self.assertEqual(os.listdir(os.path.join(self.root, "outside")), [])
+
+
 if __name__ == "__main__":
     unittest.main()
