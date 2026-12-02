@@ -271,8 +271,16 @@ class Recovery(Gtk.ApplicationWindow):
         page.go.set_label("Unlock")
         page.go.set_can_default(True)
         tries = [0]
+        waiting = [False]
+
+        def again():
+            waiting[0] = False
+            page.go.set_sensitive(True)
+            return False
 
         def go(*_args):
+            if waiting[0]:     # Enter in the password box comes here too
+                return
             if store.password_matches(self.system, who.get_active_id(), secret.get_text()):
                 self.stack.remove(page)
                 del self.pages["unlock"]
@@ -282,8 +290,9 @@ class Recovery(Gtk.ApplicationWindow):
             secret.set_text("")
             problem.set_text("That password isn\u2019t right. Try again.")
             if tries[0] >= 3:
+                waiting[0] = True
                 page.go.set_sensitive(False)
-                GLib.timeout_add_seconds(5 * (tries[0] - 2), lambda: page.go.set_sensitive(True) and False)
+                GLib.timeout_add_seconds(5 * (tries[0] - 2), again)
         page.go.connect("clicked", go)
         secret.connect("activate", go)
         page.show_all()
