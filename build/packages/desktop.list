@@ -92,6 +92,10 @@ gnome-themes-extra
 pipewire
 pipewire-pulse
 wireplumber
+# RealtimeKit: PipeWire asks it for real-time priority, so sound doesn't
+# crackle when the processor is busy (only a recommendation of pipewire's,
+# which the image doesn't install by itself)
+rtkit
 # pactl and parec talk to PipeWire's PulseAudio server: the Sound menu's
 # outputs, balance, mono audio and Dials' input level (audio.py).
 pulseaudio-utils
