@@ -25,7 +25,7 @@ try:
 except (ValueError, ImportError):   # no WebKit: messages show as text
     WebKit2 = None
 
-from . import alert, launcher_badge, menus, spelling, style  # noqa: E402
+from . import alert, launcher_badge, menus, share, spelling, style  # noqa: E402
 from . import mail_store as store  # noqa: E402
 
 APP_ID = "org.freemac.Post"
@@ -1049,7 +1049,7 @@ def menubar():
 class Post(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
-        self.waiting = None   # a mailto: link that came before any account
+        self.waiting = None   # a mailto: link or files that came before any account
         self.telling = None   # the problem an alert is showing now
         self.accounts = []
         self.mailboxes = {}       # account id -> [Mailbox]
@@ -1075,7 +1075,7 @@ class Post(Gtk.Application):
         self.refresh_account(account)
         if self.waiting:
             waiting, self.waiting = self.waiting, None
-            self.compose(mailto=waiting)
+            self.compose(**waiting)
 
     def remove_account(self, account):
         worker = self.workers.pop(account.id, None)
@@ -1194,10 +1194,11 @@ class Post(Gtk.Application):
                 pass
         return self._book
 
-    def compose(self, reply=None, forward=None, mailto=None):
+    def compose(self, reply=None, forward=None, mailto=None, files=()):
         if not self.accounts:
             # Shared files wait while the first account is added, then open.
-            self.waiting = mailto or self.waiting
+            if mailto or files:
+                self.waiting = {"mailto": mailto, "files": files}
             self._main_window().present()
             return
         account = self.window.current[0] if self.window and self.window.current else self.accounts[0]
@@ -1211,9 +1212,18 @@ class Post(Gtk.Application):
             Compose(self, account, subject=subject, body=body, files=files)
         elif mailto:
             to, cc, subject, body = store.mailto_fields(mailto)
-            Compose(self, account, to, cc, subject, body, store.mailto_files(mailto))
+            Compose(self, account, to, cc, subject, body)
+        elif files:
+            Compose(self, account, subject=share.subject_for(files), files=files)
         else:
             Compose(self, account)
+
+    def attach(self, paths):
+        """A new message with files, from Share."""
+        files = [p for p in paths if os.path.isabs(p) and os.path.isfile(p)]
+        if files:
+            self._main_window().present()
+            self.compose(files=files)
 
     def compose_from_draft(self, account, name, uid, message):
         files = [(n, c, p.get_payload(decode=True) or b"") for n, c, p in store.attachments_of(message)]
@@ -1262,6 +1272,9 @@ class Post(Gtk.Application):
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", lambda *_: GLib.idle_add(self.quit))
         self.add_action(quit_action)
+        attach = Gio.SimpleAction.new("attach", GLib.VariantType("as"))
+        attach.connect("activate", lambda _a, paths: self.attach(paths.unpack()))
+        self.add_action(attach)
         self.hold()   # stays open with no window, as a Mac app does
         self.set_menubar(menubar())
         self.accounts = store.load_accounts()
@@ -1310,7 +1323,15 @@ class Post(Gtk.Application):
 
 
 def main():
-    return Post().run(sys.argv)
+    app = Post()
+    if sys.argv[1:2] != ["--attach"]:
+        return app.run(sys.argv)
+    app.register(None)
+    app.activate_action("attach", GLib.Variant("as", sys.argv[2:]))
+    if app.get_is_remote():
+        app.get_dbus_connection().flush_sync(None)
+        return 0
+    return app.run(sys.argv[:1])
 
 
 if __name__ == "__main__":

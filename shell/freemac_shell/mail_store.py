@@ -792,21 +792,6 @@ def mailto_fields(uri):
     return to, fields.get("cc", ""), fields.get("subject", ""), fields.get("body", "")
 
 
-def mailto_files(uri):
-    """The files a mailto: link asks to attach (attach= paths or file: links,
-    as Share sends them), those that are files on this computer."""
-    import urllib.parse
-    query = uri.partition("?")[2]
-    found = []
-    for key, value in _mailto_query(query):
-        if key.lower() not in ("attach", "attachment"):
-            continue
-        path = urllib.parse.unquote(urllib.parse.urlparse(value).path) if value.startswith("file:") else value
-        if os.path.isabs(path) and os.path.isfile(path) and path not in found:
-            found.append(path)
-    return found
-
-
 # --- reading messages -----------------------------------------------------------
 def parse(raw):
     return email.message_from_bytes(raw, policy=email.policy.default)
