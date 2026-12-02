@@ -37,6 +37,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 from . import alert, menus, share, style  # noqa: E402
+from . import sizes  # noqa: E402
 from . import photos_store as store  # noqa: E402
 from .cove_slideshow import Slideshow  # noqa: E402
 from . import region  # noqa: E402
@@ -79,11 +80,7 @@ def plural(n, one, many=None):
 
 
 def human_size(size):
-    for unit in ("bytes", "KB", "MB", "GB"):
-        if size < 1000 or unit == "GB":
-            return f"{size:.0f} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
-        size /= 1000
-    return ""
+    return sizes.words(size, largest="GB")
 
 
 def long_date(when):

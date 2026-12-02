@@ -24,6 +24,7 @@ import stat
 import time
 
 from . import region
+from . import sizes
 
 TOP = "freemac-backups"
 STAMP = "%Y-%m-%d-%H%M%S"
@@ -397,11 +398,7 @@ def describe(when, now=None):
 
 
 def size_words(n):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if n < 1000 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
-        n /= 1000
-    return ""
+    return sizes.words(n)
 
 
 if __name__ == "__main__":
