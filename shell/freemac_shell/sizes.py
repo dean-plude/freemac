@@ -16,3 +16,21 @@ def words(size, largest="TB"):
         elif round(size, 1) < 1000 or unit == largest:
             return f"{size:,.1f} {unit}"
         size /= 1000
+
+
+def short(size, largest="PB"):
+    """"1 byte", "640 MB", "1.5 TB", "512 GB": a disk's size, as Finder
+    writes one, whole from 100 of a unit up and with one place below that
+    (none when it is .0). The installer, About This Computer and Storage
+    write sizes this way (freemac 1.304; before, each had its own)."""
+    if round(size) == 1:
+        return "1 byte"
+    for unit in UNITS + ("PB",):
+        if unit == "bytes":
+            if round(size) < 1000:
+                return f"{size:.0f} bytes"
+        elif round(size, 1) < 100:
+            return f"{size:.1f}".removesuffix(".0") + f" {unit}"
+        elif round(size) < 1000 or unit == largest:
+            return f"{size:,.0f} {unit}"
+        size /= 1000

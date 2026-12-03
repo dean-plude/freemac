@@ -174,10 +174,10 @@ class SummaryWindow(Gtk.Window):
         def show():
             size, items = found
             words = f"{items:,} item" + ("" if items == 1 else "s")
-            text = (f"{nice_size(size)} for {words}" if size >= 1000 else f"{size:,} bytes for {words}")
+            text = f"{nice_size(size)} for {words}"   # "1 byte" too (freemac 1.304)
             if not self.stop.is_set():
                 self.size_value.set_text(text)
-                self.size_line.set_text(nice_size(size) if size >= 1000 else f"{size:,} bytes")
+                self.size_line.set_text(nice_size(size))
             return False
 
         GLib.idle_add(show)

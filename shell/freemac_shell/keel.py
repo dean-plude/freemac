@@ -15,7 +15,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from . import keel_backend  # noqa: E402
+from . import keel_backend, sizes  # noqa: E402
 
 BACKEND = "/usr/bin/freemac-install"
 REGIONS = ("Africa", "America", "Antarctica", "Asia", "Atlantic", "Australia", "Europe", "Indian", "Pacific")
@@ -31,11 +31,7 @@ CSS = b"""
 
 
 def human(size):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if size < 1000 or unit == "TB":
-            return f"{size:.0f} {unit}"
-        size /= 1000
-    return ""
+    return sizes.short(size, largest="TB")   # shared with Manifest and Storage (freemac 1.304)
 
 
 def timezones():

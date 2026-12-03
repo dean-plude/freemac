@@ -15,6 +15,8 @@ Original freemac code; no GTK here, so it can be tried from a terminal.
 """
 import os
 
+from . import sizes
+
 from gi.repository import Gio, GLib
 
 BUS_NAME = "org.freedesktop.UDisks2"
@@ -49,11 +51,7 @@ def _bytes(value):
 
 
 def size_words(n):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if n < 1000 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
-        n /= 1000
-    return ""
+    return sizes.words(n)   # the shared words, "1 byte" included (freemac 1.304)
 
 
 def fs_name(fstype, version=""):
