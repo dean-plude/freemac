@@ -216,6 +216,12 @@ public final class NWListener: CustomDebugStringConvertible, @unchecked Sendable
                 let alive = probe >= 0 && _ferryCall(probe, address, Darwin.connect) == 0
                 if probe >= 0 { _ = Darwin.close(probe) }
                 if alive { s.close(); return .failure(.posix(.EADDRINUSE)) }
+                // only a socket is taken over: a file or folder of the same
+                // name is the user's, and stays (freemac 1.304)
+                var info = stat()
+                guard lstat(path, &info) == 0, (UInt32(info.st_mode) & 0o170000) == 0o140000 else {
+                    s.close(); return .failure(.posix(.EADDRINUSE))
+                }
                 _ = unlink(path)
                 if _ferryCall(fd, address, Darwin.bind) != 0 { let e = NWError._errno; s.close(); return .failure(e) }
             }
