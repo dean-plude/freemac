@@ -41,11 +41,15 @@ class Empty(unittest.TestCase):
     def left(self):
         return os.listdir(os.path.join(self.trash, "files")), os.listdir(os.path.join(self.trash, "info"))
 
+    # Root goes into folders whatever their permissions, so as root these
+    # two would pass with or without the fix (freemac 1.304).
+    @unittest.skipIf(os.geteuid() == 0, "as root, locked folders aren't locked")
     def test_locked_folder(self):
         transfer.empty_trash(self.trash)
         self.assertEqual(self.left(), ([], []))
         self.assertEqual((os.listdir(self.outside), os.stat(self.outside).st_mode & 0o777), (["kept"], 0o555))
 
+    @unittest.skipIf(os.geteuid() == 0, "as root, locked folders aren't locked")
     def test_old_items(self):
         self.assertEqual(transfer.purge_old_trash(30, trash=self.trash), 1)
         self.assertEqual(self.left(), ([], []))
