@@ -417,7 +417,16 @@ extension View {
     public func pickerStyle<S: PickerStyle>(_ style: S) -> some View {
         _environment { $0[_PickerStyleKey.self] = (style is SegmentedPickerStyle || style is TabsPickerStyle) ? "segmented" : "" }
     }
-    public func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View { self }
+    public func textFieldStyle<S: TextFieldStyle>(_ style: S) -> some View {
+        _environment {
+            if style is _BuiltinTextFieldStyle { $0[_CustomTextFieldStyleKey.self] = nil }
+            else {
+                $0[_CustomTextFieldStyleKey.self] = {
+                    AnyView(style._body(configuration: $0)._environment { $0[_CustomTextFieldStyleKey.self] = nil })
+                }
+            }
+        }
+    }
     public func listStyle<S: ListStyle>(_ style: S) -> some View { self }
     public func controlSize(_ size: ControlSize) -> some View { _environment { $0[_ControlSizeKey.self] = size } }
 }
@@ -588,14 +597,45 @@ extension PickerStyle where Self == RadioGroupPickerStyle { public static var ra
 public struct InlinePickerStyle: PickerStyle { public init() {} }
 extension PickerStyle where Self == InlinePickerStyle { public static var inline: InlinePickerStyle { .init() } }
 
-public protocol TextFieldStyle {}
-public struct DefaultTextFieldStyle: TextFieldStyle { public init() {} }
+/// How a text field is drawn; a style of the app's own makes the field's
+/// body from the field (freemac 1.304, as Pearcleaner's search field).
+public protocol TextFieldStyle {
+    associatedtype _Body: View
+    @ViewBuilder func _body(configuration: TextField<_Label>) -> _Body
+    typealias _Label = _TextFieldStyleLabel
+}
+
+/// The label of the field a text field style is given.
+public struct _TextFieldStyleLabel: View, _PrimitiveView {
+    public typealias Body = Never
+    let title: String
+    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(Text(verbatim: title), at: 0) }
+}
+
+struct _CustomTextFieldStyleKey: EnvironmentKey {
+    static var defaultValue: ((TextField<_TextFieldStyleLabel>) -> AnyView)? { nil }
+}
+protocol _BuiltinTextFieldStyle {}
+
+public struct DefaultTextFieldStyle: TextFieldStyle, _BuiltinTextFieldStyle {
+    public init() {}
+    public func _body(configuration: TextField<_Label>) -> some View { configuration }
+}
 extension TextFieldStyle where Self == DefaultTextFieldStyle { public static var automatic: DefaultTextFieldStyle { .init() } }
-public struct RoundedBorderTextFieldStyle: TextFieldStyle { public init() {} }
+public struct RoundedBorderTextFieldStyle: TextFieldStyle, _BuiltinTextFieldStyle {
+    public init() {}
+    public func _body(configuration: TextField<_Label>) -> some View { configuration }
+}
 extension TextFieldStyle where Self == RoundedBorderTextFieldStyle { public static var roundedBorder: RoundedBorderTextFieldStyle { .init() } }
-public struct PlainTextFieldStyle: TextFieldStyle { public init() {} }
+public struct PlainTextFieldStyle: TextFieldStyle, _BuiltinTextFieldStyle {
+    public init() {}
+    public func _body(configuration: TextField<_Label>) -> some View { configuration }
+}
 extension TextFieldStyle where Self == PlainTextFieldStyle { public static var plain: PlainTextFieldStyle { .init() } }
-public struct SquareBorderTextFieldStyle: TextFieldStyle { public init() {} }
+public struct SquareBorderTextFieldStyle: TextFieldStyle, _BuiltinTextFieldStyle {
+    public init() {}
+    public func _body(configuration: TextField<_Label>) -> some View { configuration }
+}
 extension TextFieldStyle where Self == SquareBorderTextFieldStyle { public static var squareBorder: SquareBorderTextFieldStyle { .init() } }
 
 public protocol ListStyle {}

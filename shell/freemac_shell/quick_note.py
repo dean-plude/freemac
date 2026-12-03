@@ -89,6 +89,8 @@ class QuickNote(Gtk.ApplicationWindow):
         os.makedirs(self.folder, exist_ok=True)
         self.path = None
         self.known = ""        # what the file held when last read or saved
+        self.ident = None      # the file's (device, inode) then
+        self.seen = set()      # the notes in the folder then
         self.save_timer = None
         self.set_default_size(WIDTH, HEIGHT)
         self.set_icon_name("freemac-jot")
@@ -126,6 +128,7 @@ class QuickNote(Gtk.ApplicationWindow):
         self.save_now()
         self.path = path
         self.known = self.jot.read(path) if path else ""
+        self._remember()
         with self.buffer.handler_block(self.changed):
             self.buffer.set_text(self.known)
             self._style_title()
@@ -134,11 +137,54 @@ class QuickNote(Gtk.ApplicationWindow):
         self.view.grab_focus()
 
     def look_again(self, *_args):
-        """Show what Jot wrote to this note meanwhile."""
-        if self.path and not self.save_timer and os.path.isfile(self.path) \
+        """Show what Jot wrote to this note meanwhile, under the name Jot
+        gave it if it renamed the file."""
+        if self.path and not self.save_timer and self._follow() and os.path.isfile(self.path) \
                 and self.jot.read(self.path) != self.known:
             self.start(self.path)
         return False
+
+    def _names(self):
+        try:
+            return {n for n in os.listdir(self.folder) if n.endswith((".txt", ".md")) and not n.startswith(".")}
+        except OSError:
+            return set()
+
+    def _remember(self):
+        """Note which file the note is, to find it again if it is renamed."""
+        try:
+            st = os.stat(self.path) if self.path else None
+        except OSError:
+            st = None
+        self.ident = (st.st_dev, st.st_ino) if st else None
+        self.seen = self._names()
+
+    def _follow(self):
+        """The note's path, found again when Jot (or Drawer) renamed its
+        file since Quick Note last looked: the same file, or else the one
+        note that has appeared in the folder since. None when it can't be
+        found (freemac 1.304)."""
+        if not self.path or os.path.exists(self.path):
+            return self.path
+        names = self._names()
+        found = None
+        for name in names:
+            try:
+                st = os.stat(os.path.join(self.folder, name))
+            except OSError:
+                continue
+            if self.ident and (st.st_dev, st.st_ino) == self.ident:
+                found = os.path.join(self.folder, name)
+                break
+        if found is None:
+            new = names - self.seen
+            if len(new) == 1:
+                found = os.path.join(self.folder, new.pop())
+        if found is None:
+            return None
+        self.path = found
+        write_prefs(quick_last=found)
+        return found
 
     def show_up(self):
         self.show_all()
@@ -170,6 +216,8 @@ class QuickNote(Gtk.ApplicationWindow):
         GLib.source_remove(self.save_timer)
         self.save_timer = None
         text = self.text()
+        if self.path and self._follow() is None:
+            self.path = None      # its file is gone and can't be found: keep this as a new note
         if self.path and os.path.isfile(self.path) and self.jot.read(self.path) not in (self.known, text):
             self.path = None      # Jot changed the note: keep both, this one as a new note
         if self.path is None:
@@ -190,6 +238,7 @@ class QuickNote(Gtk.ApplicationWindow):
             handle.write(text)
         os.replace(temporary, self.path)
         self.known = text
+        self._remember()
         write_prefs(quick_last=self.path)
         return False
 

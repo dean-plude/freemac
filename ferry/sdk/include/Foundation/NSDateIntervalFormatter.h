@@ -63,7 +63,7 @@ typedef NS_ENUM(NSUInteger, NSDateIntervalFormatterStyle) {
 @end
 /* A file's Finder tags: this system keeps none, so the value is nil and a
  * value set is kept by nothing, as for the other keys it has no place for. */
-FOUNDATION_EXPORT NSString *const NSURLTagNamesKey;
+FOUNDATION_EXPORT NSURLResourceKey const NSURLTagNamesKey;
 
 /* As the Finder sorts names: case and accents aside, numbers by value. */
 @interface NSString (NSLocalizedStandardCompare)

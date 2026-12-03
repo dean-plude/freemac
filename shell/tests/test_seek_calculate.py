@@ -25,6 +25,13 @@ class Calculate(unittest.TestCase):
         for sum_ in ("(9**100)**100", "((9**100)**100)**100", "1e308*10", "(0-8)**0.5", "1/0"):
             self.assertIsNone(seek.calculate(sum_), sum_)
 
+    def test_too_long_a_chain(self):
+        # freemac 1.304: thousands of operators in a row are no sum, not a
+        # RecursionError that stops Seek.
+        for sum_ in ("1+" * 2000 + "1", "1*" * 20000 + "1", "(" * 5000 + "1" + ")" * 5000):
+            self.assertIsNone(seek.calculate(sum_))
+        self.assertEqual(seek.calculate("1+" * 300 + "1"), "301")
+
 
 if __name__ == "__main__":
     unittest.main()

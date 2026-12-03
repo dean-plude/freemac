@@ -3495,6 +3495,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Pearcleaner, an app remover in Swift (freemac 1.304, Ferry 0.122.0)
+
+Pearcleaner 5.4.3, from its official download, lists the apps in Applications with their icons and sizes and shows how full the disk is; it is built to find and remove the files an app leaves behind. Its window is all SwiftUI, with custom styles throughout. What it needed:
+
+- **Custom styles.** Pearcleaner draws its own progress bars, text fields and group boxes. ProgressViewStyle, TextFieldStyle and GroupBoxStyle are now real protocols in Ferry's SwiftUI, and a style an app writes is used in place of the built-in look. Its search field, the disk bar and its panels are its own.
+- **More SwiftUI.** Toolbars an app can customize (with ids, groups and items shown only on some versions; Ferry still doesn't draw toolbars), date pickers, steppers with increment and decrement actions, sliders that step, `redacted`, `textCase`, `scrollIndicators`, `rotation3DEffect`, `position`, `containerShape`, `border`, `onOpenURL` and `onDrop` with type names.
+- **A folder enumerator in a Swift for-in.** Pearcleaner walks each app's folder with `for case let url as URL in enumerator`. Ferry's Swift Foundation let the enumerator write each file's URL into a Swift array, which then released them once too often when it went away; the app crashed scanning its second app. The batch now goes into plain memory, as on a Mac.
+- **Volume and Spotlight details.** Whether a volume is ejectable or removable and its name, an app's bundle id, date added and last opened as Spotlight items (MDItemCreate and MDItemCopyAttribute), and the App Store receipt path an app checks (there is never a receipt).
+- **getconf's Mac names.** Pearcleaner asks a shell for `getconf DARWIN_USER_CACHE_DIR` to know where apps keep caches. This system's getconf doesn't know the name, so a shell command that asks for it gets a small getconf of Ferry's first on its PATH, which answers the Mac's per-user cache and temporary folders as Ferry's confstr does and passes every other name to the real one.
+- **A private bundle call.** `_CFBundleFlushBundleCaches`, which it calls after reading an app's Info.plist; Ferry keeps nothing to flush.
+
+Not yet: choosing an app to see its leftover files hasn't been tried through Ferry (the test machine had no way to click). Pearcleaner's privileged helper, which removes files outside the home folder, can't be installed through Ferry, and its update check fails where GitHub's API turns it away.
+
 ## AeroSpace, a tiling window manager in Swift (freemac 1.301, Ferry 0.121.0)
 
 AeroSpace 0.21.3-Beta, from its official download, tiles open windows side by side, keeps them on numbered workspaces and moves them with Option-key shortcuts or its `aerospace` command. It is the second app tested that works with other apps' windows, after AltTab, and the first that moves and resizes them. What it needed:

@@ -26,7 +26,7 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango  # noqa: E402
 
-from . import menus, style  # noqa: E402
+from . import menus, sizes, style  # noqa: E402
 
 APP_ID = "org.freemac.Manifest"
 MARK = "/usr/share/freemac/freemac-mark.svg"
@@ -53,13 +53,7 @@ def run(args):
 
 def size_text(n):
     """Bytes as a size people read: 512 GB, 1.5 TB, 640 MB."""
-    n = float(n)
-    for unit in ("bytes", "KB", "MB", "GB", "TB", "PB"):
-        if n < 1000 or unit == "PB":
-            if unit == "bytes":
-                return f"{int(n)} bytes"
-            return f"{n:.0f} {unit}" if n >= 100 else f"{n:.1f} {unit}".replace(".0 ", " ")
-        n /= 1000
+    return sizes.short(float(n))   # shared with the installer and Storage (freemac 1.304)
 
 
 def os_release():

@@ -690,6 +690,15 @@ public struct URLResourceValues: @unchecked Sendable {
     public var fileSize: Int? { _int(.fileSizeKey) }
     public var totalFileSize: Int? { _int(.totalFileSizeKey) }
     public var volumeIsLocal: Bool? { _bool(.volumeIsLocalKey) }
+    public var volumeName: String? { _get(.volumeNameKey) }
+    public var volumeLocalizedName: String? { _get(.volumeLocalizedNameKey) }
+    public var volumeIsReadOnly: Bool? { _bool(.volumeIsReadOnlyKey) }
+    public var volumeIsRemovable: Bool? { _bool(.volumeIsRemovableKey) }
+    public var volumeIsEjectable: Bool? { _bool(.volumeIsEjectableKey) }
+    public var volumeURL: URL? { _get(.volumeURLKey) ?? (_values[.volumeURLKey] as? NSURL).map { $0 as URL } }
+    public var fileAllocatedSize: Int? { _int(.fileAllocatedSizeKey) }
+    public var totalFileAllocatedSize: Int? { _int(.totalFileAllocatedSizeKey) }
+    public var tagNames: [String]? { _get(.tagNamesKey) ?? (_values[.tagNamesKey] as? NSArray)?.compactMap { $0 as? String } }
     public var typeIdentifier: String? { _get(.typeIdentifierKey) }
 }
 

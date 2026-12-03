@@ -87,8 +87,10 @@ def _unescape(text):
 
 
 def _escape(text):
+    # A lone CR is a line break too, here as when the file is read back,
+    # where it would cut the value short (freemac 1.304).
     return (text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
-            .replace("\r\n", "\\n").replace("\n", "\\n"))
+            .replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n"))
 
 
 def _when(value, params):
@@ -462,7 +464,10 @@ def due_alerts(events, since, until):
     reach = max((m for m in ALERTS if m), default=0)
     last = (until + dt.timedelta(minutes=reach, days=1)).date()
     found = []
-    for occ in occurrences([e for e in events if e.alert is not None], since.date(), last):
+    # Every event goes in, alert or not, and only then are those without
+    # one left out: a date moved by its own VEVENT takes the place of the
+    # repeating event's on that date only when both are seen (freemac 1.304).
+    for occ in occurrences(events, since.date(), last):
         when = alert_time(occ)
         if when is not None and since < when <= until:
             found.append((when, occ))

@@ -1183,6 +1183,33 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.304 "Second look" (done)
+
+A second look at everything merged since 1.299 found faults the earlier fixes left, and a few things the notes for 1.300 to 1.303 said that didn't fully hold. This release fixes them, and Pearcleaner, a Swift app for removing apps and what they leave behind, runs through Ferry.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Recovery offers Undo Last Update when the power went off partway through an update, as 1.303 said it would | Recovery | done |
+| 2 | Undo Last Update always drops an update that was waiting to install, so it isn't put straight back | Image (freemac-update-helper) | done |
+| 3 | Notes for 1.300 and 1.301 now say that computers on 1.134 to 1.299 need a one-time step in Terminal, `sudo chmod 755 /usr/libexec/freemac-update-helper`, before Software Update works | docs | done |
+| 4 | Dates in Get Info, Software Update, Battery, Chime and Slipway follow the region, as 1.302 said | shell | done |
+| 5 | Sizes read the same everywhere, "1 byte" and "1.0 TB" included, from one way of counting | shell | done |
+| 6 | Recovery's Restore writes only inside the home folder and carries on past a file it can't replace | Recovery (recovery_store.py) | done |
+| 7 | Drawer refuses copying a folder into itself through a symlink | Drawer | done |
+| 8 | Calendar and Crew keep text with a lone carriage return whole, and a moved date of a repeating event alerts at its new time only | calendar_store.py, contacts_store.py | done |
+| 9 | Jot leaves a note named with a year alone, keeps both notes when a rename clashes, and Quick Note follows a renamed note | Jot | done |
+| 10 | Seek's calculator gives up on a too-long chain of operators instead of stopping | Seek | done |
+| 11 | One settings file path, under XDG_CONFIG_HOME when it is set | shell | done |
+| 12 | Ferry: an app's crash notice names why it stopped; NWListener takes over only a stale socket, never a file | Ferry | done |
+| 13 | Pearcleaner runs through Ferry: it lists the apps in Applications with their icons and sizes and shows the disk's space | Ferry | done |
+| 14 | Ferry for Pearcleaner: SwiftUI custom progress, text field and group box styles, toolbars an app can customize, date pickers, steppers, sliders with steps, and more | Ferry (SwiftUI) | done |
+| 15 | Ferry: for-in over a folder enumerator no longer frees each file's link once too often (it crashed apps that scan folders) | Ferry (Foundation overlay) | done |
+| 16 | Ferry: getconf answers the Mac's per-user cache and temporary folder names when an app asks through a shell | Ferry (libc_apps.c) | done |
+| 17 | Ferry: volume details (ejectable, removable, name), Spotlight item details for apps, and the App Store receipt path an app checks | Ferry (Foundation) | done |
+| 18 | Tests for each of these | Tests | done |
+
+Not yet: Pearcleaner's privileged helper, which removes files outside your home folder, isn't available through Ferry, and choosing an app to see what it left behind hasn't been tried yet.
+
 ## 1.303 "Safe return" (done)
 
 Fixes for things that could delete calendar events, lose files when restoring or saving, or share private files.
@@ -1235,7 +1262,7 @@ Fixes for things that could lose your files, contacts or calendar changes, a way
 
 ## 1.301 "AeroSpace" (done)
 
-Ferry 0.121.0: AeroSpace 0.21.3-Beta, the tiling window manager written in Swift, runs from its official download. It lays open windows side by side so they fill the screen without overlapping, keeps them on numbered workspaces, and is driven by Option-key shortcuts (the Windows key on a PC keyboard) and by its `aerospace` command in Terminal. Its menu bar item shows the current workspace's number. Software Update also works again for computers that reached 1.144 to 1.299 with a helper that couldn't run.
+Ferry 0.121.0: AeroSpace 0.21.3-Beta, the tiling window manager written in Swift, runs from its official download. It lays open windows side by side so they fill the screen without overlapping, keeps them on numbered workspaces, and is driven by Option-key shortcuts (the Windows key on a PC keyboard) and by its `aerospace` command in Terminal. Its menu bar item shows the current workspace's number. A computer that has 1.134 to 1.299 still has an update helper without permission to run, so Software Update there can't start it: it needs a one-time step in Terminal first, `sudo chmod 755 /usr/libexec/freemac-update-helper`.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
@@ -1252,13 +1279,13 @@ Not yet: a window that can't be made narrow enough (Quill wants 495 points) over
 
 ## 1.300 "Right version" (done)
 
-Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself. 1.300 also puts Ferry back, which releases 1.296 to 1.299 left out, and lets Software Update run its helper again.
+Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself. 1.300 also puts Ferry back, which releases 1.296 to 1.299 left out, and installs its update helper with permission to run. A computer that has 1.134 to 1.299 can't start the helper it has, so Software Update there needs a one-time step in Terminal first: `sudo chmod 755 /usr/libexec/freemac-update-helper`.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
 | 1 | After an update, the computer shows the version it was updated to: the update carries /etc/os-release itself rather than its link to /usr/lib/os-release | Image (make-update-bundle.py) | done |
 | 2 | Ferry is back on the ISO and in the update: from 1.296 to 1.299 the release couldn't build it (the build machine lacked the OpenGL headers), so those versions came with no Ferry and Mac apps didn't open; the release now says so plainly if Ferry doesn't build | Release (release.yml) | done |
-| 3 | Software Update can start its helper again: the helper went out without permission to run, so after 1.299 Dials couldn't download an update and the restart couldn't install one | Image (build-iso.sh, freemac-update-helper) | done |
+| 3 | A computer installed from 1.300 gets the update helper with permission to run: from 1.134 to 1.299 it went out without it, so Dials couldn't download an update and the restart couldn't install one. A computer with one of those versions needs a one-time step in Terminal, `sudo chmod 755 /usr/libexec/freemac-update-helper` | Image (build-iso.sh, freemac-update-helper) | done |
 
 ## 1.299 "AltTab" (done)
 

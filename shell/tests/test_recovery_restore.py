@@ -47,12 +47,11 @@ class Restore(Base):
         self.make("backup/thing", "a file")
         self.make("home/thing/inside", "KEEP")
 
-        def full(_src, dst, **_k):
-            with open(dst, "w") as f:
-                f.write("ol")
+        def full(_src, out):
+            os.write(out, b"ol")
             raise OSError(errno.ENOSPC, "No space left on device")
         failed = []
-        with mock.patch.object(store.shutil, "copy2", full):
+        with mock.patch.object(store, "_copy_data", full):
             self.assertEqual(self.restore(failed=failed), 0)
         self.assertEqual(sorted(failed), ["thesis", "thing"])
         self.assertEqual((self.read("home/thesis"), self.read("home/thing/inside")), ("NEWER GOOD", "KEEP"))
@@ -90,6 +89,66 @@ class Links(Base):
         with self.assertRaises(OSError):
             self.restore()
         self.assertEqual(os.listdir(os.path.join(self.root, "outside")), [])
+
+
+class Root(Base):
+    """freemac 1.304: Restore runs as root, so what it writes stays in the
+    home folder even when a folder is swapped for a link while it works, and
+    a copy never keeps a set-user-ID bit."""
+
+    def test_no_set_id_bits(self):
+        tool = self.make("backup/bin/tool", "#!/bin/sh\n")
+        os.chmod(tool, 0o6755)
+        os.chmod(os.path.join(self.backup, "bin"), 0o2755)
+        self.assertEqual(self.restore(), 1)
+        self.assertEqual(os.stat(os.path.join(self.home, "bin", "tool")).st_mode & 0o7777, 0o755)
+        self.assertEqual(os.stat(os.path.join(self.home, "bin")).st_mode & 0o7777, 0o755)
+
+    def swap_during(self, folder_name):
+        """Swap home/folder_name for a link to outside while the first file
+        is put back."""
+        real = store._put_back
+        outside = os.path.join(self.root, "outside")
+        os.makedirs(outside, exist_ok=True)
+
+        def swap(*args):
+            target = os.path.join(self.home, folder_name)
+            if not os.path.islink(target):
+                os.rename(target, target + "-moved")
+                os.symlink(outside, target)
+            return real(*args)
+        return mock.patch.object(store, "_put_back", swap), outside
+
+    def test_swapped_before_its_files(self):
+        self.make("backup/a.txt", "top")
+        self.make("backup/sub/passwd", "from the backup")
+        patch, outside = self.swap_during("sub")
+        failed = []
+        with patch:
+            self.restore(failed=failed)
+        self.assertEqual(os.listdir(outside), [])
+        self.assertEqual(failed, ["sub"])
+
+    def test_swapped_while_its_files_go_back(self):
+        self.make("backup/sub/one", "1")
+        self.make("backup/sub/two", "2")
+        patch, outside = self.swap_during("sub")
+        with patch:
+            self.assertEqual(self.restore(), 2)
+        self.assertEqual(os.listdir(outside), [])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.home, "sub-moved"))), ["one", "two"])
+
+
+class FolderInTheWay(Base):
+    def test_a_file_where_the_backup_has_a_folder(self):
+        # freemac 1.304: the file is kept, the folder reported, the rest restored.
+        self.make("home/notes", "MINE")
+        self.make("backup/notes/old", "old")
+        self.make("backup/other", "other")
+        failed = []
+        self.assertEqual(self.restore(failed=failed), 1)
+        self.assertEqual(failed, ["notes"])
+        self.assertEqual((self.read("home/notes"), self.read("home/other")), ("MINE", "other"))
 
 
 if __name__ == "__main__":

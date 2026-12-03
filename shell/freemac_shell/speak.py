@@ -18,7 +18,7 @@ import sys
 import threading
 
 PROGRAM = "freemac-speak"
-PREFS = os.path.expanduser("~/.config/freemac/shell.json")
+from .region import SHELL_PREFS as PREFS  # noqa: E402  (freemac 1.304: $XDG_CONFIG_HOME too)
 PIDFILE = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "freemac-speak.pid")
 ESPEAK = "/usr/bin/espeak-ng"
 # Words per minute: Dials' Speaking rate slider goes from SLOW to FAST.

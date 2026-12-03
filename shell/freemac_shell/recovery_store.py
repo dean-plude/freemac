@@ -17,7 +17,6 @@ import json
 import os
 import shutil
 import stat
-import tempfile
 import subprocess
 
 from . import backup_store
@@ -217,7 +216,15 @@ def update_undo(system):
             before = json.load(f).get("version")
     except (OSError, ValueError, AttributeError):
         before = None
-    return before, now
+    if not before:
+        # An update the power cut off partway leaves only progress.json, and
+        # the helper goes back from that too (freemac 1.304).
+        try:
+            with open(system.path("var/lib/freemac/update/previous/progress.json")) as f:
+                before = json.load(f).get("record", {}).get("version")
+        except (OSError, ValueError, AttributeError):
+            before = None
+    return before or None, now
 
 
 def undo_update(system):
@@ -356,82 +363,184 @@ def count_files(source):
     return total
 
 
-def _put_back(src, dst, st, uid, gid):
-    """Copy one file or link from a backup to dst. What was there goes only
-    once the copy is whole and in place."""
-    new = tempfile.mktemp(prefix=".freemac-restore-", dir=os.path.dirname(dst))
+# Restore runs as root, writing into a folder its owner can change while it
+# works. So everything under the home folder is reached through folders
+# opened one name at a time without following links, and written through
+# them: a folder swapped for a link to /etc, before or after it is checked,
+# leads nowhere (freemac 1.304).
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+# Set-user-ID and set-group-ID bits don't come back with a file: a copy is
+# its owner's own, never a way to run something as someone else (freemac 1.304).
+_SPECIAL = stat.S_ISUID | stat.S_ISGID
+
+
+def _open_folder(home_fd, rel):
+    """A descriptor for the folder rel under the home folder, refused
+    (ELOOP or ENOTDIR) when any folder on the way is a link."""
+    fd = os.dup(home_fd)
+    try:
+        for part in [] if rel == "." else rel.split(os.sep):
+            inner = os.open(part, _DIR_FLAGS, dir_fd=fd)
+            os.close(fd)
+            fd = inner
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _temp_name():
+    return ".freemac-restore-" + os.urandom(6).hex()
+
+
+def _copy_data(src, out):
+    """Copy the file src into the open descriptor out."""
+    with open(src, "rb") as reader:
+        while True:
+            block = reader.read(1 << 20)
+            if not block:
+                break
+            view = memoryview(block)
+            while view:
+                view = view[os.write(out, view):]
+
+
+def _put_back(src, folder, name, st, uid, gid):
+    """Copy one file or link from a backup into the open folder, as name.
+    What was there goes only once the copy is whole and in place."""
+    new = _temp_name()
     aside = None
     try:
         if stat.S_ISLNK(st.st_mode):
-            os.symlink(os.readlink(src), new)
+            os.symlink(os.readlink(src), new, dir_fd=folder)
+            os.chown(new, uid, gid, dir_fd=folder, follow_symlinks=False)
         else:
-            shutil.copy2(src, new)
-        os.lchown(new, uid, gid)
-        if os.path.isdir(dst) and not os.path.islink(dst):
-            aside = tempfile.mktemp(prefix=".freemac-restore-", dir=os.path.dirname(dst))
-            os.rename(dst, aside)
+            out = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
+                          dir_fd=folder)
+            try:
+                _copy_data(src, out)
+                os.fchown(out, uid, gid)
+                os.fchmod(out, stat.S_IMODE(st.st_mode) & ~_SPECIAL)
+                os.utime(out, ns=(st.st_atime_ns, st.st_mtime_ns))
+            finally:
+                os.close(out)
         try:
-            os.replace(new, dst)
+            there = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        except FileNotFoundError:
+            there = None
+        if there is not None and stat.S_ISDIR(there.st_mode):
+            aside = _temp_name()
+            os.rename(name, aside, src_dir_fd=folder, dst_dir_fd=folder)
+        try:
+            os.replace(new, name, src_dir_fd=folder, dst_dir_fd=folder)
         except OSError:
             if aside:
-                os.rename(aside, dst)
+                os.rename(aside, name, src_dir_fd=folder, dst_dir_fd=folder)
             raise
     except OSError:
-        if os.path.lexists(new):
-            os.remove(new)
+        try:
+            os.unlink(new, dir_fd=folder)
+        except OSError:
+            pass
         raise
     if aside:
-        shutil.rmtree(aside, ignore_errors=True)
+        shutil.rmtree(aside, dir_fd=folder, ignore_errors=True)
+
+
+def _make_folder(src, folder, name, uid, gid):
+    """The folder name in the open folder, made or kept, given to the person
+    with the backup's permissions and times. A link there gives way to the
+    folder (what it led to is kept); a file there is never deleted: that
+    raises, and the folder is left out."""
+    try:
+        there = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        there = None
+    if there is not None and stat.S_ISLNK(there.st_mode):
+        os.unlink(name, dir_fd=folder)
+        there = None
+    if there is not None and not stat.S_ISDIR(there.st_mode):
+        raise FileExistsError(17, "A file is where the backup has a folder", name)
+    if there is None:
+        os.mkdir(name, 0o700, dir_fd=folder)
+    inner = os.open(name, _DIR_FLAGS, dir_fd=folder)
+    try:
+        st = os.stat(src)
+        os.fchown(inner, uid, gid)
+        os.fchmod(inner, stat.S_IMODE(st.st_mode) & ~_SPECIAL)
+        os.utime(inner, ns=(st.st_atime_ns, st.st_mtime_ns))
+    finally:
+        os.close(inner)
 
 
 def restore(source, home, uid, gid, progress=None, stop=None, failed=None):
     """Copy a whole backup back into a home folder. Files in the backup replace
     the ones of the same name; anything made since the backup is kept. Every
     copy is given to the person (uid, gid). Returns how many files came back;
-    the ones that couldn't are added to the list failed, and stay as they were."""
+    the ones that couldn't are added to the list failed, and stay as they were.
+    A folder that can't be made (a file of the same name is there, say) is
+    added to failed with what was in it, and the rest goes on (freemac 1.304)."""
     total = max(1, count_files(source))
     done = 0
     copied = 0
     if os.path.islink(home):
         raise OSError(f"{home} is a link to another folder, so nothing was restored.")
     os.makedirs(home, exist_ok=True)
-    os.chown(home, uid, gid)
-    for root, dirs, files in os.walk(source):
-        if stop and stop():
-            raise backup_store.Stopped()
-        rel = os.path.relpath(root, source)
-        target_dir = home if rel == "." else os.path.join(home, rel)
-        for name in dirs:
-            done += 1
-            path = os.path.join(target_dir, name)
-            src = os.path.join(root, name)
-            if os.path.islink(src):
-                continue
-            # A link here may lead out of the home folder, and this runs as
-            # root: the folder takes the link's place. What it led to is kept.
-            if os.path.islink(path) or (os.path.lexists(path) and not os.path.isdir(path)):
-                os.remove(path)
-            os.makedirs(path, exist_ok=True)
-            os.lchown(path, uid, gid)
-            shutil.copystat(src, path)
-        # os.walk lists links to folders as folders; copy those as links.
-        names = files + [d for d in dirs if os.path.islink(os.path.join(root, d))]
-        for name in names:
-            done += 1
-            src = os.path.join(root, name)
-            dst = os.path.join(target_dir, name)
+    try:
+        home_fd = os.open(home, _DIR_FLAGS)
+    except OSError as err:
+        raise OSError(f"{home} is a link to another folder, so nothing was restored.") from err
+    try:
+        os.fchown(home_fd, uid, gid)
+        for root, dirs, files in os.walk(source):
+            if stop and stop():
+                raise backup_store.Stopped()
+            rel = os.path.relpath(root, source)
+
+            def shown(name):
+                return os.path.join(rel, name) if rel != "." else name
             try:
-                st = os.lstat(src)
-                if not (stat.S_ISLNK(st.st_mode) or stat.S_ISREG(st.st_mode)):
-                    continue
-                _put_back(src, dst, st, uid, gid)
-                copied += 1
+                folder = _open_folder(home_fd, rel)
             except OSError:
+                # Swapped for a link (or gone) since its folder was made.
                 if failed is not None:
-                    failed.append(os.path.join(rel, name) if rel != "." else name)
+                    failed.append(rel)
+                dirs[:] = []
                 continue
-            if progress and done % 50 == 0:
-                progress(done / total, os.path.join(rel, name) if rel != "." else name)
+            try:
+                for name in list(dirs):
+                    done += 1
+                    src = os.path.join(root, name)
+                    if os.path.islink(src):
+                        continue
+                    try:
+                        _make_folder(src, folder, name, uid, gid)
+                    except OSError:
+                        if failed is not None:
+                            failed.append(shown(name))
+                        dirs.remove(name)
+                # os.walk lists links to folders as folders; copy those as links.
+                names = files + [d for d in dirs if os.path.islink(os.path.join(root, d))]
+                for name in names:
+                    done += 1
+                    src = os.path.join(root, name)
+                    try:
+                        st = os.lstat(src)
+                        if not (stat.S_ISLNK(st.st_mode) or stat.S_ISREG(st.st_mode)):
+                            continue
+                        _put_back(src, folder, name, st, uid, gid)
+                        copied += 1
+                    except OSError:
+                        if failed is not None:
+                            failed.append(shown(name))
+                        continue
+                    if progress and done % 50 == 0:
+                        progress(done / total, shown(name))
+            finally:
+                os.close(folder)
+    finally:
+        os.close(home_fd)
     if progress:
         progress(1.0, "")
     return copied

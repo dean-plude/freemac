@@ -10,6 +10,7 @@
  * one on disk. A Unix script task runs the script with the arguments given;
  * an AppleScript task answers that AppleScript doesn't run here. */
 #import "FInternal.h"
+#include <sys/stat.h>
 
 NSString *const NSLocalizedFailureErrorKey = @"NSLocalizedFailure";
 
@@ -73,6 +74,16 @@ NSString *const NSMetadataItemContentTypeKey = @"kMDItemContentType";
     if ([key isEqual:NSMetadataItemFSSizeKey]) return [a objectForKey:NSFileSize];
     if ([key isEqual:NSMetadataItemFSCreationDateKey]) return [a objectForKey:NSFileCreationDate];
     if ([key isEqual:NSMetadataItemFSContentChangeDateKey]) return [a objectForKey:NSFileModificationDate];
+    /* what an app list asks of each app (Pearcleaner, freemac 1.304): its
+     * bundle id, and when it was put there and last opened, as near as the
+     * file system knows (its creation and last access) */
+    if ([key isEqual:@"kMDItemCFBundleIdentifier"]) return [[NSBundle bundleWithPath:path] bundleIdentifier];
+    if ([key isEqual:@"kMDItemDateAdded"]) return [a objectForKey:NSFileCreationDate];
+    if ([key isEqual:@"kMDItemLastUsedDate"]) {
+        struct stat st;
+        if (stat([path fileSystemRepresentation], &st) != 0) return nil;
+        return [NSDate dateWithTimeIntervalSince1970:(double)st.st_atime];
+    }
     return nil;
 }
 - (NSDictionary *)valuesForAttributes:(NSArray *)keys
@@ -605,3 +616,21 @@ FCOPY(searchItems, setSearchItems, _searchItems)
 @implementation NSObject (FerryScripting)
 - (NSScriptObjectSpecifier *)objectSpecifier { return nil; }
 @end
+
+/* ---- Spotlight's C items (Pearcleaner, freemac 1.304) --------------------------------
+ * An MDItem here is a metadata item for the file at a path, answering from
+ * the file itself as NSMetadataItem does: nil for a path that isn't there. */
+typedef const void *MDItemRef;
+
+MDItemRef MDItemCreate(CFAllocatorRef allocator, CFStringRef path)
+{
+    (void)allocator;
+    if (!path) return NULL;
+    return [[NSMetadataItem alloc] initWithURL:[NSURL fileURLWithPath:(NSString *)path]];
+}
+
+CFTypeRef MDItemCopyAttribute(MDItemRef item, CFStringRef name)
+{
+    if (!item || !name) return NULL;
+    return [[(NSMetadataItem *)item valueForAttribute:(NSString *)name] retain];
+}

@@ -18,6 +18,8 @@ import pwd
 import re
 import time
 
+from . import sizes
+
 HISTORY = 60                 # samples kept for the graphs
 TICK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 PAGE = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
@@ -223,11 +225,7 @@ class Sampler:
 
 
 def size_words(n):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if n < 1000 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
-        n /= 1000
-    return ""
+    return sizes.words(n)   # the shared words, "1 byte" included (freemac 1.304)
 
 
 if __name__ == "__main__":

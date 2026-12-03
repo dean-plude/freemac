@@ -583,7 +583,9 @@ id FVolumeResourceValue(NSString *path, NSString *key, BOOL *known)
     }
     if ([key isEqualToString:OBJ(kCFURLVolumeIsLocalKey)])
         return [NSNumber numberWithBool:(s.f_flags & MNT_LOCAL) != 0];
-    if ([key isEqualToString:OBJ(kCFURLVolumeIsRemovableKey)])
+    if ([key isEqualToString:OBJ(kCFURLVolumeIsRemovableKey)] || [key isEqualToString:@"NSURLVolumeIsEjectableKey"])
+        /* a disk this system mounts for the user (a USB stick, a phone) can be
+         * taken out and ejected; its own disks can't (Pearcleaner, 1.304) */
         return [NSNumber numberWithBool:[mount hasPrefix:@"/media/"] || [mount hasPrefix:@"/run/media/"]];
     return nil;
 }

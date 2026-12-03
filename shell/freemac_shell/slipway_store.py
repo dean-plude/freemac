@@ -15,6 +15,8 @@ import tarfile
 import time
 from urllib.parse import urlparse
 
+from . import region
+
 ICON_LIMIT = 2 * 1024 * 1024        # a bigger "icon" is not an icon
 ICONS_KEPT = 64 * 1024 * 1024       # at most this much held while reading
 
@@ -143,7 +145,7 @@ def when_words(when):
         return "today"
     if days < 2:
         return "yesterday"
-    return time.strftime("on %-d %B %Y", time.localtime(when))
+    return "on " + time.strftime(region.date_format(full=True), time.localtime(when))  # the region's order (freemac 1.304)
 
 
 def _desktop(text):

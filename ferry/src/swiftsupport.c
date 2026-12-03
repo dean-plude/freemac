@@ -179,6 +179,16 @@ static bool mac_swift_isOSVersionAtLeast(intptr_t major, intptr_t minor, intptr_
     return mac_swift_isOSVersionAtLeastOrVariant(major, minor, patch, 0, 0, 0);
 }
 
+/* Memory for a coroutine's frame (a property's read or modify accessor),
+ * which a Swift 6.2 compiler asks the runtime for; the type id only lets a
+ * Mac's typed allocator sort it, and the frame is later given back with
+ * free (Pearcleaner, freemac 1.304). */
+static void *mac_swift_coroFrameAlloc(size_t bytes, uint64_t type_id)
+{
+    (void)type_id;
+    return malloc(bytes ? bytes : 1);
+}
+
 const struct ferry_symbol ferry_swift_symbols[] = {
     {"__divti3", __divti3},
     {"__modti3", __modti3},
@@ -226,5 +236,6 @@ const struct ferry_symbol ferry_swift_symbols[] = {
     {"_swift_stdlib_operatingSystemVersion", mac_swift_stdlib_operatingSystemVersion},
     {"$ss042_stdlib_isOSVersionAtLeastOrVariantVersiondE0yBi1_Bw_BwBwBwBwBwtF", mac_swift_isOSVersionAtLeastOrVariant},
     {"$ss26_stdlib_isOSVersionAtLeastyBi1_Bw_BwBwtF", mac_swift_isOSVersionAtLeast},
+    {"swift_coroFrameAlloc", mac_swift_coroFrameAlloc},
     {NULL, NULL},
 };

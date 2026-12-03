@@ -141,7 +141,9 @@ SOLID_LIGHT = {"bar": "rgb(234, 234, 237)", "shelf": "rgb(226, 226, 231)",
 SOLID_DARK = {"bar": "rgb(36, 36, 39)", "shelf": "rgb(48, 48, 52)",
               "edge": "rgba(255, 255, 255, 0.16)", "panel": "rgb(38, 38, 42)"}
 
-PREFS = os.path.expanduser("~/.config/freemac/shell.json")
+# The same file region.py reads, under $XDG_CONFIG_HOME when it is set
+# (freemac 1.304).
+PREFS = _region.SHELL_PREFS
 
 
 def prefs():

@@ -14,6 +14,8 @@ no GTK, so it can be measured on a thread. Original freemac code.
 import os
 import stat
 
+from . import sizes
+
 HOME = os.path.expanduser("~")
 TRASH = os.path.join(HOME, ".local", "share", "Trash")
 DPKG_STATUS = "/var/lib/dpkg/status"
@@ -40,11 +42,9 @@ def human(size):
     """"12.4 GB", "512 MB", "3 KB", "Zero KB", as Finder writes sizes."""
     if size <= 0:
         return "Zero KB"
-    for unit, scale in (("TB", 1e12), ("GB", 1e9), ("MB", 1e6)):
-        if size >= scale:
-            value = size / scale
-            return f"{value:.1f} {unit}" if value < 100 else f"{value:.0f} {unit}"
-    return f"{max(1, round(size / 1e3))} KB"
+    if round(size / 1e3) < 1000:
+        return f"{max(1, round(size / 1e3))} KB"
+    return sizes.short(size, largest="TB", trim=False)   # shared with the installer and Manifest (freemac 1.304)
 
 
 def folder_size(path, seen=None, device=None):

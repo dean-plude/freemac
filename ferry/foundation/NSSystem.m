@@ -648,6 +648,8 @@ static NSBundle *system_framework_bundle(NSString *identifier)
     return [r count] ? r : nil;
 }
 - (NSURL *)bundleURL { return [NSURL fileURLWithPath:_path isDirectory:YES]; }
+/* No App Store here: the receipt path an app would check, which never exists. */
+- (NSURL *)appStoreReceiptURL { return [NSURL fileURLWithPath:[_path stringByAppendingPathComponent:@"Contents/_MASReceipt/receipt"] isDirectory:NO]; }
 - (NSURL *)resourceURL { return [NSURL fileURLWithPath:_resources isDirectory:YES]; }
 - (NSString *)bundleIdentifier { return [_info objectForKey:@"CFBundleIdentifier"]; }
 - (NSDictionary *)infoDictionary { return _info ?: [NSDictionary dictionary]; }

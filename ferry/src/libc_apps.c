@@ -547,6 +547,146 @@ static void terminfo_env_free(char **env)
     free(env);
 }
 
+/* ---- getconf's Mac-only names -----------------------------------------------------
+ * A Mac's getconf knows the per-user temporary and cache folders
+ * (DARWIN_USER_TEMP_DIR, DARWIN_USER_CACHE_DIR), and apps ask for them
+ * through a shell: Pearcleaner runs bash -c "echo $(getconf
+ * DARWIN_USER_CACHE_DIR)" to know where apps leave their caches. This
+ * system's getconf doesn't, so a shell command that asks for one gets a
+ * folder at the front of its PATH where a small getconf answers those
+ * names as Ferry's confstr does (libc_audacity.c) and hands every other
+ * to the real one; one that runs getconf itself for one runs that script
+ * (freemac 1.304). */
+static const char getconf_script[] =
+    "#!/bin/sh\n"
+    "# Written by Ferry: the Mac's per-user folder names, which this system's\n"
+    "# getconf doesn't know; every other name goes to the real getconf.\n"
+    "slash() { case \"$1\" in */) echo \"$1\" ;; *) echo \"$1/\" ;; esac; }\n"
+    "case \"$1\" in\n"
+    "DARWIN_USER_DIR|DARWIN_USER_TEMP_DIR) slash \"${TMPDIR:-/tmp}\" ;;\n"
+    "DARWIN_USER_CACHE_DIR)\n"
+    "    if [ -n \"$XDG_CACHE_HOME\" ]; then slash \"$XDG_CACHE_HOME\"; else slash \"${HOME:-/tmp}/.cache\"; fi ;;\n"
+    "*) for g in /usr/bin/getconf /bin/getconf; do [ -x \"$g\" ] && exec \"$g\" \"$@\"; done\n"
+    "   echo \"getconf: not found\" >&2; exit 127 ;;\n"
+    "esac\n";
+
+/* The folder holding the script, written when missing or changed; NULL
+ * when there is nowhere to write it. */
+static const char *getconf_dir(void)
+{
+    static char dir[PATH_MAX];
+    const char *cache = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+    char base[PATH_MAX];
+    if (cache && *cache)
+        snprintf(base, sizeof base, "%s/ferry", cache);
+    else if (home && *home) {
+        snprintf(base, sizeof base, "%s/.cache", home);
+        mkdir(base, 0755);
+        snprintf(base, sizeof base, "%s/.cache/ferry", home);
+    } else
+        return NULL;
+    mkdir(base, 0755);
+    snprintf(dir, sizeof dir, "%s/macbin", base);
+    mkdir(dir, 0755);
+    char file[PATH_MAX + 16];
+    snprintf(file, sizeof file, "%s/getconf", dir);
+    char now[sizeof getconf_script + 1];
+    int fd = open(file, O_RDONLY | O_CLOEXEC);
+    ssize_t r = fd >= 0 ? read(fd, now, sizeof now) : -1;
+    if (fd >= 0)
+        close(fd);
+    if (r == (ssize_t)strlen(getconf_script) && !memcmp(now, getconf_script, (size_t)r) && access(file, X_OK) == 0)
+        return dir;
+    char tmp[PATH_MAX + 32];
+    snprintf(tmp, sizeof tmp, "%s.%d", file, (int)getpid());
+    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755);
+    if (fd < 0)
+        return NULL;
+    size_t len = strlen(getconf_script);
+    int ok = write(fd, getconf_script, len) == (ssize_t)len;
+    close(fd);
+    if (!ok || rename(tmp, file) != 0) {
+        unlink(tmp);
+        return NULL;
+    }
+    return dir;
+}
+
+static int asks_darwin_getconf(char *const argv[])
+{
+    for (int i = 0; argv && argv[i]; i++)
+        if (strstr(argv[i], "getconf") && strstr(argv[i], "DARWIN_USER_"))
+            return 1;
+    return 0;
+}
+
+/* The environment with the script's folder first on PATH, for a command
+ * that asks getconf for a Mac-only name; the caller's to free with
+ * getconf_env_free, NULL when nothing changed. */
+static char **getconf_env(char *const argv[], char *const envp[])
+{
+    if (!envp || !asks_darwin_getconf(argv))
+        return NULL;
+    const char *dir = getconf_dir();
+    if (!dir)
+        return NULL;
+    int n = 0, at = -1;
+    for (; envp[n]; n++)
+        if (!strncmp(envp[n], "PATH=", 5))
+            at = n;
+    const char *old = at >= 0 ? envp[at] + 5 : "/usr/local/bin:/usr/bin:/bin";
+    char **env = calloc((size_t)n + 2, sizeof *env);
+    char *value = malloc(strlen(dir) + strlen(old) + 8);
+    if (!env || !value) {
+        free(env);
+        free(value);
+        return NULL;
+    }
+    sprintf(value, "PATH=%s:%s", dir, old);
+    for (int i = 0; i < n; i++)
+        env[i] = i == at ? value : envp[i];
+    if (at < 0)
+        env[n] = value;
+    return env;
+}
+
+static void getconf_env_free(char **env)
+{
+    if (!env)
+        return;
+    for (int i = 0; env[i]; i++)
+        if (!strncmp(env[i], "PATH=", 5)) {
+            free(env[i]);
+            break;
+        }
+    free(env);
+}
+
+/* getconf run directly for a Mac-only name: the script in its place, as
+ * "/bin/sh SCRIPT NAME..."; the caller's to free, NULL otherwise. */
+static char **getconf_argv(const char *path, char *const argv[], char *script, size_t size)
+{
+    const char *base = path ? strrchr(path, '/') : NULL;
+    base = base ? base + 1 : path;
+    if (!base || strcmp(base, "getconf") || !argv || !argv[0] || !argv[1] || strncmp(argv[1], "DARWIN_USER_", 12))
+        return NULL;
+    const char *dir = getconf_dir();
+    if (!dir)
+        return NULL;
+    snprintf(script, size, "%s/getconf", dir);
+    int argc = 0;
+    while (argv[argc])
+        argc++;
+    char **av = calloc((size_t)argc + 2, sizeof *av);
+    if (!av)
+        return NULL;
+    av[0] = "/bin/sh";
+    av[1] = script;
+    for (int i = 1; i < argc; i++)
+        av[i + 1] = argv[i];
+    return av;
+}
+
 static int mac_execve(const char *path, char *const argv[], char *const envp[]);
 
 /* POSIX_SPAWN_SETEXEC, an Apple extension: posix_spawn replaces this
@@ -725,15 +865,21 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
         flags |= POSIX_SPAWN_SETSID;
     posix_spawnattr_setflags(&attr, flags);
     if (rc == 0) {
-        char **wrapped = mac_argv ? NULL : wrapper_argv(path, argv);
-        char **tar = mac_argv || wrapped ? NULL : mac_tar_argv(path, argv);
-        char *const *av = mac_argv ? mac_argv : wrapped ? wrapped : tar ? tar : argv;
+        char script[PATH_MAX + 16];
+        char **gc = mac_argv ? NULL : getconf_argv(path, argv, script, sizeof script);
+        char **wrapped = mac_argv || gc ? NULL : wrapper_argv(path, argv);
+        char **tar = mac_argv || gc || wrapped ? NULL : mac_tar_argv(path, argv);
+        char *const *av = mac_argv ? mac_argv : gc ? gc : wrapped ? wrapped : tar ? tar : argv;
         fflush(NULL); /* what the program printed but hasn't written yet isn't the child's */
         char **fixed = mac_argv ? NULL : terminfo_env(envp);
-        char *const *ev = fixed ? fixed : envp;
-        rc = search ? posix_spawnp(pid, exe, &fa, &attr, av, ev) : posix_spawn(pid, exe, &fa, &attr, av, ev);
+        char **gcenv = mac_argv ? NULL : getconf_env(argv, fixed ? fixed : envp);
+        char *const *ev = gcenv ? gcenv : fixed ? fixed : envp;
+        const char *run = gc ? "/bin/sh" : exe;
+        rc = search && !gc ? posix_spawnp(pid, run, &fa, &attr, av, ev) : posix_spawn(pid, run, &fa, &attr, av, ev);
+        getconf_env_free(gcenv);
         terminfo_env_free(fixed);
         wrapper_argv_free(wrapped);
+        free(gc);
         free(tar);
     }
     posix_spawn_file_actions_destroy(&fa);
@@ -870,12 +1016,18 @@ static int mac_execve(const char *path, char *const argv[], char *const envp[])
         return -1;
     }
     char **fixed = terminfo_env(envp);
-    char **wrapped = wrapper_argv(path, argv);
-    char **tar = wrapped ? NULL : mac_tar_argv(path, argv);
-    int rc = execve(path, wrapped ? wrapped : tar ? tar : argv, fixed ? fixed : envp);
+    char **gcenv = getconf_env(argv, fixed ? fixed : envp);
+    char script[PATH_MAX + 16];
+    char **gc = getconf_argv(path, argv, script, sizeof script);
+    char **wrapped = gc ? NULL : wrapper_argv(path, argv);
+    char **tar = gc || wrapped ? NULL : mac_tar_argv(path, argv);
+    int rc = execve(gc ? "/bin/sh" : path, gc ? gc : wrapped ? wrapped : tar ? tar : argv,
+                    gcenv ? gcenv : fixed ? fixed : envp);
     int e = errno;
+    getconf_env_free(gcenv);
     terminfo_env_free(fixed);
     wrapper_argv_free(wrapped);
+    free(gc);
     free(tar);
     errno = e;
     return rc;

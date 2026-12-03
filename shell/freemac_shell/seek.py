@@ -44,9 +44,12 @@ def calculate(text):
         return None
     if not any(ch.isdigit() for ch in text) or not any(ch in "+-*/%" for ch in text):
         return None
+    # A long chain of operators (1+1+1… thousands long) is too deep for
+    # Python to parse or add up: it's no sum to answer, and Seek searches
+    # for it as for any other text (freemac 1.304).
     try:
         tree = ast.parse(text, mode="eval")
-    except SyntaxError:
+    except (SyntaxError, RecursionError, MemoryError):
         return None
 
     def ev(node):
@@ -71,7 +74,7 @@ def calculate(text):
 
     try:
         value = ev(tree)
-    except (ValueError, ZeroDivisionError, OverflowError):
+    except (ValueError, ZeroDivisionError, OverflowError, RecursionError):
         return None
     if isinstance(value, float) and value.is_integer():
         value = int(value)

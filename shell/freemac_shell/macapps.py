@@ -679,6 +679,11 @@ _REASONS = (
      "It has no program inside it."),
 )
 
+# Reasons Ferry gives as warnings while the program carries on (a processor
+# that lacks SSSE3, a library a part of the program would use): a later line
+# that says why it stopped outranks them (freemac 1.304).
+_WARNINGS = (_REASONS[2][0], _REASONS[3][0])
+
 
 def why_not(line):
     """The notice's text for an app Ferry couldn't run, from the last thing
@@ -725,8 +730,12 @@ def reason_line(path):
     """The line of the log that says why Ferry stopped: the last one that
     names a reason it knows (a crash report's registers and stack come after
     its first line, and Ferry's notes on what it did aren't reasons), or else
-    the last line."""
+    the last line. A reason that stopped the program comes before a warning
+    Ferry gave earlier and went on from (freemac 1.304)."""
     lines = [line.strip() for line in _tail_lines(path)]
+    for line in reversed(lines):
+        if any(pattern.search(line) for pattern, _words in _REASONS if pattern not in _WARNINGS):
+            return line
     for line in reversed(lines):
         if any(pattern.search(line) for pattern, _words in _REASONS):
             return line

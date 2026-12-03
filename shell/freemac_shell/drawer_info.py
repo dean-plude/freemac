@@ -57,7 +57,8 @@ def nice_size(size):
 def stamp_text(stamp):
     if not stamp:
         return "Not known"
-    return time.strftime(f"%A, %-d %B %Y at {region.time_format()}", time.localtime(stamp))
+    # The date in the region's order (freemac 1.304).
+    return time.strftime(f"{region.long_date_format(year=True)} at {region.time_format()}", time.localtime(stamp))
 
 
 def folder_total(path, stop):
@@ -227,7 +228,8 @@ class InfoWindow(Gtk.Window):
             threading.Thread(target=self._add_up, args=(path, is_bundle, self.stop), daemon=True).start()
         else:
             size = info.get_size()
-            self.size_value.set_text(f"{size:,} bytes" if size < 1000 else f"{nice_size(size)} ({size:,} bytes)")
+            # "1 byte", never "1 bytes" (freemac 1.304).
+            self.size_value.set_text(nice_size(size) if size < 1000 else f"{nice_size(size)} ({size:,} bytes)")
             self.size_line.set_text(nice_size(size))
         rows.append(("Size", self.size_value))
         if is_alias:
@@ -442,11 +444,10 @@ class InfoWindow(Gtk.Window):
         def show():
             total, items = result
             if is_bundle:
-                text = nice_size(total) if total >= 1000 else f"{total:,} bytes"
+                text = nice_size(total)
             else:
                 count = f"{items:,} item" + ("" if items == 1 else "s")
-                text = ("Empty" if not items else f"{nice_size(total)} for {count}" if total >= 1000
-                        else f"{total:,} bytes for {count}")
+                text = "Empty" if not items else f"{nice_size(total)} for {count}"
             if not stop.is_set():
                 self.size_value.set_text(text)
                 self.size_line.set_text(text)

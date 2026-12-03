@@ -11,14 +11,77 @@ import AppKit
 public struct GroupBox<Label: View, Content: View>: View, _PrimitiveView {
     public typealias Body = Never
     var title: String? = nil
+    var _label: AnyView? = nil
     let content: Content
     func _resolve(_ cx: ResolveContext) -> RNode {
+        // a style of the app's own draws the box (freemac 1.304)
+        if let custom = cx.environment[_CustomGroupBoxStyleKey.self] {
+            let label = _label ?? title.map { AnyView(Text(verbatim: $0)) } ?? AnyView(EmptyView())
+            return cx.child("style").resolve(custom(GroupBoxStyleConfiguration(label: .init(view: label),
+                                                                               content: .init(view: AnyView(content)))))
+        }
+        if let _label {
+            let box = RNode(.background(Color(white: 0, opacity: 0.05)), children: [
+                RNode(.padding(NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)), children: [cx.resolve(content, at: 0)]),
+            ])
+            return RNode(.stack(.vertical, 4, alignment: -1), children: [cx.resolve(_label, at: 1), box])
+        }
         let box = RNode(.background(Color(white: 0, opacity: 0.05)), children: [
             RNode(.padding(NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)), children: [cx.resolve(content, at: 0)]),
         ])
         guard let title else { return box }
         return RNode(.stack(.vertical, 4, alignment: -1), children: [cx.resolve(Text(title), at: 1), box])
     }
+}
+
+extension GroupBox {
+    /// A box with a label of any views (freemac 1.304).
+    public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
+        _label = AnyView(label())
+        self.content = content()
+    }
+    public init(label: Label, @ViewBuilder content: () -> Content) {
+        _label = AnyView(label)
+        self.content = content()
+    }
+}
+
+/// A style that draws a group box from its label and content (freemac 1.304).
+public protocol GroupBoxStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = GroupBoxStyleConfiguration
+}
+
+/// What a group box style is given.
+public struct GroupBoxStyleConfiguration {
+    public struct Label: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public struct Content: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public let label: Label
+    public let content: Content
+}
+
+struct _CustomGroupBoxStyleKey: EnvironmentKey {
+    static var defaultValue: ((GroupBoxStyleConfiguration) -> AnyView)? { nil }
+}
+
+/// The box Ferry draws.
+public struct DefaultGroupBoxStyle: GroupBoxStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        GroupBox(content: { configuration.content }, label: { configuration.label })
+    }
+}
+extension GroupBoxStyle where Self == DefaultGroupBoxStyle {
+    @_alwaysEmitIntoClient public static var automatic: DefaultGroupBoxStyle { DefaultGroupBoxStyle() }
 }
 
 extension GroupBox where Label == EmptyView {

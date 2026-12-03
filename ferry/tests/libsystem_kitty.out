@@ -9,4 +9,7 @@ xpc date: 1234567890123, current after 2020: yes
 login ran the program: yes, environment kept: yes
 another user refused: yes
 terminfo entry found by letter: yes
+cache folder through a shell: yes
+temporary folder from getconf itself: yes
+other names from the real getconf: yes
 exit=0
