@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.313 "Second chance" (done)
+
+When an app quits unexpectedly, freemac says so, as a Mac does, keeps a report of what happened and offers to open the app again.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | systemd-coredump records every crash with each thread's stack in the journal (core files kept up to 1 GB, 1 GB in all); the journal is kept on disk so each person can read the entries for their own programs | build (desktop.list, coredump.conf.d, journald.conf.d) | done |
+| 2 | freemac-agents follows those entries (journalctl --follow, no polling) and saves each crash of the person's own as a text report in ~/.local/share/freemac/crash-reports, newest 50 kept; a Mac app is found from Ferry's command line, even with spaces in its path, and what Ferry last said goes into its report | crash_reports.py, agents.py | done |
+| 3 | For an app with windows, the "quit unexpectedly" window: the app's icon and name, Reopen (the default), Ignore and Report… (the whole report, to read or copy; nothing is sent anywhere). Background programs only get the report; a second crash of the same app within 30 seconds gets no second window; a Mac app that stops while it opens keeps Ferry's own notice instead | crash_dialog.py, freemac-crash-reporter, macapps.py | done |
+| 4 | Every release's boot test crashes a program on purpose and must find its report within two minutes | smoke-test.py | done |
+| 5 | Tests (journal entries, Mac apps with spaces in their paths, Ferry's words, someone else's crash, opening, saving and pruning, one window per app), README, architecture notes | Tests, Docs | done |
+
 ## 1.312 "Trusted" (done)
 
 A browser to trust with a bank and a social site every day, and a computer that starts with Secure Boot left on, as new PCs come. Disk encryption was already there (1.141).

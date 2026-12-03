@@ -7,7 +7,8 @@ can't be given back: the idle timers and keep-awake service (freemac-lock
 --watch), Logbook's tracker (freemac-logbook --track), the Applications
 folder watcher (freemac-mac-app watch) and the daily look for updates
 (freemac-harbor --check): 54 MB for the four in a 4 GB test PC. Since
-freemac 1.298 they share one process.
+freemac 1.298 they share one process. The crash reporter's watch (1.313)
+runs here too.
 
 Each of those commands still works, and runs this: the first one started
 takes a lock and runs every job, and the others, finding the lock taken,
@@ -78,9 +79,10 @@ def _in_thread(name, work):
 
 def _start_jobs():
     """Start every job; the stop functions of those on the main loop."""
-    from . import harbor, latch, logbook, macapps
+    from . import crash_reports, harbor, latch, logbook, macapps
     stops = []
-    for name, start in (("latch", latch.start_watch), ("logbook", logbook.start_track)):
+    for name, start in (("latch", latch.start_watch), ("logbook", logbook.start_track),
+                        ("crash reports", crash_reports.start_watch)):
         try:
             stop = start()
         except Exception as error:

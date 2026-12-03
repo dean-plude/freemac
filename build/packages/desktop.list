@@ -202,3 +202,7 @@ python3-pil
 # Live Text in Frame: Tesseract finds the words in a picture or a PDF page
 # (tesseract-ocr brings its English data, tesseract-ocr-eng).
 tesseract-ocr
+# Crash reports: systemd-coredump writes an entry with the stack of each
+# thread to the journal when a program crashes, which freemac-agents turns
+# into a saved report and the "quit unexpectedly" window (freemac 1.313).
+systemd-coredump

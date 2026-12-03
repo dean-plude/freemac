@@ -37,6 +37,7 @@ only ship alongside, which is fine for any free licence).
 | GRUB 2 | BIOS and UEFI boot loader on the ISO | GPL-3.0-or-later |
 | shim (shim-signed), GRUB signed for Secure Boot (grub-efi-amd64-signed), mokutil | Starting with Secure Boot on: shim, signed with Microsoft's UEFI CA, starts the base's signed GRUB, which starts its signed kernel; on the ISO's EFI image and, through Keel's grub-install, on installed disks (1.312) | BSD-2-Clause (shim), GPL-3.0-or-later (GRUB), GPL-3.0-or-later (mokutil); separate programs |
 | Firefox (Mozilla's APT repository on Ubuntu-based images; firefox-esr on Debian) | The everyday web browser and the default for links (1.312); Web (Epiphany) stays for websites in the Dock and the Keychain's web logins | MPL-2.0 (separate program) |
+| systemd-coredump | Records each crash, with every thread's stack, in the journal; freemac's crash reports come from those entries (1.313) | LGPL-2.1-or-later (separate program) |
 | squashfs-tools, xorriso | Image creation (build time only) | GPL-2.0-or-later / GPL-3.0-or-later |
 | Wayfire | Wayland compositor we extend into Strata | MIT |
 | seatd | Seat and device access for the compositor | MIT |
@@ -890,6 +891,36 @@ Because `wayfire.ini` and `wf-shell.ini` are copied from `/etc/skel` only
 when an account is made, `freemac-config-upgrade` runs at each login and adds
 every setting the shipped file has that the person's lacks, at the end of its
 section. Anything already there, even turned off, is left alone.
+
+## Crash reports (1.313)
+
+systemd-coredump (installed from 1.313) writes a journal entry, message id
+fc2e22bc6ee647b6b90729ab34a250b1, for every program the kernel stops with a
+crash signal, with the stack of each of its threads. The journal is kept on
+disk (journald.conf.d/freemac.conf), so each person has a journal file of
+their own and can read the entries for their own programs; core files are
+kept up to 1 GB each and 1 GB in all (coredump.conf.d/freemac.conf).
+
+freemac-agents runs crash_reports.start_watch with its other jobs: a
+`journalctl --follow --output=json` child for that message id, read line by
+line on the main loop, so nothing is polled. An entry whose COREDUMP_UID is
+not the person's is skipped. A Mac app shows up as Ferry with the app's path
+on its command line; the journal joins the words with spaces unquoted, so
+every place a path could start is tried (the working directory, which
+freemac-mac-app sets to the app's Contents/MacOS, first). Ferry catches no
+signals unless FERRY_CRASH_REPORT is set, and an Objective-C exception
+nothing caught ends in abort(), so both reach systemd-coredump; the last
+lines of Ferry's log for the app go into its report. Other programs are
+matched to the app entry whose Exec runs them (for Python apps, the script).
+
+Each report is a text file in ~/.local/share/freemac/crash-reports (the
+facts, a Report-Data line for the window, a blank line, the stack), newest
+50 kept. For an app with windows freemac-crash-reporter (crash_dialog.py)
+shows the alert with Reopen, Ignore and Report…; background programs get
+only the report. The same app gets one window per 30 seconds, and a Mac
+app that stops within 4 seconds of opening (freemac-mac-app leaves a
+.opened file beside its log) keeps freemac-mac-app's own notice instead.
+Nothing is sent anywhere.
 
 ## Secure Boot (1.312)
 
