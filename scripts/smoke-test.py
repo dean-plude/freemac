@@ -7,9 +7,14 @@ With --secure-boot it starts on UEFI firmware with Secure Boot on and
 Microsoft's keys enrolled, as a new PC comes, and also checks that the
 running system says Secure Boot is on.
 
+Then a program is crashed on purpose (a shell that sends itself SIGSEGV),
+and the crash reporter must save a report of it within two minutes: that
+checks systemd-coredump, the journal entry the person can read, and
+freemac-agents' watch, together (freemac 1.313).
+
     scripts/smoke-test.py ISO [--uefi | --secure-boot] [--timeout SECONDS]
 
-Exits 0 when all three are running, 1 otherwise. Uses KVM when it can.
+Exits 0 when all three are running and the crash was reported, 1 otherwise. Uses KVM when it can.
 """
 import os
 import socket
@@ -99,9 +104,37 @@ def check(sock, limit, secure=False):
         sys.stdout.flush()
         text = seen.decode("utf-8", "replace")
         if all(f"UP-{p}\r" in text or f"UP-{p}\n" in text for p in want):
-            print(f"\nsmoke test passed in {time.time() - start:.0f} s")
-            return 0
+            print(f"\ndesktop running after {time.time() - start:.0f} s")
+            return crash_check(s, seen)
     print(f"\nsmoke test failed: the desktop wasn't running after {limit} s")
+    return 1
+
+
+def crash_check(s, seen, limit=120):
+    """Crash a shell and wait for freemac's crash report of it."""
+    start = time.time()
+    asked = 0.0
+    ask = (b"\r\nsh -c 'kill -SEGV $$'; sleep 5; "
+           b"ls ~/.local/share/freemac/crash-reports/ 2>/dev/null | grep -q '^sh_' && echo REPORTED-\"crash\"; "
+           b"echo CRASHED\r\n")
+    while time.time() - start < limit:
+        if time.time() - asked > 20:
+            s.sendall(ask)
+            asked = time.time()
+        try:
+            chunk = s.recv(65536)
+        except socket.timeout:
+            continue
+        if not chunk:
+            break
+        seen += chunk
+        sys.stdout.write(chunk.decode("utf-8", "replace"))
+        sys.stdout.flush()
+        text = seen.decode("utf-8", "replace")
+        if "REPORTED-crash\r" in text or "REPORTED-crash\n" in text:
+            print(f"\nsmoke test passed: the crash was reported in {time.time() - start:.0f} s")
+            return 0
+    print(f"\nsmoke test failed: no crash report after {limit} s")
     return 1
 
 

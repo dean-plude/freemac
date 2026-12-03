@@ -645,6 +645,13 @@ def open_app(path, files=()):
     # What it says goes to a log file rather than a pipe: an app that keeps
     # running and keeps writing would otherwise fill the pipe and freeze.
     log = log_path(name)
+    # When it was opened, for the crash reporter: an app that stops in its
+    # first seconds gets this function's own notice instead (freemac 1.313).
+    try:
+        with open(log[:-len(".log")] + ".opened", "w") as f:
+            f.write(path + "\n")
+    except OSError:
+        pass
     with open(log, "wb") as sink:
         child = subprocess.Popen(["ferry", program] + files, stdout=sink, stderr=subprocess.STDOUT,
                                  start_new_session=True, cwd=os.path.dirname(program))
