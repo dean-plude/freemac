@@ -857,9 +857,9 @@ extension Toggle where Label == Text {
     }
 }
 
-extension Toggle {
+extension Toggle where Label == ToggleStyleConfiguration.Label {
     /// A toggle as a style draws it from its configuration.
-    public init(_ configuration: ToggleStyleConfiguration) where Label == ToggleStyleConfiguration.Label {
+    public init(_ configuration: ToggleStyleConfiguration) {
         self.init(isOn: configuration.$isOn) { configuration.label }
     }
 }
@@ -1272,14 +1272,23 @@ func _formNode(_ content: any View, _ cx: ResolveContext) -> RNode {
 /// Views under a header, and over a footer, in a list or a form. As on a
 /// Mac its parts need not be views; it is a view when they are.
 public struct Section<Parent, Content, Footer> {
-    let header: Parent?
+    // Stored in the order, and with the sizes, of the section an app's
+    // inlined inits put together field by field and check by size: a
+    // header, the content, a footer and, from macOS 14, the binding that
+    // says whether it is expanded (UTM's new-machine wizard, freemac 1.309).
+    // An empty header or footer is an EmptyView, as in those inits.
+    let _header: Parent
     let content: Content
-    let footer: Footer?
-    init(_header header: Parent?, content: Content, footer: Footer?) {
-        self.header = header
+    let _footer: Footer
+    let isExpanded: Binding<Bool>?
+    init(_header header: Parent, content: Content, footer: Footer, isExpanded: Binding<Bool>? = nil) {
+        self._header = header
         self.content = content
-        self.footer = footer
+        self._footer = footer
+        self.isExpanded = isExpanded
     }
+    var header: Parent? { _header is EmptyView ? nil : _header }
+    var footer: Footer? { _footer is EmptyView ? nil : _footer }
 }
 
 extension Section: View where Parent: View, Content: View, Footer: View {
@@ -1309,20 +1318,20 @@ extension Section: _PrimitiveView where Parent: View, Content: View, Footer: Vie
 
 extension Section where Parent == Text, Content: View, Footer == EmptyView {
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
-        self.init(_header: Text(titleKey), content: content(), footer: nil)
+        self.init(_header: Text(titleKey), content: content(), footer: EmptyView())
     }
     @_disfavoredOverload
     public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
-        self.init(_header: Text(title), content: content(), footer: nil)
+        self.init(_header: Text(title), content: content(), footer: EmptyView())
     }
 }
 
 extension Section where Parent: View, Content: View, Footer == EmptyView {
     public init(header: Parent, @ViewBuilder content: () -> Content) {
-        self.init(_header: header, content: content(), footer: nil)
+        self.init(_header: header, content: content(), footer: EmptyView())
     }
     public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) {
-        self.init(_header: header(), content: content(), footer: nil)
+        self.init(_header: header(), content: content(), footer: EmptyView())
     }
 }
 
@@ -1337,16 +1346,16 @@ extension Section where Parent: View, Content: View, Footer: View {
 
 extension Section where Parent == EmptyView, Content: View, Footer == EmptyView {
     public init(@ViewBuilder content: () -> Content) {
-        self.init(_header: nil, content: content(), footer: nil)
+        self.init(_header: EmptyView(), content: content(), footer: EmptyView())
     }
 }
 
 extension Section where Parent == EmptyView, Content: View, Footer: View {
     public init(footer: Footer, @ViewBuilder content: () -> Content) {
-        self.init(_header: nil, content: content(), footer: footer)
+        self.init(_header: EmptyView(), content: content(), footer: footer)
     }
     public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
-        self.init(_header: nil, content: content(), footer: footer())
+        self.init(_header: EmptyView(), content: content(), footer: footer())
     }
 }
 

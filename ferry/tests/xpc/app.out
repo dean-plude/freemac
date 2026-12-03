@@ -2,6 +2,8 @@ reply: HELLO HELLO HELLO, from another process: yes
 answered: yes
 dictionary back: movie, sum 6
 synchronous: NOW NOW
+the service wrote 16 bytes
+read from the pipe: through the pipe
 error: 4097
 interrupted: yes
 after it quit: AGAIN

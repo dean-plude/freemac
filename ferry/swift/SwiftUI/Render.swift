@@ -386,7 +386,9 @@ final class HostCore {
             f.textColor = n.foreground?.nsColor ?? NSColor.labelColor
             // a text wraps to the width it is given, as on a Mac (freemac 1.283)
             let lines = n.lineLimit ?? 0
-            if f.lineBreakMode != .byWordWrapping { f.lineBreakMode = .byWordWrapping }
+            // one line ends in an ellipsis when it is cut short (freemac 1.309)
+            let mode: NSLineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
+            if f.lineBreakMode != mode { f.lineBreakMode = mode }
             if f.maximumNumberOfLines != lines { f.maximumNumberOfLines = lines }
             made = f
         case .button(let title, let action):

@@ -13,6 +13,13 @@ public protocol ReferenceConvertible: _ObjectiveCBridgeable, CustomStringConvert
     associatedtype ReferenceType: NSObject, NSCopying
 }
 
+// Foundation's other value types that bridge are reference-convertible too, as
+// on a Mac (a SwiftUI string's "\(url, formatter:)", freemac 1.309).
+extension URL: ReferenceConvertible { public typealias ReferenceType = NSURL }
+extension Date: ReferenceConvertible { public typealias ReferenceType = NSDate }
+extension UUID: ReferenceConvertible { public typealias ReferenceType = NSUUID }
+extension Data: ReferenceConvertible { public typealias ReferenceType = NSData }
+
 // ---- CharacterSet
 
 public struct CharacterSet: ReferenceConvertible, SetAlgebra, @unchecked Sendable {

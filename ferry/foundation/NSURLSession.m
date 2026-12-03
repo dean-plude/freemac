@@ -2327,6 +2327,8 @@ static void run_on(id opqueue, dispatch_queue_t queue, void (^block)(void))
     NSTimeInterval _requestTimeout, _resourceTimeout;
     NSURLRequestNetworkServiceType _serviceType;
     BOOL _cellular, _waits, _pipelining, _cookies, _launch, _discretionary;
+    /* what a Mac lets a session use: networks that cost, or that save data (UTM, freemac 1.309) */
+    BOOL _expensive, _constrained, _extendedIdle, _dnssec;
     NSInteger _perHost;
     NSDictionary *_headers, *_proxy;
     NSHTTPCookieAcceptPolicy _acceptPolicy;
@@ -2361,7 +2363,7 @@ static void run_on(id opqueue, dispatch_queue_t queue, void (^block)(void))
 {
     _requestTimeout = 60;
     _resourceTimeout = 7 * 24 * 3600;
-    _cellular = _cookies = YES;
+    _cellular = _cookies = _expensive = _constrained = YES;
     _perHost = 6;
     _acceptPolicy = NSHTTPCookieAcceptPolicyOnlyFromMainDocumentDomain;
     return self;
@@ -2393,6 +2395,10 @@ static void run_on(id opqueue, dispatch_queue_t queue, void (^block)(void))
     c->_cookies = _cookies;
     c->_launch = _launch;
     c->_discretionary = _discretionary;
+    c->_expensive = _expensive;
+    c->_constrained = _constrained;
+    c->_extendedIdle = _extendedIdle;
+    c->_dnssec = _dnssec;
     c->_perHost = _perHost;
     c->_headers = [_headers copy];
     c->_proxy = [_proxy copy];
@@ -2481,6 +2487,16 @@ static void run_on(id opqueue, dispatch_queue_t queue, void (^block)(void))
 - (void)setSessionSendsLaunchEvents:(BOOL)b { _launch = b; }
 - (BOOL)isDiscretionary { return _discretionary; }
 - (void)setDiscretionary:(BOOL)b { _discretionary = b; }
+/* A PC's network is neither metered nor in Low Data Mode as far as Ferry
+ * can tell, so these are kept and asked back, and every network is used. */
+- (BOOL)allowsExpensiveNetworkAccess { return _expensive; }
+- (void)setAllowsExpensiveNetworkAccess:(BOOL)b { _expensive = b; }
+- (BOOL)allowsConstrainedNetworkAccess { return _constrained; }
+- (void)setAllowsConstrainedNetworkAccess:(BOOL)b { _constrained = b; }
+- (BOOL)shouldUseExtendedBackgroundIdleMode { return _extendedIdle; }
+- (void)setShouldUseExtendedBackgroundIdleMode:(BOOL)b { _extendedIdle = b; }
+- (BOOL)requiresDNSSECValidation { return _dnssec; }
+- (void)setRequiresDNSSECValidation:(BOOL)b { _dnssec = b; }
 @end
 
 /* ---- NSURLSession and its tasks --------------------------------------------------------- */

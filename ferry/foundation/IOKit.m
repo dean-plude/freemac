@@ -864,7 +864,20 @@ CFDictionaryRef IOPSCopyExternalPowerAdapterDetails(void) { return NULL; }
 
 void *IOHIDEventSystemClientCreate(CFAllocatorRef allocator) { return NULL; }
 int IOHIDEventSystemClientSetMatching(void *client, CFDictionaryRef matching) { return 0; }
-CFArrayRef IOHIDEventSystemClientCopyServices(void *client) { return NULL; }
+/* UTM (freemac 1.309) asks for a simple client at start to find the
+ * keyboards and set how their Caps Lock answers: the client is a real
+ * object, and it has no keyboards, so there is nothing to set. */
+void *IOHIDEventSystemClientCreateSimpleClient(CFAllocatorRef allocator)
+{
+    return (void *)CFDictionaryCreateMutable(allocator, 0, &kCFTypeDictionaryKeyCallBacks,
+                                             &kCFTypeDictionaryValueCallBacks);
+}
+CFArrayRef IOHIDEventSystemClientCopyServices(void *client)
+{
+    return client ? CFArrayCreate(kCFAllocatorDefault, NULL, 0, &kCFTypeArrayCallBacks) : NULL;
+}
+Boolean IOHIDServiceClientConformsTo(void *service, uint32_t usagePage, uint32_t usage) { return false; }
+Boolean IOHIDServiceClientSetProperty(void *service, CFStringRef key, CFTypeRef property) { return false; }
 CFTypeRef IOHIDServiceClientCopyProperty(void *service, CFStringRef key) { return NULL; }
 void *IOHIDServiceClientCopyEvent(void *service, int64_t type, int32_t options, int64_t timestamp) { return NULL; }
 double IOHIDEventGetFloatValue(void *event, int32_t field) { return 0; }

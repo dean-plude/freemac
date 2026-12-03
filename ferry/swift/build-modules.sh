@@ -182,4 +182,10 @@ if [ -d "$here/AppIntents" ]; then
     module AppIntents "-lswiftCore -lswiftFoundation -lswift_Concurrency -framework Foundation" "$here"/AppIntents/*.swift
     modflags=
 fi
+# TipKit (freemac 1.309, UTM): an app's tips, for macOS 14's SDK
+if [ -d "$here/TipKit" ] && [ -f "$dest/libswiftSwiftUI.dylib" ]; then
+    modflags="-target x86_64-apple-macosx14.0"
+    module TipKit "-lswiftCore -lswiftFoundation -lswiftSwiftUI -lswift_Concurrency -framework Foundation" "$here"/TipKit/*.swift
+    modflags=
+fi
 echo "build-modules: done; Ferry's Swift modules are in $res/macosx"

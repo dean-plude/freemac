@@ -666,6 +666,11 @@ public struct CommandGroup<Content: View>: Commands {
 
 public struct SidebarCommands: Commands { public typealias Body = Never; public init() {} }
 public struct ToolbarCommands: Commands { public typealias Body = Never; public init() {} }
+/// The standard Edit menu's text commands (UTM); a Ferry window's Edit menu
+/// already has them.
+public struct TextEditingCommands: Commands { public typealias Body = Never; public init() {} }
+/// The standard Format menu's text commands; Ferry shows its own.
+public struct TextFormattingCommands: Commands { public typealias Body = Never; public init() {} }
 
 func commandMenus(_ c: any Commands) -> [(String, () -> any View)] {
     if let t = c as? _TupleCommands { return t.items.flatMap { commandMenus($0) } }
@@ -840,6 +845,10 @@ extension App {
                                     cx: ResolveContext(host: core, path: "app", environment: EnvironmentValues()))
         appPropertiesCore = core
         core.onInvalidate = { for f in appStateFollowers { f() } }
+        // FERRY_SWIFTUI_TYPES=1: the app's scene type, as Ferry reads it
+        if getenv("FERRY_SWIFTUI_TYPES") != nil {
+            fputs("ferry: the app's scenes: \(String(reflecting: Body.self))\n", stderr)
+        }
         let scenes = specs(app.body)
         // A menu bar item's views are made with the app's body, once, as on
         // a Mac; its menu is filled again from a body run afresh, so that

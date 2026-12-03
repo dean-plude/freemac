@@ -179,7 +179,7 @@ extension View {
                            actions: actions, message: { EmptyView() })
     }
 
-    // ---- menus, popovers, toolbars, search: taken, not shown yet
+    // ---- menus, popovers, toolbars, search
 
     public func contextMenu<MenuItems: View>(@ViewBuilder menuItems: () -> MenuItems) -> some View {
         _wrap { n, _ in n }
@@ -200,15 +200,20 @@ extension View {
         _wrap { n, _ in n }
     }
 
+    // A toolbar's items, shown in rows of their own (Toolbars.swift).
     public func toolbar<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        _wrap { n, _ in n }
+        _ToolbarFrame(content: self, entries: [_ToolbarEntry(placement: 0, view: AnyView(content()))])
     }
     public func toolbar<Content: ToolbarContent>(@ToolbarContentBuilder content: () -> Content) -> some View {
-        _wrap { n, _ in n }
+        var entries: [_ToolbarEntry] = []
+        _toolbarEntries(content(), &entries)
+        return _ToolbarFrame(content: self, entries: entries)
     }
     public func toolbar<Content: CustomizableToolbarContent>(id: String,
                                                               @ToolbarContentBuilder content: () -> Content) -> some View {
-        _wrap { n, _ in n }
+        var entries: [_ToolbarEntry] = []
+        _toolbarEntries(content(), &entries)
+        return _ToolbarFrame(content: self, entries: entries)
     }
     /// Whether a bar shows its background; Ferry's windows draw their own.
     public func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { _wrap { n, _ in n } }

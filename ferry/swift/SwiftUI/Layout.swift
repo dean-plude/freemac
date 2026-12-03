@@ -65,9 +65,10 @@ enum _LayoutEngine {
         return CGSize(width: ceil(max(s.width, 0)), height: ceil(max(s.height, 0)))
     }
 
-    /// Whether a node has a text in it that may wrap.
+    /// Whether a node has a text in it that may wrap, or be cut short when
+    /// it is one line (freemac 1.309).
     static func hasText(_ n: RNode) -> Bool {
-        if case .text = n.kind { return n.lineLimit != 1 && !n.keepsWidth }
+        if case .text = n.kind { return !n.keepsWidth }
         if case .frame(let w, _, _, _, _, _, _) = n.kind, w != nil { return false }
         return n.children.contains { hasText($0) }
     }
@@ -75,9 +76,16 @@ enum _LayoutEngine {
     /// A text's size: its lines as they are, or wrapped at the width it is
     /// given when that is less, as on a Mac (freemac 1.283).
     static func textSize(_ n: RNode, _ p: Proposal) -> CGSize {
-        guard let f = n.view as? NSTextField, f.lineBreakMode == .byWordWrapping else { return natural(n.view) }
+        guard let f = n.view as? NSTextField,
+              f.lineBreakMode == .byWordWrapping || f.lineBreakMode == .byTruncatingTail else { return natural(n.view) }
         f.preferredMaxLayoutWidth = 1e6
         let full = natural(f)
+        // one line given less room than it needs is cut short with an
+        // ellipsis, as on a Mac (UTM's list of machines, freemac 1.309)
+        if n.lineLimit == 1 {
+            guard !n.keepsWidth, let w = p.width, w < full.width, w >= 20 else { return full }
+            return CGSize(width: floor(w), height: full.height)
+        }
         guard n.lineLimit != 1, !n.keepsWidth, let w = p.width, w < full.width, w >= 20 else { return full }
         f.preferredMaxLayoutWidth = w - 4
         let s = natural(f)

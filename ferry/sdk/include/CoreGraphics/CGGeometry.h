@@ -34,7 +34,7 @@ typedef struct CG_BOXABLE CGSize { CGFloat width, height; } CGSize;
 typedef struct CG_BOXABLE CGVector { CGFloat dx, dy; } CGVector;
 typedef struct CG_BOXABLE CGRect { CGPoint origin; CGSize size; } CGRect;
 typedef struct CG_BOXABLE CGAffineTransform { CGFloat a, b, c, d, tx, ty; } CGAffineTransform;
-typedef enum { CGRectMinXEdge, CGRectMinYEdge, CGRectMaxXEdge, CGRectMaxYEdge } CGRectEdge;
+typedef CF_ENUM(uint32_t, CGRectEdge) { CGRectMinXEdge, CGRectMinYEdge, CGRectMaxXEdge, CGRectMaxYEdge };
 
 extern const CGPoint CGPointZero;
 extern const CGSize CGSizeZero;

@@ -1,0 +1,21 @@
+macOS 14.5 or later: true
+macOS 26 or later: false
+section is laid out as its parts: true
+section header and rows: true true
+sheet sees the app's object: true
+grid rows: true
+split view: true true
+toolbar buttons, left to right: ["Go Back", "Cancel", "Continue"]
+along the sheet's bottom: true
+alert on the sheet: true true
+alert gone: true
+row fits: true; long text cut short: true true
+integral: true; contains a rect: true false
+divided: 4.0 4.5
+tip has an id: true; rule before: false
+parameter: true; rule after: true
+dependency: VM list
+HID services: 0
+expensive and constrained by default: true true
+expensive after setting: false copy false
+exit=0

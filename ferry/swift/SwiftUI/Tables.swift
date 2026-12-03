@@ -163,7 +163,7 @@ extension Section: TableRowContent where Parent: TableRowContent, Content: Table
 extension Section {
     /// A section as the inits an app inlines make it.
     public static func create(isExpanded: Binding<Bool>?, content: Content, header: Parent, footer: Footer) -> Section<Parent, Content, Footer> {
-        Section(_header: header, content: content, footer: footer)
+        Section(_header: header, content: content, footer: footer, isExpanded: isExpanded)
     }
 }
 

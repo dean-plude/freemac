@@ -429,6 +429,10 @@ FOUNDATION_EXPORT const float NSURLSessionTaskPriorityHigh;
 @property (retain) NSURLCache *URLCache;
 @property BOOL sessionSendsLaunchEvents;
 @property (getter=isDiscretionary) BOOL discretionary;
+@property BOOL allowsExpensiveNetworkAccess;
+@property BOOL allowsConstrainedNetworkAccess;
+@property BOOL shouldUseExtendedBackgroundIdleMode;
+@property BOOL requiresDNSSECValidation;
 @end
 
 @protocol NSURLSessionDelegate <NSObject>

@@ -3495,6 +3495,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## UTM, virtual machines (freemac 1.309, Ferry 0.127.0)
+
+UTM 5.0.9, from its official download, opens its window, walks through the whole "Create a New Virtual Machine" wizard (Emulate, Linux, the hardware, a boot ISO picked with the file chooser, the disk, a shared folder and the summary) and saves the new machine, which then shows in the list with its details. It is written in SwiftUI and starts QEMU through an XPC helper of its own. What it needed:
+
+- **Availability checks.** Swift's runtime built here answers `#available` with "no", as it does anywhere but Apple's systems. UTM's code asks it directly, so it took the macOS 12 branches while the runtime, reading the same app's types, took the macOS 13 ones, and the two disagreed. Ferry now answers these checks itself, whichever library the app names.
+- **Sections and toolbars.** An app's own code puts a SwiftUI `Section` together field by field and checks its size; Ferry's had other fields, and the wizard stopped on its first page. It now has Apple's: a header, the content, a footer and whether it is expanded. Toolbar items showed nowhere, so the wizard had no Continue; they now sit in a row, and in a sheet along the bottom, Cancel before the confirming button as on a Mac.
+- **Sheets.** A sheet now gets the environment of the view it is shown from, as on a Mac; UTM's summary page reads the app's data object from it. An alert shown from a sheet draws over the sheet.
+- **Long names.** A one-line text given less room than it needs is cut short with "…", so a machine's row fits the sidebar.
+- **File handles over XPC.** UTM hands its helper the pipes for QEMU's output. Ferry's XPC connections now send a file handle's descriptor beside the message, as XPC does on a Mac.
+- **Smaller pieces.** TipKit (tips and their rules), AppIntents' `AppDependencyManager`, the Standard Suite's scripting classes, IOKit's HID event client, the URL session's expensive and constrained network settings, and `CGRect`'s `integral`, `contains`, `divided` and `infinite`.
+
+Starting a machine runs QEMU, which isn't tried yet.
+
 ## LMMS, a music studio (freemac 1.308, Ferry 0.126.0)
 
 LMMS 1.2.2, from its official download, opens its Song Editor, plays a demo song through the sound output, edits a pattern in its piano roll and opens the ZynAddSubFX synth, which draws its own window from a helper program. It is built with Qt 5, FFTW, SDL and PortAudio. What it needed:

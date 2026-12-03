@@ -27,6 +27,13 @@
         sum += t.integerValue;
     reply(@{@"name" : job[@"name"], @"sum" : @(sum)});
 }
+- (void)write:(NSString *)line into:(NSFileHandle *)handle reply:(void (^)(NSInteger))reply
+{
+    NSData *d = [line dataUsingEncoding:NSUTF8StringEncoding];
+    [handle writeData:d];
+    [handle closeFile];
+    reply(handle ? (NSInteger)d.length : -1);
+}
 - (void)quit { exit(0); }
 @end
 

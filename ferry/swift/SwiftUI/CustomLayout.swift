@@ -402,14 +402,21 @@ struct _GridMeasure {
     }
 }
 
+/// A grid's layout is a root of its own: it lays out the grid's rows.
+extension GridLayout: _VariadicView_UnaryViewRoot, _PrimitiveRoot {
+    public typealias Body = Never
+}
+
 /// Views in rows, each a GridRow, their columns lined up.
 @frozen public struct Grid<Content: View>: View, _PrimitiveView {
     public typealias Body = Never
-    @usableFromInline var _tree: _VariadicView.Tree<_LayoutRoot<GridLayout>, Content>
+    // the layout is the tree's root itself, as an app built for a Mac makes
+    // its grid inline (UTM, freemac 1.309)
+    @usableFromInline var _tree: _VariadicView.Tree<GridLayout, Content>
     @inlinable public init(alignment: Alignment = .center, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil,
                            @ViewBuilder content: () -> Content) {
-        _tree = .init(_LayoutRoot(GridLayout(alignment: alignment, horizontalSpacing: horizontalSpacing,
-                                             verticalSpacing: verticalSpacing))) { content() }
+        _tree = .init(GridLayout(alignment: alignment, horizontalSpacing: horizontalSpacing,
+                                 verticalSpacing: verticalSpacing)) { content() }
     }
     func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(_tree, at: 0) }
 }
