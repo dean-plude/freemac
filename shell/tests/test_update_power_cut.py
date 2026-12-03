@@ -7,9 +7,14 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+from freemac_shell import recovery_store  # noqa: E402
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "build", "overlay", "usr", "libexec",
                     "freemac-update-helper")
@@ -124,6 +129,16 @@ class Update(unittest.TestCase):
         self.assertEqual(self.now(), self.first)
         helper.apply(self.root)
         self.assertEqual(self.now(), self.first)
+
+    def test_recovery_offers_to_undo_a_cut_off_update(self):
+        # freemac 1.304: only previous/progress.json is there, and Recovery
+        # still offers to put 1 back, as the helper can.
+        self.cut_off("_put", 2)
+        self.assertFalse(os.path.exists(os.path.join(self.root, helper.STATE, "previous", "manifest.json")))
+        system = recovery_store.System(self.root, "freemac")
+        self.assertEqual(recovery_store.update_undo(system)[0], "1")
+        helper.rollback(self.root)
+        self.assertEqual(recovery_store.update_undo(system)[0], None)
 
     def test_no_room(self):
         with mock.patch.object(helper, "_backup", side_effect=OSError("full")), self.assertRaises(helper.Failed):

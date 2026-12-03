@@ -216,7 +216,15 @@ def update_undo(system):
             before = json.load(f).get("version")
     except (OSError, ValueError, AttributeError):
         before = None
-    return before, now
+    if not before:
+        # An update the power cut off partway leaves only progress.json, and
+        # the helper goes back from that too (freemac 1.304).
+        try:
+            with open(system.path("var/lib/freemac/update/previous/progress.json")) as f:
+                before = json.load(f).get("record", {}).get("version")
+        except (OSError, ValueError, AttributeError):
+            before = None
+    return before or None, now
 
 
 def undo_update(system):
