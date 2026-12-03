@@ -46,6 +46,15 @@ class Names(unittest.TestCase):
     def test_keeps_the_users_own_name(self):
         self.assertEqual(self.saved_as("Planning budget 2026.txt", "Plan", "Plan\nmore"), "Planning budget 2026.txt")
 
+    def test_a_year_is_not_jots_number(self):
+        # freemac 1.304: "Report 2025" is a name the user gave, not Jot's
+        # "Report 2", so a new title leaves it alone.
+        self.assertEqual(self.saved_as("Report 2025.txt", "Report", "Summary"), "Report 2025.txt")
+        self.assertFalse(jot.named_after("/n/Report 2025.txt", "Report"))
+        self.assertFalse(jot.named_after("/n/Report 1.txt", "Report"))
+        self.assertTrue(jot.named_after("/n/Report 12.txt", "Report"))
+        self.assertTrue(jot.named_after("/n/Report 2025.txt", "Report 2025"))
+
 
 if __name__ == "__main__":
     unittest.main()

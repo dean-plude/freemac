@@ -45,9 +45,11 @@ def _base_name(text):
 
 def named_after(path, text):
     """Whether a note's file has the name its title gave it ("Plan.txt" or
-    "Plan 2.txt" for "Plan"), not one the user chose."""
+    "Plan 2.txt" for "Plan"), not one the user chose. The number Jot adds
+    runs from 2 and stays small, so "Report 2025.txt" for "Report" is the
+    user's own name, with a year in it (freemac 1.304)."""
     stem = os.path.splitext(os.path.basename(path))[0]
-    return re.fullmatch(re.escape(_base_name(text)) + r"( \d+)?", stem) is not None
+    return re.fullmatch(re.escape(_base_name(text)) + r"( [2-9]| [1-9]\d{1,2})?", stem) is not None
 
 
 def file_name_for(text, folder, current=None):
