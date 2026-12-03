@@ -552,10 +552,13 @@ def rollback(root="/"):
     if not record:
         # An update the power cut off: go back from where it got to.
         record = (_load(os.path.join(previous, "progress.json")) or {}).get("record")
-        if record:
-            cancel(root)
     if not record:
         raise Failed("There’s no earlier version of freemac to go back to.")
+    # Whatever waits in pending/ goes too, even once previous/manifest.json
+    # is written: a power cut after that and before pending/ was moved away
+    # left the update there, and the next restart would install it again
+    # over the version just put back (freemac 1.304).
+    cancel(root)
     now = current_version(root)
     _undo(root, previous, record)
     installed = _load(os.path.join(previous, "installed.json"))

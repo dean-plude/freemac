@@ -114,6 +114,17 @@ class Update(unittest.TestCase):
         helper.apply(self.root)     # at the next restart: nothing is waiting
         self.assertEqual(self.now(), self.first)
 
+    def test_undone_after_its_last_steps_were_cut_off(self):
+        # freemac 1.304: cut off in after(), with previous/manifest.json
+        # written and pending/ still there; Undo Last Update from Recovery
+        # puts 1 back, and the next restart doesn't install 2 again.
+        self.cut_off("after", 0)
+        self.assertTrue(os.path.exists(os.path.join(self.root, helper.STATE, "previous", "manifest.json")))
+        helper.rollback(self.root)
+        self.assertEqual(self.now(), self.first)
+        helper.apply(self.root)
+        self.assertEqual(self.now(), self.first)
+
     def test_no_room(self):
         with mock.patch.object(helper, "_backup", side_effect=OSError("full")), self.assertRaises(helper.Failed):
             helper.apply(self.root)
