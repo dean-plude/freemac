@@ -2423,6 +2423,9 @@ if metal_tools > /dev/null 2>&1 && \
         -framework Metal
     run_one metal_layer "$here/metal/layer.m" "$here/metal/layer.out" -fobjc-arc -fblocks -framework Cocoa \
         -framework Metal -framework QuartzCore
+    # MetalKit's MTKView and MTKTextureLoader, as UTM's VM window uses them (freemac 1.310)
+    run_one metal_mtkview "$here/metal/mtkview.m" "$here/metal/mtkview.out" -fobjc-arc -fblocks -framework Cocoa \
+        -framework Metal -framework MetalKit -framework QuartzCore
     # Metal on the graphics card (freemac 1.NEXT, step G1): the kernels on
     # the processor; ferry-gpuc and Ferry's Vulkan declarations; then the
     # same kernels on this system's Vulkan, which must print the same and

@@ -1,0 +1,8 @@
+error: The virtual machine is missing.
+error: Could not start: no firmware
+walk: ["edk2.fd", "keymaps", "keymaps (after)", "keymaps/en-us"]
+copy keeps its date: true
+file id stays the same: true
+relative: vm.spice whole path ends right: true
+data starts at 1 MB or 0: true; a hole after it: true
+exit=0

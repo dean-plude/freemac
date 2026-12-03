@@ -2000,7 +2000,7 @@ enum {
 @property (readonly, copy) NSErrorDomain domain;
 @property (readonly) NSInteger code;
 @property (readonly, copy) NSDictionary *userInfo;
-@property (readonly, copy) NSString *localizedDescription;
+@property (readonly, copy) NSString *_Nonnull localizedDescription; /* never nil on the Mac (UTM, freemac 1.310) */
 @property (readonly, copy) NSString *localizedFailureReason;
 @property (readonly, copy) NSString *localizedRecoverySuggestion;
 @property (readonly, copy) NSArray<NSString *> *localizedRecoveryOptions;
@@ -2268,9 +2268,10 @@ FOUNDATION_EXPORT NSFileAttributeKey const NSFileSize;
 FOUNDATION_EXPORT NSFileAttributeKey const NSFileType;
 FOUNDATION_EXPORT NSFileAttributeKey const NSFileModificationDate;
 FOUNDATION_EXPORT NSFileAttributeKey const NSFilePosixPermissions;
-FOUNDATION_EXPORT NSString *const NSFileTypeDirectory;
-FOUNDATION_EXPORT NSString *const NSFileTypeRegular;
-FOUNDATION_EXPORT NSString *const NSFileTypeSymbolicLink;
+typedef NSString *NSFileAttributeType;
+FOUNDATION_EXPORT NSFileAttributeType const NSFileTypeDirectory;
+FOUNDATION_EXPORT NSFileAttributeType const NSFileTypeRegular;
+FOUNDATION_EXPORT NSFileAttributeType const NSFileTypeSymbolicLink;
 FOUNDATION_EXPORT NSString *const NSFileHFSCreatorCode;
 FOUNDATION_EXPORT NSString *const NSFileHFSTypeCode;
 FOUNDATION_EXPORT double NSFoundationVersionNumber;
@@ -2305,6 +2306,8 @@ typedef NS_OPTIONS(NSUInteger, NSDirectoryEnumerationOptions) {
     NSDirectoryEnumerationSkipsSubdirectoryDescendants = 1,
     NSDirectoryEnumerationSkipsPackageDescendants = 2,
     NSDirectoryEnumerationSkipsHiddenFiles = 4,
+    NSDirectoryEnumerationIncludesDirectoriesPostOrder = 1 << 3,
+    NSDirectoryEnumerationProducesRelativePathURLs = 1 << 4,
 };
 
 /* What a file manager asks its delegate before it copies, moves or
@@ -2408,8 +2411,8 @@ FOUNDATION_EXPORT NSFileAttributeKey const NSFileSystemSize, NSFileSystemFreeSiz
 @interface NSFileManager (FerryFileSystemAttributes)
 - (NSDictionary<NSFileAttributeKey, id> *)attributesOfFileSystemForPath:(NSString *)path error:(NSError **)error;
 @end
-FOUNDATION_EXPORT NSString *const NSFileTypeCharacterSpecial, *const NSFileTypeBlockSpecial, *const NSFileTypeSocket,
-    *const NSFileTypeUnknown;
+FOUNDATION_EXPORT NSFileAttributeType const NSFileTypeCharacterSpecial, NSFileTypeBlockSpecial, NSFileTypeSocket,
+    NSFileTypeUnknown;
 
 @interface NSDirectoryEnumerator<ObjectType> : NSEnumerator<ObjectType>
 @property (readonly, copy) NSDictionary<NSFileAttributeKey, id> *fileAttributes;
@@ -2516,10 +2519,11 @@ FOUNDATION_EXPORT NSURLResourceKey const NSURLVolumeTotalCapacityKey, NSURLVolum
 FOUNDATION_EXPORT NSURLResourceKey const NSURLVolumeURLKey, NSURLVolumeNameKey, NSURLVolumeLocalizedNameKey,
     NSURLVolumeIsReadOnlyKey, NSURLVolumeSupportsCaseSensitiveNamesKey, NSURLVolumeIsRemovableKey,
     NSURLVolumeIsEjectableKey;
-FOUNDATION_EXPORT NSString *const NSURLFileResourceTypeNamedPipe, *const NSURLFileResourceTypeCharacterSpecial,
-    *const NSURLFileResourceTypeDirectory, *const NSURLFileResourceTypeBlockSpecial,
-    *const NSURLFileResourceTypeRegular, *const NSURLFileResourceTypeSymbolicLink,
-    *const NSURLFileResourceTypeSocket, *const NSURLFileResourceTypeUnknown;
+typedef NSString *NSURLFileResourceType;
+FOUNDATION_EXPORT NSURLFileResourceType const NSURLFileResourceTypeNamedPipe, NSURLFileResourceTypeCharacterSpecial,
+    NSURLFileResourceTypeDirectory, NSURLFileResourceTypeBlockSpecial,
+    NSURLFileResourceTypeRegular, NSURLFileResourceTypeSymbolicLink,
+    NSURLFileResourceTypeSocket, NSURLFileResourceTypeUnknown;
 
 @interface NSURL (FerryFileAccess)
 + (NSURL *)fileURLWithPathComponents:(NSArray<NSString *> *)components;

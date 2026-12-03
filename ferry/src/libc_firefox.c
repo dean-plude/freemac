@@ -25,6 +25,11 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#ifndef SEEK_DATA
+#define SEEK_DATA 3
+#define SEEK_HOLE 4
+#endif
 
 static int mac_fegetround(void) { return fegetround(); }
 
@@ -158,6 +163,19 @@ static int mac_madvise(void *addr, size_t len, int advice)
     }
 }
 
+/* lseek: the Mac's SEEK_HOLE is 3 and SEEK_DATA 4, the other way round from
+ * Linux. QEMU (UTM, freemac 1.310) asks where a disk or firmware file's data
+ * starts with SEEK_DATA; passed through as Linux's SEEK_HOLE, the answer said
+ * the whole file was a hole, so its UEFI firmware read as zeros. */
+static off_t mac_lseek(int fd, off_t offset, int whence)
+{
+    if (whence == 3)
+        whence = SEEK_HOLE;
+    else if (whence == 4)
+        whence = SEEK_DATA;
+    return lseek(fd, offset, whence);
+}
+
 /* ---- DNS-SD record queries (freemac 1.273) ------------------------------------------------ *
  * Firefox asks the system's DNS service for a name's HTTPS records next to
  * its own lookups. This system has no mDNSResponder, so the service says it
@@ -184,6 +202,7 @@ const struct ferry_symbol ferry_libc_firefox_symbols[] = {
     F(DNSServiceRefDeallocate),
     F(fegetround),
     F(madvise),
+    F(lseek),
     F(mkfifo),
     F(chflags),
     F(setiopolicy_np),

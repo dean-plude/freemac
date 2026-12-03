@@ -201,6 +201,20 @@ id<MTLDevice> CGDirectDisplayCopyCurrentMetalDevice(CGDirectDisplayID display)
  * call (Godot sets window properties through it), so there is one
  * connection, numbered 1, and nothing is sent on it. */
 int CGSMainConnectionID(void) { return 1; }
+/* Whether the system's own hot keys (switching apps, Spaces) work: UTM
+ * turns them off while a VM has the keyboard and back on after. Ferry's
+ * desktop keeps its keys, so this only remembers the mode (freemac 1.310). */
+static int hot_key_mode;
+int CGSGetGlobalHotKeyOperatingMode(int connection, int *mode)
+{
+    if (mode) *mode = hot_key_mode;
+    return 0;
+}
+int CGSSetGlobalHotKeyOperatingMode(int connection, int mode)
+{
+    hot_key_mode = mode;
+    return 0;
+}
 /* Spaces, also private calls: kitty asks which Space its windows are on, to
  * find its own window on the Space being shown. Ferry's desktop has one
  * Space, numbered 1, which every window is on and which is always the

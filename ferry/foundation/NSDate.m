@@ -185,20 +185,55 @@ static NSString *percent_encode_path(NSString *s)
         path = [path stringByAppendingString:@"/"];
     return [self initFileURLWithPath:path];
 }
+/* A relative path against a folder's URL keeps that folder as its base, as
+ * a Mac's does: relativePath is the path as given, path the whole one
+ * (freemac 1.310, UTM's resource cache). Against any other URL the path is
+ * taken against the base's folder and made whole. */
+static NSString *relative_file_string(NSString *path, NSURL *base, int isDir)
+{
+    static NSCharacterSet *allowed;
+    if (!allowed) {
+        NSMutableCharacterSet *m = [[NSCharacterSet URLPathAllowedCharacterSet] mutableCopy];
+        [m removeCharactersInString:@":;"];
+        allowed = m;
+    }
+    if (isDir < 0) {
+        BOOL dir = NO;
+        isDir = [[NSFileManager defaultManager] fileExistsAtPath:[[base path] stringByAppendingPathComponent:path]
+                                                     isDirectory:&dir] && dir;
+    }
+    NSString *s = [path stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+    if (isDir && ![s hasSuffix:@"/"])
+        s = [s stringByAppendingString:@"/"];
+    return s;
+}
 - (instancetype)initFileURLWithPath:(NSString *)path relativeToURL:(NSURL *)base
 {
+    if ([path length] && ![path isAbsolutePath] && [base isFileURL] && [base hasDirectoryPath])
+        return [self initWithString:relative_file_string(path, base, -1) relativeToURL:base];
     if (path && ![path isAbsolutePath] && [base isFileURL])
         path = [[base path] stringByAppendingPathComponent:path];
     return [self initFileURLWithPath:path];
 }
 - (instancetype)initFileURLWithPath:(NSString *)path isDirectory:(BOOL)isDir relativeToURL:(NSURL *)base
 {
+    if ([path length] && ![path isAbsolutePath] && [base isFileURL] && [base hasDirectoryPath])
+        return [self initWithString:relative_file_string(path, base, isDir ? 1 : 0) relativeToURL:base];
     if (path && ![path isAbsolutePath] && [base isFileURL])
         path = [[base path] stringByAppendingPathComponent:path];
     return [self initFileURLWithPath:path isDirectory:isDir];
 }
+/* A relative path is kept relative to the folder the program is in when the
+ * URL is made, as a Mac keeps it: relativePath gives the path back as it
+ * was written. UTM connects to its VM's display socket by that relative
+ * path after changing to the socket's folder (freemac 1.310). */
 - (instancetype)initFileURLWithPath:(NSString *)path
 {
+    if ([path length] && ![path isAbsolutePath]) {
+        NSString *cwd = [[NSFileManager defaultManager] currentDirectoryPath];
+        if ([cwd length])
+            return [self initFileURLWithPath:path relativeToURL:[NSURL fileURLWithPath:cwd isDirectory:YES]];
+    }
     if (![path isAbsolutePath])
         path = [[[NSFileManager defaultManager] currentDirectoryPath] stringByAppendingPathComponent:path];
     BOOL dir = NO;

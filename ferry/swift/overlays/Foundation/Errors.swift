@@ -33,15 +33,31 @@ public func _convertErrorToNSError(_ error: Error) -> NSError {
 }
 
 /// The user info Foundation gives an error that brings none of its own;
-/// Swift's runtime asks for it by name.
+/// Swift's runtime asks for it by name. An app's own error says what it is
+/// through CustomNSError and LocalizedError, so an alert shows its message
+/// and not "The operation couldn't be completed" (freemac 1.310, UTM).
 public func _getErrorDefaultUserInfo<T: Error>(_ error: T) -> AnyObject? {
-    nil
+    var info: [String: Any] = (error as? CustomNSError)?.errorUserInfo ?? [:]
+    if let l = error as? LocalizedError {
+        if info[NSLocalizedDescriptionKey] == nil, let v = l.errorDescription { info[NSLocalizedDescriptionKey] = v }
+        if info[NSLocalizedFailureReasonErrorKey] == nil, let v = l.failureReason { info[NSLocalizedFailureReasonErrorKey] = v }
+        if info[NSLocalizedRecoverySuggestionErrorKey] == nil, let v = l.recoverySuggestion {
+            info[NSLocalizedRecoverySuggestionErrorKey] = v
+        }
+        if info[NSHelpAnchorErrorKey] == nil, let v = l.helpAnchor { info[NSHelpAnchorErrorKey] = v }
+    }
+    if let r = error as? RecoverableError, info[NSLocalizedRecoveryOptionsErrorKey] == nil {
+        info[NSLocalizedRecoveryOptionsErrorKey] = r.recoveryOptions
+    }
+    if info.isEmpty { return nil }
+    let d = NSMutableDictionary()
+    for (k, v) in info { d.setObject(v, forKey: k as NSString) }
+    return d
 }
 
 extension Error {
     /// The error's message, as NSError's -localizedDescription gives it.
     public var localizedDescription: String {
-        let d: String? = (self as NSError).localizedDescription
-        return d ?? ""
+        (self as NSError).localizedDescription
     }
 }

@@ -147,6 +147,25 @@ extension URLResourceValues {
     public var isUserImmutable: Bool? {
         (_values[.isUserImmutableKey] as? NSNumber)?.boolValue ?? (_values[.isUserImmutableKey] as? Bool)
     }
+    // An id that stays the same for one file (UTM compares disk images by it, freemac 1.310).
+    // The value comes back bridged to a Swift String, which is no NSObject, so
+    // it is handed out as the NSString it was.
+    private func _id(_ k: URLResourceKey) -> (any NSCopying & NSSecureCoding & NSObjectProtocol)? {
+        if let s = _values[k] as? String { return s as NSString }
+        return _values[k] as? (any NSCopying & NSSecureCoding & NSObjectProtocol)
+    }
+    public var fileResourceIdentifier: (any NSCopying & NSSecureCoding & NSObjectProtocol)? { _id(.fileResourceIdentifierKey) }
+    public var volumeIdentifier: (any NSCopying & NSSecureCoding & NSObjectProtocol)? { _id(.volumeIdentifierKey) }
+    public var fileResourceType: URLFileResourceType? {
+        (_values[.fileResourceTypeKey] as? String).map { URLFileResourceType(rawValue: $0) }
+    }
+    public var isVolume: Bool? {
+        (_values[.isVolumeKey] as? NSNumber)?.boolValue ?? (_values[.isVolumeKey] as? Bool)
+    }
+    public var parentDirectory: URL? {
+        (_values[.parentDirectoryURLKey] as? URL) ?? (_values[.parentDirectoryURLKey] as? NSURL).map { $0 as URL }
+    }
+    public var localizedTypeDescription: String? { _values[.localizedTypeDescriptionKey] as? String }
 }
 
 extension NSCoder {

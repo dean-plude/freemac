@@ -177,6 +177,7 @@ else
     swift_one aerospace
     swift_one aerospace_ui
     swift_one utm
+    swift_one utm_vm
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links
