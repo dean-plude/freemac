@@ -1,0 +1,5 @@
+slider: MCSliderCell, max 1, enabled 1
+copy: MCSliderCell
+button: MyButtonCell, enabled 1
+date: MyDateCell, has date 1
+exit=0

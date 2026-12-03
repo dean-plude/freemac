@@ -112,7 +112,7 @@ void ACellChanged(NSCell *cell)
     /* Ferry's own cells, such as the one a button made in code gets, are
      * left alone, and the control's cell is asked with syncing already on:
      * asking a button for its cell sets that cell's title again */
-    if (ACellSyncing || !AIsAppsCell(cell) || [cell isKindOfClass:[NSPopUpButtonCell class]])
+    if (ACellSyncing || !(AIsAppsCell(cell) || ACellFromNib(cell)) || [cell isKindOfClass:[NSPopUpButtonCell class]])
         return;
     NSControl *control = (NSControl *)[cell controlView];
     if (![control isKindOfClass:[NSControl class]])
@@ -127,7 +127,8 @@ void ACellChanged(NSCell *cell)
 static void to_apps_cell(NSControl *control, NSCell *cell, void (^set)(NSCell *))
 {
     /* a pop-up's cell holds its items and choice already */
-    if (ACellSyncing || !AIsAppsCell(cell) || [cell controlView] != control || [cell isKindOfClass:[NSPopUpButtonCell class]])
+    if (ACellSyncing || !(AIsAppsCell(cell) || ACellFromNib(cell)) || [cell controlView] != control
+        || [cell isKindOfClass:[NSPopUpButtonCell class]])
         return;
     ACellSyncing = YES;
     set(cell);
@@ -165,6 +166,7 @@ static void to_apps_cell(NSControl *control, NSCell *cell, void (^set)(NSCell *)
         _cell = [cell retain];
         [cell setControlView:self];
         [self _takeFromCell:cell];
+        ACellSetFromNib(cell);
     }
     if ([coder containsValueForKey:@"NSEnabled"])
         _enabled = [coder decodeBoolForKey:@"NSEnabled"];

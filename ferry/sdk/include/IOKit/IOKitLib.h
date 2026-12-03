@@ -29,6 +29,7 @@ CFMutableDictionaryRef IOServiceNameMatching(const char *name) CF_RETURNS_RETAIN
 io_service_t IOServiceGetMatchingService(mach_port_t mainPort, CFDictionaryRef matching);
 kern_return_t IOServiceGetMatchingServices(mach_port_t mainPort, CFDictionaryRef matching, io_iterator_t *existing);
 io_object_t IOIteratorNext(io_iterator_t iterator);
+void IOIteratorReset(io_iterator_t iterator);
 boolean_t IOIteratorIsValid(io_iterator_t iterator);
 kern_return_t IOObjectRelease(io_object_t object);
 /* Waiting for the registry to settle: Ferry's is always settled */

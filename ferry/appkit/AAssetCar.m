@@ -528,12 +528,77 @@ static void raw_rows(int format, const uint8_t *src, uint8_t *bgra, size_t pixel
     }
 }
 
+static uint8_t *deepmap_decode(struct dmp2 d, int *width, int *height);
+
 /* Decodes a deepmap2 picture into BGRA rows of width*4 bytes. */
 static uint8_t *dmp2_decode(const uint8_t *p, size_t n, int *width, int *height)
 {
     struct dmp2 d;
     if (read_dmp2(p, n, &d))
         return NULL;
+    return deepmap_decode(d, width, height);
+}
+
+/* The older deepmap (compression 10, MonitorControl's catalog), one band
+ * of rows at a time: 'dmap', the coding, a version, a byte and the
+ * format; for a palette, its size and type (16 bits each) and the colours
+ * (the first one clear). Then the band in tiles 256 pixels wide, left to
+ * right, each led by its size and coded as deepmap2 codes a picture, with
+ * a palette's tiles carrying an alpha plane before their indices. Read
+ * from the catalog's own bytes (freemac 1.306). */
+static uint8_t *dmap_decode(const uint8_t *p, size_t n, int width, int height, int *out_w, int *out_h)
+{
+    struct dmp2 d;
+    if (n < 8 || memcmp(p, "dmap", 4) || width <= 0 || height <= 0)
+        return NULL;
+    memset(&d, 0, sizeof d);
+    d.type = p[4];
+    d.version = p[5];
+    d.format = p[7];
+    size_t h = 8;
+    if (d.type == 4) {
+        if (n < 12)
+            return NULL;
+        d.palette_size = le16(p + 8);
+        d.palette_type = d.format == 2 || d.format == 4 ? 3 : le16(p + 10);
+        d.palette = p + 12;
+        h = 12 + 4 * (size_t)d.palette_size;
+        if (h > n)
+            return NULL;
+    }
+    if (d.format < 1 || d.format > 4)
+        return NULL;
+    const uint8_t *chunk[512];
+    size_t size[512];
+    int tiles = (width + 255) / 256;
+    if (tiles > 512 || split_chunks(p + h, n - h, chunk, size, 512) != tiles)
+        return NULL;
+    uint8_t *bgra = calloc((size_t)width * height, 4);
+    if (!bgra)
+        return NULL;
+    for (int t = 0; t < tiles; t++) {
+        struct dmp2 tile = d;
+        int tw, th;
+        tile.width = width - 256 * t < 256 ? width - 256 * t : 256;
+        tile.height = height;
+        tile.payload = chunk[t];
+        tile.payload_length = size[t];
+        uint8_t *px = deepmap_decode(tile, &tw, &th);
+        if (!px) {
+            free(bgra);
+            return NULL;
+        }
+        for (int y = 0; y < th && y < height; y++)
+            memcpy(bgra + ((size_t)y * width + 256 * t) * 4, px + (size_t)y * tw * 4, (size_t)tw * 4);
+        free(px);
+    }
+    *out_w = width;
+    *out_h = height;
+    return bgra;
+}
+
+static uint8_t *deepmap_decode(struct dmp2 d, int *width, int *height)
+{
     int w = d.width, h = d.height;
     size_t pixels = (size_t)w * h;
     uint8_t *bgra = calloc(pixels, 4);
@@ -711,6 +776,43 @@ static size_t rle_rows(const uint8_t *d, size_t n, uint8_t *out, size_t want, si
 }
 
 /* A 'CELM' body's pixels as BGRA (or grey and alpha) rows. */
+/* A palette picture (compression 8), as MonitorControl's onboarding art
+ * is kept: LZFSE around a header (0xCAFEF00D, a version, a 16-bit count),
+ * that many colours of four bytes each (alpha first, then red, green and
+ * blue, premultiplied), and then one index for each pixel, row by row,
+ * of 16 bits (or of 8, when the sizes say so). Read from the catalog's own
+ * bytes, freemac 1.306. */
+static uint8_t *palette_pixels(const uint8_t *src, size_t n, const struct csi *s, size_t stride, int bpp)
+{
+    size_t pixels = (size_t)s->width * s->height, got = 0;
+    size_t cap = 10 + 4 * 65536 + 2 * pixels + 64;
+    uint8_t *raw = inflate_lz(src, n, cap, 0, &got);
+    if (!raw)
+        return NULL;
+    uint8_t *out = NULL;
+    if (got >= 10 && le32(raw) == 0xCAFEF00Du) {
+        size_t count = le16(raw + 8), at = 10 + 4 * count;
+        size_t width = at <= got && pixels ? (got - at) / pixels : 0;
+        if (count && (width == 1 || width == 2) && (out = calloc(stride * s->height + 1, 1))) {
+            const uint8_t *idx = raw + at;
+            for (uint32_t y = 0; y < s->height; y++)
+                for (uint32_t x = 0; x < s->width; x++, idx += width) {
+                    size_t i = width == 2 ? le16(idx) : *idx;
+                    if (i >= count)
+                        continue;
+                    const uint8_t *e = raw + 10 + 4 * i;
+                    uint8_t *d = out + y * stride + (size_t)x * bpp;
+                    if (bpp == 2) /* grey and alpha */
+                        d[0] = e[1], d[1] = e[0];
+                    else /* as the catalog keeps 'ARGB': blue, green, red, alpha in memory */
+                        d[0] = e[3], d[1] = e[2], d[2] = e[1], d[3] = e[0];
+                }
+        }
+    }
+    free(raw);
+    return out;
+}
+
 static uint8_t *celm_pixels(const struct csi *s, size_t *stride, int *bpp, int *w, int *h)
 {
     const uint8_t *b = s->body;
@@ -749,6 +851,8 @@ static uint8_t *celm_pixels(const struct csi *s, size_t *stride, int *bpp, int *
             p += 20 + n;
         }
     }
+    if (compression == 8 && nbands == 1)
+        return palette_pixels(band[0], band_len[0], s, *stride, *bpp);
     if (compression == 11 && nbands == 1) {
         /* deepmap2: its header sits a little way in */
         const uint8_t *d = memmem(band[0], band_len[0] < 64 ? band_len[0] : 64, "dmp2", 4);
@@ -793,13 +897,22 @@ static uint8_t *celm_pixels(const struct csi *s, size_t *stride, int *bpp, int *
                                                                  NULL, COMPRESSION_ZLIB) : 0;
             break;
         }
-        case 11: {
-            const uint8_t *d = memmem(band[i], band_len[i] < 64 ? band_len[i] : 64, "dmp2", 4);
+        case 10: case 11: {
+            const uint8_t *d = memmem(band[i], band_len[i] < 64 ? band_len[i] : 64, compression == 11 ? "dmp2" : "dmap", 4);
             int dw, dh;
-            uint8_t *px = d ? dmp2_decode(d, band_len[i] - (d - band[i]), &dw, &dh) : NULL;
+            uint8_t *px = !d ? NULL : compression == 11 ? dmp2_decode(d, band_len[i] - (d - band[i]), &dw, &dh)
+                : dmap_decode(d, band_len[i] - (d - band[i]), *w, (int)band_rows[i], &dw, &dh);
             if (px) {
-                for (int y = 0; y < dh && at + (size_t)(y + 1) * *stride <= total; y++)
-                    memcpy(out + at + (size_t)y * *stride, px + (size_t)y * dw * 4, (size_t)(dw < *w ? dw : *w) * 4);
+                for (int y = 0; y < dh && at + (size_t)(y + 1) * *stride <= total; y++) {
+                    uint8_t *row = out + at + (size_t)y * *stride;
+                    const uint8_t *from = px + (size_t)y * dw * 4;
+                    int cols = dw < *w ? dw : *w;
+                    if (*bpp == 2) /* grey and alpha */
+                        for (int x = 0; x < cols; x++)
+                            row[2 * x] = from[4 * x + 2], row[2 * x + 1] = from[4 * x + 3];
+                    else
+                        memcpy(row, from, (size_t)cols * 4);
+                }
                 got = (size_t)dh * *stride;
                 free(px);
             }

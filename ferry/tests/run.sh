@@ -826,6 +826,13 @@ run_one appkit_hidden_redraw "$here/appkit/hidden_redraw.m" "$here/appkit/hidden
 run_one appkit_idle_redraw "$here/appkit/idle_redraw.m" "$here/appkit/idle_redraw.out" -fobjc-arc -framework Cocoa
 run_one appkit_partial_redraw "$here/appkit/partial_redraw.m" "$here/appkit/partial_redraw.out" -framework Cocoa
 run_one appkit_loop_calls "$here/appkit/loop_calls.m" "$here/appkit/loop_calls.out" -framework Cocoa
+run_one appkit_swift_cell_init "$here/appkit/swift_cell_init.m" "$here/appkit/swift_cell_init.out" -framework Cocoa
+# A grid view as Interface Builder archives it, and the cells of controls
+# from a nib, which a program sets through its outlets (freemac 1.306:
+# MonitorControl's Settings).
+run_one appkit_grid_ib_keys "$here/appkit/grid_ib_keys.m" "$here/appkit/grid_ib_keys.out" -fblocks -framework Cocoa
+run_one appkit_nib_cell_outlets "$here/appkit/nib_cell_outlets.m" "$here/appkit/nib_cell_outlets.out" -fblocks \
+    -framework Cocoa
 run_one foundation_loop_calls "$here/foundation/loop_calls.m" "$here/foundation/loop_calls.out" -framework Foundation
 run_one appkit_handbrake_calls "$here/appkit/handbrake_calls.m" "$here/appkit/handbrake_calls.out" -fblocks -framework Cocoa
 # (1.238) no untitled document, and no error, at the launch of an app with

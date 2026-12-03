@@ -3495,6 +3495,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## MonitorControl, a display control app in Swift (freemac 1.306, Ferry 0.124.0)
+
+MonitorControl 4.3.3, from its official download, opens its welcome window and its Settings window from the menu bar, with its General, App menu, Keyboard, Displays and About panes. It is built to set an external display's brightness and volume from the keyboard. What it needed:
+
+- **Grid views from Interface Builder.** Settings' panes are laid out with NSGridView, and nibs that Interface Builder writes keep a grid's rows, columns and cells under their own names (`NSGrid_rows`, `NSGrid_cells`, `NSGrid_mergeHead` and the like). Ferry read only the names its own archiver writes, so the panes came out empty and the window opened at 40 by 94 points. Grids now read both, with row and column sizes, spacing, padding, hidden rows, placement and merged cells, and size rows marked "fit the content" to it.
+- **Controls and the cells their nib gave them.** A text field or check box decoded from a nib keeps the nib's cell. Values the app set on the control went to Ferry's own cell and not to that one, so the panes showed Interface Builder's placeholder text. They now reach the nib's cell, and what the app sets on the cell reaches the control.
+- **Swift cell subclasses.** MonitorControl's slider cell is written in Swift. Ferry now sets up a Swift NSCell subclass the same way through `init`, `initImageCell:`, `initWithCoder:` and copying.
+- **The computer in IOKit's registry.** The Displays pane reads the Mac's model from the platform device and stopped when there was none. Ferry now answers `IOPlatformExpertDevice` with this PC's model and maker (from its firmware tables), a serial number and UUID made from its machine id, and the registry root `IOService:/`.
+- **More asset catalogs.** Pictures packed with palettes or deep-map compression in an app's `Assets.car` now decode; MonitorControl's welcome pictures use them.
+
+Not yet: setting brightness and volume on a real external display (over DDC) hasn't been tried, since the test machine has none. The display's name reads "Unknown", the About pane cuts the app's name short in Ferry's wider font, and the pane tabs show as a segmented control.
+
 ## Loop, a window manager in SwiftUI, and WezTerm (freemac 1.305, Ferry 0.123.0)
 
 Loop 1.4.0, from its official download, opens its settings window: the Theming, Settings and Loop sections in its sidebar, its grid of app icons with "25 Loops left" to unlock, its toggles and sliders, and on the Radial Menu page a live preview of its ring with the chosen direction lit. Loop is built to move and resize other apps' windows from a ring that appears around the pointer while its trigger key is held. What it needed:

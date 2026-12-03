@@ -1,0 +1,6 @@
+field: Built-in Display
+check box on: 1
+its cell hears the button: 0
+slider: 40 of 100
+plain field: two, its cell two
+exit=0
