@@ -52,7 +52,7 @@ const char *const ferry_passthrough[] = {
     "read", "write", "pread", "pwrite", "readv", "writev", "close", "lseek", "dup", "dup2",
     "pipe", "fsync", "fdatasync", "ftruncate", "truncate", "unlink", "rmdir", "mkdir", "mkfifo",
     "chdir", "fchdir", "getcwd", "chmod", "fchmod", "chown", "lchown",
-    "link", "symlink", "readlink", "isatty", "ttyname", "mkstemp", "mkstemps", "mkdtemp",
+    "link", "symlink", "readlink", "isatty", "ttyname", "ttyname_r", "mkstemp", "mkstemps", "mkdtemp",
     "mktemp", "select", "poll", "gethostname", "getpagesize",
     "getdtablesize", "flock", "times",
     /* reads and writes at a position into several buffers, and the NIS domain

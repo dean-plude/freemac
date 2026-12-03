@@ -12,4 +12,5 @@ terminfo entry found by letter: yes
 cache folder through a shell: yes
 temporary folder from getconf itself: yes
 other names from the real getconf: yes
+terminal names: yes
 exit=0

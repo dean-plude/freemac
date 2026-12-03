@@ -53,6 +53,7 @@ int isatty(int);
 /* freemac 1.226, Ferry 0.50.0: Sequel Pro's logger */
 char *getlogin(void);
 char *ttyname(int);
+int ttyname_r(int, char *, size_t);
 pid_t getpid(void);
 pid_t getppid(void);
 uid_t getuid(void);
