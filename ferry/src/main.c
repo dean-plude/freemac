@@ -18,7 +18,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.125.0"
+#define FERRY_VERSION "0.126.0"
 
 static void usage(FILE *out)
 {
@@ -49,7 +49,7 @@ static int is_dir(const char *path)
  * else the one named after the bundle, else the only file in Contents/MacOS. */
 static int bundle_program(const char *app, char *out, size_t size)
 {
-    char path[PATH_MAX];
+    char path[PATH_MAX], want[256] = "";
     snprintf(path, sizeof path, "%s/Contents/Info.plist", app);
     FILE *f = fopen(path, "rb");
     if (f) {
@@ -61,7 +61,8 @@ static int bundle_program(const char *app, char *out, size_t size)
         char *open = key ? strstr(key, "<string>") : NULL;
         char *close = open ? strstr(open, "</string>") : NULL;
         if (close && close - open - 8 < 256) {
-            snprintf(out, size, "%s/Contents/MacOS/%.*s", app, (int)(close - open - 8), open + 8);
+            snprintf(want, sizeof want, "%.*s", (int)(close - open - 8), open + 8);
+            snprintf(out, size, "%s/Contents/MacOS/%s", app, want);
             if (is_file(out))
                 return 1;
         }
@@ -74,22 +75,26 @@ static int bundle_program(const char *app, char *out, size_t size)
             return 1;
     }
     snprintf(path, sizeof path, "%s/Contents/MacOS", app);
-    DIR *d = opendir(path);
+    /* A Mac's disk ignores case, so CFBundleExecutable "LMMS" runs the file
+     * lmms, not the bundle's other program (freemac 1.308). Then the first
+     * program in the folder. */
     int found = 0;
-    for (struct dirent *e; d && (e = readdir(d));) {
-        if (e->d_name[0] == '.')
-            continue;
-        snprintf(out, size, "%s/%s", path, e->d_name);
-        if (is_file(out) && access(out, X_OK) == 0) {
-            found = 1;
-            break;
+    for (int pass = *want ? 0 : 1; pass < 2 && !found; pass++) {
+        DIR *d = opendir(path);
+        for (struct dirent *e; d && (e = readdir(d));) {
+            if (e->d_name[0] == '.' || (pass == 0 && strcasecmp(e->d_name, want)))
+                continue;
+            snprintf(out, size, "%s/%s", path, e->d_name);
+            if (is_file(out) && access(out, X_OK) == 0) {
+                found = 1;
+                break;
+            }
         }
+        if (d)
+            closedir(d);
     }
-    if (d)
-        closedir(d);
     return found;
 }
-
 static int has_suffix(const char *s, const char *suffix)
 {
     size_t a = strlen(s), b = strlen(suffix);

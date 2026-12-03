@@ -362,10 +362,12 @@ static char border_inside_key;
     if ([self isTransparent] || ![self isBordered])
         return;
     CGFloat dim = [self isEnabled] ? 1 : 0.5;
-    /* the default button (Return its key, as Qt's Mac style marks its
+    /* the default button (Return its key, as Qt 6's Mac style marks its
      * default push button) is filled with the accent colour, its title
-     * white, as a Mac's is */
-    if ([[self keyEquivalent] isEqualToString:@"\r"]) {
+     * white, as a Mac's is; so is a push button that is on, which is how
+     * Qt 5.15 marks it (freemac 1.308, LMMS, whose Yes showed no title) */
+    if ([[self keyEquivalent] isEqualToString:@"\r"] ||
+        ([self state] == NSControlStateValueOn && [self bezelStyle] == NSBezelStyleRounded)) {
         NSColor *accent = [NSColor controlAccentColor];
         if ([self isHighlighted])
             accent = [accent shadowWithLevel:0.2];

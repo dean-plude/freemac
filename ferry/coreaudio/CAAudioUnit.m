@@ -127,6 +127,58 @@ OSStatus AudioComponentGetDescription(AudioComponent c, AudioComponentDescriptio
     return noErr;
 }
 
+/* ---- the Component Manager, the older names for the same components ----------------------- */
+
+/* Before AudioComponent, audio units were Carbon components, and a component
+ * is still the same record on a Mac: ComponentDescription is
+ * AudioComponentDescription and a ComponentInstance is an AudioUnit. SDL 1.2
+ * and PortAudio find the default output this way (freemac 1.308, LMMS). */
+extern void SetHandleSize(char **h, long size);
+
+AudioComponent FindNextComponent(AudioComponent after, const AudioComponentDescription *desc)
+{
+    return AudioComponentFindNext(after, desc);
+}
+
+long CountComponents(const AudioComponentDescription *desc) { return (long)AudioComponentCount(desc); }
+
+OSErr OpenAComponent(AudioComponent c, AudioComponentInstance *out)
+{
+    if (!out)
+        return kAudio_ParamError;
+    return AudioComponentInstanceNew(c, out) ? -2003 /* cantOpenHandler */ : noErr;
+}
+
+AudioComponentInstance OpenComponent(AudioComponent c)
+{
+    AudioComponentInstance u = NULL;
+    return OpenAComponent(c, &u) ? NULL : u;
+}
+
+OSErr CloseComponent(AudioComponentInstance u) { return AudioComponentInstanceDispose(u); }
+
+/* The name goes into its Handle as a Pascal string; info and icon stay empty. */
+OSErr GetComponentInfo(AudioComponent c, AudioComponentDescription *desc, char **name, char **info, char **icon)
+{
+    if (!c)
+        return -2002; /* badComponentSelector */
+    if (desc)
+        *desc = c->desc;
+    if (name) {
+        size_t n = strlen(c->name) > 255 ? 255 : strlen(c->name);
+        SetHandleSize(name, (long)n + 1);
+        if (*name) {
+            (*name)[0] = (char)n;
+            memcpy(*name + 1, c->name, n);
+        }
+    }
+    if (info)
+        SetHandleSize(info, 0);
+    if (icon)
+        SetHandleSize(icon, 0);
+    return noErr;
+}
+
 OSStatus AudioComponentGetVersion(AudioComponent c, UInt32 *out)
 {
     if (!c || !out)
