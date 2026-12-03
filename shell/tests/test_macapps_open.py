@@ -282,6 +282,22 @@ class CantOpen(unittest.TestCase):
             self.assertEqual(macapps.reason_line(log), "Abort: no window")
             self.assertEqual(macapps.reason_line(os.path.join(folder, "none.log")), "")
 
+    def test_a_stop_rather_than_a_warning(self):
+        # freemac 1.304: a warning Ferry went on from doesn't hide the reason
+        # it stopped, even when the warning comes later in the log.
+        with tempfile.TemporaryDirectory() as folder:
+            log = os.path.join(folder, "App.log")
+            with open(log, "w") as f:
+                f.write("ferry: this program uses _CGSFoo, which Ferry doesn't support yet\n"
+                        "ferry: this processor lacks SSSE3, which every Intel Mac had; a Mac program may stop\n"
+                        "ferry: reading PDF files needs libpoppler-glib.so.8, which isn't installed (gone)\n")
+            self.assertEqual(macapps.reason_line(log),
+                             "ferry: this program uses _CGSFoo, which Ferry doesn't support yet")
+            with open(log, "w") as f:
+                f.write("ferry: this processor lacks SSSE3, which every Intel Mac had; a Mac program may stop\n"
+                        "Illegal instruction\n")
+            self.assertIn("SSSE3", macapps.reason_line(log))
+
 
 if __name__ == "__main__":
     unittest.main()
