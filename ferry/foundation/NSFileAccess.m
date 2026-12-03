@@ -140,7 +140,7 @@ static NSError *cocoa_error(NSInteger code, NSString *path, int posix)
 
 @implementation NSDirectoryEnumerator {
     NSMutableArray *_stack;
-    BOOL _urls, _skipNext;
+    BOOL _urls, _skipNext, _postOrder;
     NSDirectoryEnumerationOptions _options;
     BOOL (^_errorHandler)(NSURL *, NSError *);
     NSDictionary *_attributes;
@@ -190,10 +190,24 @@ static NSError *cocoa_error(NSInteger code, NSString *path, int posix)
     [l release];
     return YES;
 }
+/* An item as the enumerator gives it: a path relative to where it began,
+ * or a URL, the whole path or (ProducesRelativePathURLs) one relative to
+ * the folder it began in, as UTM's resource cache asks (freemac 1.310). */
+- (id)_itemFor:(NSString *)full relative:(NSString *)rel
+{
+    if (!_urls)
+        return rel;
+    BOOL dir = NO;
+    [[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&dir];
+    if (_options & NSDirectoryEnumerationProducesRelativePathURLs)
+        return [NSURL fileURLWithPath:rel isDirectory:dir relativeToURL:_root] ?: [NSURL fileURLWithPath:full isDirectory:dir];
+    return [NSURL fileURLWithPath:full isDirectory:dir];
+}
 - (id)nextObject
 {
-    /* go into the last directory given, unless told to skip it */
-    if (_lastFull && !_skipNext && !(_options & NSDirectoryEnumerationSkipsSubdirectoryDescendants)) {
+    /* go into the last directory given, unless told to skip it or it was
+     * given a second time, after its contents */
+    if (_lastFull && !_skipNext && !_postOrder && !(_options & NSDirectoryEnumerationSkipsSubdirectoryDescendants)) {
         struct stat st;
         if (lstat([_lastFull fileSystemRepresentation], &st) == 0 && S_ISDIR(st.st_mode) &&
             !((_options & NSDirectoryEnumerationSkipsPackageDescendants) && is_package(_lastFull, &st)))
@@ -202,6 +216,7 @@ static NSError *cocoa_error(NSInteger code, NSString *path, int posix)
     [_lastFull release];
     _lastFull = nil;
     _skipNext = NO;
+    _postOrder = NO;
     [_lastPath release];
     _lastPath = nil;
     [_attributes release];
@@ -209,6 +224,15 @@ static NSError *cocoa_error(NSInteger code, NSString *path, int posix)
     while ([_stack count]) {
         FDirectoryLevel *l = [_stack lastObject];
         if (l->next >= [l->names count]) {
+            /* IncludesDirectoriesPostOrder: a folder again once its
+             * contents are given, though not the one it began in */
+            if ((_options & NSDirectoryEnumerationIncludesDirectoriesPostOrder) && [l->relative length]) {
+                _lastPath = [l->relative copy];
+                _lastFull = [l->path copy];
+                _postOrder = YES;
+                [_stack removeLastObject];
+                return [self _itemFor:_lastFull relative:_lastPath];
+            }
             [_stack removeLastObject];
             continue;
         }
@@ -219,18 +243,13 @@ static NSError *cocoa_error(NSInteger code, NSString *path, int posix)
         NSString *full = [l->path stringByAppendingPathComponent:name];
         _lastPath = [rel copy];
         _lastFull = [full copy];
-        if (_urls) {
-            BOOL dir = NO;
-            [[NSFileManager defaultManager] fileExistsAtPath:full isDirectory:&dir];
-            return [NSURL fileURLWithPath:full isDirectory:dir];
-        }
-        return rel;
+        return [self _itemFor:full relative:rel];
     }
     return nil;
 }
 - (NSDictionary *)fileAttributes
 {
-    if (!_lastPath || ![_stack count])
+    if (!_lastPath)
         return nil;
     if (!_attributes) {
         NSString *full = [[_root path] stringByAppendingPathComponent:_lastPath];
@@ -258,7 +277,7 @@ static NSError *cocoa_error(NSInteger code, NSString *path, int posix)
 - (void)skipDescendents { _skipNext = YES; }
 - (void)skipDescendants { _skipNext = YES; }
 - (NSUInteger)level { return _lastPath ? [[_lastPath pathComponents] count] : 0; }
-- (BOOL)isEnumeratingDirectoryPostOrder { return NO; }
+- (BOOL)isEnumeratingDirectoryPostOrder { return _postOrder; }
 @end
 
 /* ---- the file manager ---------------------------------------------------------------------- */

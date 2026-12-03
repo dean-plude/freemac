@@ -211,6 +211,15 @@ Typedefs:
 - Name: NSURLResourceKey
   SwiftWrapper: struct
   SwiftName: URLResourceKey
+- Name: NSURLFileResourceType
+  SwiftWrapper: struct
+  SwiftName: URLFileResourceType
+- Name: NSFileAttributeKey
+  SwiftWrapper: struct
+  SwiftName: FileAttributeKey
+- Name: NSFileAttributeType
+  SwiftWrapper: struct
+  SwiftName: FileAttributeType
 - Name: NSNotificationName
   SwiftWrapper: struct
   SwiftName: NSNotification.Name

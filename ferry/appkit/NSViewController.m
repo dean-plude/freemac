@@ -187,7 +187,11 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
         BOOL tell = _document && [self owner] == _document;
         if (tell && [_document respondsToSelector:@selector(windowControllerWillLoadNib:)])
             [_document windowControllerWillLoadNib:self];
+        extern __thread NSMutableArray *ANibDeferredVisibleWindows;
+        NSMutableArray *outer = ANibDeferredVisibleWindows, *shown = [NSMutableArray array];
+        ANibDeferredVisibleWindows = shown;
         [self loadWindow];
+        ANibDeferredVisibleWindows = outer;
         if (_window) {
             if (_autosaveName)
                 [_window setFrameAutosaveName:_autosaveName];
@@ -206,6 +210,8 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
             if (tell && [_document respondsToSelector:@selector(windowControllerDidLoadNib:)])
                 [_document windowControllerDidLoadNib:self];
         }
+        for (NSWindow *w in shown)
+            [w makeKeyAndOrderFront:nil];
         _loading = NO;
     }
     return _window;

@@ -1685,3 +1685,23 @@ static char separator_key;
     objc_setAssociatedObject(self, &separator_key, style ? @(style) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 @end
+
+/* ---- NSApplication's own scripting key-value calls (freemac 1.310, UTM) ----
+ * The application object answers scripting's keys itself on a Mac, so these
+ * are NSApplication's own methods, not only NSObject's. UTM swaps its own
+ * versions in for NSApplication's as it starts; without NSApplication's own
+ * methods the swap would land on NSObject's and every other object (UTM's VM
+ * window controller, for one) would then call a method only the application
+ * has. */
+@implementation NSApplication (FerryScriptKeyValueCoding)
+- (id)valueForKey:(NSString *)key { return [super valueForKey:key]; }
+- (void)setValue:(id)value forKey:(NSString *)key { [super setValue:value forKey:key]; }
+- (id)valueAtIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key
+{
+    return [super valueAtIndex:index inPropertyWithKey:key];
+}
+- (void)replaceValueAtIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key withValue:(id)value
+{
+    [super replaceValueAtIndex:index inPropertyWithKey:key withValue:value];
+}
+@end

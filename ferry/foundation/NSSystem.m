@@ -5,6 +5,7 @@
  * are kept as XML property lists under ~/.config/ferry/preferences, and the
  * Mac's standard folders become their usual Linux places. */
 #import "FInternal.h"
+#include <copyfile.h>
 #include <dirent.h>
 #include <errno.h>
 #include <limits.h>
@@ -1330,15 +1331,21 @@ static NSURL *replacement_directory(NSURL *url, NSError **error)
                                toPath:[dst stringByAppendingPathComponent:n]
                                 error:error])
                 return NO;
+        /* the folder's times and extended attributes, once what it holds is in */
+        copyfile([src fileSystemRepresentation], [dst fileSystemRepresentation], NULL,
+                 COPYFILE_STAT | COPYFILE_XATTR);
         return YES;
     }
-    NSData *d = [NSData dataWithContentsOfFile:src];
-    if (!d || ![d writeToFile:dst options:0 error:error]) {
-        if (!d)
-            FSetError(error, FPosixError(errno, src));
+    /* A file's data streamed (cloned where the file system can), with its
+     * mode, times and extended attributes, as a Mac's copy keeps them: UTM
+     * tells a copy is up to date by its modification date (freemac 1.310),
+     * and a big file isn't read into memory whole. */
+    if (copyfile([src fileSystemRepresentation], [dst fileSystemRepresentation], NULL,
+                 COPYFILE_DATA | COPYFILE_STAT | COPYFILE_XATTR | COPYFILE_EXCL) != 0) {
+        int e = errno;
+        FSetError(error, FPosixError(e, access([src fileSystemRepresentation], R_OK) == 0 ? dst : src));
         return NO;
     }
-    chmod([dst fileSystemRepresentation], st.st_mode & 07777);
     return YES;
 }
 - (BOOL)moveItemAtPath:(NSString *)src toPath:(NSString *)dst error:(NSError **)error

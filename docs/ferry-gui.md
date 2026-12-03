@@ -3495,6 +3495,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## UTM runs a virtual machine (freemac 1.310, Ferry 0.128.0)
+
+UTM 5.0.9 now starts the machines it makes. Pressing play runs QEMU from UTM's own helper, the machine's UEFI firmware comes up, and Linux from freemac's own live CD boots to its BusyBox shell, drawn in UTM's VM window with its power, pause and restart buttons. What it needed:
+
+- **Where a file's data starts.** QEMU asks where a disk or firmware file's data begins with `lseek` and `SEEK_DATA`. A Mac numbers `SEEK_HOLE` 3 and `SEEK_DATA` 4, the other way round from Linux, and Ferry passed the numbers straight through, so QEMU was told the whole firmware file was a hole and read it as zeros. Ferry now swaps them.
+- **MetalKit.** UTM's VM window draws the machine's screen in an `MTKView`. Ferry now has MetalKit: `MTKView` with its device, drawable, render pass, clear colour, depth and multisample textures, its delegate told of size changes and asked to draw on a timer or when the view needs display, and `MTKTextureLoader`, which makes textures from pictures.
+- **Copying QEMU's files.** UTM copies the firmware and keymaps into the machine's folder before it starts. `copyfile` now keeps the file's dates, permissions and extended attributes, and folder walks visit a folder again after its contents when asked (post-order) and hand out URLs relative to the folder walked.
+- **File and URL details.** A file's `fileResourceIdentifier` stays the same between calls, so UTM sees two paths to one disk as the same; relative file URLs keep their base and give the relative part as their `relativePath`; and an error's `localizedDescription` in Swift is never missing, and gives the message of an app's own `LocalizedError`.
+- **Windows from nibs.** A window marked visible in a nib is shown once the nib has finished loading and the app has had its chance to set it up, as on a Mac. NSApplication answers more of the keys apps observe on it, and global hotkey modes are accepted.
+
+Not yet: a machine's shared network (QEMU's vmnet backend), and the VM window opens behind UTM's main window here.
+
 ## UTM, virtual machines (freemac 1.309, Ferry 0.127.0)
 
 UTM 5.0.9, from its official download, opens its window, walks through the whole "Create a New Virtual Machine" wizard (Emulate, Linux, the hardware, a boot ISO picked with the file chooser, the disk, a shared folder and the summary) and saves the new machine, which then shows in the list with its details. It is written in SwiftUI and starts QEMU through an XPC helper of its own. What it needed:

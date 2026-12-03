@@ -418,9 +418,20 @@ static char subtitle_key;
 {
     return (1UL << 13) | (_visible && !_miniaturized ? NSWindowOcclusionStateVisible : 0);
 }
-- (void)_occlusionChanged
+/* A Mac's window server works occlusion out after the window is on screen,
+ * so the window's notice comes on a later turn of the run loop, not while
+ * the window is being ordered in: UTM's VM window controller reads views in
+ * windowDidChangeOcclusionState: that are set only after its nib is loaded
+ * (freemac 1.310). Several changes in one turn make one notice. */
+- (void)_postOcclusion
 {
     [self _post:NSWindowDidChangeOcclusionStateNotification selector:@selector(windowDidChangeOcclusionState:)];
+}
+- (void)_occlusionChanged
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(_postOcclusion) object:nil];
+    [self performSelector:@selector(_postOcclusion) withObject:nil afterDelay:0
+                  inModes:@[NSRunLoopCommonModes]];
     /* and the app's, when that changes with it */
     static NSUInteger app_state;
     NSUInteger now = [NSApp occlusionState];

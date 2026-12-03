@@ -560,6 +560,12 @@ static id resolve(id obj, NSDictionary *map)
     NSArray *_objects, *_parents, *_connections, *_visibleWindows;
 }
 @end
+/* While a window controller loads its nib, the nib's windows that show at
+ * launch wait here and show once the controller has heard windowDidLoad,
+ * as on a Mac: UTM's VM window controller makes its views in windowDidLoad
+ * and reads them when its window becomes key (freemac 1.310). */
+__thread NSMutableArray *ANibDeferredVisibleWindows;
+
 @implementation NSIBObjectData
 - (instancetype)initWithCoder:(NSCoder *)c
 {
@@ -986,7 +992,10 @@ static id instantiate(NSCustomObject *placeholder, BOOL isRoot, id owner)
         if (![w isKindOfClass:[NSWindow class]])
             continue;
         [w retain]; /* a shown window stays until it is closed */
-        [w makeKeyAndOrderFront:nil];
+        if (ANibDeferredVisibleWindows)
+            [ANibDeferredVisibleWindows addObject:w];
+        else
+            [w makeKeyAndOrderFront:nil];
     }
 
     record_prototypes(nib, map, u, _data, nibArchive);

@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.310 "Guest" (done)
+
+UTM 5.0.9 now runs the virtual machines it makes: QEMU starts from UTM's helper, the UEFI firmware comes up, and Linux from freemac's own live CD boots to its shell in UTM's VM window. What it needed went into Ferry.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | UTM starts a machine: QEMU runs from its helper, UTM connects to its control channel, and the machine's screen shows in the VM window | Ferry | done |
+| 2 | lseek's SEEK_DATA and SEEK_HOLE are swapped to Linux's numbers: QEMU read UTM's UEFI firmware as all zeros | Ferry (libSystem) | done |
+| 3 | MetalKit: MTKView with its drawable, render pass, delegate and timer, and MTKTextureLoader | Ferry (MetalKit) | done |
+| 4 | copyfile keeps dates, permissions and extended attributes; folder walks in post-order and with relative URLs; relative file URLs keep their base | Ferry (Foundation) | done |
+| 5 | A file's resource identifier stays the same between calls; Swift errors' localizedDescription is never missing and uses LocalizedError | Ferry (Foundation, Swift) | done |
+| 6 | Windows marked visible in a nib show after the nib is loaded; more NSApplication keys; global hotkey modes | Ferry (AppKit) | done |
+| 7 | Tests, guide topic, README row and screenshot | Tests, Docs | done |
+| 8 | A machine's shared network (QEMU's vmnet backend) | Ferry | not yet |
+
 ## 1.309 "Virtual" (done)
 
 UTM 5.0.9, the virtual machine app written in SwiftUI, runs from its official download: its window opens, the "Create a New Virtual Machine" wizard goes through every page from choosing Emulate and Linux to the summary, picks a boot ISO with the file chooser, and saves the new machine, which then shows in the list with its details. What it needed went into Ferry.

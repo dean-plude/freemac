@@ -142,6 +142,13 @@ SCK_OBJ = $(SCK_SRC:screencapturekit/%.m=screencapturekit/build/%.o)
 SCK = frameworks/ScreenCaptureKit.framework/ScreenCaptureKit
 SCK_HEADERS = $(wildcard sdk/include/ScreenCaptureKit/*.h) $(APPKIT_HEADERS) $(COREAUDIO_HEADERS)
 
+# MetalKit (freemac 1.310, Ferry 0.128.0): MTKView, a view that draws with
+# Metal into a CAMetalLayer, and MTKTextureLoader (UTM's virtual machine screen).
+MTK_SRC = $(wildcard metalkit/*.m)
+MTK_OBJ = $(MTK_SRC:metalkit/%.m=metalkit/build/%.o)
+MTK = frameworks/MetalKit.framework/MetalKit
+MTK_HEADERS = $(wildcard sdk/include/MetalKit/*.h) $(APPKIT_HEADERS)
+
 # Ferry's own Installer (installer/), a Mac app built against the frameworks above.
 INSTALLER_SRC = installer/Installer.m installer/IPackage.m
 INSTALLER_APP = installer/Installer.app
@@ -190,7 +197,7 @@ QUARTZCORE_HEADERS += $(GPU_HEADERS)
 SDK_GL = sdk/usr/include/GL
 GPU = $(SDK_GL) $(IOSURFACE) $(OPENGL) $(COREVIDEO)
 
-all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK)
+all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK) $(MTK)
 
 include media/media.mk
 
@@ -493,10 +500,20 @@ $(SCK): $(SCK_OBJ) $(APPKIT) $(COREAUDIO)
 	    -o $@ $(SCK_OBJ) -framework Foundation -framework CoreGraphics -framework CoreVideo -framework IOSurface \
 	    -framework AppKit -framework CoreAudio
 
+metalkit/build/%.o: metalkit/%.m $(MTK_HEADERS) sdk/ferry-cc
+	@mkdir -p metalkit/build
+	sdk/ferry-cc $(OBJCFLAGS) -fblocks -c -o $@ $<
+
+$(MTK): $(MTK_OBJ) $(APPKIT) $(QUARTZCORE)
+	@mkdir -p frameworks/MetalKit.framework
+	sdk/ferry-cc -dynamiclib -install_name /System/Library/Frameworks/MetalKit.framework/Versions/A/MetalKit \
+	    -o $@ $(MTK_OBJ) -framework Foundation -framework CoreGraphics -framework ImageIO -framework QuartzCore \
+	    -framework Metal -framework AppKit
+
 check: all
 	./tests/run.sh
 
-install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(MEDIA) $(SCK)
+install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(MEDIA) $(SCK) $(MTK)
 	install -Dm755 $(INSTALLER) $(DESTDIR)$(PREFIX)/lib/ferry/Installer.app/Contents/MacOS/Installer
 	install -Dm644 $(INSTALLER_APP)/Contents/Info.plist $(DESTDIR)$(PREFIX)/lib/ferry/Installer.app/Contents/Info.plist
 	install -Dm644 packaging/ferry-installer.desktop $(DESTDIR)$(PREFIX)/share/applications/ferry-installer.desktop
@@ -531,12 +548,13 @@ install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(
 	install -Dm755 $(OPENGL) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/OpenGL.framework/OpenGL
 	install -Dm755 $(COREVIDEO) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/CoreVideo.framework/CoreVideo
 	install -Dm755 $(SCK) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/ScreenCaptureKit.framework/ScreenCaptureKit
+	install -Dm755 $(MTK) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/MetalKit.framework/MetalKit
 
 clean:
 	rm -f ferry $(OBJ) $(TBD) $(TBD_ALIASES) src/host_names.h src/webkit_names.h src/jsc_names.h
 	rm -rf sdk/usr
 	rm -rf tests/build foundation/build graphics/build quartzcore/build security/build appkit/build frameworks \
 	    installer/Installer.app coredata/build webkit/build javascriptcore/build cloudkit/build eventkit/build coreaudio/build \
-	    iosurface/build opengl/build corevideo/build media/build metal/build screencapturekit/build
+	    iosurface/build opengl/build corevideo/build media/build metal/build screencapturekit/build metalkit/build
 
 .PHONY: all check install clean

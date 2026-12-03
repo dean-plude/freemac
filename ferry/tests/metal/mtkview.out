@@ -1,0 +1,7 @@
+view has the device: yes
+its layer is a CAMetalLayer: yes
+delegate told the new drawable size: yes
+render pass clears to the clear colour: yes
+draw asked the delegate once: yes
+texture made from a picture: yes
+exit=0

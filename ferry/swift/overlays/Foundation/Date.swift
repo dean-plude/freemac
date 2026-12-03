@@ -145,7 +145,11 @@ public struct URL: Hashable, Sendable, Codable, CustomStringConvertible, CustomD
 
     public init(fileURLWithPath path: __shared String, relativeTo base: __shared URL?) {
         if path.hasPrefix("/") || base == nil { self.init(fileURLWithPath: path) }
-        else { self.init(fileURLWithPath: base!.path + "/" + path) }
+        else { self.init(_ns: NSURL(fileURLWithPath: path, relativeTo: base!)) }
+    }
+    public init(fileURLWithPath path: __shared String, isDirectory: Bool, relativeTo base: __shared URL?) {
+        if path.hasPrefix("/") || base == nil { self.init(fileURLWithPath: path, isDirectory: isDirectory) }
+        else { self.init(_ns: NSURL(fileURLWithPath: path, isDirectory: isDirectory, relativeTo: base!)) }
     }
 
     /// A file URL from a path, as macOS 13's URL(filePath:) makes one.
@@ -174,7 +178,7 @@ public struct URL: Hashable, Sendable, Codable, CustomStringConvertible, CustomD
     public var password: String? { _url.password }
     public var path: String { _url.path ?? "" }
     public func path(percentEncoded: Bool = true) -> String { path }
-    public var relativePath: String { path }
+    public var relativePath: String { _url.relativePath ?? path }
     public var query: String? { _url.query }
     public var fragment: String? { _url.fragment }
     public var lastPathComponent: String { _url.lastPathComponent ?? "" }
