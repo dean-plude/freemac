@@ -106,6 +106,31 @@ jobs:
       - name: Boot it in QEMU (UEFI with Secure Boot on)
         run: python3 scripts/smoke-test.py out/freemac-*-amd64.iso --secure-boot --timeout 1200
 
+      # Other kinds of PC (freemac 1.314). An older one: a processor from
+      # before AVX (Intel's 2008 Nehalem, as in first-generation Core i3
+      # laptops), 4 GB of memory and plain VGA graphics with no 3D.
+      - name: Boot it in QEMU (older PC, no AVX, 4 GB, plain graphics)
+        run: python3 scripts/smoke-test.py out/freemac-*-amd64.iso --cpu Nehalem --memory 4096 --vga std --timeout 1200
+
+      # A newer one: the Q35 chipset (PCI Express, AHCI), UEFI, 4 cores,
+      # 8 GB and QXL graphics, another driver without 3D.
+      - name: Boot it in QEMU (newer PC, Q35, UEFI, 8 GB, QXL graphics)
+        run: python3 scripts/smoke-test.py out/freemac-*-amd64.iso --q35 --uefi --cpus 4 --memory 8192 --vga qxl --timeout 1200
+
+      # The whole install, as a person does it but with the installer's
+      # backend driven from the serial console, onto an empty disk, then the
+      # installed computer started from that disk; Secure Boot on throughout
+      # (freemac 1.314).
+      - name: Install it in QEMU and start the installed computer (Secure Boot on)
+        timeout-minutes: 50
+        # New in 1.314: its result is shown but doesn't hold a release back
+        # until it has passed in a release build.
+        continue-on-error: true
+        run: |
+          sudo mkdir -p /mnt/fm-install
+          sudo chown "$USER" /mnt/fm-install
+          python3 scripts/install-test.py out/freemac-*-amd64.iso --work /mnt/fm-install --timeout 2700
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
