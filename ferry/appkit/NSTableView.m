@@ -508,9 +508,26 @@ static NSColor *cell_text_color(NSCell *cell, NSColor *own)
     NSColor *color = [self textColor] ?: [NSColor headerTextColor];
     if (AViewIsDark(view))   /* a table in a HUD panel: its header is dark, the titles light */
         color = ADarkText(color);
-    ATableDrawTextLine(AAttributed([self stringValue], [self font] ?: [NSFont systemFontOfSize:11], color),
-                   NSInsetRect(frame, 6, 0), [self alignment] == NSTextAlignmentNatural ? NSTextAlignmentLeft : [self alignment],
-                   [view isFlipped]);
+    NSAttributedString *title = AAttributed([self stringValue], [self font] ?: [NSFont systemFontOfSize:11], color);
+    id value = [self objectValue];
+    if ([value isKindOfClass:[NSAttributedString class]] && [value length]) {
+        /* a title in its own fonts and colours, as an app sets it, the
+         * header's font and colour where it gives none: Sequel Ace's
+         * column name with its type smaller and grey after it, sized to
+         * fit that way (freemac 1.307) */
+        NSMutableAttributedString *m = [[value mutableCopy] autorelease];
+        NSRange all = NSMakeRange(0, [m length]);
+        NSFont *font = [self font] ?: [NSFont systemFontOfSize:11];
+        [m enumerateAttributesInRange:all options:0 usingBlock:^(NSDictionary *a, NSRange r, BOOL *stop) {
+          if (![a objectForKey:NSFontAttributeName])
+              [m addAttribute:NSFontAttributeName value:font range:r];
+          NSColor *c = [a objectForKey:NSForegroundColorAttributeName];
+          [m addAttribute:NSForegroundColorAttributeName value:c ? (AViewIsDark(view) ? ADarkText(c) : c) : color range:r];
+        }];
+        title = m;
+    }
+    ATableDrawTextLine(title, NSInsetRect(frame, 6, 0),
+                   [self alignment] == NSTextAlignmentNatural ? NSTextAlignmentLeft : [self alignment], [view isFlipped]);
 }
 - (void)drawWithFrame:(NSRect)frame inView:(NSView *)view { [self drawInteriorWithFrame:frame inView:view]; }
 @end
@@ -1673,7 +1690,10 @@ enum {
 
 /* ---- columns ---- */
 
-- (NSArray *)tableColumns { return [[_columns copy] autorelease]; }
+/* the table's own array, as on a Mac, which shrinks as columns go: apps
+ * empty a table with while ([[t tableColumns] count]) remove the first
+ * (freemac 1.307, Sequel Ace's query results, which hung on a copy) */
+- (NSArray *)tableColumns { return _columns; }
 - (NSInteger)numberOfColumns { return (NSInteger)[_columns count]; }
 - (void)addTableColumn:(NSTableColumn *)c
 {

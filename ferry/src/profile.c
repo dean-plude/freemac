@@ -159,6 +159,14 @@ static void where(uintptr_t a, char *out, size_t size)
     if (im) {
         void *sa = NULL;
         const char *sn = ferry_image_nearest(im, (void *)a, &sa);
+        /* a stripped program: the nearer of its symbols and its
+         * Objective-C methods (freemac 1.307) */
+        const void *ms = NULL;
+        const char *mn = ferry_objc_method_near((void *)a, &ms);
+        if (mn && (uintptr_t)ms > (uintptr_t)sa && ferry_image_containing(ms) == im) {
+            sn = mn;
+            sa = (void *)ms;
+        }
         const char *path = ferry_image_path(im), *base = strrchr(path, '/');
         snprintf(out, size, "%s %s", base ? base + 1 : path, sn ? sn : "?");
         return;

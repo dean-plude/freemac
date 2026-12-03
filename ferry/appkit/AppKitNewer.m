@@ -1201,7 +1201,7 @@ static const char *const themed_symbols[][2] = {
     {"rectangle.split.2x1", "view-dual"}, {"rectangle.split.1x2", "view-dual"}, {"square.split.2x1", "view-dual"},
     {"rectangle.grid.2x2", "view-grid"}, {"square.grid.3x2", "view-app-grid"}, {"rectangle.stack", "view-paged"},
     {"square.stack", "view-paged"}, {"plus.rectangle.on.rectangle", "tab-new"}, {"sidebar.squares.left", "sidebar-show"},
-    {"pin", "view-pin"}, {"eye.slash", "view-conceal"}, {"lock.open", "changes-allow"},
+    {"scale.3d", "view-grid"}, {"arrow.2.squarepath", "media-playlist-repeat"}, {"pin", "view-pin"}, {"eye.slash", "view-conceal"}, {"lock.open", "changes-allow"},
     {"lock.shield", "security-high"}, {"checkmark.shield", "security-high"}, {"shield", "security-medium"},
     {"exclamationmark.shield", "security-low"}, {"hand.raised", "action-unavailable"},
     {"slider.horizontal.3", "preferences-other"}, {"slider.horizontal.below.rectangle", "preferences-other"},

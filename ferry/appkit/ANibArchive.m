@@ -18,9 +18,9 @@
  *
  * The variable-length numbers hold seven bits a byte, lowest first, and the
  * byte with its top bit set is the last. Object 0 holds "IB.objectdata".
- * Strings and data keep their bytes under "NS.bytes", numbers "NS.intval"
- * or "NS.dblval", and arrays, sets and dictionaries list their elements
- * (dictionaries a key, then its value) under the empty-named key
+ * Strings and data keep their bytes under "NS.bytes", numbers "NS.intval",
+ * "NS.dblval" or "NS.boolval", and arrays, sets and dictionaries list their
+ * elements (dictionaries a key, then its value) under the empty-named key
  * "UINibEncoderEmptyKey" with "NSInlinedValue" set.
  *
  * Written from developers' published notes on the format and from the
@@ -383,7 +383,10 @@ static void warn_missing(NSString *name)
         return [name isEqualToString:@"NSData"] ? [d copy] : [d mutableCopy];
     }
     if ([name isEqualToString:@"NSNumber"]) {
-        AValue *v = find_in(self, o, @"NS.intval") ?: find_in(self, o, @"NS.dblval");
+        /* a Boolean is NS.boolval, true or false: an option such as
+         * NSContinuouslyUpdatesValue (freemac 1.307, Sequel Ace's fields) */
+        AValue *v = find_in(self, o, @"NS.intval") ?: find_in(self, o, @"NS.dblval")
+                        ?: find_in(self, o, @"NS.boolval");
         return [[self objectFromValue:v] ?: [NSNumber numberWithInt:0] retain];
     }
     BOOL inlined = find_in(self, o, @"NSInlinedValue") != NULL;

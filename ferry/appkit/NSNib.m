@@ -351,6 +351,13 @@ static void hand_over(NSCoder *c, id old, id object)
     if ([c containsValueForKey:@"FerryWindowPositionMask"] && [c containsValueForKey:@"NSScreenRect"])
         rect = AInitialWindowRect(rect, [c decodeRectForKey:@"NSScreenRect"],
                                   (unsigned)[c decodeIntegerForKey:@"FerryWindowPositionMask"]);
+    else if ([c containsValueForKey:@"NSScreenRect"] && !NSContainsRect(AScreenFrame(YES), rect))
+        /* A nib from Xcode places its window on the screen it was designed
+         * on, often a larger one. Where that leaves the window off this
+         * screen, it keeps its place in proportion to the room it has, as
+         * on a Mac (freemac 1.307: Sequel Ace's main window was designed at
+         * x 892 on a 3008-point screen). */
+        rect = AInitialWindowRect(rect, [c decodeRectForKey:@"NSScreenRect"], 0);
     NSWindowStyleMask style = (NSWindowStyleMask)[c decodeInt64ForKey:@"NSWindowStyleMask"];
     NSWindow *w = [[cls alloc] initWithContentRect:rect styleMask:style backing:NSBackingStoreBuffered defer:YES];
     NSString *title = [c decodeObjectForKey:@"NSWindowTitle"];

@@ -3495,6 +3495,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Sequel Ace, a MySQL and MariaDB client (freemac 1.307, Ferry 0.125.0)
+
+Sequel Ace 6.1.0, from its official download, connects to a MySQL or MariaDB server, lists the databases and their tables, shows a table's rows, structure and information, and runs queries typed in its editor, coloured by their syntax, with the results in a table under it. What it needed:
+
+- **Booleans in nibs.** Xcode's NIBArchive nibs keep a yes-or-no number under `NS.boolval`, which Ferry didn't read, so every such option read as no. The connection window's fields bind with "continuously updates value" on; without it a password typed and Connect clicked straight after never reached the app.
+- **A table's columns.** `-tableColumns` is now the table's own array, as on a Mac, and shrinks as columns are removed. Sequel Ace empties its results table with "while there are columns, remove the first", which went round forever on the copy Ferry handed out, and the query never finished.
+- **Header titles in their own fonts.** A column header given an attributed title draws it with its own fonts and colours. Sequel Ace heads each column with its name and, smaller and grey, its type, and sizes the column to that.
+- **A pop-up cell's own press.** "Run Current" is a pop-up button whose cell runs the query when pressed and opens the menu from its arrow. A press on a pop-up button now goes to such a cell's own mouse tracking.
+- **The query editor.** `NSTextStorage` answers `words`, `characters`, `paragraphs` and `attributeRuns`; the editor asked for words as it opened and stopped.
+- **Strings and cells.** A string class of the app's own that keeps its characters in `-initWithCharactersNoCopy:length:freeWhenDone:` gets them there from `-initWithCharacters:length:` (Sequel Ace's SQL parser opening a table), and a cell's attributed string carries the cell's font, so the table names in the sidebar are sized right and not cut short.
+- **Window and split view places.** Split views read from a nib put back their saved sizes once they are in a window, as on a Mac, after the app has set its own limits; and a window that a nib places on a bigger screen than this one keeps its place in proportion to the room there is.
+- **Finding the way in apps without symbols.** Crash reports and `FERRY_PROFILE` now name the Objective-C method an address falls in when an app's own symbols were taken out, which is how the hang above was found.
+
+Not yet: editing rows in place, export and import, and connecting over SSH haven't been tried.
+
 ## MonitorControl, a display control app in Swift (freemac 1.306, Ferry 0.124.0)
 
 MonitorControl 4.3.3, from its official download, opens its welcome window and its Settings window from the menu bar, with its General, App menu, Keyboard, Displays and About panes. It is built to set an external display's brightness and volume from the keyboard. What it needed:

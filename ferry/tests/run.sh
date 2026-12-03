@@ -833,6 +833,11 @@ run_one appkit_swift_cell_init "$here/appkit/swift_cell_init.m" "$here/appkit/sw
 run_one appkit_grid_ib_keys "$here/appkit/grid_ib_keys.m" "$here/appkit/grid_ib_keys.out" -fblocks -framework Cocoa
 run_one appkit_nib_cell_outlets "$here/appkit/nib_cell_outlets.m" "$here/appkit/nib_cell_outlets.out" -fblocks \
     -framework Cocoa
+# Nib Booleans, a string class's own storage, cell and header titles in
+# their fonts, text storage words, a pop-up cell's own press and emptying a
+# table's columns (freemac 1.307: Sequel Ace).
+run_one appkit_sequel_ace_calls "$here/appkit/sequel_ace_calls.m" "$here/appkit/sequel_ace_calls.out" -fblocks \
+    -framework Cocoa
 run_one foundation_loop_calls "$here/foundation/loop_calls.m" "$here/foundation/loop_calls.out" -framework Foundation
 run_one appkit_handbrake_calls "$here/appkit/handbrake_calls.m" "$here/appkit/handbrake_calls.out" -fblocks -framework Cocoa
 # (1.238) no untitled document, and no error, at the launch of an app with

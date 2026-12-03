@@ -615,6 +615,36 @@ static int sel_has_imp(SEL sel)
     return 0;
 }
 
+/* The Objective-C method whose code starts nearest at or before addr, as
+ * "-[Class selector]", with where it starts: names a place in a program
+ * whose symbols were stripped, for the crash report and FERRY_PROFILE, and
+ * from a debugger (freemac 1.307, Sequel Ace). It takes no lock, so that a
+ * debugger may call it while any thread holds one; it only reads. */
+const char *ferry_objc_method_near(const void *addr, const void **start)
+{
+    static __thread char buf[256];
+    uintptr_t a = (uintptr_t)addr, best = 0;
+    struct fclass_rt *br = NULL;
+    SEL bs = NULL;
+    for (struct fclass_rt *rt = all_classes; rt; rt = rt->next_all)
+        for (struct fmlist *l = rt->methods; l; l = l->next)
+            for (uint32_t i = 0; i < l->count; i++) {
+                uintptr_t imp = (uintptr_t)l->m[i].imp;
+                if (imp <= a && imp > best) {
+                    best = imp;
+                    br = rt;
+                    bs = l->m[i].name;
+                }
+            }
+    if (!br || a - best > 0x8000)
+        return NULL;
+    if (start)
+        *start = (const void *)best;
+    snprintf(buf, sizeof buf, "%c[%s %s]", (br->flags & RT_META) ? '+' : '-', br->name ? br->name : "?",
+             bs ? sel_getName(bs) : "?");
+    return buf;
+}
+
 static void report_selectors(struct ferry_objc_image *im)
 {
     const char *want = getenv("FERRY_REPORT_SELECTORS");
