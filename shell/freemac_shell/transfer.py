@@ -17,6 +17,7 @@ Drawer and the Desktop both use this:
 
 Original freemac code.
 """
+import errno
 import json
 import os
 import shutil
@@ -29,6 +30,8 @@ import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+from . import sizes  # noqa: E402
 
 CHUNK = 1 << 20
 SYNC_EVERY = 16 << 20
@@ -70,13 +73,17 @@ def _split(name):
     return stem, ext
 
 
-def free_name(folder, name):
-    """name, or "name 2", "name 3"… when the folder already has one."""
-    if not os.path.lexists(os.path.join(folder, name)):
+def free_name(folder, name, taken=()):
+    """name, or "name 2", "name 3"… when the folder already has one (or
+    taken, the paths a job has already given out, holds it)."""
+    def used(candidate):
+        path = os.path.join(folder, candidate)
+        return os.path.lexists(path) or path in taken
+    if not used(name):
         return name
     stem, ext = _split(name)
     n = 2
-    while os.path.lexists(os.path.join(folder, f"{stem} {n}{ext}")):
+    while used(f"{stem} {n}{ext}"):
         n += 1
     return f"{stem} {n}{ext}"
 
@@ -93,6 +100,13 @@ def copy_name(folder, name):
     while os.path.lexists(os.path.join(folder, f"{stem} copy {n}{ext}")):
         n += 1
     return f"{stem} copy {n}{ext}"
+
+
+def _same_folder(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.abspath(a) == os.path.abspath(b)
 
 
 def inside(path, folder):
@@ -309,22 +323,46 @@ def folder_with(paths):
     return folder, error
 
 
+def _erase(path):
+    """Delete an item for good, with any folder in it that can't be written
+    to (a locked one, or Go's downloaded modules)."""
+    if not os.path.isdir(path) or os.path.islink(path):
+        os.unlink(path)
+        return
+    try:
+        shutil.rmtree(path)
+    except OSError:
+        os.chmod(path, 0o700)
+        for where, folders, _files in os.walk(path):
+            for name in folders:
+                inner = os.path.join(where, name)
+                if not os.path.islink(inner):
+                    os.chmod(inner, 0o700)
+        shutil.rmtree(path)
+
+
 def empty_trash(trash=None):
-    """Delete everything in the Trash for good (the files and their notes)."""
+    """Delete everything in the Trash for good (the files and their notes).
+    Returns the names that couldn't be deleted; they keep their notes, so
+    they can still be put back."""
     trash = trash or os.path.join(GLib.get_user_data_dir(), "Trash")
-    for part in ("files", "info", "expunged"):
-        folder = os.path.join(trash, part)
+
+    def names(part):
         try:
-            names = os.listdir(folder)
+            return os.listdir(os.path.join(trash, part))
         except OSError:
-            continue
-        for name in names:
-            path = os.path.join(folder, name)
+            return []
+    for part in ("files", "expunged"):
+        for name in names(part):
             try:
-                if os.path.isdir(path) and not os.path.islink(path):
-                    shutil.rmtree(path)
-                else:
-                    os.unlink(path)
+                _erase(os.path.join(trash, part, name))
+            except OSError:
+                pass
+    left = names("files")
+    for note in names("info"):
+        if not (note.endswith(".trashinfo") and note[:-len(".trashinfo")] in left):
+            try:
+                _erase(os.path.join(trash, "info", note))
             except OSError:
                 pass
     from . import sounds
@@ -333,6 +371,7 @@ def empty_trash(trash=None):
         os.unlink(os.path.join(trash, "directorysizes"))
     except OSError:
         pass
+    return left
 
 
 def purge_old_trash(days=30, now=None, trash=None):
@@ -361,10 +400,8 @@ def purge_old_trash(days=30, now=None, trash=None):
             continue
         path = os.path.join(trash, "files", note[:-len(".trashinfo")])
         try:
-            if os.path.isdir(path) and not os.path.islink(path):
-                shutil.rmtree(path)
-            elif os.path.lexists(path):
-                os.unlink(path)
+            if os.path.lexists(path):
+                _erase(path)
             os.unlink(os.path.join(info, note))
             gone += 1
         except OSError:
@@ -566,13 +603,17 @@ class Job:
         if self.given is not None:
             return [(a, b) for a, b in self.given]
         plan = []
+        planned = set()   # destinations already given out in this job
         for n, src in enumerate(self.paths):
             if self.stopped.is_set():
                 break
             name = os.path.basename(src.rstrip(os.sep))
             if not os.path.lexists(src):
                 continue
-            here = os.path.dirname(src) == self.folder
+            # The folder it is already in, even when one of the two paths
+            # goes through a symlink: then it's a copy beside itself (or a
+            # move to nowhere), never a clash to replace it with itself.
+            here = _same_folder(os.path.dirname(src), self.folder)
             if self.move and here:
                 continue
             if os.path.isdir(src) and not os.path.islink(src) and inside(src, self.folder):
@@ -583,7 +624,12 @@ class Job:
                 plan.append((src, os.path.join(self.folder, copy_name(self.folder, name))))
                 continue
             dest = os.path.join(self.folder, name)
-            if os.path.lexists(dest):
+            if dest in planned:
+                # Two items of the same name from different folders (from
+                # Recents, a search or a tag): the second gets "name 2"
+                # rather than landing on the first.
+                dest = os.path.join(self.folder, free_name(self.folder, name, planned))
+            elif os.path.lexists(dest):
                 choice = self.apply_all
                 if choice is None:
                     choice, every = self._ask(name, os.path.isdir(dest), len(self.paths) - n - 1)
@@ -593,7 +639,7 @@ class Job:
                     self.stopped.set()
                     break
                 if choice == KEEP:
-                    dest = os.path.join(self.folder, free_name(self.folder, name))
+                    dest = os.path.join(self.folder, free_name(self.folder, name, planned))
                 elif inside(dest, src):
                     self.errors.append((src, f"It is inside “{name}”, which it would replace."))
                     continue
@@ -604,6 +650,7 @@ class Job:
                         continue
                     self.replaced.append(dest)
             plan.append((src, dest))
+            planned.add(dest)
         return plan
 
     def _measure(self, plan):
@@ -648,6 +695,8 @@ class Job:
             existed = os.path.lexists(dest)
             try:
                 if self.move and same_disk(src, os.path.dirname(dest)):
+                    if existed:   # rename would replace it without a word
+                        raise FileExistsError(errno.EEXIST, "An item with this name is already there.")
                     os.rename(src, dest)
                     self.index += 1
                 else:
@@ -684,7 +733,7 @@ class Job:
                 if self.stopped.is_set():
                     return
                 self._copy(entry.path, os.path.join(dest, entry.name))
-            shutil.copystat(src, dest, follow_symlinks=False)
+            _keep_stat(src, dest)
             return
         since = 0
         with open(src, "rb") as reader, open(dest, "xb") as writer:
@@ -703,8 +752,17 @@ class Job:
                     writer.flush()
                     os.fdatasync(writer.fileno())
                     since = 0
-        shutil.copystat(src, dest)
+        _keep_stat(src, dest)
         self.index += 1
+
+
+def _keep_stat(src, dest):
+    """Give a copy its original's times and permissions. A drive or server
+    that can't hold them is no reason to lose the copy, which is whole."""
+    try:
+        shutil.copystat(src, dest, follow_symlinks=False)
+    except OSError:
+        pass
 
 
 def _remove(path):
@@ -746,11 +804,7 @@ def ask_taken(parent, name, is_dir, move, folder, more):
 
 # ---- the progress window ---------------------------------------------------
 def _size(n):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if n < 1000 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
-        n /= 1000
-    return f"{n} bytes"
+    return sizes.words(n)
 
 
 def _icon_of(paths):

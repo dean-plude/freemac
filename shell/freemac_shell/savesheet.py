@@ -149,8 +149,16 @@ def build(parent, name, folder):
     return dialog, entry, where, store
 
 
-def ask(parent, name="Untitled", folder=None):
-    """Ask where to save; the chosen path, or None if cancelled."""
+def with_ending(path, endings):
+    """path, with the first of endings added if it has none of them."""
+    if endings and not path.lower().endswith(tuple(endings)):
+        return path + endings[0]
+    return path
+
+
+def ask(parent, name="Untitled", folder=None, endings=()):
+    """Ask where to save; the chosen path, or None if cancelled. A name with
+    none of endings gets the first, before looking for a file of that name."""
     global _last_folder
     folder = folder or _last_folder or GLib.get_user_special_dir(
         GLib.UserDirectory.DIRECTORY_DOCUMENTS) or GLib.get_home_dir()
@@ -166,13 +174,19 @@ def ask(parent, name="Untitled", folder=None):
             path = _full_browser(parent, name, folder)
             if path:
                 _last_folder = os.path.dirname(path)
+                whole = with_ending(path, endings)
+                # The browser asked about the name as typed.
+                if whole != path and os.path.exists(whole) and not _confirm_replace(parent, whole):
+                    name, folder = os.path.basename(whole), os.path.dirname(whole)
+                    continue
+                path = whole
             return path
         if answer != Gtk.ResponseType.ACCEPT:
             return None
         if "/" in name:
             alert.tell(parent, "The name can’t contain “/”.", "Please use a different name.")
             continue
-        path = os.path.join(folder, name)
+        path = with_ending(os.path.join(folder, name), endings)
         if os.path.exists(path) and not _confirm_replace(parent, path):
             continue
         _last_folder = folder

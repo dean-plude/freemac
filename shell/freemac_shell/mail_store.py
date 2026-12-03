@@ -28,6 +28,8 @@ import ssl
 import uuid
 from email.message import EmailMessage
 
+from . import region
+
 TIMEOUT = 30            # seconds for a server to answer
 KEEP = 300              # newest messages listed per mailbox
 BATCH = 100             # messages asked for in one go
@@ -363,6 +365,21 @@ def cached_body(account, mailbox_name, uid):
         return None
 
 
+def forget_bodies(account, mailbox_name):
+    """Remove the messages kept for reading offline in this mailbox."""
+    folder = mailbox_dir(account, mailbox_name)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for entry in names:
+        if entry.endswith((".eml", ".eml.new")):
+            try:
+                os.remove(os.path.join(folder, entry))
+            except OSError:
+                pass
+
+
 def _keep_body(account, mailbox_name, uid, raw):
     folder = mailbox_dir(account, mailbox_name)
     os.makedirs(folder, exist_ok=True)
@@ -503,6 +520,9 @@ class Session:
         typ, data = self.conn.response("UIDVALIDITY")
         validity = data[0].decode() if data and data[0] else None
         if validity != index.get("uidvalidity"):
+            # The server numbers this mailbox afresh: the bodies kept here
+            # under the old numbers belong to other messages now.
+            forget_bodies(account, name)
             index = {"name": name, "uidvalidity": validity, "messages": []}
         typ, data = self.conn.uid("SEARCH", None, "ALL")
         uids = [int(u) for u in (data[0] or b"").split()][-KEEP:] if typ == "OK" else []
@@ -577,9 +597,13 @@ class Session:
             self.conn.expunge()
 
     def append(self, name, raw, flags="(\\Seen)"):
+        """Put a message in a mailbox. Returns its number there, or None when
+        the server doesn't say (one without UIDPLUS)."""
         typ, data = self.conn.append(quote(name), flags, imaplib.Time2Internaldate(dt.datetime.now().astimezone()), raw)
         if typ != "OK":
             raise MailError(f"Post couldn't save the message in “{name}”.")
+        found = re.search(rb"\[APPENDUID \d+ (\d+)\]", (data or [b""])[0] or b"")
+        return int(found.group(1)) if found else None
 
 
 def check_account(account, password):
@@ -656,6 +680,18 @@ def _tidy_list(text):
     return re.sub(r"(\s*,\s*)+", ", ", text.replace(";", ",")).strip(" ,")
 
 
+def draft_parent(draft):
+    """What a saved draft answers, as compose's reply_to (the headers it
+    uses), or None."""
+    parent = str(draft.get("In-Reply-To") or "").strip()
+    if not parent:
+        return None
+    refs = str(draft.get("References") or "").split()
+    if refs and refs[-1] == parent:
+        refs.pop()   # compose adds it again
+    return {"Message-ID": parent, "References": " ".join(refs)}
+
+
 def compose(account, to, cc="", bcc="", subject="", body="", attachments=(), reply_to=None):
     msg = EmailMessage()
     msg["From"] = account.from_header
@@ -697,7 +733,7 @@ def _prefixed(prefix, subject):
 def _when_text(msg):
     try:
         when = email.utils.parsedate_to_datetime(msg.get("Date", "")).astimezone()
-        return when.strftime("%b %-d, %Y at %-I:%M %p")
+        return when.strftime(f"{region.date_format()} at {region.time_format()}")
     except (TypeError, ValueError, IndexError):
         return ""
 
@@ -731,30 +767,29 @@ def forward_fields(msg):
     return _prefixed("Fwd:", str(msg.get("Subject", ""))), "\n".join(lines), files
 
 
+def _mailto_query(query):
+    """A mailto: link's hfields as (name, value) pairs. RFC 6068 keeps "+" as
+    a plus (jane+news@example.com, "1+1"), unlike a web form's query, which
+    parse_qsl reads it as a space."""
+    import urllib.parse
+    pairs = []
+    for part in query.split("&"):
+        if not part:
+            continue
+        key, _, value = part.partition("=")
+        pairs.append((urllib.parse.unquote(key), urllib.parse.unquote(value)))
+    return pairs
+
+
 def mailto_fields(uri):
     """(to, cc, subject, body) from a mailto: link."""
     import urllib.parse
     rest = uri.split(":", 1)[1] if ":" in uri else uri
     path, _, query = rest.partition("?")
     path = path.lstrip("/")   # GIO hands "mailto:?…" on as "mailto:///?…"
-    fields = {k.lower(): v for k, v in urllib.parse.parse_qsl(query, keep_blank_values=True)}
+    fields = {k.lower(): v for k, v in _mailto_query(query)}
     to = ", ".join(filter(None, [urllib.parse.unquote(path), fields.get("to", "")]))
     return to, fields.get("cc", ""), fields.get("subject", ""), fields.get("body", "")
-
-
-def mailto_files(uri):
-    """The files a mailto: link asks to attach (attach= paths or file: links,
-    as Share sends them), those that are files on this computer."""
-    import urllib.parse
-    query = uri.partition("?")[2]
-    found = []
-    for key, value in urllib.parse.parse_qsl(query, keep_blank_values=True):
-        if key.lower() not in ("attach", "attachment"):
-            continue
-        path = urllib.parse.unquote(urllib.parse.urlparse(value).path) if value.startswith("file:") else value
-        if os.path.isabs(path) and os.path.isfile(path) and path not in found:
-            found.append(path)
-    return found
 
 
 # --- reading messages -----------------------------------------------------------
@@ -854,9 +889,9 @@ def date_text(timestamp, now=None):
     now = now or dt.datetime.now()
     days = (now.date() - when.date()).days
     if days == 0:
-        return when.strftime("%-I:%M %p")
+        return when.strftime(region.time_format())
     if days == 1:
         return "Yesterday"
     if 1 < days < 7:
         return when.strftime("%A")
-    return f"{when.month}/{when.day}/{when:%y}"
+    return region.numeric_date(when)

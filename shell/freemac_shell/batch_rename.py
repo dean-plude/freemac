@@ -9,6 +9,7 @@ files stops the whole rename, so nothing is half done. Drawer and the desktop
 both use this; one Undo puts every name back. Original freemac code.
 """
 import datetime
+import errno
 import json
 import os
 import re
@@ -68,6 +69,11 @@ def problem(paths, names):
     folders_seen = set()
     old = {os.path.abspath(p) for p in paths}
     for path, name in zip(paths, names):
+        folder = os.path.dirname(os.path.abspath(path))
+        while folder not in old and folder != os.path.dirname(folder):
+            folder = os.path.dirname(folder)
+        if folder in old:
+            return f"“{os.path.basename(path)}” is inside “{os.path.basename(folder)}”. Rename one at a time."
         if not name.strip() or name in (".", ".."):
             return "A name can't be empty."
         if "/" in name:
@@ -97,12 +103,15 @@ def apply(paths, names, remember=True):
             error = error or err
     for old, temp, new in staged:
         try:
+            if os.path.lexists(new):     # renaming onto it would destroy it
+                raise FileExistsError(errno.EEXIST, "the name is already taken", new)
             os.rename(temp, new)
             done.append((old, new))
         except OSError as err:
             error = error or err
+            folder = os.path.dirname(old)
             try:
-                os.rename(temp, old)
+                os.rename(temp, os.path.join(folder, transfer.free_name(folder, os.path.basename(old))))
             except OSError:
                 pass
     if done and remember:

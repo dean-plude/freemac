@@ -93,9 +93,9 @@ if [ "$1" = computer-name ]; then
   [ "$(printf '%s' "$pretty" | wc -c)" -le 255 ] || { echo "The name is too long." >&2; exit 2; }
   host=$(printf '%s' "$pretty" | tr -d "'’" | LC_ALL=C sed 's/[^A-Za-z0-9]\{1,\}/-/g; s/^-*//; s/-*$//' | cut -c1-63 | sed 's/-*$//')
   [ -n "$host" ] || host=freemac
-  hostnamectl set-hostname --pretty "$pretty"
-  hostnamectl set-hostname --static "$host"
-  hostnamectl set-hostname --transient "$host" 2>/dev/null || hostname "$host"
+  hostnamectl set-hostname --pretty -- "$pretty"
+  hostnamectl set-hostname --static -- "$host"
+  hostnamectl set-hostname --transient -- "$host" 2>/dev/null || hostname "$host"
   if grep -q '^127\.0\.1\.1' /etc/hosts; then
     sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$host/" /etc/hosts
   else
@@ -180,7 +180,11 @@ CONF
 # see this one by its own name (Deans-freemac), not in capitals.
    mdns name = mdns
    server string = %h
-
+CONF
+    # The share itself is read at the end of smb.conf: a section begun in the
+    # middle of [global] would take in all of [global] that comes after it.
+    cat > /etc/samba/freemac-public.conf <<CONF
+# freemac: Dials > Sharing > File Sharing. Rewritten each time it's turned on.
 [Public]
    comment = $user's Public folder
    path = $home/Public
@@ -192,6 +196,9 @@ CONF
 CONF
     if ! grep -q '^include = /etc/samba/freemac.conf' /etc/samba/smb.conf; then
       sed -i '0,/^\[global\]/s//[global]\n# freemac: Dials > Sharing > File Sharing\ninclude = \/etc\/samba\/freemac.conf/' /etc/samba/smb.conf
+    fi
+    if ! grep -q '^include = /etc/samba/freemac-public.conf' /etc/samba/smb.conf; then
+      printf '\n# freemac: Dials > Sharing > File Sharing\ninclude = /etc/samba/freemac-public.conf\n' >> /etc/samba/smb.conf
     fi
     systemctl enable smbd.service >/dev/null 2>&1
     systemctl restart smbd.service

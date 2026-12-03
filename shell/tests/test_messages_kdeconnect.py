@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from messages_fakes import FakePhone, Recorder, sms, wait_until
 
@@ -171,6 +172,48 @@ class OverTheNetwork(unittest.TestCase):
         self.desktop.accept_pair(device)
         self.assertTrue(self.phone.expect("kdeconnect.pair")["body"]["pair"])
         self.assertIn(device, self.desktop.paired())
+
+    def stand_in(self):
+        """A link with the phone's id but another certificate takes its place."""
+        real = self.desktop.links[self.phone.device_id]
+        other = mock.Mock(device_id=real.device_id, cert_der=self.desktop.cert_der, identity=real.identity,
+                          address=real.address, pair_timestamp=None)
+        other.name = real.name
+        self.desktop.links[real.device_id] = other
+        self.addCleanup(self.desktop.links.__setitem__, real.device_id, real)
+        return other
+
+    def test_only_the_phone_we_asked(self):
+        self.assertTrue(wait_until(self.found_phone))
+        self.desktop.pair(self.phone.device_id)
+        self.desktop._pair_packet(self.stand_in(), {"pair": True})
+        self.assertEqual(self.desktop.paired(), {})
+
+    def test_late_answer(self):
+        self.assertTrue(wait_until(self.found_phone))
+        link = self.desktop.links[self.phone.device_id]
+        self.desktop.pair(self.phone.device_id)
+        now = time.monotonic()
+        with mock.patch.object(kdc.time, "monotonic", lambda: now + 60):
+            self.desktop._pair_packet(link, {"pair": True})
+        self.assertEqual(self.desktop.paired(), {})
+
+    def test_only_the_phone_whose_code_was_shown(self):
+        self.assertTrue(wait_until(self.found_phone))
+        link = self.desktop.links[self.phone.device_id]
+        self.desktop._pair_packet(link, {"pair": True, "timestamp": 1700000000})
+        self.stand_in()
+        self.desktop.accept_pair(self.phone.device_id)
+        self.assertEqual(self.desktop.paired(), {})
+
+    def test_code_changed_since(self):
+        self.assertTrue(wait_until(self.found_phone))
+        link = self.desktop.links[self.phone.device_id]
+        self.desktop._pair_packet(link, {"pair": True, "timestamp": 1700000000})
+        shown = self.listener.last("backend_pair_request")[-1]
+        self.desktop._pair_packet(link, {"pair": True, "timestamp": 1700000001})
+        self.desktop.accept_pair(self.phone.device_id, True, shown)
+        self.assertEqual(self.desktop.paired(), {})
 
     def test_texts_ignored_until_paired(self):
         self.assertTrue(wait_until(self.phone.connected))

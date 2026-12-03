@@ -44,7 +44,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-from . import launcher_badge, menus, style  # noqa: E402
+from . import launcher_badge, menus, region, style  # noqa: E402
 from . import messages_firewall as firewall  # noqa: E402
 from . import messages_store as store  # noqa: E402
 
@@ -129,7 +129,7 @@ CSS = b"""
 def clock(ms):
     try:
         from . import region
-        twenty_four = region.uses_24_hour()
+        twenty_four = region.h24()
     except Exception:   # noqa: BLE001 - no region file
         twenty_four = False
     t = time.localtime(ms / 1000)
@@ -154,8 +154,8 @@ def time_line(ms, now=None):
     if days < 7:
         return f"{time.strftime('%A', t)} {clock(ms)}"
     if t.tm_year == time.localtime(now / 1000).tm_year:
-        return f"{time.strftime('%a, %b %-d', t)} at {clock(ms)}"
-    return f"{time.strftime('%b %-d, %Y', t)} at {clock(ms)}"
+        return f"{time.strftime(region.date_format(year=False, weekday=True), t)} at {clock(ms)}"
+    return f"{time.strftime(region.date_format(), t)} at {clock(ms)}"
 
 
 def list_time(ms, now=None):
@@ -171,7 +171,7 @@ def list_time(ms, now=None):
         return "Yesterday"
     if days < 7:
         return time.strftime("%A", t)
-    return time.strftime("%-m/%-d/%y", t)
+    return region.numeric_date(t)
 
 
 def status_text(message, now=None):
@@ -187,7 +187,7 @@ def status_text(message, now=None):
         days = _days_ago(message.status_date, now or store.now_ms())
         if days <= 0:
             return f"Read {clock(message.status_date)}"
-        return "Read Yesterday" if days == 1 else f"Read {time.strftime('%b %-d', time.localtime(message.status_date / 1000))}"
+        return "Read Yesterday" if days == 1 else f"Read {time.strftime(region.date_format(year=False), time.localtime(message.status_date / 1000))}"
     if message.status == "sent":
         return "Sent"
     return ""
@@ -471,7 +471,7 @@ def bubble_widget(message, tail, on_attachment=None, reactions=None, on_menu=Non
         label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
         label.set_can_focus(False)
         bubble.pack_start(label, False, False, 0)
-    bubble.set_tooltip_text(time.strftime("%A, %B %-d, %Y at ", time.localtime(message.date / 1000))
+    bubble.set_tooltip_text(time.strftime(region.long_date_format(year=True) + " at ", time.localtime(message.date / 1000))
                             + clock(message.date))
     bubble.message = message
     # The tapbacks sit above the bubble, on the corner toward the middle.
@@ -1758,7 +1758,7 @@ class Messages(Gtk.Application):
 
         def answer(response):
             if backend:
-                backend.accept_pair(device_id, response == "Pair")
+                backend.accept_pair(device_id, response == "Pair", code)
         self._pair_dialog(f"“{name}” wants to pair with this computer",
                           f"Pair only if the phone shows the same code: {spaced(code)}",
                           ("Not Now", "Pair"), answer)

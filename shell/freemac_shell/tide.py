@@ -260,7 +260,7 @@ class MonthView(Gtk.DrawingArea):
         return False
 
     def _chip(self, cr, area, occ, x, y, w, ink, day):
-        chosen = self.win.selected == occ.event.uid
+        chosen = self.win.selected == store.event_key(occ.event)
         h = CHIP - 2
         if occ.all_day:
             fill, colour = all_day_colors(occ, chosen, dark(area), self.win.hue(occ.event))
@@ -290,7 +290,7 @@ class MonthView(Gtk.DrawingArea):
         win = self.win
         for x, y, w, h, occ in self.hits:
             if x <= event.x <= x + w and y <= event.y <= y + h:
-                win.choose(occ.event.uid)
+                win.choose(store.event_key(occ.event))
                 if event.type == Gdk.EventType._2BUTTON_PRESS:
                     win.edit(occ.event, self, (int(x), int(y), int(w), int(h)))
                 return True
@@ -350,7 +350,7 @@ class DayHeader(Gtk.DrawingArea):
                 if day not in set(occ.days()):
                     continue
                 y = DAY_HEAD + row * CHIP
-                chosen = win.selected == occ.event.uid
+                chosen = win.selected == store.event_key(occ.event)
                 fill, colour = all_day_colors(occ, chosen, dark(area), win.hue(occ.event))
                 cr.set_source_rgba(*fill)
                 rounded(cr, x + 2, y, cw - 4, CHIP - 2, 4)
@@ -373,7 +373,7 @@ class DayHeader(Gtk.DrawingArea):
         win = self.win
         for x, y, w, h, occ in self.hits:
             if x <= event.x <= x + w and y <= event.y <= y + h:
-                win.choose(occ.event.uid)
+                win.choose(store.event_key(occ.event))
                 if event.type == Gdk.EventType._2BUTTON_PRESS:
                     win.edit(occ.event, self, (int(x), int(y), int(w), int(h)))
                 return True
@@ -478,7 +478,7 @@ class TimeGrid(Gtk.DrawingArea):
         return False
 
     def _block(self, cr, area, occ, start, x, y, w, h, ink):
-        chosen = self.win.selected == occ.event.uid
+        chosen = self.win.selected == store.event_key(occ.event)
         hue = self.win.hue(occ.event)
         cr.set_source_rgba(*hue, 0.92 if chosen else (0.34 if dark(area) else 0.18))
         rounded(cr, x, y, w, h, 5)
@@ -521,7 +521,7 @@ class TimeGrid(Gtk.DrawingArea):
         win = self.win
         rect, occ = self._hit(event)
         if occ is not None:
-            win.choose(occ.event.uid)
+            win.choose(store.event_key(occ.event))
             if event.type == Gdk.EventType._2BUTTON_PRESS:
                 self.drag = None
                 win.edit(occ.event, self, tuple(int(v) for v in rect))
@@ -760,6 +760,7 @@ class Window(Gtk.ApplicationWindow):
         super().__init__(application=app, title="Tide")
         self.set_default_size(980, 660)
         self.set_icon_name("freemac-tide")
+        self.written = self._stamp()   # before reading, so a change since is noticed
         self.events = store.load()
         self.birthdays = birthday_events()
         self.saved = [e.copy() for e in self.events]   # as last written, for Undo
@@ -768,7 +769,6 @@ class Window(Gtk.ApplicationWindow):
         self.view = "month"
         self.selected = None
         self.editor = None
-        self.written = 0
         self.load_calendars()
 
         header = Gtk.HeaderBar(show_close_button=True)
@@ -924,7 +924,7 @@ class Window(Gtk.ApplicationWindow):
         calendars.set_shown(key, shown)
         self.load_calendars()
         if not shown and self.selected and any(
-                e.uid == self.selected and calendars.key_of(e) == key for e in self.shown_all()):
+                store.event_key(e) == self.selected and calendars.key_of(e) == key for e in self.shown_all()):
             self.selected = None
         self.cal_list.queue_draw()
         self.refresh()
@@ -1075,26 +1075,35 @@ class Window(Gtk.ApplicationWindow):
             self.refresh()
 
     def _save(self, undoable=True):
+        if self._stamp() not in (None, self.written):
+            # A sync or an import wrote the file since: keep what it did.
+            theirs = store.load()
+            self.events = store.merge(self.saved, self.events, theirs)
+            self.saved = [e.copy() for e in theirs]
+            self.undos, self.redos = [], []
         if undoable:
             self.undos = (self.undos + [self.saved])[-50:]
             self.redos = []
         self.saved = [e.copy() for e in self.events]
         store.save(self.events)
+        self.written = self._stamp()
+
+    @staticmethod
+    def _stamp():
         try:
-            self.written = os.stat(store.store_path()).st_mtime
+            return os.stat(store.store_path()).st_mtime_ns
         except OSError:
-            pass
+            return None
 
     def _file_changed(self, _monitor, _file, _other, kind):
         if kind not in (Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.CREATED,
                         Gio.FileMonitorEvent.RENAMED, Gio.FileMonitorEvent.MOVED_IN):
             return
-        try:
-            if os.stat(store.store_path()).st_mtime == self.written:
-                return
-        except OSError:
+        stamp = self._stamp()
+        if stamp in (None, self.written):
             return
         if self.editor is None:
+            self.written = stamp
             self.events = store.load()
             self.saved = [e.copy() for e in self.events]
             self.undos, self.redos = [], []
@@ -1107,7 +1116,7 @@ class Window(Gtk.ApplicationWindow):
             return
         give.append(self.saved)
         self.events = [e.copy() for e in take.pop()]
-        if self.selected not in {e.uid for e in self.events}:
+        if self.selected not in {store.event_key(e) for e in self.events}:
             self.selected = None
         self._save(undoable=False)
         self.refresh()
@@ -1122,7 +1131,7 @@ class Window(Gtk.ApplicationWindow):
             calendars.move(event, key)
         self.events.append(event)
         self._save()
-        self.selected = event.uid
+        self.selected = store.event_key(event)
         self.day = start.date()
         self.refresh()
         GLib.idle_add(self._edit_new, event)
@@ -1133,7 +1142,7 @@ class Window(Gtk.ApplicationWindow):
         hits = self.month.hits if page == "month" else self.grids[page].hits + self.headers[page].hits
         widget = self.month if page == "month" else None
         for x, y, w, h, occ in hits:
-            if occ.event.uid == event.uid:
+            if store.event_key(occ.event) == store.event_key(event):
                 if widget is None:
                     widget = self.headers[page] if event.all_day else self.grids[page]
                 self.edit(event, widget, (int(x), int(y), int(w), int(h)))
@@ -1169,7 +1178,7 @@ class Window(Gtk.ApplicationWindow):
 
     def replace_event(self, event):
         for n, old in enumerate(self.events):
-            if old.uid == event.uid:
+            if store.event_key(old) == store.event_key(event):
                 self.events[n] = event
                 break
         else:
@@ -1184,15 +1193,17 @@ class Window(Gtk.ApplicationWindow):
         self.replace_event(moved)
 
     def delete_event(self, event):
-        self.events = [e for e in self.events if e.uid != event.uid]
-        if self.selected == event.uid:
+        """Delete an event; a repeating one goes with its changed dates, but a
+        changed date goes alone."""
+        self.events = store.without(self.events, event)
+        if self.selected is not None and self.selected not in {store.event_key(e) for e in self.events}:
             self.selected = None
         self._save()
         self.refresh()
 
     def delete_chosen(self):
         for event in self.events:
-            if event.uid == self.selected:
+            if store.event_key(event) == self.selected:
                 self.delete_event(event)
                 return
 
@@ -1227,7 +1238,7 @@ class Window(Gtk.ApplicationWindow):
             page = self.view
             hits = self.month.hits if page == "month" else self.grids[page].hits + self.headers[page].hits
             for x, y, w, h, occ in hits:
-                if occ.event.uid == self.selected:
+                if store.event_key(occ.event) == self.selected:
                     widget = (self.month if page == "month"
                               else self.headers[page] if occ.all_day else self.grids[page])
                     self.edit(occ.event, widget, (int(x), int(y), int(w), int(h)))
@@ -1264,28 +1275,28 @@ class Tide(Gtk.Application):
         """Opening .ics files (an invitation, another app's export) adds
         their events, once each, and shows the first of them."""
         window = self.get_active_window() or Window(self)
-        known = {e.uid for e in window.events}
+        known = {store.event_key(e) for e in window.events}
         added = []
         for f in files:
             if f.get_uri_scheme() == "tide-event":
                 # An alert's notice was clicked: show that event on its day.
                 uid, _sep, day = f.get_uri()[len("tide-event:"):].partition("@@")
-                window.selected = urllib.parse.unquote(uid)
                 try:
                     window.day = dt.date.fromisoformat(day)
                 except ValueError:
                     pass
+                window.selected = store.key_on(window.events, urllib.parse.unquote(uid), window.day)
                 window.show_view("day")
                 continue
             path = f.get_path()
             for event in store.load(path) if path else []:
-                if event.uid not in known:
-                    known.add(event.uid)
+                if store.event_key(event) not in known:
+                    known.add(store.event_key(event))
                     window.events.append(event)
                     added.append(event)
         if added:
             window._save()
-            window.selected = added[0].uid
+            window.selected = store.event_key(added[0])
             window.day = added[0].start.date()
             window.refresh()
         window.present()

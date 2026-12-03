@@ -55,6 +55,14 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.chat("bb:iMessage;-;a").last_text, "And snacks")
         self.assertEqual(self.store.chat("bb:iMessage;-;a").title, "Rosa Marin")
 
+    def test_downloaded_attachment_survives_a_refresh(self):
+        def message():
+            return Message(id="bb:9", chat_id="bb:iMessage;-;a", date=4000, attachments=[{"id": "a1", "path": ""}])
+        self.store.upsert_messages([message()])
+        self.store.set_attachment_path("bb:9", "a1", "/dl/x.jpg")
+        self.store.upsert_messages([message()])
+        self.assertEqual(self.store.message("bb:9").attachments[0]["path"], "/dl/x.jpg")
+
     def test_same_message_twice_is_kept_once(self):
         again = Message(id="bb:1", chat_id="bb:iMessage;-;a", text="Bring the kite", date=1000, read=False)
         self.assertEqual(self.store.upsert_messages([again]), [])

@@ -208,8 +208,10 @@ class Keel(Gtk.ApplicationWindow):
 
     def account_problem(self):
         user = self.username.get_text()
-        if not keel_backend.USER_RE.match(user) or user in keel_backend.RESERVED:
+        if not keel_backend.USER_RE.match(user):
             return "Pick a user name of lower-case letters and digits, starting with a letter."
+        if keel_backend.name_taken(user):
+            return "That user name is used by the system. Pick another one."
         if not keel_backend.HOST_RE.match(self.hostname.get_text()):
             return "Pick a computer name of letters, digits and dashes."
         if len(self.password.get_text()) < 4:

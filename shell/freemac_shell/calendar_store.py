@@ -15,6 +15,8 @@ import re
 import uuid
 import zoneinfo
 
+from . import windows_zones
+
 REPEATS = {"": "Never", "DAILY": "Every Day", "WEEKLY": "Every Week",
            "MONTHLY": "Every Month", "YEARLY": "Every Year"}
 # Minutes before the start; None is no alert. An all-day event's alert
@@ -102,7 +104,7 @@ def _when(value, params):
         # A time in a named zone (as online calendars write them): moved
         # into this computer's local time.
         try:
-            zone = zoneinfo.ZoneInfo(params["TZID"].strip('"'))
+            zone = zoneinfo.ZoneInfo(windows_zones.iana(params["TZID"].strip('"')))
             stamp = stamp.replace(tzinfo=zone).astimezone().replace(tzinfo=None)
         except (zoneinfo.ZoneInfoNotFoundError, ValueError):
             pass
@@ -334,17 +336,104 @@ def _starts(event, until, since):
         yield when
 
 
+def event_key(event):
+    """What tells one event from another: its UID and, for a changed date of
+    a repeating event (which shares the UID), the date it stands for."""
+    for line in event.extra:
+        head, _sep, value = line.partition(":")
+        if head.split(";")[0].upper() == "RECURRENCE-ID":
+            return event.uid, value.strip()
+    return event.uid, ""
+
+
+def without(events, event):
+    """events less one, and less the changed dates that go with it. When it is
+    itself a changed date, its series is told to leave that date out."""
+    key = event_key(event)
+    if not key[1]:
+        return [e for e in events if e.uid != event.uid]
+    skip = None
+    for line in event.extra:
+        if line.partition(":")[0].split(";")[0].upper() == "RECURRENCE-ID":
+            head, _sep, value = line.partition(":")
+            params = [p for p in head.split(";")[1:] if not p.upper().startswith("RANGE=")]
+            skip = ";".join(["EXDATE", *params]) + ":" + value
+    kept = []
+    for e in events:
+        if event_key(e) == key:
+            continue
+        if e.uid == event.uid and not event_key(e)[1] and skip not in e.extra:
+            e = e.copy()
+            e.extra.append(skip)
+        kept.append(e)
+    return kept
+
+
+def key_on(events, uid, day):
+    """The key of the event with this UID on a day: the changed date's when
+    the day has one."""
+    for occ in occurrences([e for e in events if e.uid == uid], day, day):
+        return event_key(occ.event)
+    return uid, ""
+
+
+def merge(base, mine, theirs):
+    """theirs (the file now) with what changed between base and mine put into
+    it: an app's own changes, kept beside those a sync made meanwhile."""
+    was = {event_key(e): vars(e) for e in base}
+    now = {event_key(e): e for e in mine}
+    changed = {key: e for key, e in now.items() if was.get(key) != vars(e)}
+    merged = []
+    for event in theirs:
+        key = event_key(event)
+        if key in changed:
+            merged.append(changed.pop(key))
+        elif key in now or key not in was:
+            merged.append(event)
+    return merged + list(changed.values())
+
+
+def _times(event, property_name):
+    """The times named by event's kept lines of one property (EXDATE,
+    RECURRENCE-ID), each value moved into local time as DTSTART is."""
+    found = set()
+    for line in event.extra:
+        head, _sep, value = line.partition(":")
+        name, *param_list = head.split(";")
+        if name.upper() != property_name:
+            continue
+        params = dict(p.split("=", 1) for p in param_list if "=" in p)
+        for one in value.split(","):
+            try:
+                found.add(_when(one.strip(), params)[0])
+            except ValueError:
+                pass
+    return found
+
+
 def occurrences(events, first, last):
     """Occurrences that touch any date from first to last (dates, inclusive),
-    by start time, all-day ones first on a day."""
+    by start time, all-day ones first on a day. A repeating event's dates
+    left out with EXDATE aren't shown, and one moved or changed by its own
+    VEVENT (same UID, with RECURRENCE-ID, as Google and iCloud write them)
+    is shown once, as changed."""
     since = dt.datetime.combine(first, dt.time())
     until = dt.datetime.combine(last + dt.timedelta(days=1), dt.time())
+    moved = set()
+    for event in events:
+        for when in _times(event, "RECURRENCE-ID"):
+            moved.add((event.uid, when))
     found = []
     for event in events:
         if event.start >= until:
             continue
         length = event.end - event.start
+        skipped = set()
+        if event.repeat:
+            skipped = _times(event, "EXDATE") | {when for uid, when in moved if uid == event.uid}
         for start in _starts(event, until, since):
+            if start in skipped:
+                continue
             end = start + length
             if end > since or (end == start and start >= since):
                 found.append(Occurrence(event, start, end))

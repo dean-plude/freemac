@@ -27,6 +27,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import alert, beacon, menus, style, transfer, volumes  # noqa: E402
 from . import backup_store as store  # noqa: E402
+from . import region  # noqa: E402
 
 APP_ID = "org.freemac.Lifeboat"
 FIRST_LOOK = 45          # seconds after login or plugging in before backing up
@@ -396,7 +397,7 @@ class Window(Gtk.ApplicationWindow):
         for when, path in reversed(everything):
             row = Gtk.ListBoxRow()
             row.when, row.path = when, path
-            label = Gtk.Label(label=time.strftime("%I:%M %p", time.localtime(when)).lstrip("0"), xalign=0)
+            label = Gtk.Label(label=time.strftime(region.time_format(), time.localtime(when)), xalign=0)
             label.get_style_context().add_class("lifeboat-time")
             row.add(label)
             self.side.add(row)
@@ -476,7 +477,7 @@ class Window(Gtk.ApplicationWindow):
             except OSError:
                 continue
             is_dir = os.path.isdir(path) and not os.path.islink(path)
-            modified = time.strftime("%d %b %Y, %I:%M %p", time.localtime(st.st_mtime)).lstrip("0")
+            modified = time.strftime(f"{region.date_format()}, {region.time_format()}", time.localtime(st.st_mtime))
             size = "" if is_dir else store.size_words(st.st_size)
             self.model.append([name, _icon_for(path, is_dir), modified, size,
                                -1 if is_dir else st.st_size, is_dir,

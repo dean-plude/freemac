@@ -858,11 +858,9 @@ class Window(Gtk.ApplicationWindow):
 
     def save_as(self):
         folder = os.path.dirname(self.path) if self.path else None
-        path = savesheet.ask(self, self._stem() + ".lantern", folder)
+        path = savesheet.ask(self, self._stem() + ".lantern", folder, (".lantern",))
         if not path:
             return False
-        if not path.lower().endswith(".lantern"):
-            path += ".lantern"
         if self.write(path):
             self.path = os.path.abspath(path)
             self.modified = False
@@ -871,11 +869,10 @@ class Window(Gtk.ApplicationWindow):
         return False
 
     def export_pdf(self):
-        path = savesheet.ask(self, self._stem() + ".pdf", os.path.dirname(self.path) if self.path else None)
+        path = savesheet.ask(self, self._stem() + ".pdf", os.path.dirname(self.path) if self.path else None,
+                             (".pdf",))
         if not path:
             return
-        if not path.lower().endswith(".pdf"):
-            path += ".pdf"
         try:
             write_pdf(self.doc, path)
         except (OSError, Exception) as err:  # cairo raises its own errors
@@ -933,11 +930,11 @@ def read_picture(path):
 def check_document(doc):
     """Keep only what Lantern knows from a file, so a damaged or odd file can't upset it."""
     slides = []
-    for raw in doc["slides"][:500]:
+    for raw in doc["slides"]:
         layout = raw.get("layout") if raw.get("layout") in dict(LAYOUTS) else "points"
         picture = raw.get("picture") if isinstance(raw.get("picture"), str) else None
-        slides.append({"layout": layout, "title": str(raw.get("title", ""))[:500],
-                       "points": str(raw.get("points", ""))[:5000], "picture": picture})
+        slides.append({"layout": layout, "title": str(raw.get("title", "")),
+                       "points": str(raw.get("points", "")), "picture": picture})
     if not slides:
         slides.append(new_slide("title"))
     theme = doc.get("theme") if doc.get("theme") in THEMES else "paper"

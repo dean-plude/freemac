@@ -18,6 +18,8 @@ import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
+from . import region  # noqa: E402
+from . import sizes  # noqa: E402
 
 Gst = None   # GStreamer loads the first time a movie or song is shown
 
@@ -42,11 +44,7 @@ PDF_WIDTH = 900          # pages are drawn this wide and scaled to the window
 
 
 def human_size(size):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if size < 1000 or unit == "TB":
-            return f"{size} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
-        size /= 1000
-    return ""
+    return sizes.words(size)
 
 
 def clock(seconds):
@@ -287,7 +285,7 @@ class Glance(Gtk.Window):
             st = os.stat(path)
         except OSError:
             st = None
-        stamp = time.strftime("%b %-d, %Y %-I:%M %p", time.localtime(st.st_mtime)) if st else ""
+        stamp = time.strftime(f"{region.date_format()} {region.time_format()}", time.localtime(st.st_mtime)) if st else ""
         if os.path.isdir(path):
             try:
                 count = len([n for n in os.listdir(path) if not n.startswith(".")])

@@ -35,6 +35,7 @@ import socket
 import struct
 import subprocess
 import sys
+import tempfile
 
 import gi
 
@@ -349,7 +350,28 @@ def desktop_escape(text):
 
 
 def exec_quote(arg):
-    return '"' + re.sub(r'(["`$\\])', r"\\\1", arg) + '"'
+    # A % starts a field code (%F), so one in a name is doubled.
+    return '"' + re.sub(r'(["`$\\])', r"\\\1", arg).replace("%", "%%") + '"'
+
+
+def _replace(source, target):
+    """Copy an app to target. The app there now goes only once the copy is
+    whole, and stays when it can't be made (a full disk)."""
+    work = tempfile.mkdtemp(prefix=".freemac-install-", dir=os.path.dirname(target))
+    new, old = os.path.join(work, "new"), os.path.join(work, "old")
+    try:
+        shutil.copytree(source, new, symlinks=True)
+        if os.path.lexists(target):
+            os.rename(target, old)
+        try:
+            os.rename(new, target)
+        except OSError:
+            if os.path.lexists(old):
+                os.rename(old, target)
+            raise
+    finally:
+        if os.path.lexists(target) or not os.path.lexists(old):
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def install(source, system=False, copy=True):
@@ -361,9 +383,7 @@ def install(source, system=False, copy=True):
     target = os.path.join(apps_folder, os.path.basename(source))
     if copy and os.path.realpath(source) != os.path.realpath(target):
         os.makedirs(apps_folder, exist_ok=True)
-        if os.path.exists(target):
-            shutil.rmtree(target)
-        shutil.copytree(source, target, symlinks=True)
+        _replace(source, target)
     elif not copy:
         target = source
     plist = info(target)

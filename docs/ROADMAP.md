@@ -1183,6 +1183,56 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.303 "Safe return" (done)
+
+Fixes for things that could delete calendar events, lose files when restoring or saving, or share private files.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A failed calendar, reminder or contacts sync never makes the next one delete things online | dav_sync.py | done |
+| 2 | Tide keeps events that sync while you're editing | tide.py, calendar_store.py | done |
+| 3 | Changing or deleting one date of a repeating event keeps the rest | tide.py, calendar_store.py | done |
+| 4 | A link can't attach your files to an email | Post, share.py | done |
+| 5 | Only the phone whose code you saw can be paired with Messages | messages_kdeconnect.py | done |
+| 6 | Restore in Recovery never deletes a file it couldn't replace, and can't write outside the home folder | recovery_store.py | done |
+| 7 | Lifeboat never keeps a cut-off file, and only you can open your backups | backup_store.py | done |
+| 8 | Renaming the computer no longer hides its backups | backup_store.py | done |
+| 9 | Ledger saves CSV and TSV files without changing cells you didn't touch | ledger.py, ledger_calc.py | done |
+| 10 | Rotating a JPEG keeps its date and camera details, rotating any picture keeps its tags and privacy, and locked pictures are left alone | quick_actions.py | done |
+| 11 | Post never loses a draft it couldn't save, keeps a draft's Bcc people, and replaces a draft when you save it again | post.py, mail_store.py | done |
+| 12 | Lantern keeps long text and long presentations | lantern.py | done |
+| 13 | Lantern and Ledger ask before replacing a file when the ending is added for you | savesheet.py | done |
+| 14 | Quill opens UTF-16 files whole | quill.py | done |
+| 15 | One bad link no longer stops every Buoy feed | buoy.py | done |
+| 16 | Wi-Fi passwords with a colon or backslash are shown right | Image (freemac-wifi-password) | done |
+| 17 | Tests for each of these | Tests | done |
+
+## 1.302 "Safe keeping" (done)
+
+Fixes for things that could lose your files, contacts or calendar changes, a way standard accounts could read saved Wi-Fi passwords, and many smaller faults.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Drawer keeps both items when two with the same name go into one folder, and pasting a file into its own folder through a symlink no longer puts it in the Trash | Drawer (transfer.py) | done |
+| 2 | Standard accounts and the Guest User can't read the Wi-Fi passwords saved for everyone; a network they join is saved as their own | Image (polkit), wifi_owner.py | done |
+| 3 | A calendar or contacts server's error page no longer empties what's on this computer | dav.py | done |
+| 4 | Crew keeps a contact's middle names, prefix, suffix, departments, apartment and PO box | contacts_store.py | done |
+| 5 | Post forgets kept messages when the server renumbers a mailbox, so a message never opens with another one's text | mail_store.py | done |
+| 6 | Post keeps the plus sign in an email link's address, text and attachments | mail_store.py | done |
+| 7 | Canceled dates of a repeating event don't show, and a moved one shows once | calendar_store.py | done |
+| 8 | Invitations from Outlook show at the right hour | windows_zones.py | done |
+| 9 | Compress keeps everything when the items come from different folders | drawer_archive.py | done |
+| 10 | Jot keeps the names and extensions you gave your notes | jot.py | done |
+| 11 | Deleting an account deletes its Screen Time limits and history | Image (freemac-screen-time-helper) | done |
+| 12 | Turning on File Sharing keeps Samba's other settings, so guests get in without a password | Image (freemac-system-helper) | done |
+| 13 | Dates follow Language & Region and times follow Date & Time's clock choice across the apps | region.py | done |
+| 14 | File sizes never read 1000.0 KB or 1 bytes | sizes.py | done |
+| 15 | Voice memos with quotes in their names show their waveform and can be trimmed | echo.py | done |
+| 16 | A computer name can start with a dash | Image (freemac-system-helper) | done |
+| 17 | Seek's calculator copes with huge sums | seek.py | done |
+| 18 | What's New leaves out work you wouldn't notice, such as tests | whats_new.py | done |
+| 19 | Tests for each of these | Tests | done |
+
 ## 1.301 "AeroSpace" (done)
 
 Ferry 0.121.0: AeroSpace 0.21.3-Beta, the tiling window manager written in Swift, runs from its official download. It lays open windows side by side so they fill the screen without overlapping, keeps them on numbered workspaces, and is driven by Option-key shortcuts (the Windows key on a PC keyboard) and by its `aerospace` command in Terminal. Its menu bar item shows the current workspace's number. Software Update also works again for computers that reached 1.144 to 1.299 with a helper that couldn't run.

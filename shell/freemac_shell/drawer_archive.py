@@ -72,11 +72,21 @@ def compress(paths, stop=None):
     name = os.path.basename(paths[0]) + ".zip" if len(paths) == 1 else "Archive.zip"
     target = unused(os.path.join(parent, name))
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+        given = set()
         for path in paths:
+            # Items can come from different folders (Recents, a search, a tag):
+            # each goes in at the top under its own name, "name 2" if taken.
+            top = os.path.basename(path)
+            stem, ext = (top, "") if os.path.isdir(path) else os.path.splitext(top)
+            n = 2
+            while top in given:
+                top = f"{stem} {n}{ext}"
+                n += 1
+            given.add(top)
             if os.path.isdir(path) and not os.path.islink(path):
                 for root, dirs, files in os.walk(path):
                     dirs.sort()
-                    rel_root = os.path.relpath(root, parent)
+                    rel_root = os.path.normpath(os.path.join(top, os.path.relpath(root, path)))
                     if not files and not dirs:
                         archive.writestr(rel_root + "/", "")
                     # links to folders are listed with the folders, and not walked into
@@ -91,9 +101,9 @@ def compress(paths, stop=None):
                         elif os.path.isfile(full):
                             archive.write(full, os.path.join(rel_root, file_name))
             elif os.path.islink(path):
-                _link_entry(archive, path, os.path.basename(path))
+                _link_entry(archive, path, top)
             elif os.path.isfile(path):
-                archive.write(path, os.path.basename(path))
+                archive.write(path, top)
     return target
 
 

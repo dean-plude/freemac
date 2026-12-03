@@ -28,6 +28,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango, WebKit2  # noqa: E402
 
 from . import alert, menus, style  # noqa: E402
 from . import buoy_feeds as feeds  # noqa: E402
+from . import region  # noqa: E402
 
 try:
     gi.require_version("Gst", "1.0")
@@ -82,23 +83,25 @@ blockquote {{ margin: 0 0 0 12px; padding-left: 12px; border-left: 3px solid {ru
 .none {{ color: {soft}; }}
 </style></head><body>{body}</body></html>"""
 
+ODD_FEED = "Something in that feed couldn't be read."
+
 
 def when_text(stamp):
     if not stamp:
         return ""
     now = time.time()
     if now - stamp < 0:
-        return time.strftime("%b %-d", time.localtime(stamp))
+        return time.strftime(region.date_format(year=False), time.localtime(stamp))
     if now - stamp < 3600:
         minutes = max(1, int((now - stamp) // 60))
         return f"{minutes} min ago"
     if time.localtime(stamp)[:3] == time.localtime(now)[:3]:
-        return time.strftime("%-I:%M %p", time.localtime(stamp))
+        return time.strftime(region.time_format(), time.localtime(stamp))
     if now - stamp < 6 * 86400:
         return time.strftime("%A", time.localtime(stamp))
     if time.localtime(stamp).tm_year == time.localtime(now).tm_year:
-        return time.strftime("%b %-d", time.localtime(stamp))
-    return time.strftime("%b %-d, %Y", time.localtime(stamp))
+        return time.strftime(region.date_format(year=False), time.localtime(stamp))
+    return time.strftime(region.date_format(), time.localtime(stamp))
 
 
 def clock(seconds):
@@ -919,6 +922,8 @@ class BuoyWindow(Gtk.ApplicationWindow):
                 GLib.idle_add(self._subscribed, url, info, items, None)
             except feeds.FeedError as err:
                 GLib.idle_add(self._subscribed, None, None, None, str(err))
+            except Exception:   # never leave Buoy waiting
+                GLib.idle_add(self._subscribed, None, None, None, ODD_FEED)
         threading.Thread(target=work, daemon=True).start()
 
     def _subscribed(self, url, info, items, error):
@@ -952,6 +957,8 @@ class BuoyWindow(Gtk.ApplicationWindow):
                     results.append((url, info, items, None))
                 except feeds.FeedError as err:
                     results.append((url, None, None, str(err)))
+                except Exception:   # one odd feed mustn't stop the others
+                    results.append((url, None, None, ODD_FEED))
             GLib.idle_add(self._refreshed, results)
         threading.Thread(target=work, daemon=True).start()
 

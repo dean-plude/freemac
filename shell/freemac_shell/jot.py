@@ -20,6 +20,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import menus, quick_note, spelling, style  # noqa: E402
+from . import region  # noqa: E402
 
 APP_ID = "org.freemac.Jot"
 SAVE_DELAY = 800   # ms after the last key press
@@ -38,13 +39,26 @@ def title_of(text):
     return "New Note"
 
 
+def _base_name(text):
+    return re.sub(r"[^\w\- ]+", "", title_of(text)).strip()[:60] or "Note"
+
+
+def named_after(path, text):
+    """Whether a note's file has the name its title gave it ("Plan.txt" or
+    "Plan 2.txt" for "Plan"), not one the user chose."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    return re.fullmatch(re.escape(_base_name(text)) + r"( \d+)?", stem) is not None
+
+
 def file_name_for(text, folder, current=None):
-    """A file name from the title, unique in folder (current keeps its own)."""
-    base = re.sub(r"[^\w\- ]+", "", title_of(text)).strip()[:60] or "Note"
-    name = f"{base}.txt"
+    """A file name from the title, unique in folder (current keeps its own,
+    and its extension)."""
+    base = _base_name(text)
+    ext = (os.path.splitext(current)[1] if current else "") or ".txt"
+    name = f"{base}{ext}"
     n = 2
     while os.path.exists(os.path.join(folder, name)) and os.path.join(folder, name) != current:
-        name = f"{base} {n}.txt"
+        name = f"{base} {n}{ext}"
         n += 1
     return os.path.join(folder, name)
 
@@ -82,10 +96,10 @@ def when(stamp):
     now = time.localtime()
     t = time.localtime(stamp)
     if t[:3] == now[:3]:
-        return time.strftime("%-I:%M %p", t)
+        return time.strftime(region.time_format(), t)
     if t.tm_year == now.tm_year:
-        return time.strftime("%b %-d", t)
-    return time.strftime("%b %-d, %Y", t)
+        return time.strftime(region.date_format(year=False), t)
+    return time.strftime(region.date_format(), t)
 
 
 def preview(text):
@@ -219,6 +233,8 @@ class Window(Gtk.ApplicationWindow):
                 chosen = row
                 if self.current is not None and self.current.path == path:
                     self.current = row    # same note: keep what's in the editor
+                    if self.save_timer is None and text != self.text():
+                        self._show(text)  # unless it was changed elsewhere, as by Quick Note
         self.listbox.show_all()
         rows = self.listbox.get_children()
         self.count.set_text(f"{len(rows)} note{'s' if len(rows) != 1 else ''}")
@@ -239,24 +255,28 @@ class Window(Gtk.ApplicationWindow):
             return
         self.save_now()
         self.current = row
-        with self.buffer.handler_block(self.changed_handler):
-            self.buffer.set_text(read(row.path))
-            self.buffer.place_cursor(self.buffer.get_start_iter())
-            self._style_title()
+        self._show(read(row.path))
         self.stack.set_visible_child_name("note")
         self.set_title(f"{title_of(row.text)} – Jot")
 
+    def _show(self, text):
+        with self.buffer.handler_block(self.changed_handler):
+            self.buffer.set_text(text)
+            self.buffer.place_cursor(self.buffer.get_start_iter())
+            self._style_title()
+
     def _folder_changed(self, _monitor, _file, _other, event):
         if event in (Gio.FileMonitorEvent.CREATED, Gio.FileMonitorEvent.DELETED,
+                     Gio.FileMonitorEvent.CHANGES_DONE_HINT, Gio.FileMonitorEvent.RENAMED,
                      Gio.FileMonitorEvent.MOVED_IN, Gio.FileMonitorEvent.MOVED_OUT):
             if not self.check_timer:
                 self.check_timer = GLib.timeout_add(400, self._check_folder)
 
     def _check_folder(self):
-        """Reload only when notes were added or removed by something else."""
+        """Reload only when notes were added, removed or changed by something else."""
         self.check_timer = None
-        on_disk = {path for path, _m, _t in list_notes(self.folder)}
-        if on_disk != {row.path for row in self.listbox.get_children()}:
+        on_disk = {path: text for path, _m, text in list_notes(self.folder)}
+        if on_disk != {row.path: row.text for row in self.listbox.get_children()}:
             self.reload()
         return False
 
@@ -288,7 +308,7 @@ class Window(Gtk.ApplicationWindow):
                 text = self.text()
                 path = row.path
                 # The file follows the title, as long as it isn't the user's own name for it.
-                if os.path.basename(path).startswith(re.sub(r"[^\w\- ]+", "", title_of(row.text))[:60] or "Note"):
+                if named_after(path, row.text):
                     wanted = file_name_for(text, os.path.dirname(path), current=path)
                     if wanted != path:
                         try:

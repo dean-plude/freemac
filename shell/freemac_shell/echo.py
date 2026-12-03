@@ -27,7 +27,7 @@ gi.require_version("Gst", "1.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gst, Gtk, Pango  # noqa: E402
 
-from . import menus, style  # noqa: E402
+from . import menus, region, style  # noqa: E402
 
 APP_ID = "org.freemac.Echo"
 EXT = ".ogg"
@@ -112,7 +112,7 @@ def when_words(stamp):
         return f"Today, {hour}"
     if time.mktime(now) - stamp < 6 * 86400:
         return time.strftime("%A", then)
-    return time.strftime("%b %-d, %Y", then)
+    return time.strftime(region.date_format(), then)
 
 
 def _db_to_level(values):
@@ -143,8 +143,10 @@ def waveform(path):
         except (OSError, ValueError, KeyError):
             pass
     pipeline = Gst.parse_launch(
-        f'filesrc location="{path}" ! decodebin ! audioconvert ! audio/x-raw,channels=1 ! '
+        'filesrc name=src ! decodebin ! audioconvert ! audio/x-raw,channels=1 ! '
         f'level interval={int(STEP * Gst.SECOND)} post-messages=true ! fakesink sync=false')
+    # Set as a property: a name with a quote in it would break the line above.
+    pipeline.get_by_name("src").set_property("location", path)
     levels = []
     bus = pipeline.get_bus()
     pipeline.set_state(Gst.State.PLAYING)
@@ -174,8 +176,10 @@ def trim(path, start, end):
     """Keep only start..end seconds of the recording. Raises RuntimeError."""
     temp = os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".trim")
     pipeline = Gst.parse_launch(
-        f'filesrc location="{path}" ! oggdemux ! opusdec ! audioconvert ! audioresample ! '
-        f'opusenc bitrate=64000 ! oggmux ! filesink location="{temp}"')
+        'filesrc name=src ! oggdemux ! opusdec ! audioconvert ! audioresample ! '
+        'opusenc bitrate=64000 ! oggmux ! filesink name=sink')
+    pipeline.get_by_name("src").set_property("location", path)
+    pipeline.get_by_name("sink").set_property("location", temp)
     bus = pipeline.get_bus()
     try:
         pipeline.set_state(Gst.State.PAUSED)
@@ -785,7 +789,7 @@ class Window(Gtk.ApplicationWindow):
             try:
                 trim(path, start, end)
                 problem = None
-            except RuntimeError as error:
+            except (RuntimeError, OSError, GLib.Error) as error:
                 problem = str(error)
             GLib.idle_add(lambda: self._trimmed(path, problem))
 

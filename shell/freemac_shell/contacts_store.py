@@ -7,6 +7,7 @@ vCard 3.0, which every address book app can import. Lines we don't show
 other apps can read contacts cheaply. Original freemac code.
 """
 import os
+import quopri
 import re
 import uuid
 
@@ -28,6 +29,8 @@ class Contact:
         self.addresses = []  # [(kind, street, city, region, postcode, country)]
         self.birthday = ""   # YYYY-MM-DD, or --MM-DD with no year
         self.notes = ""
+        self.more_names = ["", "", ""]   # N's middle names, prefix and suffix, which Crew doesn't show
+        self.departments = []            # ORG's units after the company
         self.extra = []      # lines we don't show, kept as they were
         self.path = None
 
@@ -48,6 +51,7 @@ class Contact:
         twin.job, twin.birthday, twin.notes = self.job, self.birthday, self.notes
         twin.phones, twin.emails = list(self.phones), list(self.emails)
         twin.addresses, twin.extra, twin.path = list(self.addresses), list(self.extra), self.path
+        twin.more_names, twin.departments = list(self.more_names), list(self.departments)
         return twin
 
     def matches(self, words):
@@ -111,6 +115,18 @@ def _kind(params):
 
 
 _BREAKS = re.compile(r"\r\n|\r|\n")
+_QUOTED = re.compile(r"[^:]*;(ENCODING=)?QUOTED-PRINTABLE[;:]", re.I)
+
+
+def _decode(text, charset):
+    """A quoted-printable value (=C3=A9), as vCard 2.1 writes letters that
+    aren't ASCII and line breaks."""
+    raw = quopri.decodestring(text.encode())
+    try:
+        found = raw.decode(charset)
+    except (LookupError, UnicodeDecodeError):
+        found = raw.decode("latin-1")
+    return found.replace("\r\n", "\n")
 
 
 def _lines(text):
@@ -118,7 +134,9 @@ def _lines(text):
     # Only CR and LF end a line here. str.splitlines() also breaks at form
     # feeds, U+0085 and U+2028, which can sit inside a value, and cut it.
     for raw in _BREAKS.split(text):
-        if raw[:1] in (" ", "\t") and lines:
+        if lines and lines[-1].endswith("=") and _QUOTED.match(lines[-1]):
+            lines[-1] = lines[-1][:-1] + raw     # a vCard 2.1 value goes on
+        elif raw[:1] in (" ", "\t") and lines:
             lines[-1] += raw[1:]
         elif raw:
             lines.append(raw)
@@ -137,6 +155,15 @@ def parse(text):
         for p in raw_params:
             key, eq, val = p.partition("=")
             params.append((key.upper(), val) if eq else ("", key))
+        quoted = _QUOTED.match(line) is not None
+        charset = next((v for k, v in params if k == "CHARSET"), "utf-8")
+
+        def plain(v):
+            return _decode(v, charset) if quoted else _unescape(v)
+
+        def split(v):
+            # Split first: a ";" that is part of a name is written =3B.
+            return [_decode(p, charset) for p in v.split(";")] if quoted else _split(v)
         if name == "BEGIN" and value.upper() == "VCARD":
             card = Contact()
             card.uid = None
@@ -150,36 +177,44 @@ def parse(text):
         elif card is None:
             continue
         elif name == "N":
-            parts = _split(value) + [""] * 5
+            parts = split(value) + [""] * 5
             card.last, card.first = parts[0], parts[1]
+            card.more_names = parts[2:5]
             card.named = True
         elif name == "FN":
             # FN is only a fallback: a card with N, even an empty one (a
             # company's card), keeps its names from N.
             if not getattr(card, "named", False) and not (card.first or card.last):
-                full = _unescape(value).split(" ", 1)
+                full = plain(value).split(" ", 1)
                 card.first, card.last = full[0], full[1] if len(full) > 1 else ""
         elif name == "ORG":
-            card.company = _split(value)[0]
+            company, *card.departments = split(value)
+            card.company = company
         elif name == "TITLE":
-            card.job = _unescape(value)
+            card.job = plain(value)
         elif name == "TEL":
-            card.phones.append((_kind(params), _unescape(value)))
+            card.phones.append((_kind(params), plain(value)))
         elif name == "EMAIL":
-            card.emails.append((_kind(params), _unescape(value)))
+            card.emails.append((_kind(params), plain(value)))
         elif name == "ADR":
-            parts = _split(value) + [""] * 7
-            card.addresses.append((_kind(params), parts[2], parts[3], parts[4], parts[5], parts[6]))
+            parts = split(value) + [""] * 7
+            # Crew has one street line: an apartment (extended address) or a
+            # PO box goes on it rather than being lost.
+            street = ", ".join(p for p in (parts[2], parts[1], parts[0]) if p)
+            card.addresses.append((_kind(params), street, parts[3], parts[4], parts[5], parts[6]))
         elif name == "BDAY":
             v = value.strip()
             if re.fullmatch(r"\d{8}", v):
                 v = f"{v[:4]}-{v[4:6]}-{v[6:]}"
             card.birthday = v[:10]
         elif name == "NOTE":
-            card.notes = _unescape(value)
+            card.notes = plain(value)
         elif name == "UID":
             card.uid = value.strip()
         elif name not in ("VERSION", "PRODID", "REV"):
+            if quoted:     # kept as vCard 3.0, which has no such encoding
+                kept = [p for p in raw_params if not re.match(r"(ENCODING=|CHARSET=|QUOTED-PRINTABLE$)", p, re.I)]
+                line = ";".join([head.split(";")[0], *kept]) + ":" + ";".join(_escape(p) for p in split(value))
             card.extra.append(line)
     return cards
 
@@ -200,10 +235,10 @@ def dump(card):
     kind = {"mobile": "CELL", "home": "HOME", "work": "WORK", "other": "OTHER"}
     lines = ["BEGIN:VCARD", "VERSION:3.0", "PRODID:-//freemac//Crew//EN",
              f"UID:{card.uid}",
-             f"N:{_escape(card.last)};{_escape(card.first)};;;",
+             "N:" + ";".join(_escape(p) for p in [card.last, card.first] + (list(card.more_names) + ["", "", ""])[:3]),
              f"FN:{_escape(card.name)}"]
-    if card.company:
-        lines.append(f"ORG:{_escape(card.company)}")
+    if card.company or any(card.departments):
+        lines.append("ORG:" + ";".join(_escape(p) for p in [card.company] + list(card.departments)))
     if card.job:
         lines.append(f"TITLE:{_escape(card.job)}")
     for k, number in card.phones:

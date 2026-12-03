@@ -23,6 +23,9 @@ import socket
 import stat
 import time
 
+from . import region
+from . import sizes
+
 TOP = "freemac-backups"
 STAMP = "%Y-%m-%d-%H%M%S"
 WORKING = ".inprogress"
@@ -123,9 +126,29 @@ def machine():
     return f"{host}-{user}"
 
 
+def machine_id():
+    try:
+        with open("/etc/machine-id") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def folder_name():
+    """The backups' folder: named for the computer, and the same name from
+    then on, so renaming the computer doesn't lose them. A name that came
+    here with another computer's settings isn't used."""
+    found = settings()
+    name = found.get("folder")
+    if isinstance(name, str) and name and "/" not in name and name not in (".", "..") \
+            and found.get("folder_machine") == machine_id():
+        return name
+    return machine()
+
+
 def folder_on(root):
     """Where this computer's backups go on the drive mounted at root."""
-    return os.path.join(root, TOP, machine())
+    return os.path.join(root, TOP, folder_name())
 
 
 def stamp_time(name):
@@ -197,17 +220,26 @@ def _same(st, old):
 
 
 def _copy(src, dst, st, stop, room):
-    with open(src, "rb") as fin, open(dst, "wb") as fout:
-        while True:
-            if stop is not None and stop.is_set():
-                raise Stopped()
-            chunk = fin.read(CHUNK)
-            if not chunk:
-                break
-            room(len(chunk))
-            fout.write(chunk)
-    os.chmod(dst, stat.S_IMODE(st.st_mode))
-    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+    """Copy one file; on any failure nothing is left at dst, so a piece of a
+    file is never taken for the whole."""
+    try:
+        with open(src, "rb") as fin, open(dst, "wb") as fout:
+            while True:
+                if stop is not None and stop.is_set():
+                    raise Stopped()
+                chunk = fin.read(CHUNK)
+                if not chunk:
+                    break
+                room(len(chunk))
+                fout.write(chunk)
+        os.chmod(dst, stat.S_IMODE(st.st_mode))
+        os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+    except BaseException:
+        try:
+            os.remove(dst)
+        except OSError:
+            pass
+        raise
 
 
 def back_up(root, progress=None, stop=None, source=None):
@@ -216,9 +248,17 @@ def back_up(root, progress=None, stop=None, source=None):
     progress(files, copied_bytes, rel) is called now and then from this
     thread. stop is a threading.Event. Returns a summary dict; raises
     NoRoom, Stopped or OSError."""
+    if source is None:
+        save_settings(folder=folder_name(), folder_machine=machine_id())
     source = source or home()
     base = folder_on(root)
-    os.makedirs(base, exist_ok=True)
+    os.makedirs(base, mode=0o700, exist_ok=True)
+    try:
+        # Only this person's: a home folder is private, and so is its backup.
+        # Set each time, for backups made before this was done.
+        os.chmod(base, 0o700)
+    except OSError:
+        pass   # a drive with no permissions
     for name in os.listdir(base):
         if name.endswith(WORKING):
             shutil.rmtree(os.path.join(base, name), ignore_errors=True)
@@ -298,7 +338,16 @@ def back_up(root, progress=None, stop=None, source=None):
                     if linked:
                         summary["linked"] += 1
                     else:
-                        _copy(src, dst, st, stop, room)
+                        try:
+                            _copy(src, dst, st, stop, room)
+                        except OSError:
+                            # Keep the last good copy of a file that can't be read now.
+                            if old is not None and stat.S_ISREG(old.st_mode):
+                                try:
+                                    os.link(old_path, dst)
+                                except OSError:
+                                    pass
+                            raise
                         summary["copied"] += 1
                         summary["bytes"] += st.st_size
                 else:
@@ -381,7 +430,7 @@ def describe(when, now=None):
     """'Today, 3:14 PM', 'Yesterday, 9:02 AM' or 'Friday 14 November, 6:00 PM'."""
     now = now or time.time()
     t = time.localtime(when)
-    clock = time.strftime("%I:%M %p", t).lstrip("0")
+    clock = time.strftime(region.time_format(), t)
     today = time.localtime(now)
     days = (time.mktime(today[:3] + (0, 0, 0, 0, 0, -1)) - time.mktime(t[:3] + (0, 0, 0, 0, 0, -1))) / 86400
     if round(days) == 0:
@@ -395,11 +444,7 @@ def describe(when, now=None):
 
 
 def size_words(n):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if n < 1000 or unit == "TB":
-            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
-        n /= 1000
-    return ""
+    return sizes.words(n)
 
 
 if __name__ == "__main__":

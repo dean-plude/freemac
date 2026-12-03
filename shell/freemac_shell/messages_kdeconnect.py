@@ -64,6 +64,7 @@ MAX_LINE = 4 * 1024 * 1024        # the phone's longest packet (a big conversati
 MAX_ATTACHMENT = 200 * 1024 * 1024  # bigger files are left on the phone
 MAX_MMS = 10 * 1024 * 1024        # what one text may carry (carriers often take far less)
 MAX_THUMBNAIL = 256 * 1024        # base64 characters kept for a picture's thumbnail
+PAIR_WAIT = 30     # seconds the phone has to say yes, as in KDE Connect
 VALID_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 OUR_ID = re.compile(r"^[A-Za-z0-9_]{32,38}$")
 INCOMING = ["kdeconnect.sms.messages", "kdeconnect.sms.attachment_file"]
@@ -307,7 +308,8 @@ class KdeConnect:
         self.reply_port = UDP_PORT    # where phones hear identities (1716)
         self.links = {}
         self.seen = {}              # device id -> identity, for unpaired phones found
-        self.pending = {}           # device id -> time we asked to pair
+        self.pending = {}           # device id -> (link, time) of our request to pair
+        self.asked = {}             # device id -> (link, code) of the phone's request, as shown
         self.stopping = threading.Event()
         self.tcp = self.udp = None
         self.tcp_port = None
@@ -551,7 +553,7 @@ class KdeConnect:
             raise ConnectionError("That phone isn't in reach.")
         stamp = int(time.time())
         link.pair_timestamp = stamp
-        self.pending[device_id] = time.time()
+        self.pending[device_id] = (link, time.monotonic())
         link.send("kdeconnect.pair", {"pair": True, "timestamp": stamp})
         return self.code_for(link)
 
@@ -560,10 +562,17 @@ class KdeConnect:
         return verification_code(self.cert_der, link.cert_der,
                                  link.pair_timestamp if version >= 8 else None)
 
-    def accept_pair(self, device_id, ok=True):
-        """Answer the phone's own request to pair."""
-        link = self.links.get(device_id)
-        if link is None:
+    def accept_pair(self, device_id, ok=True, code=None):
+        """Answer the phone's own request to pair. The id is no secret, so a
+        yes is only for the very phone whose code was shown."""
+        link, shown = self.asked.get(device_id, (None, None))
+        if code is not None and code != shown:
+            link = None     # another request came since
+        else:
+            self.asked.pop(device_id, None)
+        if link is None or link is not self.links.get(device_id):
+            if ok:
+                self.listener.backend_paired(self.kind, device_id, "That phone", False)
             return
         link.send("kdeconnect.pair", {"pair": bool(ok)})
         if ok:
@@ -602,13 +611,18 @@ class KdeConnect:
                 self.unpair(link.device_id)
             self.listener.backend_paired(self.kind, link.device_id, link.name, False)
             return
-        if link.device_id in self.pending:
+        asked, when = self.pending.get(link.device_id, (None, 0))
+        if asked is link and time.monotonic() - when < PAIR_WAIT:
             self._paired(link)        # the phone said yes to our request
         elif paired:
             link.send("kdeconnect.pair", {"pair": True})
         else:
+            # Not an answer to us (or too late to be one): a request of its own.
+            self.pending.pop(link.device_id, None)
             link.pair_timestamp = int(body.get("timestamp") or 0) or None
-            self.listener.backend_pair_request(self.kind, link.device_id, link.name, self.code_for(link))
+            code = self.code_for(link)
+            self.asked[link.device_id] = (link, code)
+            self.listener.backend_pair_request(self.kind, link.device_id, link.name, code)
 
     # -- texts ----------------------------------------------------------------------
     def phone(self):
@@ -860,7 +874,7 @@ class KdeConnectDaemon:
     def unpair(self, device_id):
         pass
 
-    def accept_pair(self, device_id, ok=True):
+    def accept_pair(self, device_id, ok=True, code=None):
         pass
 
     def add_address(self, host):

@@ -150,6 +150,13 @@ def launch(*cmd):
         return False
 
 
+def restore_text(count, failed):
+    """What happened when some files couldn't be brought back."""
+    shown = "\n".join(failed[:5]) + (f"\nand {len(failed) - 5:,} more" if len(failed) > 5 else "")
+    return (f"{count:,} file{'s' if count != 1 else ''} came back. {len(failed):,} couldn’t be copied, and "
+            f"stayed as {'they were' if len(failed) != 1 else 'it was'}:\n\n{shown}")
+
+
 class Page(Gtk.Box):
     """A page of the card: a heading, a few lines, its content and buttons."""
 
@@ -264,8 +271,16 @@ class Recovery(Gtk.ApplicationWindow):
         page.go.set_label("Unlock")
         page.go.set_can_default(True)
         tries = [0]
+        waiting = [False]
+
+        def again():
+            waiting[0] = False
+            page.go.set_sensitive(True)
+            return False
 
         def go(*_args):
+            if waiting[0]:     # Enter in the password box comes here too
+                return
             if store.password_matches(self.system, who.get_active_id(), secret.get_text()):
                 self.stack.remove(page)
                 del self.pages["unlock"]
@@ -275,8 +290,9 @@ class Recovery(Gtk.ApplicationWindow):
             secret.set_text("")
             problem.set_text("That password isn\u2019t right. Try again.")
             if tries[0] >= 3:
+                waiting[0] = True
                 page.go.set_sensitive(False)
-                GLib.timeout_add_seconds(5 * (tries[0] - 2), lambda: page.go.set_sensitive(True) and False)
+                GLib.timeout_add_seconds(5 * (tries[0] - 2), again)
         page.go.connect("clicked", go)
         secret.connect("activate", go)
         page.show_all()
@@ -597,14 +613,18 @@ class Recovery(Gtk.ApplicationWindow):
             GLib.idle_add(lambda: (self.bar.set_fraction(max(fraction, 0.01)), self.bar_words.set_text(rel))
                           and False)
 
+        failed = []
+
         def work():
             store.writable(system)
-            return store.restore(path, home, uid, gid, progress)
+            return store.restore(path, home, uid, gid, progress, failed=failed)
 
         def finished(count, error):
             self.end_work()
             if error:
                 self.done("The files couldn’t all be restored.", str(error), "freemac-lifeboat")
+            elif failed:
+                self.done("Some files couldn’t be restored.", restore_text(count, failed), "freemac-lifeboat")
             else:
                 self.done("Your files are back",
                           f"{count:,} files were brought back into {full}’s home folder. Restart the "

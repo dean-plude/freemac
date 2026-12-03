@@ -136,10 +136,14 @@ def main(args):
         run("userdel", *(["--remove"] if rest[1] == "remove" else []), entry.pw_name)
         if autologin_user() == entry.pw_name:
             set_autologin(None)
-        # Logbook's Screen Time for the family goes with the account.
-        if os.path.exists(f"/etc/freemac/screen-time/{entry.pw_name}.json"):
-            subprocess.run(["/usr/libexec/freemac-screen-time-helper", "off", entry.pw_name],
-                           capture_output=True)
+        # Logbook's Screen Time for the family goes with the account: its
+        # settings, the day's grants and the usage history.
+        if os.path.exists(f"/etc/freemac/screen-time/{entry.pw_name}.json") or \
+                os.path.lexists(f"/var/lib/freemac/screen-time/{entry.pw_name}"):
+            gone = subprocess.run(["/usr/libexec/freemac-screen-time-helper", "off", entry.pw_name],
+                                  capture_output=True, text=True)
+            if gone.returncode != 0:
+                print(f"Screen Time for {entry.pw_name} wasn't removed: {gone.stderr.strip()}", file=sys.stderr)
     elif command == "password" and len(rest) == 1:
         entry = person(rest[0])
         new = read_password()

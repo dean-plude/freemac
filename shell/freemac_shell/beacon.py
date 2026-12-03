@@ -33,6 +33,7 @@ gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell  # noqa: E402
 
 from . import announce, calendar_store, desktop_widgets, minimonth, notify_rules, reminders_store, style, update_notice  # noqa: E402
+from . import region  # noqa: E402
 
 BUS_NAME = "org.freedesktop.Notifications"
 PATH = "/org/freedesktop/Notifications"
@@ -193,8 +194,8 @@ def when_text(stamp):
     if age < 3600:
         return f"{int(age // 60)} min ago"
     if time.localtime(stamp).tm_yday == time.localtime().tm_yday and age < 86400:
-        return time.strftime("%-I:%M %p", time.localtime(stamp))
-    return time.strftime("%b %-d", time.localtime(stamp))
+        return time.strftime(region.time_format(), time.localtime(stamp))
+    return time.strftime(region.date_format(year=False), time.localtime(stamp))
 
 
 class Card(Gtk.EventBox):
@@ -782,7 +783,7 @@ class Beacon:
     def _fill_center(self):
         if not self.center:
             return
-        self.date_label.set_text(time.strftime("%A, %B %-d"))
+        self.date_label.set_text(time.strftime(region.long_date_format()))
         self.events = calendar_store.load()
         self.month.show_day(dt.date.today())
         self._show_events(dt.date.today())

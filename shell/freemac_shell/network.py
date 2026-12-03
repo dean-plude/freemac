@@ -12,7 +12,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import admin_switch  # noqa: E402
+from . import admin_switch, wifi_owner  # noqa: E402
 
 try:
     gi.require_version("NM", "1.0")
@@ -261,6 +261,7 @@ class NetworkPanel(Gtk.Box):
             security.set_property(NM.SETTING_WIRELESS_SECURITY_KEY_MGMT, "wpa-psk")
             security.set_property(NM.SETTING_WIRELESS_SECURITY_PSK, password)
             connection.add_setting(security)
+        wifi_owner.claim(connection, NM)
         self.client.add_and_activate_connection_async(connection, device, ap.get_path(), None, None, None)
 
     def ask_password(self, ssid):

@@ -25,7 +25,7 @@ try:
 except (ValueError, ImportError):   # no WebKit: messages show as text
     WebKit2 = None
 
-from . import alert, launcher_badge, menus, spelling, style  # noqa: E402
+from . import alert, launcher_badge, menus, share, spelling, style  # noqa: E402
 from . import mail_store as store  # noqa: E402
 
 APP_ID = "org.freemac.Post"
@@ -777,7 +777,8 @@ class Window(Gtk.ApplicationWindow):
 
 # --- writing ---------------------------------------------------------------------
 class Compose(Gtk.ApplicationWindow):
-    def __init__(self, app, account, to="", cc="", subject="", body="", files=(), reply_to=None, draft=None):
+    def __init__(self, app, account, to="", cc="", subject="", body="", files=(), reply_to=None, draft=None,
+                 bcc=""):
         super().__init__(application=app, title="New Message")
         self.app = app
         self.reply_to = reply_to     # the message answered, for In-Reply-To
@@ -812,7 +813,7 @@ class Compose(Gtk.ApplicationWindow):
             box.pack_start(self._field("From:", self.from_combo), False, False, 0)
         self.to = self._entry(to)
         self.cc = self._entry(cc)
-        self.bcc = self._entry("")
+        self.bcc = self._entry(bcc)
         self.subject = Gtk.Entry(text=subject, hexpand=True)
         self.subject.connect("changed", lambda e: header.set_title(e.get_text() or "New Message"))
         header.set_title(subject or "New Message")
@@ -841,7 +842,7 @@ class Compose(Gtk.ApplicationWindow):
                                  "close": self.close, "show-bcc": self.show_bcc})
         self.connect("delete-event", self._closing)
         self.show_all()
-        self.bcc_row.set_visible(False)
+        self.bcc_row.set_visible(bool(bcc))
         self.chips.set_visible(bool(self.files))
         if to:
             self.body.grab_focus()
@@ -978,14 +979,36 @@ class Compose(Gtk.ApplicationWindow):
         # smtplib sends to the Bcc addresses and leaves that line out of what goes.
         in_background(lambda: store.send(account, password, message), done, failed)
 
-    def save_draft(self):
+    def save_draft(self, then_close=False):
+        """Save in Drafts, and then close if asked. The window stays, with
+        everything in it, until the server has the draft."""
+        if self.sending:
+            return
         try:
             message = self._message()
-        except OSError:
-            return False
-        self.app.save_draft(self.account(), message, self.draft)
-        self.saved_state = self._state()
-        return True
+        except OSError as error:
+            alert.tell(self, "A file couldn't be attached.", str(error))
+            return
+        self.sending = True
+        self.set_sensitive(False)
+        self.spinner.start()
+
+        def ready():
+            self.spinner.stop()
+            self.sending = False
+            self.set_sensitive(True)
+
+        def done(draft):
+            ready()
+            self.draft = draft   # what the next save, or sending, replaces
+            self.saved_state = self._state()
+            if then_close:
+                self.destroy()
+
+        def failed(text):
+            ready()
+            alert.tell(self, "The draft couldn't be saved.", text)
+        self.app.save_draft(self.account(), message, self.draft, done, failed)
 
     def _closing(self, *_):
         if self.sending:
@@ -998,8 +1021,8 @@ class Compose(Gtk.ApplicationWindow):
                            [("Don't Save", Gtk.ResponseType.REJECT), ("Cancel", Gtk.ResponseType.CANCEL),
                             ("Save", Gtk.ResponseType.OK)], default=Gtk.ResponseType.OK)
         if answer == Gtk.ResponseType.OK:
-            self.save_draft()
-            return False
+            self.save_draft(then_close=True)   # closes once it's saved
+            return True
         return answer != Gtk.ResponseType.REJECT
 
 
@@ -1026,7 +1049,7 @@ def menubar():
 class Post(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
-        self.waiting = None   # a mailto: link that came before any account
+        self.waiting = None   # a mailto: link or files that came before any account
         self.telling = None   # the problem an alert is showing now
         self.accounts = []
         self.mailboxes = {}       # account id -> [Mailbox]
@@ -1052,7 +1075,7 @@ class Post(Gtk.Application):
         self.refresh_account(account)
         if self.waiting:
             waiting, self.waiting = self.waiting, None
-            self.compose(mailto=waiting)
+            self.compose(**waiting)
 
     def remove_account(self, account):
         worker = self.workers.pop(account.id, None)
@@ -1171,10 +1194,11 @@ class Post(Gtk.Application):
                 pass
         return self._book
 
-    def compose(self, reply=None, forward=None, mailto=None):
+    def compose(self, reply=None, forward=None, mailto=None, files=()):
         if not self.accounts:
             # Shared files wait while the first account is added, then open.
-            self.waiting = mailto or self.waiting
+            if mailto or files:
+                self.waiting = {"mailto": mailto, "files": files}
             self._main_window().present()
             return
         account = self.window.current[0] if self.window and self.window.current else self.accounts[0]
@@ -1188,14 +1212,24 @@ class Post(Gtk.Application):
             Compose(self, account, subject=subject, body=body, files=files)
         elif mailto:
             to, cc, subject, body = store.mailto_fields(mailto)
-            Compose(self, account, to, cc, subject, body, store.mailto_files(mailto))
+            Compose(self, account, to, cc, subject, body)
+        elif files:
+            Compose(self, account, subject=share.subject_for(files), files=files)
         else:
             Compose(self, account)
+
+    def attach(self, paths):
+        """A new message with files, from Share."""
+        files = [p for p in paths if os.path.isabs(p) and os.path.isfile(p)]
+        if files:
+            self._main_window().present()
+            self.compose(files=files)
 
     def compose_from_draft(self, account, name, uid, message):
         files = [(n, c, p.get_payload(decode=True) or b"") for n, c, p in store.attachments_of(message)]
         Compose(self, account, str(message.get("To", "")), str(message.get("Cc", "")),
-                str(message.get("Subject", "")), store.plain_text(message), files, draft=(account, name, uid))
+                str(message.get("Subject", "")), store.plain_text(message), files, draft=(account, name, uid),
+                bcc=str(message.get("Bcc", "")), reply_to=store.draft_parent(message))
 
     def sent(self, account, message, draft):
         """After sending: a copy in Sent (Gmail keeps its own), and the draft
@@ -1206,14 +1240,19 @@ class Post(Gtk.Application):
             self.worker(account).submit(lambda s: s.append(sent_box, raw), None, self.problem)
         self._drop_draft(draft)
 
-    def save_draft(self, account, message, draft):
+    def save_draft(self, account, message, draft, done, failed):
+        """Put message in Drafts, and only then remove the draft it came from."""
         drafts = self.box_of(account, "drafts")
         if not drafts:
+            failed("This account has no Drafts mailbox.")
             return
         raw = message.as_bytes()
-        self.worker(account).submit(lambda s: s.append(drafts, raw, "(\\Seen \\Draft)"),
-                                    lambda _r: self.refresh(account, drafts), self.problem)
-        self._drop_draft(draft)
+
+        def saved(uid):
+            self.refresh(account, drafts)
+            self._drop_draft(draft)
+            done((account, drafts, uid) if uid else None)
+        self.worker(account).submit(lambda s: s.append(drafts, raw, "(\\Seen \\Draft)"), saved, failed)
 
     def _drop_draft(self, draft):
         if draft:
@@ -1233,6 +1272,9 @@ class Post(Gtk.Application):
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", lambda *_: GLib.idle_add(self.quit))
         self.add_action(quit_action)
+        attach = Gio.SimpleAction.new("attach", GLib.VariantType("as"))
+        attach.connect("activate", lambda _a, paths: self.attach(paths.unpack()))
+        self.add_action(attach)
         self.hold()   # stays open with no window, as a Mac app does
         self.set_menubar(menubar())
         self.accounts = store.load_accounts()
@@ -1281,7 +1323,15 @@ class Post(Gtk.Application):
 
 
 def main():
-    return Post().run(sys.argv)
+    app = Post()
+    if sys.argv[1:2] != ["--attach"]:
+        return app.run(sys.argv)
+    app.register(None)
+    app.activate_action("attach", GLib.Variant("as", sys.argv[2:]))
+    if app.get_is_remote():
+        app.get_dbus_connection().flush_sync(None)
+        return 0
+    return app.run(sys.argv[:1])
 
 
 if __name__ == "__main__":

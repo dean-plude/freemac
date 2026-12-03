@@ -21,7 +21,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import aliases, app_list, custom_icons, batch_rename, drawer_archive, drawer_background, drawer_clipboard, drawer_settings, drawer_info, drawer_summary, locks, macapps, menus, neighbours, quick_actions, recent_folders, recents, servers, services, share, smart_folders, tags, transfer, volumes  # noqa: E402
+from . import aliases, app_list, custom_icons, batch_rename, region, drawer_archive, drawer_background, drawer_clipboard, drawer_settings, drawer_info, drawer_summary, locks, macapps, menus, neighbours, quick_actions, recent_folders, recents, servers, services, share, smart_folders, tags, transfer, volumes  # noqa: E402
+from . import sizes  # noqa: E402
 from .drawer_glance import Glance  # noqa: E402
 
 CONFIG = os.path.join(GLib.get_user_config_dir(), "freemac", "drawer.json")
@@ -81,11 +82,7 @@ list.drawer-sidebar { background-color: transparent; }
 
 
 def human_size(size):
-    for unit in ("bytes", "KB", "MB", "GB", "TB"):
-        if size < 1000 or unit == "TB":
-            return f"{size} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
-        size /= 1000
-    return ""
+    return sizes.words(size)
 
 
 RELATIVE_DATES = [True]   # View Options > Use relative dates
@@ -95,15 +92,15 @@ def when(stamp):
     if not stamp:
         return ""
     if not RELATIVE_DATES[0]:
-        return time.strftime("%b %-d, %Y at %-I:%M %p", time.localtime(stamp))
+        return time.strftime(f"{region.date_format()} at {region.time_format()}", time.localtime(stamp))
     now = time.localtime()
     day = time.localtime(stamp)
     yesterday = time.localtime(time.time() - 86400)
     if day[:3] == now[:3]:
-        return time.strftime("Today %-I:%M %p", day)
+        return time.strftime(f"Today {region.time_format()}", day)
     if day[:3] == yesterday[:3]:
-        return time.strftime("Yesterday %-I:%M %p", day)
-    return time.strftime("%b %-d, %Y", day)
+        return time.strftime(f"Yesterday {region.time_format()}", day)
+    return time.strftime(region.date_format(), day)
 
 
 def applications_folder():
@@ -2422,10 +2419,14 @@ class DrawerWindow(Gtk.ApplicationWindow):
             child.show()
         return self.trash_bar
 
+    def _tell_left(self, left):
+        if left:
+            self.notify(f"{len(left)} item{'s' if len(left) != 1 else ''} couldn’t be deleted.")
+
     def empty_trash(self):
         from . import alert
         if not drawer_settings.get("warn_empty_trash"):
-            transfer.empty_trash()
+            self._tell_left(transfer.empty_trash())
             self.refresh()
             return
         answer = alert.ask(self, "Are you sure you want to permanently erase the items in the Trash?",
@@ -2433,7 +2434,7 @@ class DrawerWindow(Gtk.ApplicationWindow):
                            [("Cancel", Gtk.ResponseType.CANCEL), ("Empty Trash", Gtk.ResponseType.OK)],
                            default=Gtk.ResponseType.OK, destructive=Gtk.ResponseType.OK, icon="user-trash-full")
         if answer == Gtk.ResponseType.OK:
-            transfer.empty_trash()
+            self._tell_left(transfer.empty_trash())
             self.refresh()
 
     def put_back(self, paths=None):

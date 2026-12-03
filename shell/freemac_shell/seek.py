@@ -7,6 +7,7 @@ seek_index), and answers simple sums.
 """
 import ast
 import datetime as dt
+import math
 import operator
 import os
 import re
@@ -22,8 +23,10 @@ gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell  # noqa: E402
 
 from . import calendar_store, contacts_store, dials_pages, guide_topics, reminders_store, seek_index, seek_settings, style, words  # noqa: E402
+from . import sizes  # noqa: E402
 from .ready_panel import ReadyPanel  # noqa: E402
 from .convert import convert  # noqa: E402
+from . import region  # noqa: E402
 
 MAX_RESULTS = 8
 PREVIEW = 280      # width of the preview beside the results
@@ -52,9 +55,16 @@ def calculate(text):
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
             return node.value
         if isinstance(node, ast.BinOp) and type(node.op) in OPS:
-            if isinstance(node.op, ast.Pow) and abs(ev(node.right)) > 100:
+            left, right = ev(node.left), ev(node.right)
+            if isinstance(node.op, ast.Pow) and abs(right) > 100:
                 raise ValueError("exponent too large")
-            return OPS[type(node.op)](ev(node.left), ev(node.right))
+            answer = OPS[type(node.op)](left, right)
+            # A whole number too long to show ((9**100)**100), infinity, or a
+            # negative number's square root has no answer to give.
+            if isinstance(answer, complex) or (answer.bit_length() > 1024 if isinstance(answer, int)
+                                               else not math.isfinite(answer)):
+                raise ValueError("no answer to show")
+            return answer
         if isinstance(node, ast.UnaryOp) and type(node.op) in OPS:
             return OPS[type(node.op)](ev(node.operand))
         raise ValueError("not arithmetic")
@@ -155,11 +165,7 @@ class Result:
 
 
 def size_text(size):
-    for unit in ("bytes", "KB", "MB", "GB"):
-        if size < 1000 or unit == "GB":
-            return f"{size:,} {unit}" if unit == "bytes" else f"{size:,.1f} {unit}"
-        size /= 1000
-    return ""
+    return sizes.words(size, largest="GB")
 
 
 def file_facts(path):
@@ -175,7 +181,7 @@ def file_facts(path):
         facts.append(size_text(info.get_size()))
     changed = info.get_attribute_uint64("time::modified")
     if changed:
-        facts.append("Modified " + time.strftime("%-d %b %Y, %-I:%M %p", time.localtime(changed)))
+        facts.append("Modified " + time.strftime(f"{region.date_format()}, {region.time_format()}", time.localtime(changed)))
     return facts
 
 

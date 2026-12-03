@@ -26,7 +26,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import alert  # noqa: E402
+from . import alert, region  # noqa: E402
 
 try:
     gi.require_version("NM", "1.0")
@@ -79,7 +79,7 @@ def last_used(connection):
         return "Joined today"
     if day.format("%Y-%m-%d") == today.add_days(-1).format("%Y-%m-%d"):
         return "Joined yesterday"
-    return "Joined " + day.format("%B %-d, %Y")
+    return "Joined " + day.format(region.date_format(full=True))
 
 
 def qr_text(ssid, password):

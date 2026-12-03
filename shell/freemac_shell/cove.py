@@ -37,8 +37,10 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 from . import alert, menus, share, style  # noqa: E402
+from . import sizes  # noqa: E402
 from . import photos_store as store  # noqa: E402
 from .cove_slideshow import Slideshow  # noqa: E402
+from . import region  # noqa: E402
 
 APP_ID = "org.freemac.Cove"
 SIZES = (90, 120, 160, 210, 260)   # tile sizes, smallest to largest
@@ -78,19 +80,15 @@ def plural(n, one, many=None):
 
 
 def human_size(size):
-    for unit in ("bytes", "KB", "MB", "GB"):
-        if size < 1000 or unit == "GB":
-            return f"{size:.0f} {unit}" if unit == "bytes" else f"{size:.1f} {unit}"
-        size /= 1000
-    return ""
+    return sizes.words(size, largest="GB")
 
 
 def long_date(when):
-    return time.strftime("%B %-d, %Y", time.localtime(when))
+    return time.strftime(region.date_format(full=True), time.localtime(when))
 
 
 def clock(when):
-    return time.strftime("%-I:%M %p", time.localtime(when))
+    return time.strftime(region.time_format(), time.localtime(when))
 
 
 def square_crop(picture, side):
@@ -1023,8 +1021,8 @@ class Window(Gtk.ApplicationWindow):
             if shown and self.view == "library":
                 first, last = shown[-1].taken, shown[0].taken
                 span = (long_date(first) if long_date(first) == long_date(last)
-                        else f"{time.strftime('%b %-d, %Y', time.localtime(first))} – "
-                             f"{time.strftime('%b %-d, %Y', time.localtime(last))}")
+                        else f"{time.strftime(region.date_format(), time.localtime(first))} – "
+                             f"{time.strftime(region.date_format(), time.localtime(last))}")
                 self.header.set_subtitle(span)
             elif shown:
                 self.header.set_subtitle(plural(len(shown), "photo"))
