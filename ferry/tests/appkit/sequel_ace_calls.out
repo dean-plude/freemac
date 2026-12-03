@@ -1,0 +1,9 @@
+nib Booleans: on 1, off 0, count 7
+own string: select, kept its class 1, SELECT!
+plain string: sel
+cell's attributed string in its font: 20 pt, wider than at 11 pt: 1
+words 6, paragraphs 2, characters 32, runs 1, second word name
+the app's cell had the press: 1
+columns emptied in 3 rounds, 0 left
+header title drawn: 1, its type smaller: 1
+exit=0

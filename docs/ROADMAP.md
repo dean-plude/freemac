@@ -1183,6 +1183,25 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.307 "Query" (done)
+
+Sequel Ace, a MySQL and MariaDB client written in Objective-C and Swift, runs from its official download: it connects to a database, lists its tables, shows their rows, structure and information, and runs queries typed in its editor. What it needed went into Ferry.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Sequel Ace runs through Ferry: connecting, the table list, Content, Structure and Table Info, and the query editor with its results | Ferry | done |
+| 2 | Booleans in Xcode's NIBArchive nibs read as yes or no; every one had read as no, so a password typed and Connect clicked at once never reached the app | Ferry (AppKit) | done |
+| 3 | -tableColumns is the table's own array, as on a Mac: emptying a results table one column at a time hung forever on a copy | Ferry (AppKit) | done |
+| 4 | A table header given a title in its own fonts draws it that way, so a column's type shows small and grey after its name | Ferry (AppKit) | done |
+| 5 | A pop-up button whose cell tracks the mouse itself lets the cell decide what a press does ("Run Current") | Ferry (AppKit) | done |
+| 6 | NSTextStorage's words, characters, paragraphs and attribute runs, which the query editor asks for as it opens | Ferry (AppKit) | done |
+| 7 | A string class of the app's own gets its characters through its own storage; a cell's attributed string carries its font, so table names aren't cut short | Ferry (Foundation, AppKit) | done |
+| 8 | Split views put back their saved sizes once in a window, and a nib's window designed on a bigger screen keeps its place in proportion | Ferry (AppKit) | done |
+| 9 | Crash reports and FERRY_PROFILE name the Objective-C method at an address in an app without symbols | Ferry | done |
+| 10 | Tests for these | Tests | done |
+
+Not yet: editing rows in place, exporting and importing, and SSH connections haven't been tried.
+
 ## 1.306 "Monitor" (done)
 
 MonitorControl, a Swift app for setting an external display's brightness and volume, opens from its official download: its welcome window, and its Settings window with all five panes. What it needed went into Ferry.

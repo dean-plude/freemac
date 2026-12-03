@@ -869,6 +869,10 @@ NSString *AMenuShortcut(NSMenuItem *item)
 - (BOOL)_isOpen;
 @end
 
+@interface NSPopUpButton (FerryOpenMenu)
+- (void)_open;
+@end
+
 @implementation NSPopUpButtonCell {
     NSMenu *_menu;
     NSString *_ownTitle;
@@ -877,6 +881,16 @@ NSString *AMenuShortcut(NSMenuItem *item)
     NSRectEdge _edge;
     NSPopUpArrowPosition _arrow;
     AMenuView *_open;
+}
+/* The press a cell of the app's own hands back to its superclass: the
+ * menu opens, as a press on the button opens it (freemac 1.307). */
+- (BOOL)trackMouse:(NSEvent *)event inRect:(NSRect)cellFrame ofView:(NSView *)controlView untilMouseUp:(BOOL)flag
+{
+    if ([controlView isKindOfClass:[NSPopUpButton class]] && [(NSPopUpButton *)controlView cell] == self)
+        [(NSPopUpButton *)controlView _open];
+    else
+        [self _openForView:controlView frame:cellFrame];
+    return YES;
 }
 
 - (instancetype)initTextCell:(NSString *)string { return [self initTextCell:string pullsDown:NO]; }
@@ -1448,7 +1462,21 @@ NSString *AMenuShortcut(NSMenuItem *item)
         return;
     [[self _popUpCell] _openForView:self frame:[self _bezelRect]];
 }
-- (void)mouseDown:(NSEvent *)event { [self _open]; }
+- (void)mouseDown:(NSEvent *)event
+{
+    /* a cell of the app's own that tracks the mouse itself decides what a
+     * press does: Sequel Ace's "Run Current" runs the query when pressed
+     * left of its line and shows the menu right of it (freemac 1.307) */
+    SEL track = @selector(trackMouse:inRect:ofView:untilMouseUp:);
+    NSCell *cell = [self cell];
+    if ([cell isKindOfClass:[NSPopUpButtonCell class]] &&
+        [cell methodForSelector:track] != [NSPopUpButtonCell instanceMethodForSelector:track]) {
+        if ([self isEnabled])
+            [cell trackMouse:event inRect:[self bounds] ofView:self untilMouseUp:YES];
+        return;
+    }
+    [self _open];
+}
 - (void)_forward:(SEL)sel event:(NSEvent *)event
 {
     NSView *m = [[self window] _overlayView];

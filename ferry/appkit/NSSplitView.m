@@ -27,6 +27,7 @@ NSNotificationName const NSSplitViewDidResizeSubviewsNotification = @"NSSplitVie
     NSMutableDictionary *_holding; /* index -> priority */
     NSInteger _dragging;           /* the divider being dragged, or -1 */
     CGFloat _grab;                 /* where in the divider it was taken */
+    BOOL _restorePending;          /* autosaved positions wait for a window */
 }
 - (void)_setUp
 {
@@ -52,8 +53,15 @@ NSNotificationName const NSSplitViewDidResizeSubviewsNotification = @"NSSplitVie
             _style = NSSplitViewDividerStyleThick;
         _delegate = [coder decodeObjectForKey:@"NSDelegate"];
         NSString *name = [coder decodeObjectForKey:@"NSAutosaveName"];
-        if ([name isKindOfClass:[NSString class]] && [name length])
-            [self setAutosaveName:name];
+        /* A nib's autosave name is only noted here: the saved positions are
+         * put back once the split view is in a window, as on a Mac, since a
+         * subclass isn't set up yet while its nib is read (freemac 1.307:
+         * Sequel Ace's split view shares out its room by its own min and max
+         * sizes, which it makes after this returns). */
+        if ([name isKindOfClass:[NSString class]] && [name length]) {
+            _autosaveName = [name copy];
+            _restorePending = YES;
+        }
     }
     return self;
 }
@@ -179,6 +187,10 @@ NSNotificationName const NSSplitViewDidResizeSubviewsNotification = @"NSSplitVie
 - (void)viewDidMoveToWindow
 {
     [super viewDidMoveToWindow];
+    if ([self window] && _restorePending) {
+        _restorePending = NO;
+        [self _restoreAutosave];
+    }
     if ([self window] && [_delegate respondsToSelector:@selector(_splitViewDidMoveToWindow:)])
         [_delegate _splitViewDidMoveToWindow:self];
 }
@@ -527,6 +539,11 @@ NSNotificationName const NSSplitViewDidResizeSubviewsNotification = @"NSSplitVie
     id wasAutosaveName = _autosaveName;
     _autosaveName = [name copy];
     [wasAutosaveName release];
+    _restorePending = NO;
+    [self _restoreAutosave];
+}
+- (void)_restoreAutosave
+{
     if (![_autosaveName length])
         return;
     /* each subview as "x, y, width, height, hidden, NO" (the last says whether it was flipped) */

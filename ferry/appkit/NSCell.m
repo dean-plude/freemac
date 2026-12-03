@@ -277,7 +277,17 @@ static id cell_text_init(NSCell *cell, Class cls, NSString *string)
 {
     if ([_value isKindOfClass:[NSAttributedString class]])
         return _value;
-    return [[[NSAttributedString alloc] initWithString:[self stringValue]] autorelease];
+    /* the text as the cell draws it: in its font, alignment and line
+     * breaking, as on a Mac, so its -size
+     * is the width the cell needs. Sequel Ace sizes its table names by it,
+     * and with no font they measured too narrow and were cut short
+     * (freemac 1.307). */
+    NSMutableParagraphStyle *p = [[[NSParagraphStyle defaultParagraphStyle] mutableCopy] autorelease];
+    [p setAlignment:_alignment];
+    [p setLineBreakMode:_lineBreak];
+    NSMutableDictionary *a = [NSMutableDictionary dictionaryWithObjectsAndKeys:
+        [self font] ?: ADefaultFont(), NSFontAttributeName, p, NSParagraphStyleAttributeName, nil];
+    return [[[NSAttributedString alloc] initWithString:[self stringValue] attributes:a] autorelease];
 }
 - (void)setAttributedStringValue:(NSAttributedString *)s { [self setObjectValue:s]; }
 - (int)intValue { return [_value isKindOfClass:[NSNumber class]] ? [_value intValue] : [[self stringValue] intValue]; }

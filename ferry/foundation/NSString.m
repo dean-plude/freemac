@@ -174,6 +174,21 @@ NSString *FStringFromUTF8(const char *s, NSUInteger len)
 - (void)getCharacters:(unichar *)buffer { [self getCharacters:buffer range:NSMakeRange(0, [self length])]; }
 - (instancetype)initWithCharacters:(const unichar *)chars length:(NSUInteger)length
 {
+    /* A subclass of the app's own that keeps its characters itself and makes
+     * them in -initWithCharactersNoCopy:length:freeWhenDone: is made there,
+     * as on a Mac, by -initWithString: and the others that end here: Sequel
+     * Ace's SQL parser, a mutable string of its own (freemac 1.307). */
+    static __thread BOOL redirecting;
+    SEL nocopy = @selector(initWithCharactersNoCopy:length:freeWhenDone:);
+    if (!redirecting && [self methodForSelector:nocopy] != [NSString instanceMethodForSelector:nocopy]) {
+        unichar *copy = malloc((length ? length : 1) * sizeof(unichar));
+        if (length)
+            memcpy(copy, chars, length * sizeof(unichar));
+        redirecting = YES;
+        id r = [self initWithCharactersNoCopy:copy length:length freeWhenDone:YES];
+        redirecting = NO;
+        return r;
+    }
     [self release];
     return [[NSConcreteString alloc] initWithCharacters:chars length:length];
 }

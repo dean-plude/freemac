@@ -168,6 +168,41 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
 }
 @end
 
+/* The scripting pieces of a text storage (NSTextStorageScripting): its
+ * words, characters, paragraphs and runs of one set of attributes, each
+ * the text of that piece with its attributes. Sequel Ace's query editor
+ * offers the words already typed as completions (freemac 1.307). */
+@implementation NSTextStorage (NSTextStorageScripting)
+- (NSArray *)_ferryPieces:(NSStringEnumerationOptions)kind
+{
+    NSMutableArray *a = [NSMutableArray array];
+    NSString *text = [self string];
+    [text enumerateSubstringsInRange:NSMakeRange(0, [text length])
+                             options:kind | NSStringEnumerationSubstringNotRequired
+                          usingBlock:^(NSString *sub, NSRange r, NSRange enclosing, BOOL *stop) {
+                            [a addObject:[self attributedSubstringFromRange:r]];
+                          }];
+    return a;
+}
+- (NSArray *)words { return [self _ferryPieces:NSStringEnumerationByWords]; }
+- (NSArray *)characters { return [self _ferryPieces:NSStringEnumerationByComposedCharacterSequences]; }
+- (NSArray *)paragraphs { return [self _ferryPieces:NSStringEnumerationByParagraphs]; }
+- (NSArray *)attributeRuns
+{
+    NSMutableArray *a = [NSMutableArray array];
+    NSUInteger i = 0, n = [self length];
+    while (i < n) {
+        NSRange r;
+        [self attributesAtIndex:i effectiveRange:&r];
+        if (!r.length)
+            break;
+        [a addObject:[self attributedSubstringFromRange:r]];
+        i = NSMaxRange(r);
+    }
+    return a;
+}
+@end
+
 /* ---- NSTextContainer and NSLayoutManager ------------------------------------------------ */
 
 @implementation NSTextContainer {
