@@ -68,6 +68,20 @@ class Exceptions(unittest.TestCase):
         self.assertIn("EXDATE:20261203T090000,20261205T090000", text)
         self.assertIn("RECURRENCE-ID:20261202T090000", text)
 
+    def test_alerts_follow_the_moved_date(self):
+        # freemac 1.304: the repeating Standup has an alert and its moved
+        # date doesn't, so 2 December's 9:00 slot (now empty) never alerts.
+        standup = [e for e in self.events if e.title == "Standup"][0]
+        standup.alert = 10
+        since, until = dt.datetime(2026, 12, 2, 0), dt.datetime(2026, 12, 2, 23)
+        self.assertEqual(calendar_store.due_alerts(self.events, since, until), [])
+        # The other way round: the moved date alerts at its new time only.
+        standup.alert = None
+        moved = [e for e in self.events if e.title == "Standup (moved)"][0]
+        moved.alert = 10
+        self.assertEqual([(o.event.title, o.start) for o in calendar_store.due_alerts(self.events, since, until)],
+                         [("Standup (moved)", dt.datetime(2026, 12, 2, 14))])
+
 
 if __name__ == "__main__":
     unittest.main()
