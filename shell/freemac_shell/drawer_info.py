@@ -57,7 +57,8 @@ def nice_size(size):
 def stamp_text(stamp):
     if not stamp:
         return "Not known"
-    return time.strftime(f"%A, %-d %B %Y at {region.time_format()}", time.localtime(stamp))
+    # The date in the region's order (freemac 1.304).
+    return time.strftime(f"{region.long_date_format(year=True)} at {region.time_format()}", time.localtime(stamp))
 
 
 def folder_total(path, stop):

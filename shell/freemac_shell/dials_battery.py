@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from . import battery, style  # noqa: E402
+from . import battery, region, style  # noqa: E402
 
 GREEN = (0.20, 0.72, 0.35)
 CHART_HEIGHT = 150
@@ -153,12 +153,15 @@ class BatteryChart(Gtk.DrawingArea):
         if not 0 <= i < len(days):
             return False
         day, seconds = days[i]
-        tip.set_text(f"{time.strftime('%A %-d %B', time.localtime(day))}: {battery.duration(seconds)} on battery")
+        # The date in the region's order (freemac 1.304).
+        tip.set_text(f"{time.strftime(region.long_date_format(), time.localtime(day))}: "
+                     f"{battery.duration(seconds)} on battery")
         return True
 
 
 def _when(t):
-    """'Today, 10:42 AM', 'Yesterday, 18:05', 'Sat 21 Nov, 9:10 AM'."""
+    """'Today, 10:42 AM', 'Yesterday, 18:05', 'Sat, Nov 21, 9:10 AM' (the date in
+    the region's order, 'Sat 21 Nov' where the day comes first: freemac 1.304)."""
     h24 = style.h24()
     clock = time.strftime("%H:%M" if h24 else "%-I:%M %p", time.localtime(t))
     days = (time.localtime().tm_yday - time.localtime(t).tm_yday) % 366
@@ -166,7 +169,7 @@ def _when(t):
         return f"Today, {clock}"
     if days == 1:
         return f"Yesterday, {clock}"
-    return time.strftime("%a %-d %b", time.localtime(t)) + f", {clock}"
+    return time.strftime(region.date_format(year=False, weekday=True), time.localtime(t)) + f", {clock}"
 
 
 def low_power_row(window, row):

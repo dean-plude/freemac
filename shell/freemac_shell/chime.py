@@ -24,7 +24,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import beacon, menus, style  # noqa: E402
+from . import beacon, menus, region, style  # noqa: E402
 
 APP_ID = "org.freemac.Chime"
 CONFIG = os.path.join(GLib.get_user_config_dir(), "freemac", "chime.json")
@@ -256,7 +256,7 @@ class WorldPage(Gtk.Box):
         h24 = uses_24h(self.app.data)
         now = datetime.datetime.now().astimezone()
         self.here.set_text(clock_text(now, h24, seconds=True))
-        self.here_date.set_text(now.strftime("%A %-d %B"))
+        self.here_date.set_text(now.strftime(region.long_date_format()))  # the region's order (freemac 1.304)
         for zone, clock, diff in self.rows:
             try:
                 there = now.astimezone(zoneinfo.ZoneInfo(zone))

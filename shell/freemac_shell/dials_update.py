@@ -21,7 +21,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-from . import admin_switch, freemac_update, style, update_notice  # noqa: E402
+from . import admin_switch, freemac_update, region, style, update_notice  # noqa: E402
 
 LOOK_AGAIN = 3600     # opening the page looks again after an hour
 
@@ -34,7 +34,7 @@ def _when(t):
         return f"today at {clock}"
     if days == 1:
         return f"yesterday at {clock}"
-    return time.strftime("%-d %B", time.localtime(t))
+    return time.strftime(region.date_format(full=True, year=False), time.localtime(t))  # the region's order (freemac 1.304)
 
 
 class FreemacPart(Gtk.Box):
