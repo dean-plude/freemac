@@ -2182,6 +2182,14 @@ enum {
 @property (readonly) Class principalClass;
 - (Class)classNamed:(NSString *)className;
 @end
+@interface NSBundle (FerryPlural)
+/* Ferry's own, for its Swift overlay (freemac 1.305): the format a key has
+ * in the table's .stringsdict, with each plural placeholder put as the text
+ * its argument's count picks and every specifier numbered ("%1$lld"); the
+ * values are the arguments in order, as NSNumbers or strings of numbers.
+ * nil when the key has no plural rule. */
+- (nullable NSString *)_ferryPluralFormatForKey:(NSString *)key table:(nullable NSString *)table values:(NSArray *)values;
+@end
 @interface NSBundle (FerryLocalizations)
 /* The bundle's localizations (its .lproj folders), and those of a list the
  * user's languages pick, best first (freemac 1.223, Ferry 0.47.0). */
@@ -3328,6 +3336,8 @@ enum { NSFormattingError = 2048 };
 #include <Foundation/NSItemProvider.h>
 /* Metadata queries, file versions, user script tasks and scripting's specifiers (freemac 1.287). */
 #include <Foundation/FoundationCotEditor.h>
+/* iCloud's key-value store, kept on this computer (freemac 1.305). */
+#include <Foundation/FoundationLoop.h>
 
 __FERRY_END
 

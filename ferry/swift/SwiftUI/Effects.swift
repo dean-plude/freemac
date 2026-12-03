@@ -321,6 +321,43 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     @inlinable public init(aspectRatio: CGFloat? = nil, contentMode: ContentMode) {
         self.aspectRatio = aspectRatio; self.contentMode = contentMode
     }
+    // the content is offered the largest (fit) or smallest (fill) size of
+    // the ratio in what it is offered (freemac 1.305)
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _customLayoutNode(_AspectLayout(ratio: aspectRatio, fill: contentMode == .fill), cx.resolve(content, at: 0))
+    }
+}
+
+/// How aspectRatio lays its content out: at the ratio given, or else at the
+/// ratio of the content's own size.
+struct _AspectLayout: Layout {
+    var ratio: CGFloat?
+    var fill: Bool
+
+    func target(_ p: ProposedViewSize, _ v: LayoutSubview) -> CGSize {
+        let ideal = v.sizeThatFits(.unspecified)
+        let r = ratio ?? (ideal.height > 0 ? ideal.width / ideal.height : 0)
+        guard r > 0, r.isFinite else { return v.sizeThatFits(p) }
+        let w = p.width.flatMap { $0.isFinite ? $0 : nil }, h = p.height.flatMap { $0.isFinite ? $0 : nil }
+        switch (w, h) {
+        case let (w?, h?):
+            return (h > 0 && w / h > r) != fill ? CGSize(width: h * r, height: h) : CGSize(width: w, height: w / r)
+        case let (w?, nil): return CGSize(width: w, height: w / r)
+        case let (nil, h?): return CGSize(width: h * r, height: h)
+        default: return CGSize(width: ideal.width, height: ideal.width / r)
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        return v.sizeThatFits(ProposedViewSize(target(proposal, v)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let v = subviews.first else { return }
+        v.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+                proposal: ProposedViewSize(target(ProposedViewSize(bounds.size), v)))
+    }
 }
 
 @frozen public struct _SafeAreaIgnoringLayout: ViewModifier, _PassThroughModifier {
@@ -392,18 +429,60 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
 }
 
-/// A view drawn inside a shape; Ferry draws the view whole.
+/// A view drawn inside a shape: the shapes, colours and gradients in it
+/// are cut to the shape (freemac 1.305).
 @frozen public struct _ClipEffect<ClipShape: Shape>: ViewModifier, _PassThroughModifier {
     public typealias Body = Never
     public var shape: ClipShape
     public var style: FillStyle
     @inlinable public init(shape: ClipShape, style: FillStyle = FillStyle()) { self.shape = shape; self.style = style }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let shape = self.shape, eo = style.isEOFilled
+        return _clipped(cx.resolve(content, at: 0)) { r in
+            let b = shape.path(in: r).bezier
+            if eo { b.windingRule = .evenOdd }
+            return b
+        }
+    }
+}
+
+/// A node whose views are drawn inside a shape.
+func _clipped(_ n: RNode, _ clip: @escaping (CGRect) -> NSBezierPath) -> RNode {
+    let w = RNode(.zstack(.center), children: [n])
+    w.clip = clip
+    return w
+}
+
+/// A mask's shape, where the mask is one: what it fills, or the band its
+/// line draws.
+func _maskClip(_ mask: RNode) -> ((CGRect) -> NSBezierPath)? {
+    func find(_ n: RNode) -> ShapeSpec? {
+        if case .shape(let spec) = n.kind { return spec }
+        for c in n.children { if let s = find(c) { return s } }
+        return nil
+    }
+    guard let spec = find(mask) else { return nil }
+    if spec.stroke == nil { return { r in spec.path(r).bezier } }
+    let w = spec.lineWidth
+    return { r in
+        let outer = spec.inset ? r : r.insetBy(dx: -w / 2, dy: -w / 2)
+        let inner = outer.insetBy(dx: w, dy: w)
+        let b = spec.path(outer).bezier
+        if inner.width > 0, inner.height > 0 { b.append(spec.path(inner).bezier) }
+        b.windingRule = .evenOdd
+        return b
+    }
 }
 
 @frozen public struct _MaskEffect<Mask: View>: ViewModifier, _PassThroughModifier {
     public typealias Body = Never
     public var mask: Mask
     @inlinable public init(mask: Mask) { self.mask = mask }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        guard let clip = _maskClip(cx.resolve(mask, at: 1)) else { return n }
+        return _clipped(n, clip)
+    }
 }
 
 /// A view drawn over this one, offered its size and placed by the alignment.
@@ -416,9 +495,16 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     }
     func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
         let n = cx.resolve(content, at: 0)
-        let o = cx.child("overlay").resolve(overlay)
+        let o = _layer(cx.child("overlay").resolve(overlay), alignment)
         return RNode(.layered(primary: 0, alignment: alignment), children: [n, o])
     }
+}
+
+/// An overlay's or background's views: several are drawn one on another,
+/// as in a ZStack, as on a Mac (freemac 1.305).
+func _layer(_ n: RNode, _ alignment: Alignment) -> RNode {
+    let kids = n.flattened
+    return kids.count > 1 ? RNode(.zstack(alignment), children: kids) : n
 }
 
 /// A view drawn behind this one, offered its size and placed by the alignment.
@@ -432,7 +518,7 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
         let n = cx.resolve(content, at: 0)
         if let c = background as? Color { return RNode(.background(c), children: [n]) }
-        let b = cx.child("background").resolve(background)
+        let b = _layer(cx.child("background").resolve(background), alignment)
         return RNode(.layered(primary: 1, alignment: alignment), children: [b, n])
     }
 }
@@ -764,7 +850,7 @@ extension View {
     }
     @inlinable public func mask<Mask: View>(_ mask: Mask) -> some View { modifier(_MaskEffect(mask: mask)) }
     @inlinable public func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> some View {
-        modifier(_MaskEffect(mask: mask()))
+        modifier(_MaskAlignmentEffect(mask: mask(), alignment: alignment))
     }
     @inlinable public func overlay<Overlay: View>(_ overlay: Overlay, alignment: Alignment = .center) -> some View {
         modifier(_OverlayModifier(overlay: overlay, alignment: alignment))

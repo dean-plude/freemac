@@ -59,6 +59,14 @@ final class RNode {
 
     var kind: Kind
     var children: [RNode]
+    /// A wrapped AppKit view's own sizing: its sizeThatFits, nil for the
+    /// usual (freemac 1.305). Set only for an app's NSViewRepresentable.
+    var fits: ((Proposal, NSView) -> CGSize?)?
+    /// The shape its views are drawn inside, for the rectangle it is placed
+    /// in (clipShape, or a mask that is a shape) (freemac 1.305).
+    var clip: ((CGRect) -> NSBezierPath)?
+    /// Where it was last placed, in its window's content view.
+    var placed = CGRect.zero
     var path = ""
     var unmeasured = false   // a GeometryReader not yet given its size (freemac 1.293)
     var font: Font?
@@ -346,6 +354,7 @@ final class HostCore {
         let size = _LayoutEngine.size(tree, Proposal(bounds.width, bounds.height))
         let origin = CGPoint(x: max(0, (bounds.width - size.width) / 2), y: max(0, (bounds.height - size.height) / 2))
         _LayoutEngine.place(tree, CGRect(origin: origin, size: size))
+        _applyClips(tree, [])
         if _traceDump { _dumpTree(tree, 0) }
     }
 
@@ -635,6 +644,22 @@ final class ColorView: NSView {
     }
 }
 
+/// Gives each view the shapes it is to be drawn inside: every clipShape
+/// and mask above it (freemac 1.305).
+func _applyClips(_ n: RNode, _ outer: [RNode]) {
+    let cs = n.clip != nil ? outer + [n] : outer
+    if let v = n.view {
+        if cs.isEmpty {
+            if v._ferryClipPaths != nil { v._ferryClipPaths = nil }
+        } else {
+            v._ferryClipPaths = cs.compactMap { c in
+                c.clip?(c.placed.offsetBy(dx: -v.frame.minX, dy: -v.frame.minY))
+            }
+        }
+    }
+    for k in n.children { _applyClips(k, cs) }
+}
+
 /// Runs things soon, on the main thread, after the event being handled.
 final class Scheduler: NSObject {
     static let shared = Scheduler()
@@ -668,8 +693,11 @@ func _dumpTree(_ n: RNode, _ d: Int) {
     var a = n.alpha < 1 ? " alpha \(n.alpha)" : ""
     if let k = n.alignKey, k.customType != nil { a += " aligns on \(k.name)" }
     if n.keepsWidth { a += " keeps its width" }
+    if case .hosted = n.kind, let v = n.view { a += " \(type(of: v))" }
     if let l = n.lineLimit { a += " lines \(l)" }
     for g in n.guides.keys { a += " guide \(g.name)" }
+    if n.clip != nil { a += " clips" }
+    if let v = n.view, v._ferryClipPaths != nil { a += " clipped \(v._ferryClipPaths!.count)" }
     fputs(String(repeating: "  ", count: d) + "\(k) [\(f)]\(a)\n", stderr)
     for c in n.children { _dumpTree(c, d + 1) }
 }

@@ -45,6 +45,21 @@ class WindowsZones(unittest.TestCase):
         for zone in windows_zones.ZONES.values():
             zoneinfo.ZoneInfo(zone)
 
+    def test_display_names(self):
+        # Outlook's display names, quoted because of their commas and colons
+        # (freemac 1.305).
+        for zone, local in (('"(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna"', "03:00"),
+                            ('"(GMT+01.00) Amsterdam / Berlin / Bern / Rome / Stockholm / Vienna"', "03:00"),
+                            ('"(UTC-08:00) Pacific Time (US & Canada)"', "12:00"),
+                            ('"(GMT) Greenwich Mean Time : Dublin, Edinburgh, Lisbon, London"', "04:00"),
+                            ('"(UTC+03:00) A place not listed"', "01:00")):
+            self.assertEqual(self.start(zone), local, zone)
+
+    def test_every_place_exists(self):
+        from freemac_shell import windows_zones
+        for zone in windows_zones.PLACES.values():
+            zoneinfo.ZoneInfo(zone)
+
 
 if __name__ == "__main__":
     unittest.main()

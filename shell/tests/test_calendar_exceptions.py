@@ -83,5 +83,56 @@ class Exceptions(unittest.TestCase):
                          [("Standup (moved)", dt.datetime(2026, 12, 2, 14))])
 
 
+LONDON = """BEGIN:VCALENDAR\r
+VERSION:2.0\r
+BEGIN:VEVENT\r
+UID:london@example.com\r
+SUMMARY:London call\r
+DTSTART;TZID=Europe/London:20270301T140000\r
+DTEND;TZID=Europe/London:20270301T143000\r
+RRULE:FREQ=DAILY\r
+EXDATE;TZID=Europe/London:20270322T140000\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+UID:london@example.com\r
+RECURRENCE-ID;TZID=Europe/London:20270323T140000\r
+SUMMARY:London call (moved)\r
+DTSTART;TZID=Europe/London:20270323T160000\r
+DTEND;TZID=Europe/London:20270323T163000\r
+END:VEVENT\r
+END:VCALENDAR\r
+"""
+
+
+class OtherZone(unittest.TestCase):
+    """New York moves its clocks on 14 March 2027, London on 28 March, so in
+    between the event's 14:00 is an hour earlier in New York than it was
+    (freemac 1.305)."""
+
+    def setUp(self):
+        import time
+        self.old_tz = os.environ.get("TZ")
+        os.environ["TZ"] = "America/New_York"
+        time.tzset()
+
+    def tearDown(self):
+        import time
+        if self.old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = self.old_tz
+        time.tzset()
+
+    def test_exceptions_between_clock_changes(self):
+        events = calendar_store.parse(LONDON)
+        shown = [(o.event.title, o.start.date())
+                 for o in calendar_store.occurrences(events, dt.date(2027, 3, 21), dt.date(2027, 3, 24))]
+        self.assertEqual(shown, [
+            ("London call", dt.date(2027, 3, 21)),
+            ("London call (moved)", dt.date(2027, 3, 23)),
+            ("London call", dt.date(2027, 3, 24)),
+        ])
+
+
 if __name__ == "__main__":
     unittest.main()

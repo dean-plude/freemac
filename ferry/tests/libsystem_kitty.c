@@ -225,5 +225,18 @@ int main(int argc, char **argv, char **envp, char **apple)
     line_of(cmd, line, sizeof line);
     printf("other names from the real getconf: %s\n", atoi(line) >= 4096 ? "yes" : line);
     unlink(cmd);
+
+    /* ttyname_r, which WezTerm asks of its terminal (freemac 1.305): a pipe
+     * isn't a terminal, a pseudo-terminal has a name. */
+    int tp[2];
+    pipe(tp);
+    char tname[128];
+    int tnot = ttyname_r(tp[0], tname, sizeof tname);
+    int master = posix_openpt(O_RDWR | O_NOCTTY);
+    grantpt(master);
+    unlockpt(master);
+    int slave = open(ptsname(master), O_RDWR | O_NOCTTY);
+    int tok = ttyname_r(slave, tname, sizeof tname);
+    printf("terminal names: %s\n", tnot == ENOTTY && tok == 0 && !strncmp(tname, "/dev/", 5) ? "yes" : "no");
     return 0;
 }

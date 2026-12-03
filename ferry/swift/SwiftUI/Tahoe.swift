@@ -578,11 +578,18 @@ extension Button where Label == DefaultButtonLabel {
 /// A view's mask, placed in it by an alignment.
 @frozen public struct _MaskAlignmentEffect<Mask: View>: ViewModifier, _PassThroughModifier {
     public typealias Body = Never
-    public var mask: Mask
+    // The alignment comes first, as on a Mac: apps build this value
+    // themselves (freemac 1.305, Loop).
     public var alignment: Alignment
+    public var mask: Mask
     @inlinable public init(mask: Mask, alignment: Alignment) {
         self.mask = mask
         self.alignment = alignment
+    }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        guard let clip = _maskClip(cx.resolve(mask, at: 1)) else { return n }
+        return _clipped(n, clip)
     }
 }
 

@@ -51,37 +51,56 @@ extension String {
 
         public var description: String { _resolved(_key) }
 
-        /// The text with the arguments put in place of their placeholders.
+        /// The text with the arguments put in place of their placeholders:
+        /// each specifier ("%lld", "%.1f", "%@") takes the next argument, or
+        /// the one it numbers ("%2$@").
         func _resolved(_ format: String) -> String {
             guard !_arguments.isEmpty else { return format.replacingOccurrences(of: "%%", with: "%") }
             var out = ""
-            var args = _arguments.makeIterator()
+            var next = 0
             var chars = format.makeIterator()
             while let c = chars.next() {
                 guard c == "%" else { out.append(c); continue }
                 var spec = ""
                 while let n = chars.next() {
                     spec.append(n)
-                    if n.isLetter || n == "@" || n == "%" { break }
+                    if "diouxXeEfFgGaAcCsSp@%".contains(n) { break }
                 }
-                if spec == "%" { out.append("%") } else { out += args.next() ?? "" }
+                if spec == "%" { out.append("%"); continue }
+                var index = next
+                if let dollar = spec.firstIndex(of: "$"), let n = Int(spec[..<dollar]), n > 0 {
+                    index = n - 1
+                } else {
+                    next += 1
+                }
+                if index < _arguments.count { out += _arguments[index] }
             }
             return out
+        }
+
+        /// The text a bundle has for a key, with these arguments: from the
+        /// table's .stringsdict when the key has plural forms there
+        /// (freemac 1.305), else from its .strings, else the key's own text.
+        func _localized(key: String, fallback: String, table: String?, bundle: Bundle) -> String {
+            if !_arguments.isEmpty,
+               let plural = bundle._ferryPluralFormat(forKey: key, table: table, values: _arguments.map { $0 as NSString }) {
+                return _resolved(plural)
+            }
+            let format = bundle.localizedString(forKey: key, value: fallback, table: table) ?? fallback
+            return _resolved(format)
         }
     }
 
     public init(localized keyAndValue: LocalizationValue, table: String? = nil, bundle: Bundle? = nil,
                 locale: Locale = .current, comment: StaticString? = nil) {
-        let b = bundle ?? Bundle.main
-        let format = b.localizedString(forKey: keyAndValue._key, value: keyAndValue._key, table: table) ?? keyAndValue._key
-        self = keyAndValue._resolved(format)
+        self = keyAndValue._localized(key: keyAndValue._key, fallback: keyAndValue._key, table: table,
+                                      bundle: bundle ?? Bundle.main)
     }
 
     public init(localized key: StaticString, defaultValue: LocalizationValue, table: String? = nil,
                 bundle: Bundle? = nil, locale: Locale = .current, comment: StaticString? = nil) {
-        let b = bundle ?? Bundle.main
-        let format = b.localizedString(forKey: "\(key)", value: defaultValue._key, table: table) ?? defaultValue._key
-        self = defaultValue._resolved(format)
+        self = defaultValue._localized(key: "\(key)", fallback: defaultValue._key, table: table,
+                                       bundle: bundle ?? Bundle.main)
     }
 
     public init(localized resource: LocalizedStringResource) {
@@ -91,8 +110,8 @@ extension String {
         case .forClass(let c): b = Bundle(for: c)
         case .atURL(let u): b = Bundle(url: u) ?? .main
         }
-        let format = b.localizedString(forKey: resource.key, value: resource.defaultValue._key, table: resource.table) ?? resource.defaultValue._key
-        self = resource.defaultValue._resolved(format)
+        self = resource.defaultValue._localized(key: resource.key, fallback: resource.defaultValue._key,
+                                                table: resource.table, bundle: b)
     }
 }
 

@@ -45,6 +45,13 @@ run_one() {
             HOME="$build/home_$name" XDG_CONFIG_HOME= TZ=Europe/Paris TZDIR= LANG=en_US.UTF-8 LC_ALL= LC_MESSAGES= \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_archive*) FERRY_TEST_DATA="$here/foundation" "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        foundation_loop_calls)
+            # twice in one home: the key-value store the first run writes, the second reads
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
+            HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \
+                "$top/ferry" "$exe" first > "$build/$name.got" 2> "$build/$name.err" &&
+                HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \
+                "$top/ferry" "$exe" second >> "$build/$name.got" 2>> "$build/$name.err" ;;
         foundation_urlcookies|foundation_urlcache)
             # twice in one home: what the first run keeps, the second finds
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -818,6 +825,8 @@ run_one appkit_hidden_redraw "$here/appkit/hidden_redraw.m" "$here/appkit/hidden
 # table's pop-up cells; NSThread's call stack; FERRY_PROFILE
 run_one appkit_idle_redraw "$here/appkit/idle_redraw.m" "$here/appkit/idle_redraw.out" -fobjc-arc -framework Cocoa
 run_one appkit_partial_redraw "$here/appkit/partial_redraw.m" "$here/appkit/partial_redraw.out" -framework Cocoa
+run_one appkit_loop_calls "$here/appkit/loop_calls.m" "$here/appkit/loop_calls.out" -framework Cocoa
+run_one foundation_loop_calls "$here/foundation/loop_calls.m" "$here/foundation/loop_calls.out" -framework Foundation
 run_one appkit_handbrake_calls "$here/appkit/handbrake_calls.m" "$here/appkit/handbrake_calls.out" -fblocks -framework Cocoa
 # (1.238) no untitled document, and no error, at the launch of an app with
 # no document class that uses the document controller for recents (VLC)

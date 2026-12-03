@@ -714,7 +714,31 @@ static NSBundle *system_framework_bundle(NSString *identifier)
             table = [NSDictionary dictionary];
         [_tables setObject:table forKey:tableName];
     }
-    NSString *s = key ? [table objectForKey:key] : nil;
+    /* A key with plural forms in the .stringsdict table of the same name
+     * comes first, as on a Mac (freemac 1.305). */
+    NSString *dictKey = [tableName stringByAppendingString:@".stringsdict"];
+    NSDictionary *plurals = [_tables objectForKey:dictKey];
+    if (!plurals) {
+        NSString *p = [self pathForResource:tableName ofType:@"stringsdict"];
+        NSData *d = p ? [NSData dataWithContentsOfFile:p] : nil;
+        NSDictionary *read = d ? FParsePlist(d, NSPropertyListImmutable, NULL) : nil;
+        NSMutableDictionary *m = [NSMutableDictionary dictionary];
+        if ([read isKindOfClass:[NSDictionary class]]) {
+            NSString *lang = FPluralLanguage(p, [preferred_languages() objectAtIndex:0]);
+            for (NSString *k in read) {
+                NSDictionary *rule = [read objectForKey:k];
+                NSString *text = [rule isKindOfClass:[NSDictionary class]]
+                    ? [rule objectForKey:@"NSStringLocalizedFormatKey"] : nil;
+                if ([text isKindOfClass:[NSString class]])
+                    [m setObject:FPluralFormatNew(text, rule, lang) forKey:k];
+            }
+        }
+        plurals = m;
+        [_tables setObject:plurals forKey:dictKey];
+    }
+    NSString *s = key ? [plurals objectForKey:key] : nil;
+    if (!s && key)
+        s = [table objectForKey:key];
     if (s)
         return s;
     return [value length] ? value : key;

@@ -60,10 +60,16 @@ CFStringRef CGColorSpaceCopyName(CGColorSpaceRef space);
 CFTypeID CGColorSpaceGetTypeID(void);
 
 CGColorRef CGColorCreate(CGColorSpaceRef space, const CGFloat *components);
-CGColorRef CGColorCreateGenericRGB(CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha);
-CGColorRef CGColorCreateGenericGray(CGFloat gray, CGFloat alpha);
+#pragma clang arc_cf_code_audited begin
+CGColorRef CGColorCreateGenericRGB(CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha) __attribute__((swift_name("CGColor.init(red:green:blue:alpha:)")));
+#pragma clang arc_cf_code_audited end
+#pragma clang arc_cf_code_audited begin
+CGColorRef CGColorCreateGenericGray(CGFloat gray, CGFloat alpha) __attribute__((swift_name("CGColor.init(gray:alpha:)")));
+#pragma clang arc_cf_code_audited end
 CGColorRef CGColorCreateGenericCMYK(CGFloat c, CGFloat m, CGFloat y, CGFloat k, CGFloat alpha);
-CGColorRef CGColorCreateSRGB(CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha);
+#pragma clang arc_cf_code_audited begin
+CGColorRef CGColorCreateSRGB(CGFloat red, CGFloat green, CGFloat blue, CGFloat alpha) __attribute__((swift_name("CGColor.init(srgbRed:green:blue:alpha:)")));
+#pragma clang arc_cf_code_audited end
 CGColorRef CGColorCreateCopy(CGColorRef color);
 CGColorRef CGColorCreateCopyWithAlpha(CGColorRef color, CGFloat alpha);
 CGColorRef CGColorCreateCopyByMatchingToColorSpace(CGColorSpaceRef space, CGColorRenderingIntent intent,

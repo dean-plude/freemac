@@ -27,6 +27,18 @@ NSString *FStringFromUTF8(const char *s, NSUInteger len);       /* autoreleased 
 NSString *FStringFromChars(const unichar *c, NSUInteger len);   /* autoreleased */
 NSString *FFormat(NSString *format, va_list ap);                 /* autoreleased */
 NSString *FFormatC(const char *format, ...);                     /* autoreleased */
+/* Plural formats from .stringsdict tables (NSStringPlural.m): a format
+ * that remembers its rule and language; the format with each %#@name@ put
+ * as the variant its argument picks and every specifier numbered (with no
+ * value block, the placeholder becomes its argument's own specifier, to
+ * learn the arguments' types); a count's CLDR category in a language; and
+ * a table's language from its path. */
+NSString *FPluralFormatNew(NSString *text, NSDictionary *rule, NSString *lang);
+BOOL FIsPluralFormat(NSString *s, NSDictionary **rule, NSString **lang);
+NSString *FPluralRewrite(NSString *format, NSDictionary *rule, NSString *lang,
+                         BOOL (^value)(int pos, const char *type, double *out));
+const char *FPluralCategory(NSString *language, double value);
+NSString *FPluralLanguage(NSString *path, NSString *fallback);
 BOOL FKVOIsObserved(id object);   /* has key-value observers (NSKeyValueObserving.m) */
 unichar *FDecodeUTF8(const char *s, NSUInteger len, NSUInteger *outLen);   /* malloc'd */
 char *FEncodeUTF8(const unichar *c, NSUInteger len, NSUInteger *outLen);   /* malloc'd */

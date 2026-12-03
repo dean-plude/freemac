@@ -8,6 +8,11 @@ strings file in en.lproj
 greeting: Hello from the bundle
 farewell: Goodbye
 untranslated: Untranslated key
+plural 0: No files
+plural 1: 1 file
+plural 2: 2 files
+plural 21: 21 files
+plural with a name: Ana has one song / Ana has 7 songs
 CFBundle identifier org.freemac.ferry.hello
 preferences named after the bundle: 1
 exit=0

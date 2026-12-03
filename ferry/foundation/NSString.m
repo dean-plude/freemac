@@ -1205,13 +1205,43 @@ static void read_positional(struct fargs *a, const char *f)
 
 NSString *FFormat(NSString *format, va_list ap)
 {
+    struct fargs a = {.vals = NULL};
+    va_copy(a.ap, ap);
+    NSDictionary *rule;
+    NSString *lang;
+    if (FIsPluralFormat(format, &rule, &lang)) {
+        /* a .stringsdict format: learn each argument's type, read them all,
+         * then put in the text each count picks (freemac 1.305) */
+        read_positional(&a, [FPluralRewrite(format, rule, lang, nil) UTF8String]);
+        union farg *vals = a.vals;
+        int count = a.count;
+        format = FPluralRewrite(format, rule, lang, ^BOOL(int pos, const char *type, double *out) {
+          if (pos < 1 || pos > count)
+              return NO;
+          struct spec sp;
+          char t[32];
+          snprintf(t, sizeof t, "%s", type);
+          parse_spec(t, &sp);
+          int cls = arg_class(&sp);
+          union farg v = vals[pos - 1];
+          if (cls == A_DOUBLE)
+              *out = v.d;
+          else if (cls == A_LDOUBLE)
+              *out = (double)v.ld;
+          else if (cls == A_PTR)
+              *out = [(id)v.p respondsToSelector:@selector(doubleValue)] ? [(id)v.p doubleValue] : 0;
+          else if (sp.conv == 'u' || sp.conv == 'x' || sp.conv == 'X' || sp.conv == 'o')
+              *out = (double)(unsigned long long)(cls == A_INT ? (unsigned int)v.i : v.i);
+          else
+              *out = (double)(cls == A_INT ? (int)v.i : v.i);
+          return YES;
+        });
+    }
     const char *f = [format UTF8String];
     struct buf b = {NULL, 0, 0};
     put(&b, "", 0);
     char spec[64], tmp[512];
-    struct fargs a = {.vals = NULL};
-    va_copy(a.ap, ap);
-    for (const char *q = f; (q = strchr(q, '%'));) {
+    for (const char *q = f; !a.vals && (q = strchr(q, '%'));) {
         q++;
         while (*q >= '0' && *q <= '9')
             q++;

@@ -260,11 +260,22 @@ func _alertButtons(in n: RNode) -> [(String, () -> Void)] {
 // ---- anchors and popovers
 
 /// A value worked out in a view's own coordinates.
-public struct Anchor<Value> {
+/// As on a Mac, an anchor and its source are each one reference: apps keep
+/// them in their own values, laid out so (freemac 1.305, Loop).
+@frozen public struct Anchor<Value> {
+    @usableFromInline let box: _AnchorBox
     /// Where an anchor's value comes from.
-    public struct Source {
-        let _name: String
+    @frozen public struct Source {
+        @usableFromInline let box: _AnchorBox
+        init(_name: String) { box = _AnchorBox(_name) }
+        var _name: String { box.name }
     }
+}
+
+/// What an anchor holds: what it was made from.
+@usableFromInline final class _AnchorBox: @unchecked Sendable {
+    let name: String
+    init(_ name: String) { self.name = name }
 }
 
 extension Anchor.Source where Value == CGRect {

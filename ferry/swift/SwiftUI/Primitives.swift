@@ -397,6 +397,20 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     /// A value written into a key's text.
     @usableFromInline struct FormatArgument {
         let value: CVarArg
+        /// The value as an object a plural rule can count.
+        var number: AnyObject {
+            switch value {
+            case let v as Int64: return NSNumber(value: v)
+            case let v as Int: return NSNumber(value: v)
+            case let v as Int32: return NSNumber(value: Int64(v))
+            case let v as UInt: return NSNumber(value: v)
+            case let v as UInt32: return NSNumber(value: UInt64(v))
+            case let v as UInt64: return NSNumber(value: v)
+            case let v as Double: return NSNumber(value: v)
+            case let v as NSString: return v
+            default: return NSNull()
+            }
+        }
     }
 
     public init(_ value: String) { key = value }
@@ -429,6 +443,13 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     }
 
     func resolved(table: String?, bundle: Bundle) -> String {
+        // A key with plural forms in the table's .stringsdict: the text its
+        // count picks ("1 file", "2 files"), as on a Mac (freemac 1.305).
+        if !arguments.isEmpty,
+           let plural = bundle._ferryPluralFormat(forKey: key, table: table,
+                                                   values: arguments.map { $0.number }) {
+            return String(format: plural, arguments: arguments.map { $0.value })
+        }
         let found = bundle.localizedString(forKey: key, value: key, table: table) ?? key
         return arguments.isEmpty ? found.replacingOccurrences(of: "%%", with: "%")
             : String(format: found, arguments: arguments.map { $0.value })
@@ -629,7 +650,7 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     func _resolve(_ cx: ResolveContext) -> RNode {
         guard let picture = provider.picture else { return RNode(.image(name)) }
         let resizable = provider.resizable, template = provider.template
-        return RNode(.hosted(make: {
+        let node = RNode(.hosted(make: {
             let v = NSImageView(image: picture) ?? NSImageView(frame: .zero)
             v.imageScaling = resizable ? .scaleProportionallyUpOrDown : .scaleNone
             return v
@@ -638,6 +659,13 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
             v.image = picture
             picture.isTemplate = template
         }))
+        // a resizable picture takes the room it is offered, and its own
+        // size only where none is offered (freemac 1.305)
+        if resizable {
+            let own = picture.size
+            node.fits = { p, _ in CGSize(width: p.width ?? own.width, height: p.height ?? own.height) }
+        }
+        return node
     }
 }
 
@@ -1227,10 +1255,18 @@ public struct Form<Content: View>: View, _PrimitiveView {
     let content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
     func _resolve(_ cx: ResolveContext) -> RNode {
-        RNode(.padding(NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)), children: [
-            RNode(.stack(.vertical, 12, alignment: -1), children: [cx.resolve(content, at: 0)]),
-        ])
+        if let custom = cx.environment[_CustomFormStyleKey.self] {
+            return cx.child("style").resolve(custom(FormStyleConfiguration(content: .init(AnyView(content)))))
+        }
+        return _formNode(content, cx)
     }
+}
+
+/// A form as Ferry lays it out: its controls one under the other.
+func _formNode(_ content: any View, _ cx: ResolveContext) -> RNode {
+    RNode(.padding(NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)), children: [
+        RNode(.stack(.vertical, 12, alignment: -1), children: [cx.resolve(content, at: 0)]),
+    ])
 }
 
 /// Views under a header, and over a footer, in a list or a form. As on a

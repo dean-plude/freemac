@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Windows' names for time zones, which Outlook and Exchange write in an
 invitation's TZID, as the IANA names Python's zoneinfo knows."""
+import re
 
 ZONES = {
     "Dateline Standard Time": "Etc/GMT+12",
@@ -87,6 +88,117 @@ ZONES = {
 }
 
 
+# Outlook can also write the zone's display name, "(UTC+01:00) Amsterdam,
+# Berlin, Bern, Rome, Stockholm, Vienna" (older versions: "(GMT+01.00)
+# Amsterdam / Berlin / ..."). Its first place names the zone (freemac 1.305).
+PLACES = {
+    "international date line west": "Etc/GMT+12",
+    "hawaii": "Pacific/Honolulu",
+    "alaska": "America/Anchorage",
+    "pacific time (us & canada)": "America/Los_Angeles",
+    "baja california": "America/Tijuana",
+    "tijuana": "America/Tijuana",
+    "arizona": "America/Phoenix",
+    "mountain time (us & canada)": "America/Denver",
+    "central america": "America/Guatemala",
+    "central time (us & canada)": "America/Chicago",
+    "guadalajara": "America/Mexico_City",
+    "saskatchewan": "America/Regina",
+    "bogota": "America/Bogota",
+    "eastern time (us & canada)": "America/New_York",
+    "chetumal": "America/Cancun",
+    "indiana (east)": "America/Indiana/Indianapolis",
+    "atlantic time (canada)": "America/Halifax",
+    "caracas": "America/Caracas",
+    "georgetown": "America/La_Paz",
+    "santiago": "America/Santiago",
+    "asuncion": "America/Asuncion",
+    "newfoundland": "America/St_Johns",
+    "brasilia": "America/Sao_Paulo",
+    "cayenne": "America/Cayenne",
+    "city of buenos aires": "America/Argentina/Buenos_Aires",
+    "buenos aires": "America/Argentina/Buenos_Aires",
+    "montevideo": "America/Montevideo",
+    "azores": "Atlantic/Azores",
+    "coordinated universal time": "Etc/UTC",
+    "dublin": "Europe/London",
+    "greenwich mean time : dublin": "Europe/London",
+    "monrovia": "Atlantic/Reykjavik",
+    "casablanca": "Africa/Casablanca",
+    "amsterdam": "Europe/Berlin",
+    "belgrade": "Europe/Budapest",
+    "brussels": "Europe/Paris",
+    "sarajevo": "Europe/Warsaw",
+    "west central africa": "Africa/Lagos",
+    "athens": "Europe/Bucharest",
+    "chisinau": "Europe/Chisinau",
+    "helsinki": "Europe/Kyiv",
+    "beirut": "Asia/Beirut",
+    "cairo": "Africa/Cairo",
+    "harare": "Africa/Johannesburg",
+    "jerusalem": "Asia/Jerusalem",
+    "amman": "Asia/Amman",
+    "baghdad": "Asia/Baghdad",
+    "istanbul": "Europe/Istanbul",
+    "kuwait": "Asia/Riyadh",
+    "minsk": "Europe/Minsk",
+    "moscow": "Europe/Moscow",
+    "nairobi": "Africa/Nairobi",
+    "tehran": "Asia/Tehran",
+    "abu dhabi": "Asia/Dubai",
+    "baku": "Asia/Baku",
+    "tbilisi": "Asia/Tbilisi",
+    "yerevan": "Asia/Yerevan",
+    "kabul": "Asia/Kabul",
+    "ashgabat": "Asia/Tashkent",
+    "islamabad": "Asia/Karachi",
+    "chennai": "Asia/Kolkata",
+    "sri jayawardenepura": "Asia/Colombo",
+    "kathmandu": "Asia/Kathmandu",
+    "dhaka": "Asia/Dhaka",
+    "yangon (rangoon)": "Asia/Yangon",
+    "bangkok": "Asia/Bangkok",
+    "beijing": "Asia/Shanghai",
+    "kuala lumpur": "Asia/Singapore",
+    "perth": "Australia/Perth",
+    "taipei": "Asia/Taipei",
+    "osaka": "Asia/Tokyo",
+    "seoul": "Asia/Seoul",
+    "adelaide": "Australia/Adelaide",
+    "darwin": "Australia/Darwin",
+    "brisbane": "Australia/Brisbane",
+    "canberra": "Australia/Sydney",
+    "hobart": "Australia/Hobart",
+    "guam": "Pacific/Port_Moresby",
+    "solomon is.": "Pacific/Guadalcanal",
+    "auckland": "Pacific/Auckland",
+    "fiji": "Pacific/Fiji",
+    "nuku'alofa": "Pacific/Tongatapu",
+    "samoa": "Pacific/Apia",
+}
+
+_DISPLAY = re.compile(r"\(\s*(?:UTC|GMT)\s*(?:([+-])(\d{1,2})[:.](\d{2}))?\s*\)\s*(.*)", re.I)
+
+
+def _from_display(name):
+    """The IANA name for an Outlook display name, or None."""
+    match = _DISPLAY.match(name)
+    if not match:
+        return None
+    sign, hours, minutes, places = match.groups()
+    first = re.split(r"[,/]", places, maxsplit=1)[0].strip().lower()
+    if first in PLACES:
+        return PLACES[first]
+    if not sign:
+        return "Etc/UTC"
+    if minutes == "00":
+        # A place we don't know: at least its offset, the way it is outside
+        # summer time. (Etc/GMT's signs are the other way round.)
+        return f"Etc/GMT{'-' if sign == '+' else '+'}{int(hours)}"
+    return None
+
+
 def iana(name):
-    """The IANA name for a TZID: a Windows name's, else the TZID itself."""
-    return ZONES.get(name, name)
+    """The IANA name for a TZID: a Windows name's or display name's, else the
+    TZID itself."""
+    return ZONES.get(name) or _from_display(name) or name

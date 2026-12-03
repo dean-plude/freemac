@@ -1183,6 +1183,24 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.305 "Loop" (done)
+
+Loop, a window manager written in SwiftUI, opens its settings from its official download, and WezTerm, a GPU terminal in Rust, runs a shell. What they needed went into Ferry, along with the last two problems the 1.304 review found.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Loop runs through Ferry: its settings window, icon grid with "25 Loops left", toggles and sliders, and the Radial Menu page's live ring | Ferry | done |
+| 2 | Plural forms from an app's .stringsdict tables, by each language's rules, in Objective-C formatting, String(localized:) and SwiftUI Text | Ferry (Foundation, SwiftUI) | done |
+| 3 | SwiftUI clipShape and mask cut what they hold, a stroked shape's band included; AppKit views drawn inside clip paths | Ferry (SwiftUI, AppKit) | done |
+| 4 | SwiftUI sizes: aspectRatio, resizable pictures, hosted AppKit views by sizeThatFits, stacked overlays and backgrounds | Ferry (SwiftUI) | done |
+| 5 | iCloud's key-value store, kept on this computer | Ferry (Foundation) | done |
+| 6 | GeometryEffect, arcs, timing curves, custom form styles, pressure configuration and live-resize calls | Ferry (SwiftUI, AppKit) | done |
+| 7 | WezTerm runs through Ferry: opens, runs a shell and takes typing | Ferry (libc) | done |
+| 8 | Calendar uses Outlook's zone names in invitations, and matches a moved or cancelled date across clock changes | calendar_store.py, windows_zones.py | done |
+| 9 | Tests for each of these | Tests | done |
+
+Not yet: Loop's radial menu on its trigger key and its moving of other apps' windows haven't been tried, and SF Symbols show as boxes.
+
 ## 1.304 "Second look" (done)
 
 A second look at everything merged since 1.299 found faults the earlier fixes left, and a few things the notes for 1.300 to 1.303 said that didn't fully hold. This release fixes them, and Pearcleaner, a Swift app for removing apps and what they leave behind, runs through Ferry.

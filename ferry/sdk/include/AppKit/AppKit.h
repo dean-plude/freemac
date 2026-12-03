@@ -5000,6 +5000,8 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 #import <AppKit/AppKitIce.h>
 /* freemac 1.288: what CotEditor, the text editor, calls */
 #import <AppKit/AppKitCotEditor.h>
+/* freemac 1.305: Force Touch pressure, which Loop sets up */
+#import <AppKit/AppKitLoop.h>
 
 __FERRY_END
 #endif
