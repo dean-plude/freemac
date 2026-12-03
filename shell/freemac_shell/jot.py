@@ -156,6 +156,7 @@ class Window(Gtk.ApplicationWindow):
         self.folder = notes_dir()
         os.makedirs(self.folder, exist_ok=True)
         self.current = None       # the Row being edited
+        self.known = None         # what its file held when last shown or saved
         self.save_timer = None
         self.check_timer = None
 
@@ -262,6 +263,7 @@ class Window(Gtk.ApplicationWindow):
         self.set_title(f"{title_of(row.text)} – Jot")
 
     def _show(self, text):
+        self.known = text
         with self.buffer.handler_block(self.changed_handler):
             self.buffer.set_text(text)
             self.buffer.place_cursor(self.buffer.get_start_iter())
@@ -309,6 +311,17 @@ class Window(Gtk.ApplicationWindow):
             if row is not None:
                 text = self.text()
                 path = row.path
+                # Quick Note changed the note while it was being typed in
+                # here: both are kept, this one as a note of its own, as
+                # Quick Note does (freemac 1.304).
+                known = getattr(self, "known", None)
+                if isinstance(known, str) and os.path.isfile(path) and read(path) not in (known, text):
+                    path = file_name_for(text, os.path.dirname(path))
+                    with open(path, "x", encoding="utf-8") as f:
+                        f.write(text)
+                    self.known = text
+                    self.reload(keep=path)
+                    return False
                 # The file follows the title, as long as it isn't the user's own name for it.
                 if named_after(path, row.text):
                     wanted = file_name_for(text, os.path.dirname(path), current=path)
@@ -322,6 +335,7 @@ class Window(Gtk.ApplicationWindow):
                 with open(tmp, "w", encoding="utf-8") as f:
                     f.write(text)
                 os.replace(tmp, path)
+                self.known = text
                 row.update(text, os.stat(path).st_mtime)
                 self.set_title(f"{title_of(text)} – Jot")
                 if self.listbox.get_children()[0] is not row:
