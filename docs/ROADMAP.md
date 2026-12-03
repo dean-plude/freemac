@@ -1235,7 +1235,7 @@ Fixes for things that could lose your files, contacts or calendar changes, a way
 
 ## 1.301 "AeroSpace" (done)
 
-Ferry 0.121.0: AeroSpace 0.21.3-Beta, the tiling window manager written in Swift, runs from its official download. It lays open windows side by side so they fill the screen without overlapping, keeps them on numbered workspaces, and is driven by Option-key shortcuts (the Windows key on a PC keyboard) and by its `aerospace` command in Terminal. Its menu bar item shows the current workspace's number. Software Update also works again for computers that reached 1.144 to 1.299 with a helper that couldn't run.
+Ferry 0.121.0: AeroSpace 0.21.3-Beta, the tiling window manager written in Swift, runs from its official download. It lays open windows side by side so they fill the screen without overlapping, keeps them on numbered workspaces, and is driven by Option-key shortcuts (the Windows key on a PC keyboard) and by its `aerospace` command in Terminal. Its menu bar item shows the current workspace's number. A computer that has 1.134 to 1.299 still has an update helper without permission to run, so Software Update there can't start it: it needs a one-time step in Terminal first, `sudo chmod 755 /usr/libexec/freemac-update-helper`.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
@@ -1252,13 +1252,13 @@ Not yet: a window that can't be made narrow enough (Quill wants 495 points) over
 
 ## 1.300 "Right version" (done)
 
-Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself. 1.300 also puts Ferry back, which releases 1.296 to 1.299 left out, and lets Software Update run its helper again.
+Software Update brought a computer up to date but left its old version number behind: a PC updated from 1.269 to 1.299 had every file of 1.299 and still called itself 1.269 in About This Computer, in Dials and to the next look for updates. On Ubuntu, /etc/os-release is a link to /usr/lib/os-release, and the update carried only the link, not the new version written in the file it points to. Updates from 1.300 carry the file itself. 1.300 also puts Ferry back, which releases 1.296 to 1.299 left out, and installs its update helper with permission to run. A computer that has 1.134 to 1.299 can't start the helper it has, so Software Update there needs a one-time step in Terminal first: `sudo chmod 755 /usr/libexec/freemac-update-helper`.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
 | 1 | After an update, the computer shows the version it was updated to: the update carries /etc/os-release itself rather than its link to /usr/lib/os-release | Image (make-update-bundle.py) | done |
 | 2 | Ferry is back on the ISO and in the update: from 1.296 to 1.299 the release couldn't build it (the build machine lacked the OpenGL headers), so those versions came with no Ferry and Mac apps didn't open; the release now says so plainly if Ferry doesn't build | Release (release.yml) | done |
-| 3 | Software Update can start its helper again: the helper went out without permission to run, so after 1.299 Dials couldn't download an update and the restart couldn't install one | Image (build-iso.sh, freemac-update-helper) | done |
+| 3 | A computer installed from 1.300 gets the update helper with permission to run: from 1.134 to 1.299 it went out without it, so Dials couldn't download an update and the restart couldn't install one. A computer with one of those versions needs a one-time step in Terminal, `sudo chmod 755 /usr/libexec/freemac-update-helper` | Image (build-iso.sh, freemac-update-helper) | done |
 
 ## 1.299 "AltTab" (done)
 
