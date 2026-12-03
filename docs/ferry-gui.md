@@ -3495,6 +3495,23 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## calibre and its e-book viewer (freemac 1.311, Ferry 0.129.0)
+
+calibre 9.19, the e-book manager, runs from its official download. Ferry's Installer copies it out of its disk image (whose parts are LZMA-compressed), its welcome wizard sets up a library, and the library window shows the Quick Start Guide with its cover and details. Its e-book viewer, whose pages are drawn by Chromium inside Qt WebEngine, opens the book from the library's View button, or by itself, and turns its pages with the arrow keys. What it needed:
+
+- **The sandbox's policy call by its older name.** Each Qt WebEngine page process asks the sandbox about itself with `__mac_syscall`, the older name of the call Ferry already answered as `__sandbox_ms`. Ferry didn't know the name, so every page process stopped at once and the viewer said its page process had crashed. Ferry now answers both names the same way: there is no sandbox policy here.
+- **A program started by its path inside an app.** Ferry turns Chromium's Mac sandbox off and draws pages in software for a Qt WebEngine app it starts as an app. calibre starts its viewer, and someone at the Terminal starts calibre's tools, by the path of a program inside `calibre.app/Contents/MacOS`. Ferry now finds the app such a program belongs to and treats it the same way.
+
+calibre sends its messages nowhere when it isn't started from a Terminal, so run it in one (`script` gives it one) to read them.
+
+## UTM's VM window and network (freemac 1.311, Ferry 0.129.0)
+
+A machine started in UTM 5.0.9 is now usable from its window: the toolbar along the top shows its icons, typing in the window reaches the machine, and the machine is online through QEMU's own network, which UTM picks when the Mac's shared network isn't there. A Linux guest gets its address (10.0.2.15) by DHCP and reaches the computer it runs on at 10.0.2.2. What it needed:
+
+- **System symbols in nibs.** Interface Builder marks an SF Symbol in a nib with the catalog name "system". Ferry looked the name up among the app's own pictures, didn't find "keyboard" or "opticaldisc" there, and left the buttons empty. A nib's system symbol now comes from Ferry's symbols, as `imageWithSystemSymbolName:` does, and a picture an app names that it doesn't have is tried as a symbol too.
+
+The guest's network and typing needed nothing new beyond 1.310. QEMU's vmnet backends (shared and bridged network) are still not there, so UTM falls back to the emulated one.
+
 ## UTM runs a virtual machine (freemac 1.310, Ferry 0.128.0)
 
 UTM 5.0.9 now starts the machines it makes. Pressing play runs QEMU from UTM's own helper, the machine's UEFI firmware comes up, and Linux from freemac's own live CD boots to its BusyBox shell, drawn in UTM's VM window with its power, pause and restart buttons. What it needed:

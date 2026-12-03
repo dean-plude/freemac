@@ -329,11 +329,11 @@ def panel_nib(path, nib_archive_form=False):
     app = custom(a, "NSApplication")
     helper = custom(a, "Helper")
     missing = custom(a, "NoSuchHelper")
-    content, note, badge = a.reserve(), a.reserve(), a.reserve()
+    content, note, badge, symbol = a.reserve(), a.reserve(), a.reserve(), a.reserve()
     panel = a.add(a.obj("NSWindowTemplate", (), NSWindowStyleMask=3, NSWindowBacking=2,
                         NSWindowRect="{{100, 100}, {240, 120}}", NSWindowTitle=a.add("A Panel"),
                         NSWindowClass=a.add("NSPanel"), NSWindowView=content))
-    view(a, content, "NSView", VIEW, "{{0, 0}, {240, 120}}", 256 | 18, UID(0), NSSubviews=a.array([note, badge]))
+    view(a, content, "NSView", VIEW, "{{0, 0}, {240, 120}}", 256 | 18, UID(0), NSSubviews=a.array([note, badge, symbol]))
     view(a, note, "NSTextField", CONTROL, "{{20, 50}, {200, 20}}", 256, content,
          NSCell=text_cell(a, "NSTextFieldCell", "From the panel nib", 0x04000000, background=False))
     dot = a.add(a.obj("NSCustomResource", (), NSClassName=a.add("NSImage"), NSResourceName=a.add("dot")))
@@ -341,12 +341,20 @@ def panel_nib(path, nib_archive_form=False):
                              NSAlign=0, NSScale=3, NSStyle=0, NSAnimates=False))
     view(a, badge, "NSImageView", CONTROL, "{{20, 80}, {16, 16}}", 256, content,
          NSCell=badge_cell, NSEditable=False, NSEnabled=True)
+    # a system symbol, as Interface Builder marks it (UTM's toolbar, freemac 1.311)
+    kb = a.add(a.obj("NSCustomResource", (), NSClassName=a.add("NSImage"), NSResourceName=a.add("keyboard"),
+                     NSCatalogName=a.add("system")))
+    symbol_cell = a.add(a.obj("NSImageCell", ("NSCell",), NSCellFlags=0, NSCellFlags2=0x02000000, NSContents=kb,
+                              NSAlign=0, NSScale=3, NSStyle=0, NSAnimates=False))
+    view(a, symbol, "NSImageView", CONTROL, "{{40, 80}, {16, 16}}", 256, content,
+         NSCell=symbol_cell, NSEditable=False, NSEnabled=True)
     out = "NSNibOutletConnector"
     conns = [connector(a, out, owner, panel, "panel"), connector(a, out, owner, note, "note"),
              connector(a, out, owner, helper, "helper"), connector(a, out, helper, owner, "owner"),
-             connector(a, out, owner, note, "noSuchOutlet"), connector(a, out, owner, badge, "badge")]
+             connector(a, out, owner, note, "noSuchOutlet"), connector(a, out, owner, badge, "badge"),
+             connector(a, out, owner, symbol, "symbol")]
     pairs = [(owner, owner), (first, owner), (app, owner), (helper, owner), (missing, owner), (panel, owner),
-             (content, panel), (note, content), (badge, content)]
+             (content, panel), (note, content), (badge, content), (symbol, content)]
     data = object_data(a, owner, pairs, conns, [], [(owner, "File's Owner")])
     if nib_archive_form:
         a.save_nib_archive(path, {"IB.objectdata": data, "IB.systemFontUpdateVersion": 1})

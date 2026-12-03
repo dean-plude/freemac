@@ -792,6 +792,9 @@ const struct ferry_symbol ferry_libc_electron_symbols[] = {
     {"sandbox_extension_consume", mac_sandbox_extension_consume},
     {"sandbox_extension_release", mac_sandbox_extension_release},
     {"__sandbox_ms", mac___sandbox_ms},
+    /* the same call by its older name: Qt WebEngine's page process asks the
+     * sandbox policy with it (calibre's e-book viewer, freemac 1.311) */
+    {"__mac_syscall", mac___sandbox_ms},
     {"task_self_trap", mac_task_self_trap},
     {"pid_for_task", mac_pid_for_task},
     {"task_policy_set", mac_task_policy_set},

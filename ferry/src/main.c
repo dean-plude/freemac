@@ -18,7 +18,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.128.0"
+#define FERRY_VERSION "0.129.0"
 
 static void usage(FILE *out)
 {
@@ -147,6 +147,44 @@ static int find_installer(char *out, size_t size)
     }
     snprintf(out, size, "/usr/lib/ferry/Installer.app/Contents/MacOS/Installer");
     return is_file(out);
+}
+
+/* A Qt app with a web view (Qt WebEngine, Chromium inside, as in Anki): its
+ * helpers ask for the Mac app sandbox too, which Qt WebEngine's own switch
+ * turns off; its pages are drawn in software, as an Electron app's are; and
+ * Qt shows them through Metal, its first choice on a Mac, so Ferry's Metal is
+ * on for it (freemac 1.NEXT). The helpers inherit all three.
+ * FERRY_ELECTRON_GPU=1 keeps the graphics card for the pages, FERRY_METAL=0
+ * keeps Metal off. */
+static void qt_webengine_env(void)
+{
+    setenv("QTWEBENGINE_DISABLE_SANDBOX", "1", 0);
+    setenv("FERRY_METAL", "1", 0);
+    const char *keep = getenv("FERRY_ELECTRON_GPU");
+    const char *flags = getenv("QTWEBENGINE_CHROMIUM_FLAGS");
+    if (!(keep && *keep && strcmp(keep, "0")) && !(flags && strstr(flags, "--disable-gpu"))) {
+        static char both[4096];
+        snprintf(both, sizeof both, "%s%s--disable-gpu", flags ? flags : "", flags && *flags ? " " : "");
+        setenv("QTWEBENGINE_CHROMIUM_FLAGS", both, 1);
+    }
+    if (ferry_verbose)
+        fprintf(stderr, "ferry: a Qt WebEngine app; it runs without the Mac app sandbox and draws its pages in software\n");
+}
+
+/* A program started by its own path inside an app (calibre's ebook-viewer,
+ * as calibre's Terminal tools and its own windows start it): the app it
+ * belongs to, Contents/MacOS's grandparent, if it is in one (freemac 1.311). */
+static int enclosing_app(const char *program, char *out, size_t size)
+{
+    char full[PATH_MAX];
+    if (!realpath(program, full))
+        return 0;
+    char *macos = strstr(full, ".app/Contents/MacOS/");
+    if (!macos || strchr(macos + strlen(".app/Contents/MacOS/"), '/'))
+        return 0;
+    macos[4] = 0;
+    snprintf(out, size, "%s", full);
+    return 1;
 }
 
 int main(int argc, char **argv, char **envp)
@@ -293,26 +331,8 @@ int main(int argc, char **argv, char **envp)
                             gpu ? "" : ", and draws it in software");
             }
         }
-        /* A Qt app with a web view (Qt WebEngine, Chromium inside, as in
-         * Anki): its helpers ask for the Mac app sandbox too, which Qt
-         * WebEngine's own switch turns off; its pages are drawn in software,
-         * as an Electron app's are; and Qt shows them through Metal, its
-         * first choice on a Mac, so Ferry's Metal is on for it (freemac
-         * 1.NEXT). The helpers inherit all three. FERRY_ELECTRON_GPU=1 keeps
-         * the graphics card for the pages, FERRY_METAL=0 keeps Metal off. */
-        if (is_dir(webengine)) {
-            setenv("QTWEBENGINE_DISABLE_SANDBOX", "1", 0);
-            setenv("FERRY_METAL", "1", 0);
-            const char *keep = getenv("FERRY_ELECTRON_GPU");
-            const char *flags = getenv("QTWEBENGINE_CHROMIUM_FLAGS");
-            if (!(keep && *keep && strcmp(keep, "0")) && !(flags && strstr(flags, "--disable-gpu"))) {
-                static char both[4096];
-                snprintf(both, sizeof both, "%s%s--disable-gpu", flags ? flags : "", flags && *flags ? " " : "");
-                setenv("QTWEBENGINE_CHROMIUM_FLAGS", both, 1);
-            }
-            if (ferry_verbose)
-                fprintf(stderr, "ferry: a Qt WebEngine app; it runs without the Mac app sandbox and draws its pages in software\n");
-        }
+        if (is_dir(webengine))
+            qt_webengine_env();
     } else if (is_installable(argv[i])) {
         if (!find_installer(program, sizeof program)) {
             fprintf(stderr, "ferry: %s is a Mac installer or disk image, but Ferry's Installer isn't here\n", argv[i]);
@@ -326,6 +346,13 @@ int main(int argc, char **argv, char **envp)
         for (int k = i + 1; k < argc; k++)
             args[k - i + 1] = argv[k];
         exit(ferry_run(program, argc - i + 1, args, envp));
+    } else {
+        char app[PATH_MAX], webengine[PATH_MAX + 64];
+        if (enclosing_app(argv[i], app, sizeof app)) {
+            snprintf(webengine, sizeof webengine, "%s/Contents/Frameworks/QtWebEngineCore.framework", app);
+            if (is_dir(webengine))
+                qt_webengine_env();
+        }
     }
     /* The program sees itself as argv[0], as it would on a Mac. */
     ferry_library_init();

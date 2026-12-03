@@ -179,7 +179,7 @@ static int parse_components(NSData *d, CGFloat *out, int max)
 @end
 
 @interface NSCustomResource : NSObject <NSCoding> {
-    NSString *_class, *_name;
+    NSString *_class, *_name, *_catalog;
 }
 @end
 @implementation NSCustomResource
@@ -188,6 +188,7 @@ static int parse_components(NSData *d, CGFloat *out, int max)
     if ((self = [super init])) {
         _class = [[c decodeObjectForKey:@"NSClassName"] copy];
         _name = [[c decodeObjectForKey:@"NSResourceName"] copy];
+        _catalog = [[c decodeObjectForKey:@"NSCatalogName"] copy];
     }
     return self;
 }
@@ -195,11 +196,14 @@ static int parse_components(NSData *d, CGFloat *out, int max)
 {
     [c encodeObject:_class forKey:@"NSClassName"];
     [c encodeObject:_name forKey:@"NSResourceName"];
+    if (_catalog)
+        [c encodeObject:_catalog forKey:@"NSCatalogName"];
 }
 - (void)dealloc
 {
     [_class release];
     [_name release];
+    [_catalog release];
     [super dealloc];
 }
 - (NSString *)_imageName { return _name; }
@@ -207,7 +211,14 @@ static int parse_components(NSData *d, CGFloat *out, int max)
 {
     if (![_class isEqualToString:@"NSImage"] || ![_name isKindOfClass:[NSString class]])
         return self;
-    NSImage *image = [NSImage imageNamed:_name];
+    /* Interface Builder marks a system symbol with the catalog "system"
+     * (UTM's VM window toolbar, freemac 1.311) */
+    BOOL symbol = [_catalog isEqual:@"system"];
+    NSImage *image = symbol ? [NSImage imageWithSystemSymbolName:_name accessibilityDescription:nil] : nil;
+    if (!image)
+        image = [NSImage imageNamed:_name];
+    if (!image && !symbol)
+        image = [NSImage imageWithSystemSymbolName:_name accessibilityDescription:nil];
     if (image)
         return image;
     fprintf(stderr, "ferry: the nib names an image, \"%s\", that Ferry can't find or read; left empty\n",
