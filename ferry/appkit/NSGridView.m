@@ -53,6 +53,39 @@ const CGFloat NSGridViewSizeForContent = 1.0e6;
 - (void)_relayout;
 @end
 
+/* ---- reading nibs ---------------------------------------------------------------------- */
+
+/* Interface Builder's nibs name a grid's parts with keys of their own
+ * ("NSGrid_rows", "NSGrid_content", ...), which Ferry reads beside the
+ * keys it writes itself (freemac 1.306: MonitorControl's Settings). */
+static id grid_object(NSCoder *c, NSString *ours, NSString *ib)
+{
+    return [c containsValueForKey:ours] ? [c decodeObjectForKey:ours] : [c decodeObjectForKey:ib];
+}
+static NSInteger grid_integer(NSCoder *c, NSString *ours, NSString *ib)
+{
+    return [c containsValueForKey:ours] ? [c decodeIntegerForKey:ours] : [c decodeIntegerForKey:ib];
+}
+static BOOL grid_has(NSCoder *c, NSString *ours, NSString *ib)
+{
+    return [c containsValueForKey:ours] || [c containsValueForKey:ib];
+}
+static double grid_double(NSCoder *c, NSString *ours, NSString *ib)
+{
+    return [c containsValueForKey:ours] ? [c decodeDoubleForKey:ours] : [c decodeDoubleForKey:ib];
+}
+static BOOL grid_bool(NSCoder *c, NSString *ours, NSString *ib)
+{
+    return [c containsValueForKey:ours] ? [c decodeBoolForKey:ours] : [c decodeBoolForKey:ib];
+}
+/* A row's height or a column's width: a nib writes "size for content" as
+ * the smallest float there is. */
+static CGFloat grid_size(NSCoder *c, NSString *ours, NSString *ib)
+{
+    double v = grid_double(c, ours, ib);
+    return v > 0 && v < 1e-30 ? NSGridViewSizeForContent : v;
+}
+
 /* ---- cells ----------------------------------------------------------------------------- */
 
 @implementation NSGridCell
@@ -67,16 +100,17 @@ const CGFloat NSGridViewSizeForContent = 1.0e6;
 {
     if (!(self = [super init]))
         return nil;
-    id v = [c decodeObjectForKey:@"NSGridCellContentView"];
+    id v = grid_object(c, @"NSGridCellContentView", @"NSGrid_content");
     _content = [v isKindOfClass:[NSView class]] ? [v retain] : nil;
-    id r = [c decodeObjectForKey:@"NSGridCellRow"], col = [c decodeObjectForKey:@"NSGridCellColumn"];
+    id r = grid_object(c, @"NSGridCellRow", @"NSGrid_owningRow");
+    id col = grid_object(c, @"NSGridCellColumn", @"NSGrid_owningColumn");
     _row = [r isKindOfClass:[NSGridRow class]] ? r : nil;
     _column = [col isKindOfClass:[NSGridColumn class]] ? col : nil;
-    id h = [c decodeObjectForKey:@"NSGridCellHead"];
-    _head = [h isKindOfClass:[NSGridCell class]] ? h : nil;
-    _x = [c decodeIntegerForKey:@"NSGridCellXPlacement"];
-    _y = [c decodeIntegerForKey:@"NSGridCellYPlacement"];
-    _align = [c decodeIntegerForKey:@"NSGridCellRowAlignment"];
+    id h = grid_object(c, @"NSGridCellHead", @"NSGrid_mergeHead");
+    _head = [h isKindOfClass:[NSGridCell class]] && h != self ? h : nil;
+    _x = grid_integer(c, @"NSGridCellXPlacement", @"NSGrid_xPlacement");
+    _y = grid_integer(c, @"NSGridCellYPlacement", @"NSGrid_yPlacement");
+    _align = grid_integer(c, @"NSGridCellRowAlignment", @"NSGrid_alignment");
     return self;
 }
 - (void)encodeWithCoder:(NSCoder *)c
@@ -154,13 +188,17 @@ const CGFloat NSGridViewSizeForContent = 1.0e6;
 {
     if (!(self = [self init]))
         return nil;
-    _y = [c decodeIntegerForKey:@"NSGridRowYPlacement"];
-    _align = [c decodeIntegerForKey:@"NSGridRowAlignment"];
-    if ([c containsValueForKey:@"NSGridRowHeight"])
-        _height = [c decodeDoubleForKey:@"NSGridRowHeight"];
-    _top = [c decodeDoubleForKey:@"NSGridRowTopPadding"];
-    _bottom = [c decodeDoubleForKey:@"NSGridRowBottomPadding"];
-    _hidden = [c decodeBoolForKey:@"NSGridRowHidden"];
+    _y = grid_integer(c, @"NSGridRowYPlacement", @"NSGrid_yPlacement");
+    _align = grid_integer(c, @"NSGridRowAlignment", @"NSGrid_alignment");
+    if (grid_has(c, @"NSGridRowHeight", @"NSGrid_height"))
+        _height = grid_size(c, @"NSGridRowHeight", @"NSGrid_height");
+    _top = grid_double(c, @"NSGridRowTopPadding", @"NSGrid_topPadding");
+    _bottom = grid_double(c, @"NSGridRowBottomPadding", @"NSGrid_bottomPadding");
+    _hidden = grid_bool(c, @"NSGridRowHidden", @"NSGrid_hidden");
+    /* a nib from Interface Builder keeps each row's cells with the row */
+    for (id cell in [c decodeObjectForKey:@"NSGrid_cells"])
+        if ([cell isKindOfClass:[NSGridCell class]])
+            [_cells addObject:cell];
     return self;
 }
 - (void)encodeWithCoder:(NSCoder *)c
@@ -228,12 +266,12 @@ const CGFloat NSGridViewSizeForContent = 1.0e6;
 {
     if (!(self = [self init]))
         return nil;
-    _x = [c decodeIntegerForKey:@"NSGridColumnXPlacement"];
-    if ([c containsValueForKey:@"NSGridColumnWidth"])
-        _width = [c decodeDoubleForKey:@"NSGridColumnWidth"];
-    _leading = [c decodeDoubleForKey:@"NSGridColumnLeadingPadding"];
-    _trailing = [c decodeDoubleForKey:@"NSGridColumnTrailingPadding"];
-    _hidden = [c decodeBoolForKey:@"NSGridColumnHidden"];
+    _x = grid_integer(c, @"NSGridColumnXPlacement", @"NSGrid_xPlacement");
+    if (grid_has(c, @"NSGridColumnWidth", @"NSGrid_width"))
+        _width = grid_size(c, @"NSGridColumnWidth", @"NSGrid_width");
+    _leading = grid_double(c, @"NSGridColumnLeadingPadding", @"NSGrid_leadingPadding");
+    _trailing = grid_double(c, @"NSGridColumnTrailingPadding", @"NSGrid_trailingPadding");
+    _hidden = grid_bool(c, @"NSGridColumnHidden", @"NSGrid_hidden");
     return self;
 }
 - (void)encodeWithCoder:(NSCoder *)c
@@ -346,30 +384,57 @@ static NSSize size_of(NSView *v)
     if (!(self = [super initWithCoder:c]))
         return nil;
     [self _setup];
-    if ([c containsValueForKey:@"NSGridViewXPlacement"])
-        _x = [c decodeIntegerForKey:@"NSGridViewXPlacement"];
-    if ([c containsValueForKey:@"NSGridViewYPlacement"])
-        _y = [c decodeIntegerForKey:@"NSGridViewYPlacement"];
-    if ([c containsValueForKey:@"NSGridViewRowAlignment"])
-        _align = [c decodeIntegerForKey:@"NSGridViewRowAlignment"];
-    if ([c containsValueForKey:@"NSGridViewRowSpacing"])
-        _rowSpacing = [c decodeDoubleForKey:@"NSGridViewRowSpacing"];
-    if ([c containsValueForKey:@"NSGridViewColumnSpacing"])
-        _columnSpacing = [c decodeDoubleForKey:@"NSGridViewColumnSpacing"];
-    for (id r in [c decodeObjectForKey:@"NSGridViewRows"])
+    if (grid_has(c, @"NSGridViewXPlacement", @"NSGrid_xPlacement"))
+        _x = grid_integer(c, @"NSGridViewXPlacement", @"NSGrid_xPlacement");
+    if (grid_has(c, @"NSGridViewYPlacement", @"NSGrid_yPlacement"))
+        _y = grid_integer(c, @"NSGridViewYPlacement", @"NSGrid_yPlacement");
+    if (grid_has(c, @"NSGridViewRowAlignment", @"NSGrid_alignment"))
+        _align = grid_integer(c, @"NSGridViewRowAlignment", @"NSGrid_alignment");
+    if (grid_has(c, @"NSGridViewRowSpacing", @"NSGrid_rowSpacing"))
+        _rowSpacing = grid_double(c, @"NSGridViewRowSpacing", @"NSGrid_rowSpacing");
+    if (grid_has(c, @"NSGridViewColumnSpacing", @"NSGrid_columnSpacing"))
+        _columnSpacing = grid_double(c, @"NSGridViewColumnSpacing", @"NSGrid_columnSpacing");
+    for (id r in grid_object(c, @"NSGridViewRows", @"NSGrid_rows"))
         if ([r isKindOfClass:[NSGridRow class]]) {
             ((NSGridRow *)r)->_grid = self;
             [_rows addObject:r];
         }
-    for (id col in [c decodeObjectForKey:@"NSGridViewColumns"])
+    for (id col in grid_object(c, @"NSGridViewColumns", @"NSGrid_columns"))
         if ([col isKindOfClass:[NSGridColumn class]]) {
             ((NSGridColumn *)col)->_grid = self;
             [_columns addObject:col];
         }
+    /* Interface Builder's rows bring their cells: put each in its column's
+     * place, and fill any gap with an empty cell */
+    NSMutableArray *loose = [NSMutableArray array];
+    for (NSGridRow *r in _rows) {
+        if (![r->_cells count])
+            continue;
+        NSMutableArray *placed = [NSMutableArray array];
+        for (NSGridColumn *col in _columns)
+            [placed addObject:new_cell(r, col, nil)];
+        for (NSGridCell *gc in r->_cells) {
+            if (!gc->_row)
+                gc->_row = r;
+            NSUInteger ci = gc->_column ? [_columns indexOfObjectIdenticalTo:gc->_column] : NSNotFound;
+            if (ci == NSNotFound && [r->_cells indexOfObjectIdenticalTo:gc] < [_columns count])
+                ci = [r->_cells indexOfObjectIdenticalTo:gc];
+            if (ci == NSNotFound)
+                continue;
+            gc->_column = _columns[ci];
+            [placed replaceObjectAtIndex:ci withObject:gc];
+            [loose addObject:gc];
+        }
+        [r->_cells setArray:placed];
+    }
+    for (NSGridCell *gc in loose)
+        if (gc->_content && [gc->_content superview] != self)
+            [super addSubview:gc->_content];
     /* every row has a cell for every column; the nib's cells go in their places */
     for (NSGridRow *r in _rows)
-        for (NSGridColumn *col in _columns)
-            [r->_cells addObject:new_cell(r, col, nil)];
+        if (![r->_cells count])
+            for (NSGridColumn *col in _columns)
+                [r->_cells addObject:new_cell(r, col, nil)];
     for (id cell in [c decodeObjectForKey:@"NSGridViewCells"]) {
         if (![cell isKindOfClass:[NSGridCell class]])
             continue;

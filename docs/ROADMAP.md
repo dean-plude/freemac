@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.306 "Monitor" (done)
+
+MonitorControl, a Swift app for setting an external display's brightness and volume, opens from its official download: its welcome window, and its Settings window with all five panes. What it needed went into Ferry.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | MonitorControl runs through Ferry: the welcome window, and Settings with General, App menu, Keyboard, Displays and About | Ferry | done |
+| 2 | Grid views from Interface Builder nibs keep their rows, columns, spacing, padding and merged cells; Settings had opened as an empty 40 by 94 window | Ferry (AppKit) | done |
+| 3 | Controls from a nib pass their values to the cell the nib gave them, so text fields and check boxes show what the app set | Ferry (AppKit) | done |
+| 4 | Swift subclasses of NSCell are set up the same way whichever initializer the app calls | Ferry (AppKit) | done |
+| 5 | The computer's own entry in IOKit's registry: its model, maker, serial number and UUID, read from this PC | Ferry (IOKit) | done |
+| 6 | Asset catalogs packed with palettes and deep-map compression | Ferry (AppKit) | done |
+| 7 | Tests for each of these | Tests | done |
+
+Not yet: brightness and volume on a real external display (DDC) haven't been tried, the display's name reads "Unknown", and the About pane cuts the app's name short.
+
 ## 1.305 "Loop" (done)
 
 Loop, a window manager written in SwiftUI, opens its settings from its official download, and WezTerm, a GPU terminal in Rust, runs a shell. What they needed went into Ferry, along with the last two problems the 1.304 review found.

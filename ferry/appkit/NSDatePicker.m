@@ -107,7 +107,7 @@ static BOOL editable_kind(SegKind k) { return k != SegLiteral && k != SegEra && 
     }
     return self;
 }
-- (instancetype)init { return [self initTextCell:@""]; }
+- (instancetype)init { return [super init]; }
 - (instancetype)initWithCoder:(NSCoder *)coder
 {
     if (!(self = [super initWithCoder:coder]))

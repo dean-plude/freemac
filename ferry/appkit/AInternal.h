@@ -28,6 +28,8 @@
  * cell holds it: the two are kept alike both ways (NSControl.m). */
 BOOL AIsAppsCell(NSCell *cell);
 void ACellChanged(NSCell *cell);   /* the cell's value, font or state was set */
+BOOL ACellFromNib(NSCell *cell);   /* a control in a nib holds the cell */
+void ACellSetFromNib(NSCell *cell);
 void AWindowOrderDirectly(NSWindow *w, BOOL front); /* -setIsVisible:, past any orderWindow:relativeTo: override */
 extern BOOL ACellSyncing;
 @interface NSRunLoop (FerryPoll)

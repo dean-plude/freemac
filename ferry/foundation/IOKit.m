@@ -21,6 +21,56 @@ const mach_port_t kIOMainPortDefault = 0;
 
 /* ---- the registry ----------------------------------------------------------------- */
 
+/* The registry holds one entry, as every Mac's does: the platform expert
+ * device at the root of the service plane, which tells a program the
+ * computer it runs on (freemac 1.306: MonitorControl reads its "model" and
+ * stops when there is none). Its properties come from this PC: the
+ * machine's id as its UUID and serial number, and the maker and product
+ * names the firmware gives. */
+#define PLATFORM ((io_registry_entry_t)0x504c01)
+
+static NSString *platform_read(const char *path)
+{
+    NSString *s = [NSString stringWithContentsOfFile:@(path) encoding:NSUTF8StringEncoding error:NULL];
+    s = [s stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return [s length] ? s : nil;
+}
+static NSData *platform_cdata(NSString *s)
+{
+    const char *u = [s UTF8String];
+    return [NSData dataWithBytes:u length:strlen(u) + 1]; /* with its NUL, as on a Mac */
+}
+static NSDictionary *platform_properties(void)
+{
+    static NSDictionary *props;
+    if (props)
+        return props;
+    NSString *id = platform_read("/etc/machine-id") ?: platform_read("/var/lib/dbus/machine-id");
+    NSString *uuid = @"00000000-0000-0000-0000-000000000000", *serial = @"0000000000";
+    if ([id length] >= 32) {
+        NSString *h = [[id substringToIndex:32] uppercaseString];
+        uuid = [NSString stringWithFormat:@"%@-%@-%@-%@-%@", [h substringWithRange:NSMakeRange(0, 8)],
+                                          [h substringWithRange:NSMakeRange(8, 4)],
+                                          [h substringWithRange:NSMakeRange(12, 4)],
+                                          [h substringWithRange:NSMakeRange(16, 4)],
+                                          [h substringWithRange:NSMakeRange(20, 12)]];
+        serial = [h substringWithRange:NSMakeRange(20, 12)];
+    }
+    NSString *maker = platform_read("/sys/class/dmi/id/sys_vendor") ?: @"freemac";
+    NSString *product = platform_read("/sys/class/dmi/id/product_name") ?: @"PC";
+    props = [[NSDictionary alloc] initWithObjectsAndKeys:uuid, @"IOPlatformUUID", serial, @"IOPlatformSerialNumber",
+                                  platform_cdata(product), @"model", platform_cdata(maker), @"manufacturer",
+                                  platform_cdata(product), @"product-name", platform_cdata(@"freemac"),
+                                  @"board-id", @"IOPlatformExpertDevice", @"IOClass", nil];
+    return props;
+}
+static BOOL platform_matches(CFDictionaryRef matching)
+{
+    NSDictionary *m = (NSDictionary *)matching;
+    id cls = [m objectForKey:@"IOProviderClass"], name = [m objectForKey:@"IONameMatch"];
+    return [cls isEqual:@"IOPlatformExpertDevice"] || [cls isEqual:@"IOPlatformExpert"] || [name isEqual:@"IOPlatformExpertDevice"];
+}
+
 CFMutableDictionaryRef IOServiceMatching(const char *name)
 {
     if (!name)
@@ -36,30 +86,54 @@ CFMutableDictionaryRef IOServiceNameMatching(const char *name)
 /* Both consume the matching dictionary, as on a Mac. */
 io_service_t IOServiceGetMatchingService(mach_port_t mainPort, CFDictionaryRef matching)
 {
+    BOOL found = matching && platform_matches(matching);
     if (matching)
         CFRelease(matching);
-    return IO_OBJECT_NULL;
+    return found ? PLATFORM : IO_OBJECT_NULL;
 }
+/* An iterator over the platform device is the device's id with its low
+ * bit flipped; it is done once the device has been handed out. */
+#define PLATFORM_ITER ((io_iterator_t)0x504c02)
+static BOOL platform_iter_done;
 kern_return_t IOServiceGetMatchingServices(mach_port_t mainPort, CFDictionaryRef matching, io_iterator_t *existing)
 {
+    BOOL found = matching && platform_matches(matching);
     if (matching)
         CFRelease(matching);
-    if (existing)
-        *existing = IO_OBJECT_NULL;
+    if (existing) {
+        *existing = found ? PLATFORM_ITER : IO_OBJECT_NULL;
+        platform_iter_done = NO;
+    }
     return kIOReturnSuccess;
 }
-io_object_t IOIteratorNext(io_iterator_t iterator) { return IO_OBJECT_NULL; }
-boolean_t IOIteratorIsValid(io_iterator_t iterator) { return iterator == IO_OBJECT_NULL; }
+io_object_t IOIteratorNext(io_iterator_t iterator)
+{
+    if (iterator != PLATFORM_ITER || platform_iter_done)
+        return IO_OBJECT_NULL;
+    platform_iter_done = YES;
+    return PLATFORM;
+}
+void IOIteratorReset(io_iterator_t iterator) { platform_iter_done = NO; }
+boolean_t IOIteratorIsValid(io_iterator_t iterator) { return iterator == IO_OBJECT_NULL || iterator == PLATFORM_ITER; }
 kern_return_t IOObjectRelease(io_object_t object)
 {
-    return object == IO_OBJECT_NULL || object == 0x504d01 ? kIOReturnSuccess : kIOReturnBadArgument;
+    return object == IO_OBJECT_NULL || object == 0x504d01 || object == PLATFORM || object == PLATFORM_ITER
+               ? kIOReturnSuccess
+               : kIOReturnBadArgument;
 }
 kern_return_t IOObjectRetain(io_object_t object) { return IOObjectRelease(object); }
-io_registry_entry_t IORegistryEntryFromPath(mach_port_t mainPort, const io_string_t path) { return IO_OBJECT_NULL; }
+/* the root of the service plane is the platform device */
+io_registry_entry_t IORegistryEntryFromPath(mach_port_t mainPort, const io_string_t path)
+{
+    return path && (!strcmp(path, "IOService:/") || !strcmp(path, "IOService:")) ? PLATFORM : IO_OBJECT_NULL;
+}
 io_registry_entry_t IORegistryGetRootEntry(mach_port_t mainPort) { return IO_OBJECT_NULL; }
-/* The registry has no entries here, so none has a name (freemac 1.266). */
 kern_return_t IORegistryEntryGetName(io_registry_entry_t entry, io_name_t name)
 {
+    if (entry == PLATFORM && name) {
+        strcpy(name, "freemac");
+        return kIOReturnSuccess;
+    }
     if (name)
         name[0] = 0;
     return kIOReturnBadArgument;
@@ -89,21 +163,33 @@ kern_return_t IORegistryEntryGetParentEntry(io_registry_entry_t entry, const cha
 CFTypeRef IORegistryEntryCreateCFProperty(io_registry_entry_t entry, CFStringRef key, CFAllocatorRef allocator,
                                           IOOptionBits options)
 {
-    return NULL;
+    if (entry != PLATFORM || !key)
+        return NULL;
+    id v = [platform_properties() objectForKey:(NSString *)key];
+    return v ? CFRetain((CFTypeRef)v) : NULL;
 }
 CFTypeRef IORegistryEntrySearchCFProperty(io_registry_entry_t entry, const io_name_t plane, CFStringRef key,
                                           CFAllocatorRef allocator, IOOptionBits options)
 {
-    return NULL;
+    return IORegistryEntryCreateCFProperty(entry, key, allocator, options);
 }
 
 /* the null object has no class and conforms to none; there is no service
  * to open, so no connection to call (freemac 1.233, Ferry 0.57.0) */
-boolean_t IOObjectConformsTo(io_object_t object, const io_name_t className) { return 0; }
+boolean_t IOObjectConformsTo(io_object_t object, const io_name_t className)
+{
+    return object == PLATFORM && className
+           && (!strcmp(className, "IOPlatformExpertDevice") || !strcmp(className, "IOService")
+               || !strcmp(className, "IORegistryEntry"));
+}
 kern_return_t IOObjectGetClass(io_object_t object, io_name_t className)
 {
     if (!className)
         return kIOReturnBadArgument;
+    if (object == PLATFORM) {
+        strcpy(className, "IOPlatformExpertDevice");
+        return kIOReturnSuccess;
+    }
     className[0] = 0;
     return object == IO_OBJECT_NULL ? kIOReturnBadArgument : kIOReturnSuccess;
 }
@@ -535,8 +621,8 @@ kern_return_t IORegistryEntryCreateCFProperties(io_registry_entry_t entry, CFMut
                                                 CFAllocatorRef allocator, IOOptionBits options)
 {
     if (properties)
-        *properties = NULL;
-    return kIOReturnBadArgument;
+        *properties = entry == PLATFORM ? (CFMutableDictionaryRef)[platform_properties() mutableCopy] : NULL;
+    return entry == PLATFORM && properties ? kIOReturnSuccess : kIOReturnBadArgument;
 }
 
 /* comparing objects, a parent and registry entry IDs (freemac Godot work):
@@ -545,8 +631,8 @@ boolean_t IOObjectIsEqualTo(io_object_t object, io_object_t anObject) { return o
 kern_return_t IORegistryEntryGetRegistryEntryID(io_registry_entry_t entry, uint64_t *entryID)
 {
     if (entryID)
-        *entryID = 0;
-    return kIOReturnBadArgument;
+        *entryID = entry == PLATFORM ? 0x100000100 : 0;
+    return entry == PLATFORM ? kIOReturnSuccess : kIOReturnBadArgument;
 }
 CFMutableDictionaryRef IORegistryEntryIDMatching(uint64_t entryID)
 {

@@ -59,7 +59,30 @@ static void cell_changed(NSCell *cell, NSView *view)
     BOOL _sendsOnEndEditing, _allowsMixed, _refusesFirstResponder, _allowsUndo, _singleLine;
     NSFocusRingType _focusRing;
     NSWritingDirection _writingDirection;
+    BOOL _fromNib; /* a control in a nib holds it: its values reach the control */
     NSInteger _sendMask;
+}
+
+/* NSCell's init, initImageCell:, initWithCoder: and initTextCell: are
+ * each designated, as on a Mac, so a Swift subclass that writes its own
+ * init() keeps no init(textCell:): Swift answers that one with a trap.
+ * Ferry's cells set themselves up in initTextCell:, so the others reach
+ * it through the nearest class that isn't Swift's (MonitorControl's
+ * slider cell, freemac 1.306). A class's bits word carries Swift's two
+ * flags, as on a Mac. */
+static BOOL cell_class_is_swift(Class c)
+{
+    return (((const uintptr_t *)(void *)c)[4] & 3) != 0;
+}
+
+static id cell_text_init(NSCell *cell, Class cls, NSString *string)
+{
+    while (cls && cell_class_is_swift(cls))
+        cls = class_getSuperclass(cls);
+    if (!cls)
+        cls = [NSCell class];
+    id (*f)(id, SEL, NSString *) = (id (*)(id, SEL, NSString *))class_getMethodImplementation(cls, @selector(initTextCell:));
+    return f(cell, @selector(initTextCell:), string);
 }
 
 /* Light or dark ground behind the cell (a selected table row is dark):
@@ -67,7 +90,7 @@ static void cell_changed(NSCell *cell, NSView *view)
 - (NSBackgroundStyle)backgroundStyle { return (NSBackgroundStyle)_backgroundStyle; }
 - (void)setBackgroundStyle:(NSBackgroundStyle)style { _backgroundStyle = style; }
 - (NSBackgroundStyle)interiorBackgroundStyle { return (NSBackgroundStyle)_backgroundStyle; }
-- (instancetype)init { return [self initTextCell:@""]; }
+- (instancetype)init { return cell_text_init(self, object_getClass(self), @""); }
 - (instancetype)initTextCell:(NSString *)string
 {
     if ((self = [super init])) {
@@ -81,7 +104,7 @@ static void cell_changed(NSCell *cell, NSView *view)
 }
 - (instancetype)initImageCell:(NSImage *)image
 {
-    if ((self = [self initTextCell:@""])) {
+    if ((self = cell_text_init(self, object_getClass(self), @""))) {
         id wasValue = _value;
         _value = [image retain];
         [wasValue release];
@@ -99,7 +122,8 @@ static void cell_changed(NSCell *cell, NSView *view)
 }
 - (id)copyWithZone:(NSZone *)zone
 {
-    NSCell *c = [[[self class] allocWithZone:zone] initTextCell:@""];
+    NSCell *c = [[self class] allocWithZone:zone];
+    c = cell_text_init(c, object_getClass(c), @"");
     [c setObjectValue:_value];
     [c setFont:_font];
     c->_alignment = _alignment;
@@ -122,7 +146,7 @@ static void cell_changed(NSCell *cell, NSView *view)
 
 - (instancetype)initWithCoder:(NSCoder *)coder
 {
-    if (!(self = [self initTextCell:@""]))
+    if (!(self = cell_text_init(self, object_getClass(self), @"")))
         return nil;
     id contents = coder_value(coder, @"NSContents");
     if ([contents isKindOfClass:[NSString class]] || [contents isKindOfClass:[NSAttributedString class]] ||
@@ -321,6 +345,11 @@ static void cell_changed(NSCell *cell, NSView *view)
 - (void)setAction:(SEL)a { _action = a; }
 - (NSImage *)image { return [_value isKindOfClass:[NSImage class]] ? _value : nil; }
 - (void)setImage:(NSImage *)image { [self setObjectValue:image]; }
+/* A cell a control took from a nib: the program may hold it by an outlet
+ * and set it, and what it sets is the control's (freemac 1.306:
+ * MonitorControl names its displays through their text fields' cells). */
+BOOL ACellFromNib(NSCell *cell) { return cell && cell->_fromNib; }
+void ACellSetFromNib(NSCell *cell) { if (cell) cell->_fromNib = YES; }
 - (NSView *)controlView { return _controlView; }
 - (void)setControlView:(NSView *)v { _controlView = v; }
 - (BOOL)showsFirstResponder { return _showsFirstResponder; }

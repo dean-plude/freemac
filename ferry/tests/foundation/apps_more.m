@@ -225,7 +225,22 @@ int main(void)
 
         /* IOKit */
         io_service_t svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"));
-        printf("IOServiceGetMatchingService: %u\n", (unsigned)svc);
+        printf("IOServiceGetMatchingService: found %s\n", yesno(svc != IO_OBJECT_NULL));
+        /* the platform device, as every Mac has one (freemac 1.306) */
+        CFTypeRef model = IORegistryEntryCreateCFProperty(svc, CFSTR("model"), kCFAllocatorDefault, 0);
+        CFTypeRef uuid = IORegistryEntryCreateCFProperty(svc, CFSTR("IOPlatformUUID"), kCFAllocatorDefault, 0);
+        io_name_t cls;
+        IOObjectGetClass(svc, cls);
+        io_registry_entry_t root = IORegistryEntryFromPath(kIOMainPortDefault, "IOService:/");
+        printf("platform: model is data %s, uuid %lu characters, class %s, root is it %s, unknown key %s\n",
+               yesno(model && CFGetTypeID(model) == CFDataGetTypeID()),
+               uuid ? (unsigned long)CFStringGetLength((CFStringRef)uuid) : 0UL, cls, yesno(root == svc),
+               yesno(IORegistryEntryCreateCFProperty(svc, CFSTR("nothing"), NULL, 0) == NULL));
+        if (model)
+            CFRelease(model);
+        if (uuid)
+            CFRelease(uuid);
+        IOObjectRelease(svc);
         IOPMAssertionID a1 = 0, a2 = 0;
         IOReturn r1 = IOPMAssertionCreateWithName(kIOPMAssertionTypeNoIdleSleep, kIOPMAssertionLevelOn,
                                                   CFSTR("Copying"), &a1);
