@@ -147,10 +147,24 @@ def _alarm_minutes(lines):
     return None
 
 
+def _head_value(line):
+    """A content line's name-and-parameters and its value. The colon that
+    ends the head is the first one outside double quotes: Outlook quotes a
+    zone's display name, which can hold one ("(GMT) Greenwich Mean Time :
+    Dublin, ...") (freemac 1.305)."""
+    quoted = False
+    for i, c in enumerate(line):
+        if c == '"':
+            quoted = not quoted
+        elif c == ":" and not quoted:
+            return line[:i], line[i + 1:]
+    return line, ""
+
+
 def parse(text):
     events, current, alarm = [], None, None
     for line in _lines(text):
-        name_part, _sep, value = line.partition(":")
+        name_part, value = _head_value(line)
         name, *param_list = name_part.split(";")
         name = name.upper()
         params = dict(p.split("=", 1) for p in param_list if "=" in p)
@@ -400,7 +414,7 @@ def _times(event, property_name):
     RECURRENCE-ID), each value moved into local time as DTSTART is."""
     found = set()
     for line in event.extra:
-        head, _sep, value = line.partition(":")
+        head, value = _head_value(line)
         name, *param_list = head.split(";")
         if name.upper() != property_name:
             continue
@@ -411,6 +425,17 @@ def _times(event, property_name):
             except ValueError:
                 pass
     return found
+
+
+def _near(start, skipped):
+    """Whether a left-out or moved time names this start once clocks are
+    allowed for: repeats step in this computer's time, but an EXDATE or
+    RECURRENCE-ID in the event's own zone is turned into local time on its own
+    date, so in the weeks when only one of the two zones has changed its
+    clocks the two are an hour apart (freemac 1.305)."""
+    hour = dt.timedelta(hours=1)
+    return any(when.date() == start.date() and abs(when - start) <= hour
+               for when in skipped)
 
 
 def occurrences(events, first, last):
@@ -434,7 +459,7 @@ def occurrences(events, first, last):
         if event.repeat:
             skipped = _times(event, "EXDATE") | {when for uid, when in moved if uid == event.uid}
         for start in _starts(event, until, since):
-            if start in skipped:
+            if start in skipped or _near(start, skipped):
                 continue
             end = start + length
             if end > since or (end == start and start >= since):
