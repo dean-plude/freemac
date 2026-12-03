@@ -76,7 +76,8 @@ need() {
 }
 
 [ "$(id -u)" -eq 0 ] || { echo "Run as root (the build uses chroot)." >&2; exit 1; }
-need debootstrap mksquashfs xorriso grub-mkrescue mformat python3
+need debootstrap mksquashfs xorriso grub-mkrescue mformat mcopy mkfs.vfat python3
+[ "$BASE" = ubuntu ] && need curl gpg
 
 # Package list: shared packages plus the base's own extras.
 PACKAGES=$(cat "$REPO/build/packages/common.list" "$REPO/build/packages/desktop.list" \
@@ -146,6 +147,55 @@ in_chroot apt-get update
 in_chroot apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade
 # shellcheck disable=SC2086
 in_chroot apt-get install -y --no-install-recommends $KERNEL $PACKAGES
+
+# Firefox, the everyday browser: one people trust for their bank and their
+# social sites, kept up to date by its maker. Debian packages Firefox ESR
+# itself. Ubuntu ships Firefox only as a snap, which doesn't run here, so
+# Ubuntu-based images take it from Mozilla's own APT repository, whose
+# signing key is checked against the fingerprint Mozilla publishes before
+# the image trusts it; its updates arrive with the system's own, and the
+# automatic security updates include them. If Firefox can't be added, the
+# image still has Web (Epiphany), and links open there (mimeapps.list lists
+# Firefox first and Web after it).
+MOZILLA_FPR=35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3
+case "$BASE" in
+  debian)
+    in_chroot apt-get install -y --no-install-recommends firefox-esr \
+      || log "Warning: couldn't add Firefox ESR; links open in Web"
+    ;;
+  ubuntu)
+    log "Adding Firefox from Mozilla's APT repository"
+    KEY=$WORKDIR/packages.mozilla.org.asc
+    if curl -fsSL --retry 3 -o "$KEY" https://packages.mozilla.org/apt/repo-signing-key.gpg \
+      && [ "$(gpg --show-keys --with-colons "$KEY" 2>/dev/null | awk -F: '$1 == "fpr" {print $10; exit}')" = "$MOZILLA_FPR" ]; then
+      mkdir -p "$ROOTFS/etc/apt/keyrings" "$ROOTFS/etc/apt/preferences.d"
+      install -m 0644 "$KEY" "$ROOTFS/etc/apt/keyrings/packages.mozilla.org.asc"
+      printf 'deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main\n' \
+        > "$ROOTFS/etc/apt/sources.list.d/mozilla.list"
+      # Mozilla's Firefox, never Ubuntu's package that only installs the snap
+      printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' \
+        > "$ROOTFS/etc/apt/preferences.d/mozilla"
+      printf 'Unattended-Upgrade::Origins-Pattern { "site=packages.mozilla.org"; };\n' \
+        > "$ROOTFS/etc/apt/apt.conf.d/51freemac-firefox-updates"
+      if ! { in_chroot apt-get update && in_chroot apt-get install -y --no-install-recommends firefox; }; then
+        log "Warning: couldn't add Firefox; links open in Web"
+        rm -f "$ROOTFS/etc/apt/sources.list.d/mozilla.list" "$ROOTFS/etc/apt/preferences.d/mozilla" \
+          "$ROOTFS/etc/apt/apt.conf.d/51freemac-firefox-updates"
+      fi
+    else
+      log "Warning: couldn't fetch or check Mozilla's signing key; links open in Web"
+    fi
+    rm -f "$KEY"
+    ;;
+esac
+
+# Secure Boot: the base's own shim (signed by Microsoft's UEFI CA, which PCs
+# trust out of the box) and GRUB (signed by the base's key, which shim
+# trusts), so the download and installed computers start with Secure Boot on.
+# The kernel is already signed by the same key. The ISO's EFI image is made
+# from these below; Keel's grub-install copies them to the disk.
+in_chroot apt-get install -y --no-install-recommends shim-signed grub-efi-amd64-signed \
+  || log "Warning: couldn't add the signed boot loader; turn Secure Boot off to start freemac"
 # A second update, now that AppStream is installed, downloads the app
 # catalogue (DEP-11) for Harbor and builds its cache.
 in_chroot apt-get update || log "Warning: couldn't download the app catalogue; Harbor will fetch it later"
@@ -398,7 +448,45 @@ sed "s/@VERSION@/$VERSION/g" "$REPO/build/grub.cfg" > "$ISOTREE/boot/grub/grub.c
 printf 'freemac %s %s %s\n' "$VERSION" "$ARCH" "$SUITE" > "$ISOTREE/.disk/info"
 find "$ISOTREE" -exec touch --no-dereference --date="@$SOURCE_DATE_EPOCH" {} +
 
-grub-mkrescue -o "$ISO" "$ISOTREE" -- \
+# The EFI image PCs start from (as a CD and as the USB stick's EFI partition):
+# with Secure Boot pieces in the image, shim as the removable-media loader and
+# the base's signed CD GRUB (which finds the ISO by /.disk/info and reads
+# /boot/grub/grub.cfg) beside it, plus MokManager. grub-mkrescue makes its own
+# unsigned image, so a small stand-in for xorriso swaps ours in just before
+# the ISO is written; BIOS start-up is unchanged.
+XORRISO=xorriso
+SHIM=$ROOTFS/usr/lib/shim/shimx64.efi.signed
+[ -e "$SHIM" ] || SHIM=$ROOTFS/usr/lib/shim/shimx64.efi.signed.latest
+GCD=$ROOTFS/usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed
+if [ -e "$SHIM" ] && [ -e "$GCD" ]; then
+  log "Making the Secure Boot EFI image"
+  EFIIMG=$WORKDIR/efi-secureboot.img
+  rm -f "$EFIIMG"
+  # Room for the three files and the FAT itself, in KiB, rounded up to 1 MiB
+  KIB=$(( ( $(cat "$SHIM" "$GCD" "$ROOTFS/usr/lib/shim/mmx64.efi" 2>/dev/null | wc -c) / 1024 + 1024 ) / 1024 * 1024 + 1024 ))
+  mkfs.vfat -C -n FREEMAC "$EFIIMG" "$KIB" >/dev/null
+  mmd -i "$EFIIMG" ::/EFI ::/EFI/BOOT
+  mcopy -i "$EFIIMG" "$(readlink -f "$SHIM")" ::/EFI/BOOT/BOOTX64.EFI
+  mcopy -i "$EFIIMG" "$GCD" ::/EFI/BOOT/grubx64.efi
+  [ -e "$ROOTFS/usr/lib/shim/mmx64.efi" ] && mcopy -i "$EFIIMG" "$ROOTFS/usr/lib/shim/mmx64.efi" ::/EFI/BOOT/mmx64.efi
+  XORRISO=$WORKDIR/xorriso-secureboot
+  cat > "$XORRISO" <<EOF
+#!/bin/sh
+# grub-mkrescue's xorriso, with freemac's Secure Boot EFI image in place of
+# the unsigned one it made (in the directory after -r)
+prev=
+for a in "\$@"; do
+  if [ "\$prev" = -r ] && [ -f "\$a/efi.img" ]; then cp "$EFIIMG" "\$a/efi.img"; fi
+  prev=\$a
+done
+exec xorriso "\$@"
+EOF
+  chmod +x "$XORRISO"
+else
+  log "Warning: no signed boot loader; this ISO needs Secure Boot turned off"
+fi
+
+grub-mkrescue --xorriso="$XORRISO" -o "$ISO" "$ISOTREE" -- \
   -volid FREEMAC \
   -preparer_id "freemac build-iso.sh" \
   -application_id "freemac $VERSION"

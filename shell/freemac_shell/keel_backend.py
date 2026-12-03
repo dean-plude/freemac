@@ -413,7 +413,42 @@ def install_bootloader(disk, _version):
         # Also register a named boot entry; not fatal if the firmware refuses.
         subprocess.run(["chroot", TARGET, "grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi",
                         "--bootloader-id=freemac"], capture_output=True)
+    secure_boot_config(os.path.join(TARGET, "boot/efi"),
+                       os.path.join(TARGET, "usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed"))
     run("grub-mkconfig", "-o", "/boot/grub/grub.cfg", chroot=True)
+
+
+def signed_grub_folder(signed_grub):
+    """The ESP folder the base's signed GRUB reads its grub.cfg from: its
+    prefix, set when the base built and signed it ("/EFI/ubuntu" or
+    "/EFI/debian"). None when there is no signed GRUB."""
+    try:
+        with open(signed_grub, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    found = re.search(rb"/EFI/([a-z][a-z0-9_-]{1,30})\0", data)
+    return found.group(1).decode() if found else None
+
+
+def secure_boot_config(esp, signed_grub):
+    """With Secure Boot pieces (shim and the base's signed GRUB), grub-install
+    puts shim at the removable-media path and freemac's boot entry, and a
+    grub.cfg that finds /boot beside them. The signed GRUB of the named entry
+    (and of every later grub-install a GRUB update runs) looks in its own
+    vendor's folder instead, so the same grub.cfg goes there too. At the
+    removable-media path grub-install puts the signed CD GRUB, which looks
+    for a freemac disc or USB stick and, in QEMU, found nothing else; the
+    disk's own signed GRUB goes there instead, reading the same grub.cfg."""
+    folder = signed_grub_folder(signed_grub)
+    source = os.path.join(esp, "EFI/BOOT/grub.cfg")
+    if not folder or folder == "boot" or not os.path.exists(source):
+        return
+    os.makedirs(os.path.join(esp, "EFI", folder), exist_ok=True)
+    shutil.copy(source, os.path.join(esp, "EFI", folder, "grub.cfg"))
+    removable = os.path.join(esp, "EFI/BOOT/grubx64.efi")
+    if os.path.exists(removable):
+        shutil.copy(signed_grub, removable)
 
 
 def main():
