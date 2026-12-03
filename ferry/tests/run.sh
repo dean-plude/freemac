@@ -264,6 +264,13 @@ run_one() {
             # GNU libstdc++ already in the process, as this system's OpenGL brings it
             LD_PRELOAD="$(ldconfig -p | sed -n 's|.* => \(/.*libstdc++\.so\.6\)$|\1|p' | head -n 1)" \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        qtwebengine_env)
+            app="$build/QtWebApp.app"
+            rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks/QtWebEngineCore.framework"
+            cp "$exe" "$app/Contents/MacOS/QtWebApp"
+            set -- env -u QTWEBENGINE_DISABLE_SANDBOX -u QTWEBENGINE_CHROMIUM_FLAGS "$top/ferry"
+            { "$@" "$app" "as the app" && "$@" "$app/Contents/MacOS/QtWebApp" "by its program" &&
+                "$@" "$exe" "a program in no app"; } > "$build/$name.got" 2> "$build/$name.err" ;;
         *) "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
     esac
     echo "exit=$?" >> "$build/$name.got"
@@ -294,6 +301,7 @@ run_one libsystem_more "$here/libsystem_more.c" "$here/libsystem_more.out" -lz
 # malloc zones as PartitionAlloc reorders them and vm_region_64, for
 # Electron apps (freemac 1.265)
 run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electron.out"
+run_one qtwebengine_env "$here/qtwebengine_env.c" "$here/qtwebengine_env.out"
 # a thread stopped and its registers read, dyld's record, the cheap clock and a
 # 128 GB reservation, as JavaScriptCore in JavaFX's web view asks (freemac 1.NEXT, JabRef)
 run_one libsystem_webkit "$here/libsystem_webkit.c" "$here/libsystem_webkit.out"

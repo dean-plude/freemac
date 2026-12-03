@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.311 "Bookshelf" (done)
+
+calibre 9.19, the e-book manager, runs from its official download: it installs from its disk image, its welcome wizard and library window work, and its e-book viewer, whose pages Chromium draws inside Qt WebEngine, opens a book from the library and turns its pages. A machine started in UTM shows its toolbar's icons, takes typing, and is online through QEMU's emulated network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | calibre's e-book viewer: Qt WebEngine's page process asks the sandbox's policy by its older call name (`__mac_syscall`) and stopped there, so every page crashed | Ferry (libSystem) | done |
+| 2 | A Qt WebEngine app's program started by its own path inside the app (as calibre starts its viewer and its Terminal tools) runs without Chromium's Mac sandbox and draws in software, as the app itself does | Ferry | done |
+| 3 | System symbols named in nibs (catalog "system") load as symbols: UTM's VM window toolbar was blank | Ferry (AppKit) | done |
+| 4 | A Linux guest in UTM gets its address by DHCP and fetches a file from the host; typing in the VM window reaches it | Ferry | done (checked) |
+| 5 | Tests (the sandbox calls, a Qt WebEngine app started both ways, the nib symbol), guide topic, README row and screenshots | Tests, Docs | done |
+| 6 | QEMU's vmnet backends (shared and bridged network) | Ferry | not yet |
+
 ## 1.310 "Guest" (done)
 
 UTM 5.0.9 now runs the virtual machines it makes: QEMU starts from UTM's helper, the UEFI firmware comes up, and Linux from freemac's own live CD boots to its shell in UTM's VM window. What it needed went into Ferry.

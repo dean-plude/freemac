@@ -52,6 +52,7 @@ static const char *yes(BOOL b) { return b ? "yes" : "no"; }
 @property (strong) NSTextField *note;
 @property (strong) Helper *helper;
 @property (strong) NSImageView *badge;
+@property (strong) NSImageView *symbol;
 @end
 @implementation PanelController
 - (void)awakeFromNib { printf("PanelController awakeFromNib\n"); }
@@ -183,6 +184,8 @@ static NSEvent *key(NSString *chars)
         printf("badge: %s, image \"%s\" %s, scaling %lu, same image %s\n", object_getClassName(c.badge),
                str(im.name), NSStringFromSize(im.size).UTF8String, (unsigned long)c.badge.imageScaling,
                yes(im == [NSImage imageNamed:@"dot"]));
+        NSImage *sym = c.symbol.image;  /* a system symbol named in the nib (freemac 1.311) */
+        printf("symbol: an image %s, template %s\n", yes(sym.size.width > 0), yes(sym.template));
     }
 
     printf("cmd-q:\n");

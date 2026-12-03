@@ -9,6 +9,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <unistd.h>
+
+int sandbox_check(pid_t pid, const char *operation, int type, ...);
+int __mac_syscall(const char *policy, int call, void *arg);
 
 static malloc_zone_t *first(unsigned *n)
 {
@@ -66,5 +71,10 @@ int main(void)
     count = VM_REGION_BASIC_INFO_COUNT_64;
     kr = vm_region_64(mach_task_self(), &a, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &count, &object);
     printf("past the end: %s\n", kr == KERN_INVALID_ADDRESS ? "KERN_INVALID_ADDRESS" : "something");
+
+    printf("sandboxed: %s\n", sandbox_check(getpid(), NULL, 0) ? "yes" : "no");
+    errno = 0;
+    int r = __mac_syscall("Sandbox", 0, NULL);
+    printf("the sandbox policy: %d, %s\n", r, errno == ENOSYS ? "not there" : "something");
     return 0;
 }

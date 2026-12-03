@@ -8,4 +8,6 @@ back to the default: yes
 stack: 0, holds it yes, read-write yes, count 9
 the lowest region: 0, above zero yes
 past the end: KERN_INVALID_ADDRESS
+sandboxed: no
+the sandbox policy: -1, not there
 exit=0
