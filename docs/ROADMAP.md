@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.309 "Virtual" (done)
+
+UTM 5.0.9, the virtual machine app written in SwiftUI, runs from its official download: its window opens, the "Create a New Virtual Machine" wizard goes through every page from choosing Emulate and Linux to the summary, picks a boot ISO with the file chooser, and saves the new machine, which then shows in the list with its details. What it needed went into Ferry.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | UTM runs through Ferry: its main window, the new-machine wizard from start to Save, the file chooser for a boot image, and the saved machine's list row and details | Ferry | done |
+| 2 | SwiftUI toolbars show their items: navigation items on the left, the rest on the right, and in a sheet a bottom row with Cancel, then the confirming button last, as on a Mac | Ferry (SwiftUI) | done |
+| 3 | A sheet sees the environment of the view it is shown from, its objects included; UTM's summary page stopped the app when it found no data object | Ferry (SwiftUI) | done |
+| 4 | A Section is laid out as Apple's (header, content, footer, whether it is expanded), so the sections an app's code puts together itself are read right; the wizard stopped on its first page | Ferry (SwiftUI) | done |
+| 5 | An alert shown from a sheet draws over it, and a one-line text given less room ends in "…" instead of pushing its row out of the window | Ferry (SwiftUI, AppKit) | done |
+| 6 | File handles go across XPC to an app's helper, as their descriptors: UTM hands its QEMU helper the pipes for its output | Ferry (Foundation) | done |
+| 7 | An app's #available checks get the macOS Ferry presents, also when they ask Swift's own library; TipKit; AppIntents' dependencies; the Standard Suite's scripting classes; IOKit's HID event client; the URL session's expensive and constrained network settings; CGRect's integral, contains, divided and infinite | Ferry | done |
+| 8 | Tests for these | Tests | done |
+
 ## 1.308 "Studio" (done)
 
 LMMS 1.2.2, the music studio, runs from its official download: its Song Editor opens a demo song and plays it with real sound, its piano roll edits a pattern's notes, and the ZynAddSubFX synth opens its own window. What it needed went into Ferry.

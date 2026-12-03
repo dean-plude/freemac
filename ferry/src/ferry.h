@@ -221,6 +221,7 @@ extern const struct ferry_symbol ferry_oslog_symbols[]; /* objc/oslog.c: os_log 
 extern const struct ferry_symbol ferry_copyfile_symbols[]; /* copyfile.c: copyfile and fcopyfile */
 /* swiftsupport.c: Swift's libraries, and the libSystem calls its runtime makes */
 extern const struct ferry_symbol ferry_swift_symbols[];
+void *ferry_swift_override(const char *name);
 extern const struct ferry_symbol ferry_libc_vlc_symbols[]; /* libc_vlc.c: Mach semaphores (VLC) */
 extern const struct ferry_symbol ferry_compression_symbols[]; /* compression.c: libcompression */
 size_t ferry_compression_decode(uint8_t *dst, size_t cap, const uint8_t *src, size_t n, int algorithm);

@@ -562,7 +562,8 @@ public protocol PrimitiveButtonStyle {
 }
 public struct DefaultButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {
     public init() {}
-    public func makeBody(configuration: Configuration) -> _BuiltinButtonBody { _body(configuration) }
+    /// Its body is opaque, as on a Mac (UTM names that).
+    public func makeBody(configuration: Configuration) -> some View { _body(configuration) }
 }
 extension PrimitiveButtonStyle where Self == DefaultButtonStyle { public static var automatic: DefaultButtonStyle { .init() } }
 public struct BorderedButtonStyle: PrimitiveButtonStyle, _BuiltinButtonStyle {

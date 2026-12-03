@@ -523,10 +523,14 @@ extension View {
             let wanted = isPresented.wrappedValue
             let host = cx.host
             if wanted && shown.sheet == nil {
+                // A sheet sees the environment of the view it is shown from, its objects included (UTM's new-machine wizard reads the app's data object on its summary page, freemac 1.309).
+                let inherited = cx.environment
                 cx.host.appearHandlers.append {
                     guard shown.sheet == nil else { return }
                     let view = _HostingViewBase(root: { content() })
+                    view.core.environment = inherited
                     view.core.environment.dismiss = DismissAction(close: { isPresented.wrappedValue = false })
+                    view.core.environment._inSheet = true
                     let size = view.idealSize
                     let w = NSWindow(contentRect: NSMakeRect(0, 0, max(size.width, 120), max(size.height, 40)),
                                      styleMask: [.titled], backing: .buffered, defer: false)

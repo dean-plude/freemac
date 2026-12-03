@@ -1268,7 +1268,7 @@ static void draw_stats(int whole, double points)
 - (BOOL)_rootViewsNeedDisplay
 {
     return _needsDisplay || [_contentView _needsDisplayAnywhere] || [_toolbarView _needsDisplayAnywhere] ||
-           [_overlay _needsDisplayAnywhere];
+           [_overlay _needsDisplayAnywhere] || (_hostedSheet && [_sheetHost _needsDisplayAnywhere]);
 }
 
 - (void)displayIfNeeded
@@ -1862,6 +1862,9 @@ static void raise_gtk(NSWindow *w)
     _needsDisplay = NO;
     [_contentView _drawInContext:ctx dirty:all screen:screen];
     [_toolbarView _drawInContext:ctx dirty:all screen:screen];
+    /* a sheet of its own, as an alert a sheet shows (UTM's new-machine
+     * wizard, freemac 1.309), is drawn over it the same way */
+    [_sheetHost _drawInContext:ctx dirty:all screen:screen];
     [_overlay _drawInContext:ctx dirty:all screen:screen];
 }
 - (void)_setLegacySheet:(BOOL)flag { _legacySheet = flag; }

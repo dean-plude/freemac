@@ -197,7 +197,7 @@ extension View {
     public func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> some View { self }
     public func scrollContentBackground(_ visibility: Visibility) -> some View { self }
     public func scrollDisabled(_ disabled: Bool) -> some View { _environment { $0[_ScrollEnabledKey.self] = !disabled } }
-    public func disableAutocorrection(_ disable: Bool?) -> some View { self }
+    public func disableAutocorrection(_ disable: Bool?) -> some View { _environment { $0.disableAutocorrection = disable } }
     public func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> some View { self }
     public func navigationSplitViewColumnWidth(_ width: CGFloat) -> some View { self }
     public func navigationSplitViewColumnWidth(min: CGFloat? = nil, ideal: CGFloat, max: CGFloat? = nil) -> some View { self }

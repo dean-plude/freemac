@@ -34,6 +34,43 @@ static CTLineRef make_line(NSString *s, NSFont *font, NSColor *color)
     return CTLineCreateWithAttributedString((CFAttributedStringRef)AAttributed(s, font, color));
 }
 
+/* The text cut short with "…" so that it fits width: its end, its start or
+ * its middle dropped, as the line break mode says. */
+static NSString *truncated(NSString *text, NSFont *font, NSColor *color, CGFloat width, NSLineBreakMode mode)
+{
+    NSUInteger n = [text length];
+    NSString *best = @"\u2026";
+    NSUInteger lo = 0, hi = n;
+    while (lo < hi) {
+        NSUInteger keep = (lo + hi + 1) / 2;
+        NSString *candidate;
+        if (mode == NSLineBreakByTruncatingHead) {
+            NSRange r = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(n - keep, keep)];
+            candidate = [@"\u2026" stringByAppendingString:[text substringWithRange:r]];
+        } else if (mode == NSLineBreakByTruncatingMiddle) {
+            NSUInteger front = (keep + 1) / 2, back = keep / 2;
+            NSRange a = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, front)];
+            NSRange b = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(n - back, back)];
+            candidate = [NSString stringWithFormat:@"%@\u2026%@", [text substringWithRange:a], [text substringWithRange:b]];
+        } else {
+            NSRange r = [text rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, keep)];
+            NSString *front = [[text substringWithRange:r]
+                stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+            candidate = [front stringByAppendingString:@"\u2026"];
+        }
+        CTLineRef l = make_line(candidate, font, color);
+        double w = CTLineGetTypographicBounds(l, NULL, NULL, NULL);
+        CFRelease(l);
+        if (w <= width) {
+            best = candidate;
+            lo = keep;
+        } else {
+            hi = keep - 1;
+        }
+    }
+    return best;
+}
+
 /* ---- NSControl -------------------------------------------------------------------- */
 
 @implementation NSControl {
@@ -2166,6 +2203,20 @@ static BOOL keeps_state(NSButtonType t)
 
     CTLineRef line = make_line(shown, font, color);
     double width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
+    /* a label too long for its room ends in an ellipsis when it truncates,
+     * as on a Mac (SwiftUI's one-line texts, UTM's list, freemac 1.309).
+     * A few points over is left clipped: Ferry's fonts are a little wider
+     * than a Mac's, and an app's nib leaves its labels no more room than
+     * a Mac needs, so there a whole word would give way to the ellipsis. */
+    if (!_editing && width > tr.size.width + 3 && tr.size.width > 0 &&
+        (_lineBreak == NSLineBreakByTruncatingTail || _lineBreak == NSLineBreakByTruncatingHead ||
+         _lineBreak == NSLineBreakByTruncatingMiddle)) {
+        NSString *cut = truncated(shown, font, color, tr.size.width, _lineBreak);
+        CFRelease(line);
+        shown = cut;
+        line = make_line(shown, font, color);
+        width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
+    }
     CGFloat x = tr.origin.x;
     if (_editing) {
         /* keep the caret in view */

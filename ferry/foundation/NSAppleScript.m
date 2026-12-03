@@ -185,3 +185,106 @@ static void say_once(void)
 - (void)suspendExecution { _suspended = YES; }
 - (void)resumeExecutionWithResult:(id)result { _suspended = NO; }
 @end
+
+/* ---- the Standard Suite's commands (freemac 1.309, UTM) ----
+ * Scriptable apps subclass these to make, copy and delete their own
+ * objects; with no AppleScript to send them they only need to exist. */
+@implementation NSCloneCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef {}
+- (NSScriptObjectSpecifier *)keySpecifier { return nil; }
+@end
+@implementation NSCloseCommand
+- (NSInteger)saveOptions { return 0; }
+@end
+@implementation NSCountCommand
+@end
+@implementation NSCreateCommand
+- (NSScriptClassDescription *)createClassDescription { return nil; }
+- (NSDictionary *)resolvedKeyDictionary { return [self evaluatedArguments]; }
+@end
+@implementation NSDeleteCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef {}
+- (NSScriptObjectSpecifier *)keySpecifier { return nil; }
+@end
+@implementation NSExistsCommand
+@end
+@implementation NSGetCommand
+@end
+@implementation NSMoveCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef {}
+- (NSScriptObjectSpecifier *)keySpecifier { return nil; }
+@end
+@implementation NSQuitCommand
+- (NSInteger)saveOptions { return 0; }
+@end
+@implementation NSSetCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef {}
+- (NSScriptObjectSpecifier *)keySpecifier { return nil; }
+@end
+
+/* ---- NSScriptKeyValueCoding (freemac 1.309, UTM) ----
+ * The element calls scripting goes through, on top of key-value coding;
+ * UTM swaps its own versions in as it starts, so they must be there. */
+static NSString *key_suffix(NSString *key)
+{
+    if (![key length])
+        return key;
+    return [[[key substringToIndex:1] uppercaseString] stringByAppendingString:[key substringFromIndex:1]];
+}
+
+@implementation NSObject (FerryScriptKeyValueCoding)
+- (id)valueAtIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key
+{
+    id all = [self valueForKey:key];
+    if (![all respondsToSelector:@selector(objectAtIndex:)] || index >= [all count])
+        return nil;
+    return [all objectAtIndex:index];
+}
+- (id)valueWithName:(NSString *)name inPropertyWithKey:(NSString *)key
+{
+    for (id o in [self valueForKey:key])
+        if ([o respondsToSelector:@selector(name)] && [[o valueForKey:@"name"] isEqual:name])
+            return o;
+    return nil;
+}
+- (id)valueWithUniqueID:(id)uniqueID inPropertyWithKey:(NSString *)key
+{
+    for (id o in [self valueForKey:key])
+        if ([o respondsToSelector:@selector(uniqueID)] && [[o valueForKey:@"uniqueID"] isEqual:uniqueID])
+            return o;
+    return nil;
+}
+- (void)insertValue:(id)value atIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key
+{
+    SEL s = NSSelectorFromString([NSString stringWithFormat:@"insertIn%@:atIndex:", key_suffix(key)]);
+    if ([self respondsToSelector:s])
+        ((void (*)(id, SEL, id, NSUInteger))objc_msgSend)(self, s, value, index);
+    else
+        [[self mutableArrayValueForKey:key] insertObject:value atIndex:index];
+}
+- (void)insertValue:(id)value inPropertyWithKey:(NSString *)key
+{
+    SEL s = NSSelectorFromString([NSString stringWithFormat:@"insertIn%@:", key_suffix(key)]);
+    if ([self respondsToSelector:s])
+        ((void (*)(id, SEL, id))objc_msgSend)(self, s, value);
+    else
+        [[self mutableArrayValueForKey:key] addObject:value];
+}
+- (void)removeValueAtIndex:(NSUInteger)index fromPropertyWithKey:(NSString *)key
+{
+    SEL s = NSSelectorFromString([NSString stringWithFormat:@"removeFrom%@AtIndex:", key_suffix(key)]);
+    if ([self respondsToSelector:s])
+        ((void (*)(id, SEL, NSUInteger))objc_msgSend)(self, s, index);
+    else
+        [[self mutableArrayValueForKey:key] removeObjectAtIndex:index];
+}
+- (void)replaceValueAtIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key withValue:(id)value
+{
+    SEL s = NSSelectorFromString([NSString stringWithFormat:@"replaceIn%@:atIndex:", key_suffix(key)]);
+    if ([self respondsToSelector:s])
+        ((void (*)(id, SEL, id, NSUInteger))objc_msgSend)(self, s, value, index);
+    else
+        [[self mutableArrayValueForKey:key] replaceObjectAtIndex:index withObject:value];
+}
+- (id)coerceValue:(id)value forKey:(NSString *)key { return value; }
+@end

@@ -317,3 +317,59 @@ extension EntityProperty where Value.ValueType == URL {
 extension EntityProperty where Value.ValueType == String {
     public convenience init(title: LocalizedStringResource) { self.init(_title: title) }
 }
+
+// ---- dependencies (@Dependency) ----------------------------------------------------
+
+/// Where an app hands its intents the objects they need, once, at start.
+/// UTM adds its data this way from its App's init.
+public final class AppDependencyManager: @unchecked Sendable {
+    public static let shared = AppDependencyManager()
+    private let lock = NSLock()
+    private var made: [AnyHashable: () -> Any] = [:]
+    private var kept: [AnyHashable: Any] = [:]
+
+    public init() {}
+
+    public final func add<D: Sendable>(key: AnyHashable? = nil, dependency: @autoclosure @escaping () -> D) {
+        let k = key ?? AnyHashable(ObjectIdentifier(D.self))
+        lock.lock()
+        made[k] = dependency
+        kept[k] = nil
+        lock.unlock()
+    }
+
+    /// What was added for this key, made now if it hasn't been yet.
+    func _value<D>(_: D.Type, key: AnyHashable?) -> D {
+        let k = key ?? AnyHashable(ObjectIdentifier(D.self))
+        lock.lock()
+        if let v = kept[k] as? D {
+            lock.unlock()
+            return v
+        }
+        let make = made[k]
+        lock.unlock()
+        guard let make else { fatalError("AppIntents: no dependency was added for \(D.self)") }
+        let v = make()
+        guard let d = v as? D else { fatalError("AppIntents: the dependency for \(D.self) is a \(type(of: v))") }
+        lock.lock()
+        kept[k] = d
+        lock.unlock()
+        return d
+    }
+}
+
+/// An intent's property that the app's dependency fills (@Dependency).
+@propertyWrapper
+public final class AppDependency<Value>: @unchecked Sendable {
+    private let key: AnyHashable?
+    private let manager: AppDependencyManager
+
+    public init(key: AnyHashable? = nil, manager: AppDependencyManager = .shared) {
+        self.key = key
+        self.manager = manager
+    }
+
+    public var wrappedValue: Value { manager._value(Value.self, key: key) }
+}
+
+public typealias Dependency = AppDependency

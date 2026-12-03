@@ -440,6 +440,10 @@ static void *trie_lookup(struct image *im, const char *raw, int depth);
 static void *lookup_symbol(struct image *im, const char *raw, int ordinal)
 {
     void *addr = NULL;
+    /* Swift's availability checks are Ferry's, even bound into libswiftCore
+     * (swiftsupport.c) */
+    if (raw[0] == '_' && (raw[1] == '$' || raw[1] == '_') && (addr = ferry_swift_override(raw + 1)))
+        return addr;
     if (ordinal == 0)
         addr = trie_lookup(im, raw, 0);
     else if (ordinal == -1 && main_image)
@@ -1187,10 +1191,11 @@ static struct image *load_library(struct image *loader, const char *install_name
          * names of an asset catalog's images (freemac 1.286, Ice); CoreTransferable,
          * what a value is when dragged or shared, and Symbols, the effects a symbol
          * image can show, and StoreKit with its SwiftUI views, the App Store's
- * products, none found here (freemac 1.288, CotEditor). */
+ * products, none found here (freemac 1.288, CotEditor); TipKit, an app's tips
+ * (freemac 1.309, UTM). */
         static const char *const swift_frameworks[] = {"CryptoKit", "SwiftUI", "SwiftUICore", "Combine", "SwiftData", "AppIntents",
                                                       "DeveloperToolsSupport", "CoreTransferable", "Symbols", "StoreKit",
-                                                      "_StoreKit_SwiftUI", NULL};
+                                                      "_StoreKit_SwiftUI", "TipKit", NULL};
         int swift_fw = 0;
         for (int i = 0; fw && base && swift_frameworks[i]; i++)
             if (!strcmp(base + 1, swift_frameworks[i]))

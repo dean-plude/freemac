@@ -552,23 +552,103 @@ static BOOL read_all(int fd, void *p, size_t n)
     return YES;
 }
 
+/* File handles go across as their descriptors, beside the message they are
+ * in, as XPC does on a Mac (UTM hands its helper the pipes for QEMU's
+ * output, freemac 1.309). The encoding thread gathers duplicates of them
+ * here; the write that follows sends them with the message's length. */
+#define F_XPC_MAX_FDS 16
+static __thread int out_fds[F_XPC_MAX_FDS];
+static __thread int out_nfds;
+
+static void drop_out_fds(void)
+{
+    for (int i = 0; i < out_nfds; i++)
+        close(out_fds[i]);
+    out_nfds = 0;
+}
+
+static BOOL write_header(int fd, uint32_t len)
+{
+    if (!out_nfds)
+        return write_all(fd, &len, 4);
+    char control[CMSG_SPACE(sizeof(int) * F_XPC_MAX_FDS)];
+    memset(control, 0, sizeof control);
+    struct iovec iov = {&len, 4};
+    struct msghdr m = {0};
+    m.msg_iov = &iov;
+    m.msg_iovlen = 1;
+    m.msg_control = control;
+    m.msg_controllen = (socklen_t)CMSG_SPACE(sizeof(int) * out_nfds);
+    struct cmsghdr *c = CMSG_FIRSTHDR(&m);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = (socklen_t)CMSG_LEN(sizeof(int) * out_nfds);
+    memcpy(CMSG_DATA(c), out_fds, sizeof(int) * out_nfds);
+    ssize_t w;
+    do
+        w = sendmsg(fd, &m, 0);
+    while (w < 0 && errno == EINTR);
+    drop_out_fds();
+    if (w <= 0)
+        return NO;
+    return w == 4 || write_all(fd, (uint8_t *)&len + w, 4 - (size_t)w);
+}
+
+/* A message's length, and the descriptors that came with it. */
+static BOOL read_header(int fd, uint32_t *len, int *fds, int *nfds)
+{
+    *nfds = 0;
+    char control[CMSG_SPACE(sizeof(int) * F_XPC_MAX_FDS)];
+    struct iovec iov = {len, 4};
+    struct msghdr m = {0};
+    m.msg_iov = &iov;
+    m.msg_iovlen = 1;
+    m.msg_control = control;
+    m.msg_controllen = sizeof control;
+    ssize_t r;
+    do
+        r = recvmsg(fd, &m, 0);
+    while (r < 0 && errno == EINTR);
+    if (r <= 0)
+        return NO;
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+        if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS)
+            continue;
+        int n = (int)((c->cmsg_len - CMSG_LEN(0)) / sizeof(int));
+        int *got = (int *)CMSG_DATA(c);
+        for (int i = 0; i < n; i++) {
+            if (*nfds < F_XPC_MAX_FDS)
+                fds[(*nfds)++] = got[i];
+            else
+                close(got[i]);
+        }
+    }
+    return r == 4 || read_all(fd, (uint8_t *)len + r, 4 - (size_t)r);
+}
+
 /* Under the lock. */
 - (BOOL)_write:(NSDictionary *)message
 {
     NSData *data = nil;
+    NSString *why = nil;
     @try {
         data = [NSKeyedArchiver archivedDataWithRootObject:message requiringSecureCoding:NO error:NULL];
     } @catch (id e) {
         data = nil;
+        why = [e respondsToSelector:@selector(reason)] ? [e reason] : [e description];
     }
     if (!data) {
-        FVerboseOnce(@"an XPC message couldn't be archived");
+        FVerboseOnce([NSString stringWithFormat:@"an XPC message (%@ %@) couldn't be archived: %@",
+                                                [message objectForKey:@"k"], [message objectForKey:@"sel"], why]);
+        drop_out_fds();
         return NO;
     }
-    if (_fd < 0)
+    if (_fd < 0) {
+        drop_out_fds();
         return NO;
+    }
     uint32_t len = (uint32_t)[data length];
-    return write_all(_fd, &len, 4) && write_all(_fd, [data bytes], len);
+    return write_header(_fd, len) && write_all(_fd, [data bytes], len);
 }
 
 /* An argument as it goes across: @{n: nothing}, @{o: object}, @{b: number,
@@ -591,6 +671,14 @@ static BOOL read_all(int fd, void *p, size_t n)
                          forKey:ident];
             [replies addObject:ident];
             return @{@"b" : ident, @"s" : [NSString stringWithUTF8String:sig ? sig : "v8@?0"]};
+        }
+        if ([value isKindOfClass:[NSFileHandle class]]) {
+            int fd = [(NSFileHandle *)value fileDescriptor];
+            int copy = fd >= 0 && out_nfds < F_XPC_MAX_FDS ? fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
+            if (copy < 0)
+                return @{@"n" : @YES};
+            out_fds[out_nfds] = copy;
+            return @{@"h" : [NSNumber numberWithInt:out_nfds++]};
         }
         return @{@"o" : value};
     }
@@ -855,12 +943,28 @@ static void *reader(void *arg)
     int fd = _fd;
     for (;;) {
         uint32_t len = 0;
-        if (fd < 0 || !read_all(fd, &len, 4))
+        int fds[F_XPC_MAX_FDS], nfds = 0;
+        if (fd < 0 || !read_header(fd, &len, fds, &nfds)) {
+            for (int i = 0; i < nfds; i++)
+                close(fds[i]);
             break;
+        }
         void *buf = malloc(len ? len : 1);
         if (!buf || !read_all(fd, buf, len)) {
             free(buf);
+            for (int i = 0; i < nfds; i++)
+                close(fds[i]);
             break;
+        }
+        /* the descriptors become file handles in the arguments that name them */
+        NSMutableArray *handles = nil;
+        if (nfds) {
+            handles = [NSMutableArray array];
+            for (int i = 0; i < nfds; i++) {
+                NSFileHandle *h = [[NSFileHandle alloc] initWithFileDescriptor:fds[i] closeOnDealloc:YES];
+                [handles addObject:h];
+                [h release];
+            }
         }
         @autoreleasepool {
             NSData *data = [NSData dataWithBytesNoCopy:buf length:len freeWhenDone:YES];
@@ -872,6 +976,17 @@ static void *reader(void *arg)
             }
             if (![message isKindOfClass:[NSDictionary class]])
                 continue;
+            if (handles && [[message objectForKey:@"a"] isKindOfClass:[NSArray class]]) {
+                NSMutableArray *args = [NSMutableArray array];
+                for (id arg in [message objectForKey:@"a"]) {
+                    NSNumber *h = [arg isKindOfClass:[NSDictionary class]] ? [arg objectForKey:@"h"] : nil;
+                    NSUInteger at = h ? [h unsignedIntegerValue] : NSNotFound;
+                    [args addObject:at < [handles count] ? @{@"o" : [handles objectAtIndex:at]} : arg];
+                }
+                NSMutableDictionary *m = [[message mutableCopy] autorelease];
+                [m setObject:args forKey:@"a"];
+                message = m;
+            }
             NSString *kind = [message objectForKey:@"k"];
             if ([kind isEqualToString:@"done"]) {
                 pthread_mutex_lock(&_lock);

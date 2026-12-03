@@ -239,3 +239,26 @@ const struct ferry_symbol ferry_swift_symbols[] = {
     {"swift_coroFrameAlloc", mac_swift_coroFrameAlloc},
     {NULL, NULL},
 };
+
+/* Swift's own runtime, built here, answers an availability check with
+ * "no", as it does on any system that isn't Apple's. An app's #available
+ * asks it directly, by a bind into libswiftCore, and would then take the
+ * branch for an old macOS while the runtime, reading the same app's opaque
+ * types, takes the one for the macOS Ferry presents: UTM's scenes were made
+ * for macOS 12 and read as macOS 13's (freemac 1.309). So these are Ferry's
+ * whichever library a bind names. */
+void *ferry_swift_override(const char *name)
+{
+    static const char *const names[] = {
+        "_swift_stdlib_operatingSystemVersion",
+        "$ss042_stdlib_isOSVersionAtLeastOrVariantVersiondE0yBi1_Bw_BwBwBwBwBwtF",
+        "$ss26_stdlib_isOSVersionAtLeastyBi1_Bw_BwBwtF",
+        NULL,
+    };
+    for (const char *const *n = names; *n; n++)
+        if (!strcmp(*n, name))
+            for (const struct ferry_symbol *s = ferry_swift_symbols; s->name; s++)
+                if (!strcmp(s->name, name))
+                    return s->addr;
+    return NULL;
+}

@@ -42,6 +42,17 @@ int main(void)
         [sync shout:@"now" times:2 reply:^(NSString *s, NSInteger pid) { got = [s copy]; }];
         printf("synchronous: %s\n", got ? got.UTF8String : "(nothing yet)");
 
+        /* a pipe's end goes to the service, which writes into it */
+        NSPipe *pipe = [NSPipe pipe];
+        [proxy write:@"through the pipe" into:pipe.fileHandleForWriting reply:^(NSInteger n) {
+            printf("the service wrote %ld bytes\n", (long)n);
+            dispatch_semaphore_signal(done);
+        }];
+        dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC));
+        [pipe.fileHandleForWriting closeFile];
+        NSData *read = [pipe.fileHandleForReading readDataToEndOfFile];
+        printf("read from the pipe: %s\n", [[[NSString alloc] initWithData:read encoding:NSUTF8StringEncoding] UTF8String]);
+
         /* the service quits; the error handler hears, then the
          * interruption handler; the next message starts it again */
         [proxy quit];

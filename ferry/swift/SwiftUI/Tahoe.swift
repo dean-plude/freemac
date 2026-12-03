@@ -781,6 +781,43 @@ extension View {
         return confirmationDialog(LocalizedStringKey(title.string), isPresented: isPresented,
                                   titleVisibility: titleVisibility, actions: { a }, message: { m })
     }
+    public func confirmationDialog<A: View, M: View, T>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>,
+                                                        titleVisibility: Visibility = .automatic, presenting data: T?,
+                                                        @ViewBuilder actions: (T) -> A,
+                                                        @ViewBuilder message: (T) -> M) -> some View {
+        let a = data.map { AnyView(actions($0)) } ?? AnyView(EmptyView())
+        let m = data.map { AnyView(message($0)) } ?? AnyView(EmptyView())
+        return confirmationDialog(titleKey, isPresented: isPresented,
+                                  titleVisibility: titleVisibility, actions: { a }, message: { m })
+    }
+
+    /// An alert for a value that is there: it shows while the item is set,
+    /// and clears it when dismissed (UTM).
+    public func alert<Item: Identifiable>(item: Binding<Item?>, content: (Item) -> Alert) -> some View {
+        let shown = Binding<Bool>(get: { item.wrappedValue != nil },
+                                  set: { if !$0 { item.wrappedValue = nil } })
+        let a = item.wrappedValue.map(content)
+        return _alertNode(isPresented: shown, key: -14) { _ in
+            guard let a else { return ("", "", []) }
+            return (a.title.string, a.message?.string ?? "",
+                    a.buttons.map { b in (b.label.string, { b.action?() }) })
+        }
+    }
+
+    /// A popover for a value; taken, not shown yet, like Ferry's other popovers.
+    public func popover<Item: Identifiable, Content: View>(item: Binding<Item?>,
+                                                           attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+                                                           arrowEdge: Edge = .top,
+                                                           @ViewBuilder content: @escaping (Item) -> Content) -> some View {
+        _wrap { n, _ in n }
+    }
+
+    /// Actions a row shows when swiped; a Mac list shows them on a trackpad
+    /// swipe, which Ferry's lists don't take yet.
+    public func swipeActions<T: View>(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true,
+                                      @ViewBuilder content: () -> T) -> some View {
+        _wrap { n, _ in n }
+    }
 }
 
 extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
@@ -815,6 +852,7 @@ extension NSWindow {
         view.core.environment.dismiss = DismissAction(close: { [weak sheet] in
             if let sheet { sheet.sheetParent?.endSheet(sheet) }
         })
+        view.core.environment._inSheet = true
         beginSheet(sheet) { _ in completionHandler?() }
         return HostingSheetRepresentation(_sheet: sheet)
     }

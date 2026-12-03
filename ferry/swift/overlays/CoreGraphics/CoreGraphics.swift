@@ -81,6 +81,30 @@ extension CGRect {
         return out.size.width < 0 || out.size.height < 0 ? .null : out
     }
 
+    /// The smallest rectangle on whole numbers that holds this one (freemac 1.309).
+    public var integral: CGRect {
+        if isNull || isInfinite { return self }
+        let r = standardized
+        let x0 = r.origin.x.rounded(.down), y0 = r.origin.y.rounded(.down)
+        return CGRect(x: x0, y: y0, width: (r.origin.x + r.size.width).rounded(.up) - x0,
+                      height: (r.origin.y + r.size.height).rounded(.up) - y0)
+    }
+    public static var infinite: CGRect {
+        CGRect(x: -CGFloat.greatestFiniteMagnitude / 2, y: -CGFloat.greatestFiniteMagnitude / 2,
+               width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+    }
+    public var isInfinite: Bool { self == .infinite }
+    public func insetBy(_ insets: (dx: CGFloat, dy: CGFloat)) -> CGRect { insetBy(dx: insets.dx, dy: insets.dy) }
+    public func contains(_ r: CGRect) -> Bool {
+        !isNull && !r.isNull && r.minX >= minX && r.minY >= minY && r.maxX <= maxX && r.maxY <= maxY
+    }
+    /// The slice at the given distance from an edge, and what is left.
+    public func divided(atDistance distance: CGFloat, from edge: CGRectEdge) -> (slice: CGRect, remainder: CGRect) {
+        var slice = CGRect.zero, remainder = CGRect.zero
+        CGRectDivide(self, &slice, &remainder, distance, edge)
+        return (slice, remainder)
+    }
+
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> CGRect {
         CGRect(x: origin.x + dx, y: origin.y + dy, width: size.width, height: size.height)
     }

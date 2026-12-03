@@ -57,4 +57,52 @@ enum {
 - (void)resumeExecutionWithResult:(id)result;
 @end
 
+
+/* The Standard Suite's commands (freemac 1.309) */
+@class NSScriptObjectSpecifier, NSScriptClassDescription;
+@interface NSCloneCommand : NSScriptCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef;
+@property (readonly, retain) NSScriptObjectSpecifier *keySpecifier;
+@end
+@interface NSCloseCommand : NSScriptCommand
+@property (readonly) NSInteger saveOptions;
+@end
+@interface NSCountCommand : NSScriptCommand
+@end
+@interface NSCreateCommand : NSScriptCommand
+@property (readonly, retain) NSScriptClassDescription *createClassDescription;
+@property (readonly, copy) NSDictionary<NSString *, id> *resolvedKeyDictionary;
+@end
+@interface NSDeleteCommand : NSScriptCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef;
+@property (readonly, retain) NSScriptObjectSpecifier *keySpecifier;
+@end
+@interface NSExistsCommand : NSScriptCommand
+@end
+@interface NSGetCommand : NSScriptCommand
+@end
+@interface NSMoveCommand : NSScriptCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef;
+@property (readonly, retain) NSScriptObjectSpecifier *keySpecifier;
+@end
+@interface NSQuitCommand : NSScriptCommand
+@property (readonly) NSInteger saveOptions;
+@end
+@interface NSSetCommand : NSScriptCommand
+- (void)setReceiversSpecifier:(NSScriptObjectSpecifier *)receiversRef;
+@property (readonly, retain) NSScriptObjectSpecifier *keySpecifier;
+@end
+
+/* NSScriptKeyValueCoding (freemac 1.309) */
+@interface NSObject (NSScriptKeyValueCoding)
+- (id)valueAtIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key;
+- (id)valueWithName:(NSString *)name inPropertyWithKey:(NSString *)key;
+- (id)valueWithUniqueID:(id)uniqueID inPropertyWithKey:(NSString *)key;
+- (void)insertValue:(id)value atIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key;
+- (void)removeValueAtIndex:(NSUInteger)index fromPropertyWithKey:(NSString *)key;
+- (void)replaceValueAtIndex:(NSUInteger)index inPropertyWithKey:(NSString *)key withValue:(id)value;
+- (void)insertValue:(id)value inPropertyWithKey:(NSString *)key;
+- (id)coerceValue:(id)value forKey:(NSString *)key;
+@end
+
 #endif
