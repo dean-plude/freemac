@@ -335,6 +335,10 @@ CFBundleRef CFBundleCreate(CFAllocatorRef alloc, CFURLRef url)
 {
     return (CFBundleRef)[[NSBundle alloc] initWithURL:OBJ(url)];
 }
+/* A private call apps make after an app on disk changed, so the next
+ * read of its Info.plist is fresh.  Ferry reads a bundle's details when
+ * the bundle object is made, so there is nothing kept to throw away. */
+void _CFBundleFlushBundleCaches(CFBundleRef bundle) { (void)bundle; }
 CFBundleRef CFBundleGetBundleWithIdentifier(CFStringRef identifier)
 {
     return (CFBundleRef)[NSBundle bundleWithIdentifier:OBJ(identifier)];

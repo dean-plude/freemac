@@ -847,10 +847,24 @@ public struct TextField<Label: View>: View, _PrimitiveView {
         self.text = text
         self.secure = secure
     }
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.textField(placeholder, text, secure: secure)) }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        // a style of the app's own makes the field's body (freemac 1.304)
+        if Label.self != _TextFieldStyleLabel.self, let custom = cx.environment[_CustomTextFieldStyleKey.self] {
+            return cx.child("style").resolve(custom(TextField<_TextFieldStyleLabel>(placeholder, text: text, secure: secure)))
+        }
+        return RNode(.textField(placeholder, text, secure: secure))
+    }
 }
 
 extension TextField where Label == Text {
+    /// A field for a value of any kind, typed and shown through a format
+    /// (freemac 1.304); what doesn't parse leaves the value as it was.
+    public init<F: ParseableFormatStyle>(_ titleKey: LocalizedStringKey, value: Binding<F.FormatInput>, format: F,
+                                         prompt: Text? = nil) where F.FormatOutput == String {
+        let text = Binding<String>(get: { format.format(value.wrappedValue) },
+                                   set: { if let v = try? format.parseStrategy.parse($0) { value.wrappedValue = v } })
+        self.init(titleKey.resolved(table: nil, bundle: Bundle.main), text: text, secure: false)
+    }
     public init(_ placeholder: String, text: Binding<String>) {
         self.init(placeholder, text: text, secure: false)
     }
@@ -897,6 +911,18 @@ extension Slider where Label == EmptyView, ValueLabel == EmptyView {
     }
 }
 
+extension Slider where Label == EmptyView, ValueLabel == EmptyView {
+    /// A slider whose value moves in steps (freemac 1.304).
+    public init<V: BinaryFloatingPoint>(value: Binding<V>, in range: ClosedRange<V>, step: V.Stride = 1,
+                                        onEditingChanged: @escaping (Bool) -> Void = { _ in }) where V.Stride: BinaryFloatingPoint {
+        let stepped = Binding<V>(get: { value.wrappedValue }, set: { v in
+            let s = V(step)
+            value.wrappedValue = s > 0 ? min(range.upperBound, range.lowerBound + ((v - range.lowerBound) / s).rounded() * s) : v
+        })
+        self.init(_value: stepped, in: range, onEditingChanged: onEditingChanged)
+    }
+}
+
 extension Slider where ValueLabel == EmptyView {
     public init<V: BinaryFloatingPoint>(value: Binding<V>, in range: ClosedRange<V> = 0...1,
                                         onEditingChanged: @escaping (Bool) -> Void = { _ in },
@@ -932,6 +958,13 @@ extension Stepper {
     public init<V: Strideable>(value: Binding<V>, in range: ClosedRange<V>, step: V.Stride = 1,
                                onEditingChanged: @escaping (Bool) -> Void = { _ in }, @ViewBuilder label: () -> Label) {
         self.init(value: value, in: range, step: step, label: label)
+    }
+    public init(onIncrement: (() -> Void)?, onDecrement: (() -> Void)?,
+                onEditingChanged: @escaping (Bool) -> Void = { _ in }, @ViewBuilder label: () -> Label) {
+        title = ""
+        self.label = label()
+        up = onIncrement ?? {}
+        down = onDecrement ?? {}
     }
     public init(@ViewBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?) {
         title = ""
@@ -1049,38 +1082,52 @@ extension Picker where Label == Text {
 public struct ProgressView<Label: View, CurrentValueLabel: View>: View, _PrimitiveView {
     public typealias Body = Never
     let value: Double?
+    var _label: AnyView? = nil
+    var _currentValueLabel: AnyView? = nil
     init(_value value: Double?) { self.value = value }
+    init(_value value: Double?, label: Label?, current: CurrentValueLabel? = nil) {
+        self.value = value
+        _label = label.map { AnyView($0) }
+        _currentValueLabel = current.map { AnyView($0) }
+    }
     func _resolve(_ cx: ResolveContext) -> RNode {
+        // a style of the app's own draws it from its configuration (freemac 1.304)
+        if let custom = cx.environment[_CustomProgressViewStyleKey.self] {
+            let config = ProgressViewStyleConfiguration(fractionCompleted: value,
+                                                        label: _label.map { .init(view: $0) },
+                                                        currentValueLabel: _currentValueLabel.map { .init(view: $0) })
+            return cx.child("style").resolve(custom(config))
+        }
         let n = RNode(.progress(value))
         if cx.environment[_ProgressViewStyleKey.self] == "circular" { n.controlSize = .small }
         return n
     }
     public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label,
                                         @ViewBuilder currentValueLabel: () -> CurrentValueLabel) {
-        self.init(_value: value.map { Double($0) / Double(total) })
+        self.init(_value: value.map { Double($0) / Double(total) }, label: label(), current: currentValueLabel())
     }
     public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0) where Label == EmptyView, CurrentValueLabel == EmptyView {
         self.init(_value: value.map { Double($0) / Double(total) })
     }
     public init<V: BinaryFloatingPoint>(value: V?, total: V = 1.0, @ViewBuilder label: () -> Label) where CurrentValueLabel == EmptyView {
-        self.init(_value: value.map { Double($0) / Double(total) })
+        self.init(_value: value.map { Double($0) / Double(total) }, label: label())
     }
     public init<S: StringProtocol, V: BinaryFloatingPoint>(_ title: S, value: V?, total: V = 1.0)
         where Label == Text, CurrentValueLabel == EmptyView {
-        self.init(_value: value.map { Double($0) / Double(total) })
+        self.init(_value: value.map { Double($0) / Double(total) }, label: Text(title))
     }
     public init<V: BinaryFloatingPoint>(_ titleKey: LocalizedStringKey, value: V?, total: V = 1.0)
         where Label == Text, CurrentValueLabel == EmptyView {
-        self.init(_value: value.map { Double($0) / Double(total) })
+        self.init(_value: value.map { Double($0) / Double(total) }, label: Text(titleKey))
     }
 }
 
 extension ProgressView where CurrentValueLabel == EmptyView {
     public init() where Label == EmptyView { self.init(_value: nil) }
-    public init(@ViewBuilder label: () -> Label) { self.init(_value: nil) }
-    public init(_ titleKey: LocalizedStringKey) where Label == Text { self.init(_value: nil) }
+    public init(@ViewBuilder label: () -> Label) { self.init(_value: nil, label: label()) }
+    public init(_ titleKey: LocalizedStringKey) where Label == Text { self.init(_value: nil, label: Text(titleKey)) }
     @_disfavoredOverload
-    public init<S: StringProtocol>(_ title: S) where Label == Text { self.init(_value: nil) }
+    public init<S: StringProtocol>(_ title: S) where Label == Text { self.init(_value: nil, label: Text(title)) }
 }
 
 /// Room that grows along its stack.

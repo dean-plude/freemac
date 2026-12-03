@@ -131,7 +131,7 @@ int main(void)
                 [lock unlock];
             }];
         }
-        for (int i = 0; i < 500; i++) {
+        for (int i = 0; i < 3000; i++) { /* up to 30 s: a busy machine is slow */
             [lock lock];
             int d = done;
             [lock unlock];

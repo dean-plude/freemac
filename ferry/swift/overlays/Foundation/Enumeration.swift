@@ -12,7 +12,22 @@ public struct NSFastEnumerationIterator: IteratorProtocol {
 
     internal let enumerable: NSFastEnumeration
     internal var state = NSFastEnumerationState()
-    internal var buffer: [AnyObject?] = Array(repeating: nil, count: 16)
+    /// Where an enumerator that hands out objects one batch at a time (an
+    /// NSEnumerator, NSDirectoryEnumerator...) writes them. It writes without
+    /// retaining, so this is plain memory that is never released item by
+    /// item; a Swift array here released each object once too often when
+    /// it went away (freemac 1.304, Pearcleaner's app scan).
+    internal final class _Buffer {
+        let base: UnsafeMutableRawPointer
+        let count = 16
+        init() {
+            base = UnsafeMutableRawPointer.allocate(byteCount: 16 * MemoryLayout<Int>.stride,
+                                                    alignment: MemoryLayout<Int>.alignment)
+            base.initializeMemory(as: Int.self, repeating: 0, count: 16)
+        }
+        deinit { base.deallocate() }
+    }
+    internal let buffer = _Buffer()
     internal var batch: [Any] = []
     internal var index = 0
     internal var done = false
@@ -25,10 +40,10 @@ public struct NSFastEnumerationIterator: IteratorProtocol {
             return batch[index - 1]
         }
         if done { return nil }
-        let n = buffer.withUnsafeMutableBufferPointer { b in
-            enumerable.countByEnumerating(with: &state, objects: AutoreleasingUnsafeMutablePointer(b.baseAddress!),
-                                          count: b.count)
-        }
+        let n = enumerable.countByEnumerating(
+            with: &state,
+            objects: AutoreleasingUnsafeMutablePointer(buffer.base.assumingMemoryBound(to: Optional<AnyObject>.self)),
+            count: buffer.count)
         if n == 0 {
             done = true
             return nil

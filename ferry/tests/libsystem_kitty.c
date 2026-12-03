@@ -6,11 +6,14 @@
  * a Mac's layout; faccessat and fchmodat with a Mac's AT_ numbers; an XPC
  * date; /usr/bin/login started as a terminal starts a shell; and a Mac
  * app's hex-named terminfo folders made readable to this system's
- * programs. */
+ * programs. And the Mac's per-user folder names that getconf answers on a
+ * Mac, asked through a shell or of getconf itself (Pearcleaner, freemac
+ * 1.304). */
 #include <errno.h>
 #include <fcntl.h>
 #include <pwd.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -166,5 +169,61 @@ int main(int argc, char **argv, char **envp, char **apple)
     rmdir(sub);
     rmdir(ti);
     unlink(out);
+
+    /* getconf's Mac-only names: through a shell started with posix_spawn,
+     * then getconf run directly; other names still go to the real one */
+    char cache[512], gwant[600];
+    snprintf(cache, sizeof cache, "%s/cachetest", getenv("HOME"));
+    mkdir(cache, 0755);
+    setenv("XDG_CACHE_HOME", cache, 1);
+    int pp[2];
+    pipe(pp);
+    posix_spawn_file_actions_t gfa;
+    posix_spawn_file_actions_init(&gfa);
+    posix_spawn_file_actions_adddup2(&gfa, pp[1], 1);
+    posix_spawn_file_actions_addclose(&gfa, pp[0]);
+    char *gav[] = {"/bin/bash", "-c", "echo $(getconf DARWIN_USER_CACHE_DIR)", NULL};
+    extern char **environ;
+    pid_t gp;
+    int gr = posix_spawn(&gp, "/bin/bash", &gfa, NULL, gav, environ);
+    close(pp[1]);
+    char gbuf[600] = {0};
+    size_t gn = 0;
+    ssize_t k;
+    while (gn < sizeof gbuf - 1 && (k = read(pp[0], gbuf + gn, sizeof gbuf - 1 - gn)) > 0)
+        gn += (size_t)k;
+    close(pp[0]);
+    if (gr == 0)
+        waitpid(gp, &status, 0);
+    gbuf[strcspn(gbuf, "\n")] = 0;
+    snprintf(gwant, sizeof gwant, "%s/", cache);
+    printf("cache folder through a shell: %s\n", !strcmp(gbuf, gwant) ? "yes" : gbuf);
+    snprintf(cmd, sizeof cmd, "%s/tmpname", getenv("HOME"));
+    fflush(stdout);
+    pid = fork();
+    if (pid == 0) {
+        int fd = open(cmd, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        dup2(fd, 1);
+        setenv("TMPDIR", "/tmp/macname", 1);
+        char *av[] = {"getconf", "DARWIN_USER_TEMP_DIR", NULL};
+        execv("/usr/bin/getconf", av);
+        _exit(99);
+    }
+    waitpid(pid, &status, 0);
+    line_of(cmd, line, sizeof line);
+    printf("temporary folder from getconf itself: %s\n", !strcmp(line, "/tmp/macname/") ? "yes" : line);
+    fflush(stdout);
+    pid = fork();
+    if (pid == 0) {
+        int fd = open(cmd, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        dup2(fd, 1);
+        char *av[] = {"sh", "-c", "getconf DARWIN_USER_TEMP_DIR >/dev/null; getconf PAGESIZE", NULL};
+        execv("/bin/sh", av);
+        _exit(99);
+    }
+    waitpid(pid, &status, 0);
+    line_of(cmd, line, sizeof line);
+    printf("other names from the real getconf: %s\n", atoi(line) >= 4096 ? "yes" : line);
+    unlink(cmd);
     return 0;
 }

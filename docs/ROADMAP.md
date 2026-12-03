@@ -1183,6 +1183,33 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.304 "Second look" (done)
+
+A second look at everything merged since 1.299 found faults the earlier fixes left, and a few things the notes for 1.300 to 1.303 said that didn't fully hold. This release fixes them, and Pearcleaner, a Swift app for removing apps and what they leave behind, runs through Ferry.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Recovery offers Undo Last Update when the power went off partway through an update, as 1.303 said it would | Recovery | done |
+| 2 | Undo Last Update always drops an update that was waiting to install, so it isn't put straight back | Image (freemac-update-helper) | done |
+| 3 | Notes for 1.300 and 1.301 now say that computers on 1.134 to 1.299 need a one-time step in Terminal, `sudo chmod 755 /usr/libexec/freemac-update-helper`, before Software Update works | docs | done |
+| 4 | Dates in Get Info, Software Update, Battery, Chime and Slipway follow the region, as 1.302 said | shell | done |
+| 5 | Sizes read the same everywhere, "1 byte" and "1.0 TB" included, from one way of counting | shell | done |
+| 6 | Recovery's Restore writes only inside the home folder and carries on past a file it can't replace | Recovery (recovery_store.py) | done |
+| 7 | Drawer refuses copying a folder into itself through a symlink | Drawer | done |
+| 8 | Calendar and Crew keep text with a lone carriage return whole, and a moved date of a repeating event alerts at its new time only | calendar_store.py, contacts_store.py | done |
+| 9 | Jot leaves a note named with a year alone, keeps both notes when a rename clashes, and Quick Note follows a renamed note | Jot | done |
+| 10 | Seek's calculator gives up on a too-long chain of operators instead of stopping | Seek | done |
+| 11 | One settings file path, under XDG_CONFIG_HOME when it is set | shell | done |
+| 12 | Ferry: an app's crash notice names why it stopped; NWListener takes over only a stale socket, never a file | Ferry | done |
+| 13 | Pearcleaner runs through Ferry: it lists the apps in Applications with their icons and sizes and shows the disk's space | Ferry | done |
+| 14 | Ferry for Pearcleaner: SwiftUI custom progress, text field and group box styles, toolbars an app can customize, date pickers, steppers, sliders with steps, and more | Ferry (SwiftUI) | done |
+| 15 | Ferry: for-in over a folder enumerator no longer frees each file's link once too often (it crashed apps that scan folders) | Ferry (Foundation overlay) | done |
+| 16 | Ferry: getconf answers the Mac's per-user cache and temporary folder names when an app asks through a shell | Ferry (libc_apps.c) | done |
+| 17 | Ferry: volume details (ejectable, removable, name), Spotlight item details for apps, and the App Store receipt path an app checks | Ferry (Foundation) | done |
+| 18 | Tests for each of these | Tests | done |
+
+Not yet: Pearcleaner's privileged helper, which removes files outside your home folder, isn't available through Ferry, and choosing an app to see what it left behind hasn't been tried yet.
+
 ## 1.303 "Safe return" (done)
 
 Fixes for things that could delete calendar events, lose files when restoring or saving, or share private files.

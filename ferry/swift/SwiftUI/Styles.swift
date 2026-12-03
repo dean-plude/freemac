@@ -247,11 +247,62 @@ extension ControlGroupStyle where Self == NavigationControlGroupStyle {
 
 // ---- progress views, menus and forms: taken, and drawn Ferry's way
 
-public protocol ProgressViewStyle {}
+/// A style that draws a progress view from how far it has got (a style
+/// of the app's own from freemac 1.304, as Pearcleaner's).
+public protocol ProgressViewStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = ProgressViewStyleConfiguration
+}
+
+/// What a progress view style is given.
+public struct ProgressViewStyleConfiguration {
+    public struct Label: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public struct CurrentValueLabel: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    /// How far it has got, from 0 to 1; nil while it can't tell.
+    public let fractionCompleted: Double?
+    public var label: Label?
+    public var currentValueLabel: CurrentValueLabel?
+}
+
 struct _ProgressViewStyleKey: EnvironmentKey { static let defaultValue = "" }
-public struct DefaultProgressViewStyle: ProgressViewStyle { public init() {} }
-public struct LinearProgressViewStyle: ProgressViewStyle { public init() {} }
-public struct CircularProgressViewStyle: ProgressViewStyle { public init() {} }
+struct _CustomProgressViewStyleKey: EnvironmentKey {
+    static var defaultValue: ((ProgressViewStyleConfiguration) -> AnyView)? { nil }
+}
+protocol _BuiltinProgressViewStyle {}
+
+/// A built-in style's body: the progress view as Ferry draws it.
+public struct _BuiltinProgressBody: View, _PrimitiveView {
+    public typealias Body = Never
+    let configuration: ProgressViewStyleConfiguration
+    let style: String
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        let n = RNode(.progress(configuration.fractionCompleted))
+        if style == "circular" { n.controlSize = .small }
+        return n
+    }
+}
+
+public struct DefaultProgressViewStyle: ProgressViewStyle, _BuiltinProgressViewStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { _BuiltinProgressBody(configuration: configuration, style: "") }
+}
+public struct LinearProgressViewStyle: ProgressViewStyle, _BuiltinProgressViewStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { _BuiltinProgressBody(configuration: configuration, style: "") }
+}
+public struct CircularProgressViewStyle: ProgressViewStyle, _BuiltinProgressViewStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { _BuiltinProgressBody(configuration: configuration, style: "circular") }
+}
 extension ProgressViewStyle where Self == DefaultProgressViewStyle {
     @_alwaysEmitIntoClient public static var automatic: DefaultProgressViewStyle { DefaultProgressViewStyle() }
 }
@@ -266,6 +317,8 @@ public protocol MenuStyle {}
 public struct DefaultMenuStyle: MenuStyle { public init() {} }
 public struct ButtonMenuStyle: MenuStyle { public init() {} }
 public struct BorderlessButtonMenuStyle: MenuStyle { public init() {} }
+/// A menu drawn as a bordered button (freemac 1.304).
+public struct BorderedButtonMenuStyle: MenuStyle { public init() {} }
 extension MenuStyle where Self == DefaultMenuStyle {
     @_alwaysEmitIntoClient public static var automatic: DefaultMenuStyle { DefaultMenuStyle() }
 }
@@ -316,7 +369,26 @@ extension View {
         }
     }
     public func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View {
-        _environment { $0[_ProgressViewStyleKey.self] = style is CircularProgressViewStyle ? "circular" : "" }
+        _environment {
+            $0[_ProgressViewStyleKey.self] = style is CircularProgressViewStyle ? "circular" : ""
+            if style is _BuiltinProgressViewStyle { $0[_CustomProgressViewStyleKey.self] = nil }
+            else {
+                $0[_CustomProgressViewStyleKey.self] = {
+                    AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomProgressViewStyleKey.self] = nil })
+                }
+            }
+        }
+    }
+    /// A style of the app's own draws its group boxes (freemac 1.304).
+    public func groupBoxStyle<S: GroupBoxStyle>(_ style: S) -> some View {
+        _environment {
+            if style is DefaultGroupBoxStyle { $0[_CustomGroupBoxStyleKey.self] = nil }
+            else {
+                $0[_CustomGroupBoxStyleKey.self] = {
+                    AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomGroupBoxStyleKey.self] = nil })
+                }
+            }
+        }
     }
     /// The borderless button style draws a menu as its title alone (freemac 1.286).
     public func menuStyle<S: MenuStyle>(_ style: S) -> some View {

@@ -2143,6 +2143,7 @@ enum {
 @property (readonly, copy) NSString *executablePath;
 @property (readonly, copy) NSArray<NSNumber *> *executableArchitectures;
 @property (readonly, copy) NSURL *bundleURL;
+@property (readonly, copy) NSURL *appStoreReceiptURL;
 @property (readonly, copy) NSURL *resourceURL;
 @property (readonly, copy) NSString *bundleIdentifier;
 @property (readonly, copy) NSDictionary<NSString *, id> *infoDictionary;
@@ -2505,7 +2506,8 @@ FOUNDATION_EXPORT NSURLResourceKey const NSURLVolumeTotalCapacityKey, NSURLVolum
 /* the volume a file is on: its mount point, name (the system disk is
  * "Macintosh HD"), whether it is read-only, tells case apart, or comes out */
 FOUNDATION_EXPORT NSURLResourceKey const NSURLVolumeURLKey, NSURLVolumeNameKey, NSURLVolumeLocalizedNameKey,
-    NSURLVolumeIsReadOnlyKey, NSURLVolumeSupportsCaseSensitiveNamesKey, NSURLVolumeIsRemovableKey;
+    NSURLVolumeIsReadOnlyKey, NSURLVolumeSupportsCaseSensitiveNamesKey, NSURLVolumeIsRemovableKey,
+    NSURLVolumeIsEjectableKey;
 FOUNDATION_EXPORT NSString *const NSURLFileResourceTypeNamedPipe, *const NSURLFileResourceTypeCharacterSpecial,
     *const NSURLFileResourceTypeDirectory, *const NSURLFileResourceTypeBlockSpecial,
     *const NSURLFileResourceTypeRegular, *const NSURLFileResourceTypeSymbolicLink,

@@ -83,6 +83,7 @@ NSString *const NSURLVolumeNameKey = @"NSURLVolumeNameKey";
 NSString *const NSURLVolumeLocalizedNameKey = @"NSURLVolumeLocalizedNameKey";
 NSString *const NSURLVolumeIsReadOnlyKey = @"NSURLVolumeIsReadOnlyKey";
 NSString *const NSURLVolumeIsRemovableKey = @"NSURLVolumeIsRemovableKey";
+NSString *const NSURLVolumeIsEjectableKey = @"NSURLVolumeIsEjectableKey";
 NSString *const NSURLFileResourceTypeKey = @"NSURLFileResourceTypeKey";
 NSString *const NSURLFileResourceTypeNamedPipe = @"NSURLFileResourceTypeNamedPipe";
 NSString *const NSURLFileResourceTypeCharacterSpecial = @"NSURLFileResourceTypeCharacterSpecial";
@@ -646,7 +647,7 @@ NSDictionary *FFileAttributes(NSString *path, NSError **error)
         v = BOOLV(IS(NSURLIsSystemImmutableKey) && (st.st_flags & 0x00020000 /* SF_IMMUTABLE */));
     else if (IS(NSURLVolumeURLKey) || IS(NSURLVolumeNameKey) || IS(NSURLVolumeLocalizedNameKey) ||
              IS(NSURLVolumeIsReadOnlyKey) || IS(NSURLVolumeSupportsCaseSensitiveNamesKey) ||
-             IS(NSURLVolumeIsRemovableKey)) {
+             IS(NSURLVolumeIsRemovableKey) || IS(NSURLVolumeIsEjectableKey)) {
         BOOL known;
         v = FVolumeResourceValue(path, key, &known);
     }

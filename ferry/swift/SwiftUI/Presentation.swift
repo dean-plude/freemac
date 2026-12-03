@@ -206,6 +206,12 @@ extension View {
     public func toolbar<Content: ToolbarContent>(@ToolbarContentBuilder content: () -> Content) -> some View {
         _wrap { n, _ in n }
     }
+    public func toolbar<Content: CustomizableToolbarContent>(id: String,
+                                                              @ToolbarContentBuilder content: () -> Content) -> some View {
+        _wrap { n, _ in n }
+    }
+    /// Whether a bar shows its background; Ferry's windows draw their own.
+    public func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { _wrap { n, _ in n } }
 
     /// A search field over the view, typing into text.
     public func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic,
@@ -293,7 +299,26 @@ public struct SearchFieldPlacement: Sendable {
 public protocol ToolbarContent {
     associatedtype Body: ToolbarContent
     @ToolbarContentBuilder var body: Body { get }
+    // How a Mac's SwiftUI builds toolbar items into its graph (freemac
+    // 1.304, Pearcleaner); Ferry never calls them, defaults below
+    static func _makeToolbar(content: _GraphValue<Self>, inputs: _ToolbarInputs) -> _ToolbarOutputs
+    static func _makeContent(content: _GraphValue<Self>, inputs: _GraphInputs, resolved: inout _ToolbarItemList)
 }
+
+public struct _ToolbarInputs { init() {} }
+public struct _ToolbarOutputs { init() {} }
+public struct _ToolbarItemList { init() {} }
+
+extension ToolbarContent {
+    public static func _makeToolbar(content: _GraphValue<Self>, inputs: _ToolbarInputs) -> _ToolbarOutputs { _ToolbarOutputs() }
+    public static func _makeContent(content: _GraphValue<Self>, inputs: _GraphInputs, resolved: inout _ToolbarItemList) {}
+}
+
+/// Toolbar items the person can add, take away and move (freemac 1.304);
+/// Ferry shows them all where the app puts them.
+public protocol CustomizableToolbarContent: ToolbarContent where Body: CustomizableToolbarContent {}
+
+extension Never: CustomizableToolbarContent {}
 
 extension ToolbarContent where Body == Never {
     public var body: Never { fatalError("\(Self.self) is a toolbar item Ferry places itself") }
@@ -332,11 +357,59 @@ extension ToolbarItem where ID == () {
     }
 }
 
+extension ToolbarItem where ID == String {
+    /// An item with an id, which a Mac keeps the person's toolbar
+    /// choices by (freemac 1.304).
+    public init(id: String, placement: ToolbarItemPlacement = .automatic, showsByDefault: Bool = true,
+                @ViewBuilder content: () -> Content) {
+        self.placement = placement
+        self.content = content()
+    }
+}
+
+extension ToolbarItem: CustomizableToolbarContent where ID == String {}
+
+/// Several views put in a toolbar together.
+public struct ToolbarItemGroup<Content: View>: ToolbarContent {
+    public typealias Body = Never
+    let placement: ToolbarItemPlacement
+    let content: Content
+    public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
+        self.placement = placement
+        self.content = content()
+    }
+}
+
+/// A bar a toolbar modifier can apply to.
+public struct ToolbarPlacement {
+    let _raw: Int
+    public static var automatic: ToolbarPlacement { .init(_raw: 0) }
+    public static var windowToolbar: ToolbarPlacement { .init(_raw: 1) }
+}
+
+extension _ConditionalContent: ToolbarContent where TrueContent: ToolbarContent, FalseContent: ToolbarContent {
+    public typealias Body = Never
+}
+
+extension _ConditionalContent: CustomizableToolbarContent
+    where TrueContent: CustomizableToolbarContent, FalseContent: CustomizableToolbarContent {}
+
+/// Toolbar items behind an availability check.
+public struct LimitedAvailabilityToolbarContent: ToolbarContent {
+    public typealias Body = Never
+    let _content: Any
+    public init<Content: ToolbarContent>(erasing content: Content) { _content = content }
+}
+
 /// Several toolbar items.
 public struct TupleToolbarContent<T>: ToolbarContent {
     public typealias Body = Never
     let value: T
+    public init(_ value: T) { self.value = value }
+    init(value: T) { self.value = value }
 }
+
+extension TupleToolbarContent: CustomizableToolbarContent {}
 
 /// Builds a toolbar's items from the lines of a closure.
 @resultBuilder public struct ToolbarContentBuilder {
@@ -348,4 +421,16 @@ public struct TupleToolbarContent<T>: ToolbarContent {
         TupleToolbarContent(value: (c0, c1, c2))
     }
     public static func buildIf<Content: ToolbarContent>(_ content: Content?) -> Content? { content }
+    public static func buildBlock<Content: CustomizableToolbarContent>(_ content: Content) -> some CustomizableToolbarContent { content }
+    public static func buildBlock<C0: CustomizableToolbarContent, C1: CustomizableToolbarContent>(_ c0: C0, _ c1: C1)
+        -> some CustomizableToolbarContent { TupleToolbarContent(value: (c0, c1)) }
+    public static func buildEither<T: ToolbarContent, F: ToolbarContent>(first: T) -> _ConditionalContent<T, F> {
+        _ConditionalContent(_storage: .trueContent(first))
+    }
+    public static func buildEither<T: ToolbarContent, F: ToolbarContent>(second: F) -> _ConditionalContent<T, F> {
+        _ConditionalContent(_storage: .falseContent(second))
+    }
+    public static func buildLimitedAvailability<Content: ToolbarContent>(_ content: Content) -> LimitedAvailabilityToolbarContent {
+        LimitedAvailabilityToolbarContent(erasing: content)
+    }
 }
