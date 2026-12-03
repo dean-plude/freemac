@@ -87,8 +87,10 @@ def _unescape(text):
 
 
 def _escape(text):
+    # A lone CR is a line break too, here as when the file is read back,
+    # where it would cut the value short (freemac 1.304).
     return (text.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
-            .replace("\r\n", "\\n").replace("\n", "\\n"))
+            .replace("\r\n", "\\n").replace("\r", "\\n").replace("\n", "\\n"))
 
 
 def _when(value, params):
