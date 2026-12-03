@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.314 "More PCs" (done)
+
+Every release now starts on more kinds of PC before it's published, and is installed the way a person installs it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An older PC: a processor from before AVX (Nehalem, as in first-generation Core i3 laptops), 4 GB of memory and plain VGA graphics with no 3D; the live desktop must start and a crash must be reported | smoke-test.py (--cpu, --memory, --vga), release workflow | done |
+| 2 | A newer PC: the Q35 chipset (PCI Express, AHCI), UEFI, 4 cores, 8 GB and QXL graphics | smoke-test.py (--q35, --cpus), release workflow | done |
+| 3 | The whole install with Secure Boot on: the ISO beside an empty disk, the installer's backend run with a request as Keel sends it, then the installed computer started from the disk alone; its desktop must run and it must say Secure Boot is on. Shown but not yet holding a release back until it has passed once | install-test.py, release workflow | done |
+
 ## 1.313 "Second chance" (done)
 
 When an app quits unexpectedly, freemac says so, as a Mac does, keeps a report of what happened and offers to open the app again.

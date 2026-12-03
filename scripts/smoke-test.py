@@ -13,6 +13,13 @@ checks systemd-coredump, the journal entry the person can read, and
 freemac-agents' watch, together (freemac 1.313).
 
     scripts/smoke-test.py ISO [--uefi | --secure-boot] [--timeout SECONDS]
+                          [--memory MB] [--cpus N] [--cpu MODEL] [--vga TYPE] [--q35]
+
+The other options make other kinds of PC (freemac 1.314): --memory (3072
+by default), --cpus (2), --cpu a QEMU processor model such as Nehalem (an
+Intel processor from 2008, before AVX) in place of this computer's own,
+--vga std, qxl or virtio (the default), and --q35 for a newer PC's chipset
+(PCI Express and AHCI disks) in place of the 1996 one QEMU starts with.
 
 Exits 0 when all three are running and the crash was reported, 1 otherwise. Uses KVM when it can.
 """
@@ -31,15 +38,24 @@ def main():
     limit = 900
     if "--timeout" in args:
         limit = int(args[args.index("--timeout") + 1])
+    def option(name, default):
+        return args[args.index(name) + 1] if name in args else default
+
+    memory, cpus, cpu, vga = option("--memory", "3072"), option("--cpus", "2"), option("--cpu", ""), \
+        option("--vga", "virtio")
     iso = next(a for a in args if a.endswith(".iso"))
     work = tempfile.mkdtemp(prefix="freemac-smoke-")
     sock = os.path.join(work, "serial.sock")
-    command = ["qemu-system-x86_64", "-m", "3072", "-smp", "2", "-cdrom", iso, "-boot", "d",
-               "-vga", "virtio", "-display", "none",
+    command = ["qemu-system-x86_64", "-m", memory, "-smp", cpus, "-cdrom", iso, "-boot", "d",
+               "-vga", vga, "-display", "none",
                "-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n",
                "-serial", f"unix:{sock},server,nowait"]
     if os.access("/dev/kvm", os.W_OK):
-        command += ["-enable-kvm", "-cpu", "host"]
+        command += ["-enable-kvm", "-cpu", cpu or "host"]
+    elif cpu:
+        command += ["-cpu", cpu]
+    if "--q35" in args and not secure:
+        command += ["-machine", "q35"]
     if secure:
         # OVMF built for Secure Boot, with a copy of its variables holding
         # Microsoft's keys (the ovmf package's OVMF_VARS_4M.ms.fd)

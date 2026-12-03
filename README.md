@@ -120,8 +120,11 @@ Each finished milestone is published as a ready-made live ISO on the
 SHA-256 checksum and the virtual machine settings that work. Boot it in
 QEMU, virt-manager, VirtualBox or VMware without building anything. Every
 image is started in QEMU with BIOS firmware, UEFI firmware, and UEFI firmware
-with Secure Boot on (with Microsoft's keys, as PCs come) before it is
-published.
+with Secure Boot on (with Microsoft's keys, as PCs come), and as an older PC
+(no AVX, 4 GB, plain graphics) and a newer one (Q35, 8 GB), before it is
+published; each must show its desktop and report a crash. It is also
+installed onto an empty disk with Secure Boot on and the installed computer
+started.
 
 ## Clean-room rules
 
@@ -204,6 +207,7 @@ one of them will be reverted.
 | Firefox as the everyday browser: links open in it and it sits in the Dock; it comes from Mozilla and its updates arrive with freemac's own security updates. Web stays for websites added to the Dock | build, **Pier** | 1.312 |
 | Secure Boot: the download and installed computers start with Secure Boot left on, through the base's Microsoft-signed shim and signed GRUB and kernel | build, **Keel** | 1.312 |
 | Crash reports: when an app quits unexpectedly a window says so and offers Reopen and the report of what happened (the stack, and what Ferry said for a Mac app), saved on the computer and never sent anywhere | **freemac-agents**, crash reporter | 1.313 |
+| More kinds of PC checked before every release: an older one (no AVX, 4 GB, plain graphics), a newer one (Q35, UEFI, 8 GB), and a whole install onto an empty disk with Secure Boot on, then the installed computer started | release checks | 1.314 |
 | Tender, to bring your files over from your old computer: a Lifeboat backup, a Windows PC's disk (OneDrive too) or another computer's disk; it merges and never overwrites, and can bring your settings from a Lifeboat backup | **Tender**, Welcome | 1.143 |
 | A power schedule: start up or wake at a set time, and sleep, restart or shut down at another, every day, on weekdays or at weekends; anyone logged in gets a ten-minute countdown and can cancel | **Dials** > Battery > Schedule… | 1.144 |
 | Startup Disk: choose whether the computer starts up from freemac, Windows, another system or a USB stick, just once (Restart in…) or for good | **Dials** > Startup Disk | 1.145 |
