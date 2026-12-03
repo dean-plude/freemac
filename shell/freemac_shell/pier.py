@@ -57,7 +57,22 @@ SOCKET = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getui
 # The desktop's own dialogs (like "Empty the Trash?") are not apps of their own.
 SHELL_APP_IDS = {"freemac-pier", "freemac-topline", "freemac-force-quit", "freemac-power",
                  "freemac-accessibility-shortcuts"}
-DEFAULT_PINNED = ["freemac-drawer.desktop", "freemac-marina.desktop", "freemac-seek.desktop", "org.gnome.Epiphany.desktop", "freemac-post.desktop", "freemac-messages.desktop", "freemac-cove.desktop", "freemac-shanty.desktop", "org.codeberg.dnkl.foot.desktop",
+# The browser the Dock starts with: Firefox where the image has it (Mozilla's
+# package or Debian's ESR), Web otherwise, as links open (mimeapps.list).
+BROWSERS = ("firefox.desktop", "firefox-esr.desktop", "org.gnome.Epiphany.desktop")
+
+
+def default_browser():
+    for desktop_id in BROWSERS:
+        try:
+            if Gio.DesktopAppInfo.new(desktop_id) is not None:
+                return desktop_id
+        except (TypeError, GLib.Error):
+            pass
+    return BROWSERS[-1]
+
+
+DEFAULT_PINNED = ["freemac-drawer.desktop", "freemac-marina.desktop", "freemac-seek.desktop", default_browser(), "freemac-post.desktop", "freemac-messages.desktop", "freemac-cove.desktop", "freemac-shanty.desktop", "org.codeberg.dnkl.foot.desktop",
                   "freemac-tide.desktop", "freemac-crew.desktop", "freemac-nudge.desktop", "freemac-jot.desktop",
                   "freemac-harbor.desktop", "freemac-dials.desktop", "freemac-welcome.desktop"]
 

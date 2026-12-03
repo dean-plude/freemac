@@ -119,7 +119,8 @@ Each finished milestone is published as a ready-made live ISO on the
 [Releases page](https://github.com/dean-plude/freemac/releases), with its
 SHA-256 checksum and the virtual machine settings that work. Boot it in
 QEMU, virt-manager, VirtualBox or VMware without building anything. Every
-image is started in QEMU with both BIOS and UEFI firmware before it is
+image is started in QEMU with BIOS firmware, UEFI firmware, and UEFI firmware
+with Secure Boot on (with Microsoft's keys, as PCs come) before it is
 published.
 
 ## Clean-room rules
@@ -200,6 +201,8 @@ one of them will be reverted.
 | Screen Time schedules and categories: Downtime with different hours for each day of the week, and one daily limit for every app of a kind (Games, Social, Entertainment and more), for yourself or a child | **Logbook** | 1.139 |
 | Services: select words in any app and choose Make New Sticky Note (⇧⌘Y), New Jot Note, Look Up in Words, Search With Seek, Speak Text, Open URL or Show in Drawer from the app's menu; New Terminal at Folder and Set Desktop Picture in Drawer; shortcuts and which ones show in Dials > Keyboard. New shortcuts and settings from a newer freemac reach accounts made before it | **Topline**, Drawer, Stickies, Jot, Words, Seek, Dials | 1.140 |
 | Encrypted disk: turn on "Encrypt the disk" when installing, unlock it with your password on the start-up screen, and keep the recovery key it shows; Dials > Privacy & Security changes the disk password or makes a new key, and your login password keeps it in step | **Keel**, Dials | 1.141 |
+| Firefox as the everyday browser: links open in it and it sits in the Dock; it comes from Mozilla and its updates arrive with freemac's own security updates. Web stays for websites added to the Dock | build, **Pier** | 1.312 |
+| Secure Boot: the download and installed computers start with Secure Boot left on, through the base's Microsoft-signed shim and signed GRUB and kernel | build, **Keel** | 1.312 |
 | Tender, to bring your files over from your old computer: a Lifeboat backup, a Windows PC's disk (OneDrive too) or another computer's disk; it merges and never overwrites, and can bring your settings from a Lifeboat backup | **Tender**, Welcome | 1.143 |
 | A power schedule: start up or wake at a set time, and sleep, restart or shut down at another, every day, on weekdays or at weekends; anyone logged in gets a ten-minute countdown and can cancel | **Dials** > Battery > Schedule… | 1.144 |
 | Startup Disk: choose whether the computer starts up from freemac, Windows, another system or a USB stick, just once (Restart in…) or for good | **Dials** > Startup Disk | 1.145 |
@@ -472,8 +475,10 @@ in the Trash puts a file back.
 Start the live ISO and choose **Install freemac…** in the Welcome window (or
 search for it with Super+Space). Keel asks for a disk and your account, erases
 that disk, and installs freemac so it starts on both BIOS and UEFI PCs. It
-uses the whole disk; dual-booting isn't supported yet. The boot loader is not
-signed, so turn Secure Boot off first.
+uses the whole disk; dual-booting isn't supported yet. From 1.312 the
+download and the installed system start with Secure Boot on, so there's no
+need to turn it off. (Computers installed from an older download use an
+unsigned boot loader and still need it off.)
 
 If you installed freemac from a download older than 1.116, some system
 folders (`/`, `/etc`, `/usr` and parts of them) belong to account number 1001,

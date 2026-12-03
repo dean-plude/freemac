@@ -103,6 +103,9 @@ jobs:
       - name: Boot it in QEMU (UEFI)
         run: python3 scripts/smoke-test.py out/freemac-*-amd64.iso --uefi --timeout 1200
 
+      - name: Boot it in QEMU (UEFI with Secure Boot on)
+        run: python3 scripts/smoke-test.py out/freemac-*-amd64.iso --secure-boot --timeout 1200
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

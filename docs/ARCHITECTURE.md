@@ -35,6 +35,8 @@ only ship alongside, which is fine for any free licence).
 | debootstrap | Builds the root filesystem | MIT |
 | live-boot | Boots the squashfs root from the ISO | GPL-3.0-or-later |
 | GRUB 2 | BIOS and UEFI boot loader on the ISO | GPL-3.0-or-later |
+| shim (shim-signed), GRUB signed for Secure Boot (grub-efi-amd64-signed), mokutil | Starting with Secure Boot on: shim, signed with Microsoft's UEFI CA, starts the base's signed GRUB, which starts its signed kernel; on the ISO's EFI image and, through Keel's grub-install, on installed disks (1.312) | BSD-2-Clause (shim), GPL-3.0-or-later (GRUB), GPL-3.0-or-later (mokutil); separate programs |
+| Firefox (Mozilla's APT repository on Ubuntu-based images; firefox-esr on Debian) | The everyday web browser and the default for links (1.312); Web (Epiphany) stays for websites in the Dock and the Keychain's web logins | MPL-2.0 (separate program) |
 | squashfs-tools, xorriso | Image creation (build time only) | GPL-2.0-or-later / GPL-3.0-or-later |
 | Wayfire | Wayland compositor we extend into Strata | MIT |
 | seatd | Seat and device access for the compositor | MIT |
@@ -888,6 +890,42 @@ Because `wayfire.ini` and `wf-shell.ini` are copied from `/etc/skel` only
 when an account is made, `freemac-config-upgrade` runs at each login and adds
 every setting the shipped file has that the person's lacks, at the end of its
 section. Anything already there, even turned off, is left alone.
+
+## Secure Boot (1.312)
+
+PCs come with Secure Boot on and Microsoft's keys enrolled, so freemac starts
+through a chain each link of which checks the next: shim (from the base's
+`shim-signed`, signed by Microsoft's UEFI CA) starts the base's GRUB (from
+`grub-efi-amd64-signed`, signed with the base's key that shim carries), and
+GRUB starts the base's kernel, signed with the same key. freemac signs
+nothing itself and holds no keys; it uses Ubuntu's (or Debian's) signed
+binaries unchanged, so updates to them arrive with the base's own.
+
+- **The ISO.** grub-mkrescue still lays the ISO out (BIOS boot, the hybrid
+  MBR and GPT, the El Torito catalogue), but `build-iso.sh` hands it a stand-in
+  for xorriso that swaps its unsigned EFI image for one holding
+  `EFI/BOOT/BOOTX64.EFI` (shim), `EFI/BOOT/grubx64.efi` (the base's signed CD
+  GRUB, which finds the medium by `/.disk/info` and reads
+  `/boot/grub/grub.cfg`) and MokManager. The same image is the El Torito EFI
+  image and the USB stick's EFI partition. A signed GRUB can't load modules
+  from disk, so `build/grub.cfg` uses only commands built into it.
+- **Installed disks.** With the signed packages present, the base's
+  grub-install puts shim and the signed GRUB on the EFI partition, with a
+  `grub.cfg` beside them that finds `/boot` by its UUID. The base's signed
+  GRUB reads its `grub.cfg` from its vendor's folder (`/EFI/ubuntu` or
+  `/EFI/debian`, read from the image itself), not from `/EFI/freemac`, so
+  Keel copies it there; that also keeps the entry a later GRUB update
+  installs working. At the removable-media path grub-install puts the CD
+  GRUB, which in QEMU didn't find an installed disk's `grub.cfg`, so Keel puts
+  the disk's signed GRUB there too. The firmware's entry is still named
+  freemac (`GRUB_DISTRIBUTOR`), which Startup Disk recognises.
+- **Checking.** The release workflow starts every ISO a third time, in QEMU
+  with OVMF's Secure Boot firmware and Microsoft's keys
+  (`scripts/smoke-test.py --secure-boot`), and checks both the desktop and
+  the firmware's `SecureBoot` variable.
+
+With Secure Boot on, the kernel is locked down: kernel modules must be signed
+(the base's are), and hibernation is off.
 
 ## Disk encryption (1.141)
 

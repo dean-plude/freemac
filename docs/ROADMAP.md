@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.312 "Trusted" (done)
+
+A browser to trust with a bank and a social site every day, and a computer that starts with Secure Boot left on, as new PCs come. Disk encryption was already there (1.141).
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Firefox as the everyday browser: from Mozilla's own APT repository on Ubuntu-based images (its signing key checked against Mozilla's published fingerprint), Firefox ESR on Debian; its updates come with the automatic security updates; it opens web links and sits in the Dock, with Web as the fallback and still used for websites in the Dock | build, mimeapps.list, Pier | done |
+| 2 | The download starts with Secure Boot on: the base's Microsoft-signed shim and signed CD GRUB as the ISO's EFI image, as a DVD and as a USB stick | build-iso.sh | done (checked in QEMU with OVMF's Secure Boot firmware and Microsoft's keys) |
+| 3 | Installed computers start with Secure Boot on: shim and signed GRUB on the disk, the grub.cfg in the folder the signed GRUB reads, and the disk's signed GRUB at the removable-media path | Keel (keel_backend.py) | done (the disk's boot files checked in QEMU with Secure Boot on; a whole install with Secure Boot not yet tried) |
+| 4 | Every release is started a third time, in UEFI with Secure Boot on, and must show the desktop and Secure Boot on | smoke-test.py, release workflow | done |
+| 5 | Tests (where the signed GRUB reads its grub.cfg, the copy), README, architecture notes | Tests, Docs | done |
+
 ## 1.311 "Bookshelf" (done)
 
 calibre 9.19, the e-book manager, runs from its official download: it installs from its disk image, its welcome wizard and library window work, and its e-book viewer, whose pages Chromium draws inside Qt WebEngine, opens a book from the library and turns its pages. A machine started in UTM shows its toolbar's icons, takes typing, and is online through QEMU's emulated network.
