@@ -28,7 +28,7 @@ import subprocess
 import sys
 import time
 
-PREFS = os.path.expanduser("~/.config/freemac/shell.json")
+from .region import SHELL_PREFS as PREFS  # noqa: E402  (freemac 1.304: $XDG_CONFIG_HOME too)
 SHELL_INI = os.path.expanduser("~/.config/wf-shell.ini")
 LONGEST = 20000          # characters taken from the selection
 URL = re.compile(r"^(https?://|www\.)[^\s<>\"]+$", re.I)

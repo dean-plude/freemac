@@ -28,7 +28,7 @@ import time
 
 ORCA = "/usr/bin/orca"
 XWAYLAND = "/usr/bin/Xwayland"
-PREFS = os.path.expanduser("~/.config/freemac/shell.json")
+from .region import SHELL_PREFS as PREFS  # noqa: E402  (freemac 1.304: $XDG_CONFIG_HOME too)
 KEY = "screen_reader"
 
 
