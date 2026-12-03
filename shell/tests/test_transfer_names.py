@@ -101,5 +101,41 @@ class ThroughASymlink(unittest.TestCase):
         self.assertEqual((job.errors, job.replaced, self.trashed, os.listdir(self.real)), ([], [], [], ["a.txt"]))
 
 
+class IntoItselfThroughASymlink(unittest.TestCase):
+    """freemac 1.304: a folder copied into a folder of its own, reached
+    through a symlink, is refused like any copy into itself, rather than
+    copying itself until Python runs out of stack; and the job always ends."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.project = os.path.join(self.tmp.name, "project")
+        os.makedirs(os.path.join(self.project, "sub"))
+        self.link = os.path.join(self.tmp.name, "shortcut")
+        os.symlink(self.project, self.link)
+        ended = mock.patch.object(transfer.GLib, "idle_add")
+        self.idle_add = ended.start()
+        self.addCleanup(ended.stop)
+
+    def test_inside_sees_through_symlinks(self):
+        self.assertTrue(transfer.inside(self.project, os.path.join(self.link, "sub")))
+        # A symlink as the item itself is the item, not where it points.
+        self.assertFalse(transfer.inside(self.link, os.path.join(self.project, "sub")))
+
+    def test_refused(self):
+        job = transfer.Job([self.project], os.path.join(self.link, "sub"))
+        job._work()
+        self.assertEqual([why for _src, why in job.errors], ["A folder can’t be copied into itself."])
+        self.assertEqual(os.listdir(os.path.join(self.project, "sub")), [])
+        self.idle_add.assert_called_once_with(job._end)
+
+    def test_ends_whatever_happens(self):
+        job = transfer.Job([self.project], self.tmp.name, duplicate=True)
+        with mock.patch.object(job, "_measure", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                job._work()
+        self.idle_add.assert_called_once_with(job._end)
+
+
 if __name__ == "__main__":
     unittest.main()

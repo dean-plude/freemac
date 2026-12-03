@@ -110,8 +110,14 @@ def _same_folder(a, b):
 
 
 def inside(path, folder):
-    """Is folder path itself, or somewhere inside it?"""
-    path, folder = os.path.abspath(path), os.path.abspath(folder)
+    """Is folder path itself, or somewhere inside it? Both are compared as
+    they really are, through any symlinks on the way (freemac 1.304): a
+    folder copied into itself through a symlink would copy itself for ever.
+    path's own last name is kept, since a symlink there is the item itself,
+    not the folder it points to."""
+    path = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(path))),
+                        os.path.basename(os.path.abspath(path)))
+    folder = os.path.realpath(folder)
     return folder == path or folder.startswith(path.rstrip(os.sep) + os.sep)
 
 
@@ -676,6 +682,14 @@ class Job:
         self.total, self.count = total, count
 
     def _work(self):
+        # Whatever goes wrong on the thread, the job still ends on the main
+        # loop: its window closes and the app is let go (freemac 1.304).
+        try:
+            self._do_work()
+        finally:
+            GLib.idle_add(self._end)
+
+    def _do_work(self):
         plan = self._plan()
         self._measure(plan)
         self.planned = True
@@ -711,6 +725,11 @@ class Job:
                     _remove(dest)   # only what this copy made, never what was there
                 self.errors.append((src, getattr(err, "strerror", None) or str(err)))
                 continue
+            except RecursionError:
+                if not existed and src != dest and os.path.lexists(src):
+                    _remove(dest)
+                self.errors.append((src, "Its folders go too deep to copy."))
+                continue
             self.made.append(dest)
             if self.move:
                 self.moved.append([src, dest])
@@ -719,7 +738,6 @@ class Job:
                 os.sync()
             except OSError:
                 pass
-        GLib.idle_add(self._end)
 
     def _copy(self, src, dest):
         if os.path.islink(src):
