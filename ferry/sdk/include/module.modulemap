@@ -28,6 +28,7 @@ module AppKit [system] {
     header "AppKit/AppKitIINA.h"
     header "AppKit/AppKitIce.h"
     header "AppKit/AppKitJavaFX.h"
+    header "AppKit/AppKitLoop.h"
     header "AppKit/AppKitMore.h"
     header "AppKit/AppKitNewer.h"
     header "AppKit/AppKitOlder.h"
@@ -363,6 +364,7 @@ module ExtensionKit [system] {
 module Foundation [system] {
     header "Foundation/Foundation.h"
     header "Foundation/FoundationCotEditor.h"
+    header "Foundation/FoundationLoop.h"
     header "Foundation/FoundationOlder.h"
     header "Foundation/FoundationVLC.h"
     header "Foundation/NSAffineTransform.h"

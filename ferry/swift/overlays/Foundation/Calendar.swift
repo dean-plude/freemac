@@ -659,3 +659,34 @@ extension NSURLSession {
         try await data(for: URLRequest(url: url), delegate: delegate)
     }
 }
+
+// ---- freemac 1.305 (Loop)
+
+extension NSURLSession {
+    /// Downloads a URL to a file of its own, once it has finished. The
+    /// session removes its file when the task ends, so the download is moved
+    /// to a new temporary file first; the caller moves it where it belongs.
+    public func download(from url: URL, delegate: (any NSURLSessionTaskDelegate)? = nil) async throws -> (URL, URLResponse) {
+        try await withCheckedThrowingContinuation { (k: CheckedContinuation<(URL, URLResponse), Error>) in
+            let task = self.downloadTask(with: url) { location, response, error in
+                if let error {
+                    k.resume(throwing: error)
+                    return
+                }
+                guard let location else {
+                    k.resume(throwing: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotCreateFile))
+                    return
+                }
+                let kept = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("CFNetworkDownload_" + UUID().uuidString + ".tmp")
+                do {
+                    try FileManager.default.moveItem(at: location, to: kept)
+                    k.resume(returning: (kept, response ?? URLResponse()))
+                } catch {
+                    k.resume(throwing: error)
+                }
+            }
+            task?.resume()
+        }
+    }
+}

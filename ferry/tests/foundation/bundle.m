@@ -23,6 +23,14 @@ int main(void)
         printf("greeting: %s\n", [NSLocalizedString(@"greeting", @"") UTF8String]);
         printf("farewell: %s\n", [NSLocalizedString(@"farewell", @"") UTF8String]);
         printf("untranslated: %s\n", [NSLocalizedString(@"Untranslated key", @"") UTF8String]);
+        /* plural forms from Localizable.stringsdict (freemac 1.305) */
+        NSString *files = NSLocalizedString(@"%lld files", @"");
+        for (long long n = 0; n <= 2; n++)
+            printf("plural %lld: %s\n", n, [[NSString stringWithFormat:files, n] UTF8String]);
+        printf("plural 21: %s\n", [[NSString localizedStringWithFormat:files, 21LL] UTF8String]);
+        NSString *songs = NSLocalizedString(@"%@ has %lld songs", @"");
+        printf("plural with a name: %s / %s\n", [[NSString stringWithFormat:songs, @"Ana", 1LL] UTF8String],
+               [[NSString stringWithFormat:songs, @"Ana", 7LL] UTF8String]);
         printf("CFBundle identifier %s\n", [(NSString *)CFBundleGetIdentifier(CFBundleGetMainBundle()) UTF8String]);
         [[NSUserDefaults standardUserDefaults] setObject:@"saved" forKey:@"where"];
         NSString *prefs = [NSHomeDirectory() stringByAppendingPathComponent:

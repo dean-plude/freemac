@@ -95,6 +95,9 @@ protocol _PrimitiveModifier { func _resolve(_ content: any View, _ cx: ResolveCo
 /// node, and an app's own give a body made of the view.
 func _resolveModified<M: ViewModifier>(_ content: any View, _ modifier: M, _ cx: ResolveContext) -> RNode {
     if let p = modifier as? _PrimitiveModifier { return p._resolve(content, cx) }
+    // A geometry effect only moves what is painted; Ferry draws the view in
+    // its own place (freemac 1.305, Loop).
+    if modifier is any GeometryEffect { return cx.resolve(content, at: 0) }
     let modifier = cx.attached(modifier)
     // Views are resolved on the main thread, where the main actor runs.
     let body: @MainActor () -> RNode = {
@@ -428,7 +431,11 @@ extension View {
         }
     }
     public func listStyle<S: ListStyle>(_ style: S) -> some View { self }
-    public func controlSize(_ size: ControlSize) -> some View { _environment { $0[_ControlSizeKey.self] = size } }
+    /// As on a Mac the size goes into the environment, and apps built for
+    /// one count on the type that makes (freemac 1.305, Loop).
+    @inlinable public func controlSize(_ size: ControlSize) -> some View {
+        environment(\.controlSize, size)
+    }
 }
 
 /// The first button in a node takes a keyboard shortcut.

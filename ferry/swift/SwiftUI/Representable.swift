@@ -61,9 +61,14 @@ extension NSViewRepresentable {
         }
         cx.host.visited.insert(cx.path)
         let context = NSViewRepresentableContext<Self>(coordinator: box.value, environment: cx.environment)
-        return RNode(.hosted(make: { self.makeNSView(context: context) },
-                             update: { v in
-                                 if let v = v as? NSViewType { self.updateNSView(v, context: context) }
-                             }))
+        let node = RNode(.hosted(make: { self.makeNSView(context: context) },
+                                 update: { v in
+                                     if let v = v as? NSViewType { self.updateNSView(v, context: context) }
+                                 }))
+        node.fits = { p, v in
+            guard let v = v as? NSViewType else { return nil }
+            return self.sizeThatFits(ProposedViewSize(width: p.width, height: p.height), nsView: v, context: context)
+        }
+        return node
     }
 }

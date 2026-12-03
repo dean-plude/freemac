@@ -153,6 +153,8 @@ final class SceneSpec {
     var menus: [(String, () -> any View)] = []
     /// A menu bar item's label, when it is views of the app's own.
     var label: (() -> any View)?
+    /// A menu bar item's picture, when it is one of the app's own images.
+    var picture: NSImage?
     init(_ kind: Kind, title: String, image: String? = nil, content: @escaping () -> any View) {
         self.kind = kind
         self.title = title
@@ -375,6 +377,8 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene, _PrimitiveScene {
     /// as a picture, drawn again when they change (freemac 1.301, AeroSpace's
     /// workspaces).
     var label: Label?
+    /// The item's picture, when it is one of the app's own (freemac 1.305, Loop).
+    var picture: NSImage?
     init(_title title: String, image: String?, isInserted: Binding<Bool>?, content: @escaping () -> Content) {
         self.title = title
         self.image = image
@@ -396,6 +400,7 @@ public struct MenuBarExtra<Label: View, Content: View>: Scene, _PrimitiveScene {
         if let isInserted, !isInserted.wrappedValue { return [] }
         let spec = SceneSpec(.menuBarExtra(menu: true), title: title, image: image, content: content)
         if let label { spec.label = { label } }
+        spec.picture = picture
         return [spec]
     }
 }
@@ -423,6 +428,45 @@ extension MenuBarExtra where Label == Text {
         let c = content()
         self.init(_title: title, image: nil, isInserted: isInserted, content: { c })
     }
+}
+
+extension MenuBarExtra where Label == SwiftUI.Label<Text, Image> {
+    /// An item whose picture is one of the app's own images, by its name
+    /// (freemac 1.305, Loop).
+    public init<S: StringProtocol>(_ title: S, image: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: String(title), image: nil, isInserted: isInserted, content: { c })
+        picture = _menuBarPicture(image)
+    }
+    public init<S: StringProtocol>(_ title: S, image: String, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: String(title), image: nil, isInserted: nil, content: { c })
+        picture = _menuBarPicture(image)
+    }
+    public init<S: StringProtocol>(_ title: S, systemImage: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: String(title), image: systemImage, isInserted: isInserted, content: { c })
+    }
+    public init<S: StringProtocol>(_ title: S, systemImage: String, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: String(title), image: systemImage, isInserted: nil, content: { c })
+    }
+}
+
+/// One of the app's images, sized for the menu bar: as tall as the bar's
+/// text, kept as a template so it takes the bar's colour.
+func _menuBarPicture(_ name: String) -> NSImage? {
+    guard let found = Bundle.main.image(forResource: NSImage.Name(name)) ?? NSImage(named: NSImage.Name(name)) else { return nil }
+    let picture = found.copy() as! NSImage
+    let size = picture.size
+    if size.height > 0 {
+        let h: CGFloat = 18
+        picture.size = NSSize(width: size.width * h / size.height, height: h)
+    }
+    return picture
+}
+
+extension MenuBarExtra where Label == Text {
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
         let c = content()
         self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), image: nil, isInserted: nil, content: { c })
@@ -995,7 +1039,11 @@ final class AppRunner: NSObject, NSApplicationDelegate {
     func addStatusItem(_ s: SceneSpec, menu: Bool) {
         let item = NSStatusBar.system.statusItem(withLength: NSVariableStatusItemLength)
         let glyph = s.image.map { Image.glyph($0) } ?? ""
-        item.button?.title = glyph.isEmpty ? s.title : glyph
+        if let picture = s.picture {
+            item.button?.image = picture
+        } else {
+            item.button?.title = glyph.isEmpty ? s.title : glyph
+        }
         item.button?.toolTip = s.title
         if let label = s.label { labels.append(StatusLabel(item, label)) }
         if menu {
@@ -1063,8 +1111,17 @@ final class AppRunner: NSObject, NSApplicationDelegate {
 
     /// The app's windows and the sheets on them, as the test driver sees them.
     var drivenWindows: [NSWindow] {
-        let ws = windows + extraWindows + (settingsWindow.map { [$0] } ?? [])
-        return ws.flatMap { w in [w] + ((w.sheets as [NSWindow]?) ?? []) }
+        var ws = windows + extraWindows + (settingsWindow.map { [$0] } ?? [])
+        // and windows the app made itself, with SwiftUI in them (Loop's)
+        // (sheets come with their window, below)
+        for w in NSApp.windows where w.sheetParent == nil && w.isVisible && !ws.contains(where: { $0 === w }) {
+            ws.append(w)
+        }
+        var all: [NSWindow] = []
+        for w in ws.flatMap({ w in [w] + ((w.sheets as [NSWindow]?) ?? []) }) where !all.contains(where: { $0 === w }) {
+            all.append(w)
+        }
+        return all
     }
 
     func findButton(_ title: String) -> NSButton? {

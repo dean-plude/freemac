@@ -1,0 +1,8 @@
+one store: 1
+empty at first: 1
+synchronize: 1
+one store: 1
+radius 50, accent blue, radial 1, speed 0.25, temporary gone
+keys: accent,radial,radius,speed
+missing number is 0: 1
+exit=0

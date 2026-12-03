@@ -305,3 +305,19 @@ extension CGPath {
         return both
     }
 }
+
+// ---- freemac 1.305 (Loop)
+
+/// What lets a color literal make a CGColor: Swift turns #colorLiteral(...)
+/// into init(_colorLiteralRed:green:blue:alpha:).
+public protocol _CGColorInitTrampoline {
+    init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)
+}
+
+extension _CGColorInitTrampoline {
+    public init(_colorLiteralRed red: Float, green: Float, blue: Float, alpha: Float) {
+        self.init(red: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(alpha))
+    }
+}
+
+extension CGColor: _CGColorInitTrampoline {}

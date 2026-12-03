@@ -329,10 +329,49 @@ extension MenuStyle where Self == BorderlessButtonMenuStyle {
     @_alwaysEmitIntoClient public static var borderlessButton: BorderlessButtonMenuStyle { BorderlessButtonMenuStyle() }
 }
 
-public protocol FormStyle {}
-public struct AutomaticFormStyle: FormStyle { public init() {} }
-public struct ColumnsFormStyle: FormStyle { public init() {} }
-public struct GroupedFormStyle: FormStyle { public init() {} }
+/// A style that lays out a form's content: Ferry's own, or one of the
+/// app's, which makes the form's body from its content (freemac 1.305, Loop).
+public protocol FormStyle {
+    associatedtype Body: View
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+    typealias Configuration = FormStyleConfiguration
+}
+
+/// What a form style is given: the form's content.
+public struct FormStyleConfiguration {
+    /// The form's content, as a view.
+    public struct Content: View, _PrimitiveView {
+        public typealias Body = Never
+        let view: AnyView
+        init(_ view: AnyView) { self.view = view }
+        func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(view, at: 0) }
+    }
+    public let content: Content
+}
+
+struct _CustomFormStyleKey: EnvironmentKey {
+    static var defaultValue: ((FormStyleConfiguration) -> AnyView)? { nil }
+}
+
+/// A built-in style's body: the form as Ferry lays it out.
+public struct _BuiltinFormBody: View, _PrimitiveView {
+    public typealias Body = Never
+    let configuration: FormStyleConfiguration
+    func _resolve(_ cx: ResolveContext) -> RNode { _formNode(configuration.content, cx) }
+}
+
+public struct AutomaticFormStyle: FormStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinFormBody { _BuiltinFormBody(configuration: configuration) }
+}
+public struct ColumnsFormStyle: FormStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinFormBody { _BuiltinFormBody(configuration: configuration) }
+}
+public struct GroupedFormStyle: FormStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> _BuiltinFormBody { _BuiltinFormBody(configuration: configuration) }
+}
 extension FormStyle where Self == AutomaticFormStyle {
     public static var automatic: AutomaticFormStyle { AutomaticFormStyle() }
 }
@@ -394,5 +433,17 @@ extension View {
     public func menuStyle<S: MenuStyle>(_ style: S) -> some View {
         _environment { $0[_MenuStyleKey.self] = style is BorderlessButtonMenuStyle ? "borderless" : "" }
     }
-    public func formStyle<S: FormStyle>(_ style: S) -> some View { self }
+    /// An app's own form style makes the form's body; Ferry's own lay it
+    /// out as Ferry does (freemac 1.305).
+    public func formStyle<S: FormStyle>(_ style: S) -> some View {
+        _environment {
+            if style is AutomaticFormStyle || style is ColumnsFormStyle || style is GroupedFormStyle {
+                $0[_CustomFormStyleKey.self] = nil
+            } else {
+                $0[_CustomFormStyleKey.self] = {
+                    AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomFormStyleKey.self] = nil })
+                }
+            }
+        }
+    }
 }

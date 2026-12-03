@@ -32,7 +32,23 @@ static void draw_rect(NSView *view, NSRect dirty)
     CGContextRef cg = [[NSGraphicsContext currentContext] CGContext];
     if (cg)
         CGContextSetTextMatrix(cg, CGAffineTransformIdentity);
-    [view drawRect:dirty];
+    NSArray *clips = [view _ferryClipPaths];
+    if ([clips count] && cg) {
+        /* The shape is measured down from the top-left corner. */
+        NSRect b = [view bounds];
+        CGContextSaveGState(cg);
+        CGAffineTransform t = [view isFlipped]
+            ? CGAffineTransformMakeTranslation(b.origin.x, b.origin.y)
+            : CGAffineTransformMake(1, 0, 0, -1, b.origin.x, NSMaxY(b));
+        CGContextConcatCTM(cg, t);
+        for (NSBezierPath *clip in clips)
+            [clip addClip];
+        CGContextConcatCTM(cg, CGAffineTransformInvert(t));
+        [view drawRect:dirty];
+        CGContextRestoreGState(cg);
+    } else {
+        [view drawRect:dirty];
+    }
     drawing_view = was;
     drawing_rect = wasRect;
 }
@@ -56,6 +72,17 @@ static void draw_rect(NSView *view, NSRect dirty)
     NSViewLayerContentsRedrawPolicy _redrawPolicy;
     NSDictionary *_animations;
     NSRect _dirtyRect;              /* what needs drawing, in bounds; empty: all of it */
+    NSArray *_clipPaths;            /* drawn inside these shapes (FerryClip) */
+}
+
+- (NSArray *)_ferryClipPaths { return _clipPaths; }
+- (void)_setFerryClipPaths:(NSArray *)paths
+{
+    if (paths == _clipPaths || (![paths count] && !_clipPaths))
+        return;
+    [_clipPaths release];
+    _clipPaths = [paths count] ? [paths copy] : nil;
+    [self setNeedsDisplay:YES];
 }
 
 /* Drag and drop: the types a view takes (NSDragging.m does the rest). */
@@ -242,6 +269,7 @@ void AViewDecode(NSView *v, NSCoder *c)
     [_toolTip release];
     [_identifier release];
     [_draggedTypes release];
+    [_clipPaths release];
     [self _dropLayer];
     [_animations release];
     [super dealloc];

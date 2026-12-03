@@ -1,0 +1,8 @@
+whole: centre red, ring red, corner red, top edge red
+ring: centre clear, ring red, corner clear, top edge red
+ring and top half: top of ring red, bottom of ring clear
+cleared: 1
+whole again: centre red, ring red, corner red, top edge red
+live resize: outer 1/1, inner 1/1
+pressure kept: 1
+exit=0

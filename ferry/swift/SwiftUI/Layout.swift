@@ -97,7 +97,14 @@ enum _LayoutEngine {
         case .layered(let primary, _):
             return primary < n.children.count && flexible(n.children[primary], a)
         case .hosted:
-            // an AppKit view with no size of its own takes the room it's given
+            // an AppKit view with no size of its own takes the room it's given;
+            // an app's own takes what its sizeThatFits says (freemac 1.305)
+            if let fits = n.fits, let v = n.view {
+                let big: CGFloat = 100_000
+                if let s = fits(a == .horizontal ? Proposal(big, nil) : Proposal(nil, big), v) {
+                    return s[a] >= big * 0.99
+                }
+            }
             let i = n.view?.intrinsicContentSize ?? .zero
             return (a == .horizontal ? i.width : i.height) <= 0
         case .textField, .slider, .progress: return a == .horizontal
@@ -138,8 +145,20 @@ enum _LayoutEngine {
         case .clickArea:
             return CGSize(width: p.width ?? 0, height: p.height ?? 0)
         case .hosted:
+            if let fits = n.fits, let v = n.view, let s = fits(p, v) { return s }
             let i = n.view?.intrinsicContentSize ?? .zero
-            return CGSize(width: i.width > 0 ? i.width : p.width ?? 100, height: i.height > 0 ? i.height : p.height ?? 100)
+            var s = CGSize(width: i.width > 0 ? i.width : p.width ?? 100, height: i.height > 0 ? i.height : p.height ?? 100)
+            if n.fits != nil, let v = n.view {
+                // as on a Mac, an app's view gives way to a smaller offer
+                // unless its compression resistance is above high (an
+                // NSImageView of a 1024-point icon in a small card, as Loop
+                // has) (freemac 1.305)
+                if i.width > 0, let w = p.width, w < i.width,
+                   v.contentCompressionResistancePriority(for: .horizontal).rawValue <= 750 { s.width = w }
+                if i.height > 0, let h = p.height, h < i.height,
+                   v.contentCompressionResistancePriority(for: .vertical).rawValue <= 750 { s.height = h }
+            }
+            return s
         case .textField:
             return CGSize(width: max(p.width ?? 160, 40), height: max(natural(n.view).height, 22))
         case .slider:
@@ -410,6 +429,7 @@ enum _LayoutEngine {
     // ---- placing
 
     static func place(_ n: RNode, _ r: CGRect) {
+        n.placed = r
         switch n.kind {
         case .empty: return
         case .menu: set(n.view, r)   // its pull-down button; its views are its items
