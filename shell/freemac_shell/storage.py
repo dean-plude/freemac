@@ -44,7 +44,7 @@ def human(size):
         return "Zero KB"
     if round(size / 1e3) < 1000:
         return f"{max(1, round(size / 1e3))} KB"
-    return sizes.short(size, largest="TB")   # shared with the installer and Manifest (freemac 1.304)
+    return sizes.short(size, largest="TB", trim=False)   # shared with the installer and Manifest (freemac 1.304)
 
 
 def folder_size(path, seen=None, device=None):

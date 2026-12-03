@@ -38,6 +38,7 @@ class Sizes(unittest.TestCase):
                             (999.6 * 10**9, "1 TB"), (5 * 10**15, "5 PB")):
             self.assertEqual(sizes.short(size), words)
         self.assertEqual(sizes.short(5 * 10**15, largest="TB"), "5,000 TB")
+        self.assertEqual(sizes.short(5 * 10**7, trim=False), "50.0 MB")
 
     def test_no_other_counts(self):
         # freemac 1.304: the stores that had their own counting say "1 byte".
