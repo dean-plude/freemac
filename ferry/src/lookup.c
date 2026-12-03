@@ -40,6 +40,9 @@ int ferry_library_supported(const char *name)
         || !strcmp(name, "/usr/lib/libobjc.A.dylib")
         || !strcmp(name, "/usr/lib/libiconv.2.dylib") /* libc_vlc.c */
         || !strcmp(name, "/usr/lib/libcompression.dylib") /* compression.c */
+        /* Mac's libgcc_s is the unwinder and compiler helpers, which libSystem
+         * holds here too (freemac 1.308, LMMS's FFTW) */
+        || !strcmp(name, "/usr/lib/libgcc_s.1.dylib")
         || !strcmp(name, FERRY_HOST_LIBRARY)
         || ferry_twin_library(name)
         || ferry_cxx_library(name);

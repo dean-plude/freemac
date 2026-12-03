@@ -208,6 +208,10 @@ run_one() {
         coreaudio_synth)
             FERRY_AUDIO=null FERRY_FLUIDSYNTH_LIBRARY="$synth_library" FERRY_SOUNDFONT="$synth_bank" \
                 timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # a home whose lib folder holds the library the program names under /opt/gone
+        coreaudio_components)
+            FERRY_AUDIO=null HOME="$build/components_libs/home" \
+                timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         coreaudio_*) FERRY_AUDIO=null timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # WebKit (freemac 1.214, Ferry 0.40.0): two tests with no display
         # (one as if WebKitGTK weren't installed), and the others on the X
@@ -2178,6 +2182,21 @@ run_one coreaudio_devices "$here/coreaudio/hal.c" "$here/coreaudio/hal.out" -fbl
 run_one coreaudio_missing "$here/coreaudio/hal.c" "$here/coreaudio/hal.out" -fblocks $ca_frameworks
 run_one coreaudio_auhal "$here/coreaudio/auhal.c" "$here/coreaudio/auhal.out" -fblocks $ca_frameworks
 run_one coreaudio_queue "$here/coreaudio/queue.c" "$here/coreaudio/queue.out" -fblocks $ca_frameworks
+# What LMMS needed (freemac 1.308): the Component Manager calls, and two
+# libraries named by full paths that aren't there, linked against stand-ins
+# that are then taken away: Homebrew's libgcc_s, which is libSystem's here,
+# and one that dyld finds in ~/lib under its own file name.
+cl="$build/components_libs"
+rm -rf "$cl"; mkdir -p "$cl/link" "$cl/home/lib"
+if "$top/sdk/ferry-cc" -O1 -dynamiclib -install_name /usr/local/lib/gcc/10/libgcc_s.1.dylib \
+        -o "$cl/link/libgcc_s.1.dylib" "$here/coreaudio/components_leaf.c" 2> "$cl/cc.log" &&
+    "$top/sdk/ferry-cc" -O1 -dynamiclib -install_name /opt/gone/libferryleaf.dylib \
+        -o "$cl/home/lib/libferryleaf.dylib" "$here/coreaudio/components_leaf.c" 2>> "$cl/cc.log"; then
+    run_one coreaudio_components "$here/coreaudio/components.c" "$here/coreaudio/components.out" $ca_frameworks \
+        -framework CoreServices "$cl/link/libgcc_s.1.dylib" "$cl/home/lib/libferryleaf.dylib"
+else
+    echo "FAIL coreaudio_components (a library did not compile)"; sed 's/^/    /' "$cl/cc.log"; fail=$((fail + 1))
+fi
 # An app and its XPC service (freemac 1.264): the service in the app's
 # Contents/XPCServices, started by the app's first message to it
 app="$build/XPCApp.app"; svc="$app/Contents/XPCServices/Echo.xpc"

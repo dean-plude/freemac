@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.308 "Studio" (done)
+
+LMMS 1.2.2, the music studio, runs from its official download: its Song Editor opens a demo song and plays it with real sound, its piano roll edits a pattern's notes, and the ZynAddSubFX synth opens its own window. What it needed went into Ferry.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | LMMS runs through Ferry: the Song Editor, playing a song with sound, the piano roll, pattern menus, and ZynAddSubFX's window from its own helper program | Ferry | done |
+| 2 | A library named by a full path that isn't there is looked for by its own file name in ~/lib, /usr/local/lib and /usr/lib, as on a Mac: LMMS's FFTW names Homebrew's libgcc_s, which libSystem serves here | Ferry (loader) | done |
+| 3 | An app's program is found when CFBundleExecutable differs from the file's name only in capitals, as a Mac's disk ignores them: Ferry had started LMMS's helper instead of LMMS | Ferry | done |
+| 4 | The old Component Manager calls (FindNextComponent, OpenAComponent, GetComponentInfo, CloseComponent and the rest) that SDL 1.2, PortAudio and LMMS use to open the sound output | Ferry (Core Audio) | done |
+| 5 | Qt's question boxes show a question icon, not a blank page, and their default button is blue with its title in white | Ferry (AppKit) | done |
+| 6 | Tests for these | Tests | done |
+
 ## 1.307 "Query" (done)
 
 Sequel Ace, a MySQL and MariaDB client written in Objective-C and Swift, runs from its official download: it connects to a database, lists its tables, shows their rows, structure and information, and runs queries typed in its editor. What it needed went into Ferry.

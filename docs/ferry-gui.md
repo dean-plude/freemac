@@ -3495,6 +3495,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## LMMS, a music studio (freemac 1.308, Ferry 0.126.0)
+
+LMMS 1.2.2, from its official download, opens its Song Editor, plays a demo song through the sound output, edits a pattern in its piano roll and opens the ZynAddSubFX synth, which draws its own window from a helper program. It is built with Qt 5, FFTW, SDL and PortAudio. What it needed:
+
+- **A library at a path that isn't there.** LMMS's FFTW library names `/usr/local/lib/gcc/10/libgcc_s.1.dylib`, where Homebrew put it on the machine that built LMMS. dyld then looks for the file's own name in `~/lib`, `/usr/local/lib` and `/usr/lib`, and a Mac finds `/usr/lib/libgcc_s.1.dylib`, its unwinder and compiler helpers. Ferry's loader now does the same, and serves `libgcc_s.1.dylib` from its libSystem.
+- **The program's name in capitals.** LMMS's Info.plist names its program `LMMS` and the file is `lmms`; a Mac's disk ignores the difference. Ferry looked for an exact match, missed, and started the first program in the folder, ZynAddSubFX's helper, which stopped at once. It now matches without minding capitals first.
+- **The Component Manager.** SDL 1.2, PortAudio and LMMS open the sound output with calls older than Audio Components: `FindNextComponent`, `CountComponents`, `OpenAComponent`, `OpenComponent`, `GetComponentInfo` (the name as a Pascal string in a Handle) and `CloseComponent`. They now map onto Ferry's Audio Components.
+- **Question boxes.** Qt asks "Do you want to save?" with a question icon, which drew as a blank page; it is a blue circle with a white question mark now. Qt 5.15 marks the default button by turning it on, which left the title white on grey; it now draws blue like any default button.
+
+Playing a song takes about a third of one core on the test machine: half in LMMS's mixer threads, half in redrawing the window about 60 times a second.
+
 ## Sequel Ace, a MySQL and MariaDB client (freemac 1.307, Ferry 0.125.0)
 
 Sequel Ace 6.1.0, from its official download, connects to a MySQL or MariaDB server, lists the databases and their tables, shows a table's rows, structure and information, and runs queries typed in its editor, coloured by their syntax, with the results in a table under it. What it needed:

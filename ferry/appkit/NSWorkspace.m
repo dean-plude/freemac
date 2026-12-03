@@ -552,10 +552,32 @@ BOOL ACaptureOpenSettings(NSString *kind);    /* ACapture.m */
     return icon_for(@"files", NO);
 }
 
-/* The alert icons that the HFS codes 'stop', 'caut' and 'note' name: a red
- * stop sign with a white bar, the caution triangle and the info circle. */
+/* The alert icons that the HFS codes 'stop', 'caut', 'note' and 'ques' name:
+ * a red stop sign with a white bar, the caution triangle, the info circle and
+ * a question mark in a circle, which Qt's question boxes show (freemac 1.308,
+ * LMMS; a blank page before). */
 static NSImage *alert_icon(NSString *type)
 {
+    if ([type isEqualToString:@"'ques'"]) {
+        static NSImage *ques;
+        static dispatch_once_t qonce;
+        dispatch_once(&qonce, ^{
+            ques = [[NSImage imageWithSize:NSMakeSize(32, 32) flipped:NO drawingHandler:^BOOL(NSRect r) {
+                [[NSColor colorWithRed:0.2 green:0.48 blue:0.95 alpha:1] setFill];
+                [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(2, 2, 28, 28)] fill];
+                [[NSColor whiteColor] set];
+                NSBezierPath *q = [NSBezierPath bezierPath];
+                [q appendBezierPathWithArcWithCenter:NSMakePoint(16, 20) radius:5 startAngle:170 endAngle:-60 clockwise:YES];
+                [q lineToPoint:NSMakePoint(16, 13)];
+                [q setLineWidth:3];
+                [q setLineCapStyle:NSLineCapStyleRound];
+                [q stroke];
+                [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(14.25, 6, 3.5, 3.5)] fill];
+                return YES;
+            }] retain];
+        });
+        return ques;
+    }
     if ([type isEqualToString:@"'caut'"])
         return [NSImage imageNamed:NSImageNameCaution];
     if ([type isEqualToString:@"'note'"])

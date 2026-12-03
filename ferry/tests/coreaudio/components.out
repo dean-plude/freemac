@@ -1,0 +1,9 @@
+library from ~/lib: 42
+default outputs: 1
+found: 1, none after it: 1
+info: 0, same subtype: 1, name is a Pascal string: 1
+opened: 1
+initialized: 1
+closed: 0
+open nothing: 1
+exit=0

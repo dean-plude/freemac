@@ -1220,6 +1220,23 @@ static struct image *load_library(struct image *loader, const char *install_name
             for (int i = 0; i < nimages; i++)
                 if (images[i] && images[i]->id && !strcmp(images[i]->id, install_name))
                     return images[i];
+        /* A full path that isn't there: dyld looks for the file's own name in
+         * ~/lib, /usr/local/lib and /usr/lib. LMMS's FFTW names Homebrew's
+         * /usr/local/lib/gcc/10/libgcc_s.1.dylib, which a Mac without Homebrew
+         * finds as /usr/lib/libgcc_s.1.dylib (freemac 1.308). */
+        if (!found && install_name[0] == '/') {
+            const char *leaf = short_name(install_name);
+            char sys[512];
+            snprintf(sys, sizeof sys, "/usr/lib/%s", leaf);
+            if (ferry_library_supported(sys))
+                return NULL;
+            const char *home = getenv("HOME");
+            const char *dirs[] = {home ? home : "", "/usr/local", NULL};
+            for (int i = 0; !found && dirs[i]; i++) {
+                snprintf(path, sizeof path, "%s/lib/%s", dirs[i], leaf);
+                found = *dirs[i] && file_exists(path);
+            }
+        }
     }
     if (!found) {
         if (weak)
