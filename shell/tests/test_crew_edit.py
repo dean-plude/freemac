@@ -42,14 +42,19 @@ def settle():
 
 
 class Editing(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # one application for both tests: with a session bus, a second one by
+        # the same id would find the first's object still exported there
+        cls.app = Gtk.Application(application_id="org.freemac.CrewTest")
+        cls.app.register(None)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.old = os.environ.get("XDG_DATA_HOME")
         os.environ["XDG_DATA_HOME"] = tmp.name
         self.addCleanup(self.restore)
-        self.app = Gtk.Application(application_id="org.freemac.CrewTest")
-        self.app.register(None)
         self.win = crew.Window(self.app)
         self.addCleanup(self.win.destroy)
         settle()

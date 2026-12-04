@@ -7,15 +7,22 @@
 # build step failed quietly), so no Swift Mac app ran from the download;
 # this check and the release now both fail when it doesn't build
 # (freemac 1.315).
-name: Swift runtime for Ferry
+#
+# It then runs Ferry's Swift tests (tests/swift-only.sh): Swift's own
+# library, Foundation and AppKit from Swift, SwiftUI, and what NetNewsWire,
+# CotEditor, Maccy, Ice, AeroSpace, CodeEdit and UTM ask of Ferry. Until
+# 1.317 they ran only by hand, so every Ferry change is checked here too.
+name: Swift runtime and Swift app tests for Ferry
 
 on:
   pull_request:
     paths:
-      - "ferry/swift/**"
-      - "ferry/packaging/build-swift.sh"
-      - "ferry/packaging/build-deb.sh"
-      - "ferry/sdk/**"
+      - "ferry/**"
+      - ".github/workflows/swift-runtime.yml"
+  push:
+    branches: ["Main"]
+    paths:
+      - "ferry/**"
       - ".github/workflows/swift-runtime.yml"
   workflow_dispatch:
 
@@ -55,3 +62,31 @@ jobs:
           OUTDIR="$PWD/out-ferry" sh ferry/packaging/build-deb.sh
           dpkg-deb -c out-ferry/freemac-ferry_*_amd64.deb | grep -E "frameworks/swift/libswift(Core|SwiftOnoneSupport|_Concurrency)\.dylib"
           dpkg-deb -c out-ferry/freemac-ferry_*_amd64.deb | grep -c "frameworks/swift/" | sed 's/^/files in frameworks\/swift: /'
+
+      - name: Install the Swift tests' dependencies
+        run: sh ferry/tests/ci-deps.sh
+
+      - name: Use the same fonts as the machine the tests were written on
+        run: sh ferry/tests/ci-fonts.sh
+
+      - name: Run the Swift app tests
+        timeout-minutes: 30
+        run: |
+          make -C ferry -j"$(nproc)"
+          # the swift.org toolchain build-swift.sh fetched
+          tc=$(ls -d "$RUNNER_TEMP"/ferry-swift/swift-*-RELEASE-ubuntu24.04 | head -n 1)
+          FERRY_SWIFT_TOOLCHAIN="$tc" sh ferry/tests/swift-only.sh
+
+      - name: Keep the failing tests' output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-test-output
+          path: |
+            ferry/tests/build/swift_*.got
+            ferry/tests/build/swift_*.err
+            ferry/tests/build/swift_*.diff
+            ferry/tests/build/swift_*.log
+            ferry/tests/build/swift_modules.log
+          if-no-files-found: ignore
+          retention-days: 14

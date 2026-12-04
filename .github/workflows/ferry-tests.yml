@@ -3,9 +3,9 @@
 # request that touches Ferry, and on pushes to Main, so a change that breaks
 # a test is seen before it is merged.
 #
-# What the tests need is installed below. The Swift tests are skipped (a
-# Swift toolchain takes about 45 minutes to build, see release.yml), and so
-# is ffmpeg_decode, which needs FFmpeg built by ferry/apps/ffmpeg.sh; every
+# What the tests need is installed below. The Swift tests are skipped here
+# and run in swift-runtime.yml, which builds Swift's runtime for them
+# (freemac 1.317); so is ffmpeg_decode, which needs FFmpeg built by ferry/apps/ffmpeg.sh; every
 # other test runs. A test whose tool is missing prints "skip ..." and
 # doesn't fail.
 name: Ferry tests
@@ -37,81 +37,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install build tools and test dependencies
-        run: |
-          # Ubuntu's package servers sometimes answer 503 for a few minutes: retry with backoff
-          echo 'Acquire::Retries "8";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
-          sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            clang lld llvm make python3 python3-gi gir1.2-glib-2.0 \
-            libc++-dev libc++1 libc++abi1 \
-            7zip openssl dbus weston xvfb imagemagick \
-            libgtk-3-0t64 libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libharfbuzz0b \
-            libgdk-pixbuf-2.0-0 librsvg2-common libpoppler-glib8t64 libheif1 libheif-plugin-libde265 libturbojpeg libxml2 libsqlite3-0 \
-            zlib1g libbz2-1.0 liblzma5 libcurl4-openssl-dev \
-            libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
-            libfluidsynth3 fluid-soundfont-gm pulseaudio pulseaudio-utils \
-            libvulkan1 libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools \
-            libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri libglu1-mesa \
-            pipewire wireplumber libpipewire-0.3-dev \
-            adwaita-icon-theme hicolor-icon-theme humanity-icon-theme ubuntu-mono
+        run: sh ferry/tests/ci-deps.sh
 
       - name: Use the same fonts as the machine the tests were written on
-        # Text measures and wraps by its font, so many AppKit tests' expected
-        # sizes hold only with this set of fonts (the fonts freemac's test
-        # machine has). The runner's other fonts are taken away; Ferry reads
-        # /usr/share/fonts itself as well as through fontconfig. The test
-        # machine also has two fontconfig settings of its own, copied here:
-        # Inter is the plain sans-serif (and the system font's stand-ins), and
-        # text is drawn without hinting or colour fringes.
-        env:
-          FONT_PKGS: >-
-            fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-dejavu-mono
-            fonts-freefont-ttf fonts-inter fonts-ipafont-gothic fonts-jetbrains-mono fonts-liberation
-            fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont
-            fonts-wqy-zenhei
-        run: |
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $FONT_PKGS
-          keep="$RUNNER_TEMP/fonts-kept"
-          for p in $FONT_PKGS; do dpkg -L "$p"; done | sort -u > "$keep"
-          find /usr/share/fonts /usr/local/share/fonts \( -type f -o -type l \) 2> /dev/null |
-            while read -r f; do
-              grep -qxF "$f" "$keep" && continue
-              # a link (an alternative) to a kept font stays
-              [ -L "$f" ] && grep -qxF "$(readlink -f "$f")" "$keep" && continue
-              case "$f" in *.ttf|*.otf|*.ttc|*.otc|*.pfb|*.pcf|*.pcf.gz|*.woff|*.woff2) sudo rm -f "$f" ;; esac
-            done
-          sudo tee /etc/fonts/conf.d/56-prefer-inter.conf > /dev/null << 'EOF'
-          <?xml version="1.0"?>
-          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
-          <fontconfig>
-            <alias><family>system-ui</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>ui-sans-serif</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>-apple-system</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>BlinkMacSystemFont</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>SF Pro Text</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>SF Pro Display</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>Segoe UI</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>Helvetica Neue</family><prefer><family>Inter</family></prefer></alias>
-            <alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
-          </fontconfig>
-          EOF
-          sudo tee /etc/fonts/conf.d/12-unhinted-grayscale.conf > /dev/null << 'EOF'
-          <?xml version="1.0"?>
-          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
-          <fontconfig>
-            <match target="pattern">
-              <edit name="antialias" mode="assign"><bool>true</bool></edit>
-              <edit name="hinting" mode="assign"><bool>false</bool></edit>
-              <edit name="hintstyle" mode="assign"><const>hintnone</const></edit>
-              <edit name="autohint" mode="assign"><bool>false</bool></edit>
-              <edit name="rgba" mode="assign"><const>none</const></edit>
-              <edit name="lcdfilter" mode="assign"><const>lcdnone</const></edit>
-            </match>
-          </fontconfig>
-          EOF
-          sudo fc-cache -f
-          fc-match sans-serif
-          fc-list : family | sort -u
+        run: sh ferry/tests/ci-fonts.sh
 
       - name: Build Ferry
         run: make -C ferry -j"$(nproc)"

@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs the desktop's tests (shell/tests: Finder, Crew, Post, Ledger, the menu
+# bar, the Dock and the rest) under a virtual display on every change to the
+# desktop, and looks through its Python for names used before they are set.
+# Until 1.317 these ran only by hand, which is how Crew's crash on editing a
+# contact reached a release.
+name: Desktop tests
+
+on:
+  pull_request:
+    paths:
+      - "shell/**"
+      - "scripts/**"
+      - ".github/workflows/shell-tests.yml"
+  push:
+    branches: ["Main"]
+    paths:
+      - "shell/**"
+      - "scripts/**"
+      - ".github/workflows/shell-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shell-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK's Python bindings and a virtual display
+        run: |
+          echo 'Acquire::Retries "8";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
+          sudo apt-get update
+          # the system's Python, whose gi bindings these are
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            python3 python3-gi python3-gi-cairo python3-pyflakes \
+            gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-gdkpixbuf-2.0 gir1.2-pango-1.0 \
+            gir1.2-gtksource-4 gir1.2-appstream-1.0 gir1.2-packagekitglib-1.0 gir1.2-webkit2-4.1 \
+            xvfb xauth dbus dbus-x11 adwaita-icon-theme hicolor-icon-theme fonts-dejavu-core fonts-inter
+
+      - name: Look for names used before they are set
+        run: sh shell/tests/lint.sh
+
+      - name: Run the desktop tests
+        run: xvfb-run -a -s "-screen 0 1280x800x24" /usr/bin/python3 -m unittest discover -s shell/tests
