@@ -51,6 +51,7 @@ only ship alongside, which is fine for any free licence).
 | greetd | Login manager and autologin | GPL-3.0-or-later |
 | PipeWire, WirePlumber | Audio and screen capture | MIT |
 | NetworkManager, libnm | Wired and Wi-Fi networking; Dials joins Wi-Fi through libnm | GPL-2.0-or-later (separate program) / LGPL-2.1-or-later |
+| dnsmasq (dnsmasq-base) | Addresses and DNS for virtual machines on a shared or host-only network, started by freemac-vmnet (1.319); NetworkManager uses it too | GPL-2.0-or-later (separate program) |
 | polkit | Lets the desktop user manage networks | LGPL-2.0-or-later |
 | dconf | Stores GSettings such as light/dark mode for all apps | LGPL-2.1-or-later |
 | cage | Kiosk compositor that shows Gangway, the login screen | MIT |

@@ -1,0 +1,22 @@
+can be bridged: eth9 enp1s0
+shared network:
+  started: mtu 1500, largest frame 1514, addresses 192.168.64.2 to 192.168.64.254, mask 255.255.255.0, an address of its own: yes
+  status 1000, interface yes
+  wrote 1 frame: ok
+  event, then read 1 frame (ok)
+    echo: hello, to the machine
+  nothing more waits: yes
+  stopped: ok, ok
+bridged to eth9:
+  started: mtu 1500, largest frame 1514, an address of its own: yes
+  status 1000, interface yes
+  wrote 1 frame: ok
+  event, then read 1 frame (ok)
+    echo: dhcp (mac 02:00:00:00:00:01), to the machine
+  nothing more waits: yes
+  stopped: ok, ok
+bridged to a connection that isn't there:
+  status 1001, interface none
+with the service not running:
+  status 1001, interface none
+exit=0

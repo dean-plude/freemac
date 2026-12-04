@@ -1,0 +1,326 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# freemac-vmnet: networks for virtual machines, for Ferry's vmnet (freemac
+# 1.319). A Mac's vmnet gives a virtual machine one of three networks, and
+# a Mac app such as UTM (through QEMU) asks for them by name:
+#
+#   shared   a private network behind the computer: the machine gets an
+#            address from DHCP (192.168.64.2 to .254), reaches the internet
+#            through the computer's own connection, and the computer
+#            reaches it at its address.
+#   host     a private network with the computer and the other machines
+#            on it (192.168.128.0/24), and no way out.
+#   bridged  the machine joins the wired network the computer is on, as a
+#            computer of its own, with an address from that network.
+#
+# Making those needs root (a bridge, a tap device, address translation),
+# and the app runs as the person, so this small service does it for them:
+# systemd starts it on the first request on /run/freemac-vmnet.sock
+# (freemac-vmnet.socket), and it answers each with a tap device's open
+# file, passed over the socket (SCM_RIGHTS). The app reads and writes the
+# machine's Ethernet frames on that file. The tap goes away when the app
+# closes it; a bridged one when the app's connection closes.
+#
+# Requests, one line each, and their answers:
+#   shared [isolated]   ok TAP MTU START END MASK   (and the tap's file)
+#   host [isolated]     ok TAP MTU START END MASK   (and the tap's file)
+#   bridged IFNAME      ok TAP MTU                  (and the tap's file)
+#   list                list IFNAME ...             (wired interfaces)
+#   mac AA:BB:CC:DD:EE:FF  (bridged: the machine's address, once it's known)
+#   any failure         error MESSAGE
+#
+# Only people who log in (uid 1000 and up) and root may ask, each for at
+# most 16 taps at once. "isolated" keeps a machine from the other machines
+# on its network, as vmnet's vmnet_enable_isolation_key asks.
+#
+# FREEMAC_VMNET_SOCKET names another socket to listen on, for tests.
+# Original freemac code.
+import array
+import fcntl
+import os
+import re
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+SOCKET = os.environ.get("FREEMAC_VMNET_SOCKET", "/run/freemac-vmnet.sock")
+STATE = "/run/freemac-vmnet"
+MTU = 1500
+PER_USER = 16
+
+NETWORKS = {
+    # name: (bridge, address, start, end, mask, nat)
+    "shared": ("fmvm0", "192.168.64.1", "192.168.64.2", "192.168.64.254", "255.255.255.0", True),
+    "host": ("fmvmh0", "192.168.128.1", "192.168.128.2", "192.168.128.254", "255.255.255.0", False),
+}
+
+TUNSETIFF = 0x400454CA
+IFF_TAP = 0x0002
+IFF_NO_PI = 0x1000
+
+lock = threading.Lock()
+taps_by_uid = {}
+next_tap = [0]
+dnsmasq = {}
+
+
+def log(*args):
+    print("freemac-vmnet:", *args, file=sys.stderr, flush=True)
+
+
+def run(*argv, check=True):
+    r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if check and r.returncode != 0:
+        raise RuntimeError("%s failed: %s" % (" ".join(argv), r.stderr.strip()))
+    return r
+
+
+def link_exists(name):
+    return os.path.exists("/sys/class/net/" + name)
+
+
+def iptables(table, chain, rule):
+    """Adds a rule unless it is there already."""
+    base = ["iptables", "-w"] + (["-t", table] if table else [])
+    if run(*base, "-C", chain, *rule, check=False).returncode != 0:
+        run(*base, "-I", chain, "1", *rule)
+
+
+def ensure_network(name):
+    """Brings up a shared or host network: its bridge, DHCP and DNS, and for
+    shared, address translation out through the computer's connection."""
+    bridge, address, start, end, mask, nat = NETWORKS[name]
+    prefix = sum(bin(int(p)).count("1") for p in mask.split("."))
+    subnet = "%s/%d" % (address.rsplit(".", 1)[0] + ".0", prefix)
+    if not link_exists(bridge):
+        run("ip", "link", "add", bridge, "type", "bridge")
+    if address not in run("ip", "-4", "addr", "show", "dev", bridge).stdout:
+        run("ip", "addr", "add", "%s/%d" % (address, prefix), "dev", bridge)
+    run("ip", "link", "set", bridge, "up")
+    # DHCP and DNS from the machines on this bridge only
+    for proto, port in (("udp", "67"), ("udp", "53"), ("tcp", "53")):
+        iptables(None, "INPUT", ["-i", bridge, "-p", proto, "--dport", port, "-j", "ACCEPT"])
+    if nat:
+        with open("/proc/sys/net/ipv4/ip_forward", "w") as f:
+            f.write("1\n")
+        iptables("nat", "POSTROUTING", ["-s", subnet, "!", "-d", subnet, "-j", "MASQUERADE"])
+        iptables(None, "FORWARD", ["-i", bridge, "!", "-o", bridge, "-j", "ACCEPT"])
+        iptables(None, "FORWARD", ["-o", bridge, "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"])
+    else:
+        # a host-only network goes nowhere else
+        iptables(None, "FORWARD", ["-i", bridge, "!", "-o", bridge, "-j", "DROP"])
+    p = dnsmasq.get(name)
+    if p is None or p.poll() is not None:
+        os.makedirs(STATE, exist_ok=True)
+        argv = ["dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null", "--bind-interfaces",
+                "--interface=" + bridge, "--except-interface=lo", "--listen-address=" + address,
+                "--dhcp-range=%s,%s,%s,12h" % (start, end, mask),
+                "--dhcp-leasefile=%s/%s.leases" % (STATE, bridge),
+                "--pid-file=%s/%s-dnsmasq.pid" % (STATE, bridge)]
+        if not nat:
+            # no way out, so no route or name server through the computer
+            argv += ["--dhcp-option=3", "--port=0"]
+        pidfile = "%s/%s-dnsmasq.pid" % (STATE, bridge)
+        try:
+            # one left by an earlier run of this service
+            old = int(open(pidfile).read().strip())
+            if open("/proc/%d/comm" % old).read().strip() == "dnsmasq":
+                os.kill(old, signal.SIGTERM)
+                time.sleep(0.2)
+        except (OSError, ValueError):
+            pass
+        try:
+            os.unlink(pidfile)
+        except FileNotFoundError:
+            pass
+        dnsmasq[name] = p = subprocess.Popen(argv, stdin=subprocess.DEVNULL)
+        # dnsmasq writes its pid once it listens; a machine's first DHCP
+        # request shouldn't come before that
+        for _ in range(50):
+            if p.poll() is not None:
+                raise RuntimeError("dnsmasq stopped (%d)" % p.returncode)
+            try:
+                if open(pidfile).read().strip() == str(p.pid):
+                    break
+            except OSError:
+                pass
+            time.sleep(0.05)
+    return bridge
+
+
+def wired_interfaces():
+    """The computer's wired network connections: Ethernet hardware that isn't
+    Wi-Fi, a bridge or one of these networks' own devices."""
+    names = []
+    for name in sorted(os.listdir("/sys/class/net")):
+        d = "/sys/class/net/" + name
+        try:
+            kind = open(d + "/type").read().strip()
+        except OSError:
+            continue
+        if (kind == "1" and os.path.exists(d + "/device") and not os.path.exists(d + "/wireless")
+                and not os.path.exists(d + "/phy80211") and not os.path.exists(d + "/bridge")
+                and not name.startswith("fmvm")):
+            names.append(name)
+    return names
+
+
+def bridgeable(name):
+    """Whether a machine may join the network on NAME: an Ethernet device
+    that exists and isn't Wi-Fi, a bridge or a tap."""
+    if not re.fullmatch(r"[A-Za-z0-9_.@-]{1,15}", name) or name.startswith("fmvm"):
+        return False, "there is no network connection named %s" % name
+    d = "/sys/class/net/" + name
+    if not os.path.exists(d):
+        return False, "there is no network connection named %s" % name
+    if os.path.exists(d + "/wireless") or os.path.exists(d + "/phy80211"):
+        return False, ("%s is Wi-Fi, which can't be bridged; use Shared Network, which works over Wi-Fi" % name)
+    if os.path.exists(d + "/bridge") or open(d + "/type").read().strip() != "1" or name == "lo":
+        return False, "%s isn't a wired network connection" % name
+    return True, ""
+
+
+def new_tap_name(prefix):
+    with lock:
+        while True:
+            next_tap[0] += 1
+            name = "%s%d" % (prefix, next_tap[0])
+            if not link_exists(name):
+                return name
+
+
+def open_tap(name):
+    fd = os.open("/dev/net/tun", os.O_RDWR | os.O_CLOEXEC)
+    fcntl.ioctl(fd, TUNSETIFF, struct.pack("16sH", name.encode(), IFF_TAP | IFF_NO_PI))
+    return fd
+
+
+def open_macvtap(lower, name):
+    run("ip", "link", "add", "link", lower, "name", name, "type", "macvtap", "mode", "bridge")
+    run("ip", "link", "set", name, "up")
+    index = open("/sys/class/net/%s/ifindex" % name).read().strip()
+    node = "/dev/tap" + index
+    if not os.path.exists(node):
+        # udev makes it; where udev hasn't yet (or doesn't run), make it here
+        dev = open("/sys/class/net/%s/macvtap/tap%s/dev" % (name, index)).read().strip()
+        major, minor = (int(x) for x in dev.split(":"))
+        os.mknod(node, 0o600 | 0o020000, os.makedev(major, minor))
+    fd = os.open(node, os.O_RDWR | os.O_CLOEXEC)
+    # plain frames, without the virtio header a macvtap adds by default
+    fcntl.ioctl(fd, TUNSETIFF, struct.pack("16sH", b"", IFF_TAP | IFF_NO_PI))
+    return fd
+
+
+def reply(conn, line, fd=None):
+    data = (line + "\n").encode()
+    if fd is None:
+        conn.sendall(data)
+    else:
+        conn.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [fd]))])
+
+
+def serve(conn):
+    uid = None
+    counted = False
+    macvtap = None
+    try:
+        pid, uid, gid = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        if uid != 0 and uid < 1000:
+            reply(conn, "error only a person who logs in can make a network for a virtual machine")
+            return
+        f = conn.makefile("r")
+        line = f.readline().strip()
+        words = line.split()
+        if not words:
+            return
+        if words[0] == "list":
+            reply(conn, " ".join(["list"] + wired_interfaces()))
+            return
+        if words[0] not in ("shared", "host", "bridged"):
+            reply(conn, "error unknown request")
+            return
+        with lock:
+            if taps_by_uid.get(uid, 0) >= PER_USER:
+                reply(conn, "error too many virtual machine networks are open already")
+                return
+            taps_by_uid[uid] = taps_by_uid.get(uid, 0) + 1
+            counted = True
+        if words[0] == "bridged":
+            lower = words[1] if len(words) > 1 else ""
+            ok, why = bridgeable(lower)
+            if not ok:
+                reply(conn, "error " + why)
+                return
+            macvtap = new_tap_name("fmvmb")
+            fd = open_macvtap(lower, macvtap)
+            mtu = int(open("/sys/class/net/%s/mtu" % lower).read())
+            reply(conn, "ok %s %d" % (macvtap, mtu), fd)
+            os.close(fd)
+            log("uid %d joined a virtual machine to %s (%s)" % (uid, lower, macvtap))
+        else:
+            name = words[0]
+            with lock:
+                bridge = ensure_network(name)
+            _, _, start, end, mask, _ = NETWORKS[name]
+            tap = new_tap_name(bridge + "t")
+            fd = open_tap(tap)
+            run("ip", "link", "set", tap, "master", bridge)
+            if "isolated" in words[1:]:
+                run("ip", "link", "set", "dev", tap, "type", "bridge_slave", "isolated", "on")
+            run("ip", "link", "set", tap, "up")
+            reply(conn, "ok %s %d %s %s %s" % (tap, MTU, start, end, mask), fd)
+            os.close(fd)
+            log("uid %d started a %s network for a virtual machine (%s)" % (uid, name, tap))
+        # the app keeps its connection open while the machine runs; it may
+        # tell the machine's own address, which a bridged machine needs
+        for line in f:
+            words = line.split()
+            if (len(words) == 2 and words[0] == "mac" and macvtap
+                    and re.fullmatch(r"([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", words[1])
+                    and not int(words[1][:2], 16) & 1):
+                run("ip", "link", "set", macvtap, "address", words[1], check=False)
+    except Exception as e:  # tell the app rather than leave it waiting
+        log("couldn't make a network for a virtual machine:", e)
+        try:
+            reply(conn, "error couldn't make the network: %s" % e)
+        except OSError:
+            pass
+    finally:
+        if macvtap and link_exists(macvtap):
+            run("ip", "link", "del", macvtap, check=False)
+        if counted:
+            with lock:
+                taps_by_uid[uid] -= 1
+        conn.close()
+
+
+def listener():
+    if os.environ.get("LISTEN_PID") == str(os.getpid()) and os.environ.get("LISTEN_FDS") == "1":
+        return socket.socket(fileno=3)
+    try:
+        os.unlink(SOCKET)
+    except FileNotFoundError:
+        pass
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.bind(SOCKET)
+    os.chmod(SOCKET, 0o666)
+    s.listen(16)
+    return s
+
+
+def main():
+    if os.geteuid() != 0:
+        print("freemac-vmnet: needs to run as root", file=sys.stderr)
+        return 1
+    server = listener()
+    while True:
+        conn, _ = server.accept()
+        threading.Thread(target=serve, args=(conn,), daemon=True).start()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

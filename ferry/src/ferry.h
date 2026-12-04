@@ -105,6 +105,7 @@ void *ferry_jsc_symbol(const char *name);           /* JavaScriptCore, for Ferry
 void *ferry_sound_symbol(const char *name);         /* libpulse, for Ferry's Core Audio (coreaudio/) */
 void *ferry_synth_symbol(const char *name);         /* FluidSynth, for Core Audio's synth units */
 void *ferry_pcsc_lookup(const char *name);          /* PCSC.framework over pcsc-lite (pcsc.c) */
+void *ferry_vmnet_lookup(const char *name);         /* vmnet.framework over freemac-vmnet (vmnet.c) */
 void *ferry_gl_symbol(const char *name);            /* EGL and OpenGL, for Ferry's OpenGL (opengl/) */
 void *ferry_vk_symbol(const char *name);            /* Vulkan, for Metal on the graphics card (metal/) */
 void *ferry_capture_symbol(const char *name);       /* Xlib and its extensions, for screen capture (1.238) */
@@ -205,6 +206,9 @@ uint32_t ferry_mach_new_receive(void);
 int ferry_mach_is_receive(uint32_t name);
 extern const struct ferry_symbol ferry_notify_symbols[];
 extern const struct ferry_symbol ferry_libc_electron_symbols[];
+
+/* xpc.c: XPC objects (dictionaries, arrays, strings, numbers and the rest) */
+extern const struct ferry_symbol ferry_xpc_symbols[];
 
 /* socket.c: BSD sockets, name lookups and interfaces with the Mac's layouts */
 extern const struct ferry_symbol ferry_socket_symbols[];

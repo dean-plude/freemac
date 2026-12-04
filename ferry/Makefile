@@ -33,9 +33,11 @@ SRC += src/libc_blender.c
 SRC += src/libc_firefox.c src/heap.c
 SRC += src/mach.c
 SRC += src/notify.c
+SRC += src/xpc.c
 SRC += src/library.c
 SRC += src/libc_electron.c
 SRC += src/pcsc.c
+SRC += src/vmnet.c
 # cameras, for AVFoundation's capture (freemac 1.257)
 SRC += src/camera.c
 # AAC and other sound codecs through this system's FFmpeg, for Core Audio (freemac 1.264)
@@ -51,6 +53,8 @@ TWIN_TBD = sdk/lib/libz.tbd sdk/lib/libbz2.tbd sdk/lib/liblzma.tbd sdk/lib/libxm
            sdk/lib/libicucore.tbd sdk/lib/libc++.tbd sdk/lib/libc++abi.tbd sdk/lib/libcurl.tbd
 # PC/SC smart cards over pcsc-lite (src/pcsc.c): its link stub, for KeePassXC's calls
 PCSC_TBD = frameworks/PCSC.framework/PCSC.tbd
+# vmnet over freemac's networks for virtual machines (src/vmnet.c): its link stub, for QEMU's calls
+VMNET_TBD = frameworks/vmnet.framework/vmnet.tbd
 SDK_LIBXML2 = sdk/usr/include/libxml2
 SDK_CURL = sdk/usr/include/curl
 
@@ -200,7 +204,7 @@ QUARTZCORE_HEADERS += $(GPU_HEADERS)
 SDK_GL = sdk/usr/include/GL
 GPU = $(SDK_GL) $(IOSURFACE) $(OPENGL) $(COREVIDEO)
 
-all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK) $(MTK)
+all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(VMNET_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK) $(MTK)
 
 include media/media.mk
 
@@ -277,6 +281,13 @@ $(PCSC_TBD): src/pcsc.c
 	  printf "install-name:    '/System/Library/Frameworks/PCSC.framework/Versions/A/PCSC'\n"; \
 	  printf "exports:\n  - targets:     [ x86_64-macos ]\n    symbols:     [ "; \
 	  sed -n 's/^    {"\([A-Za-z0-9_]*\)", .*/\1/p' src/pcsc.c | sed "s/.*/'_&'/" | paste -sd, -; \
+	  printf " ]\n...\n"; } > $@
+$(VMNET_TBD): src/vmnet.c
+	@mkdir -p frameworks/vmnet.framework
+	{ printf -- "--- !tapi-tbd\ntbd-version:     4\ntargets:         [ x86_64-macos ]\n"; \
+	  printf "install-name:    '/System/Library/Frameworks/vmnet.framework/Versions/A/vmnet'\n"; \
+	  printf "exports:\n  - targets:     [ x86_64-macos ]\n    symbols:     [ "; \
+	  sed -n 's/^    {"\([A-Za-z0-9_]*\)", .*/\1/p' src/vmnet.c | sed "s/.*/'_&'/" | paste -sd, -; \
 	  printf " ]\n...\n"; } > $@
 $(SDK_CURL): sdk/gen-curl-headers.sh
 	sdk/gen-curl-headers.sh $@
@@ -544,6 +555,8 @@ install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(
 	for f in $(MEDIA_FW); do install -Dm755 frameworks/$$f.framework/$$f $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/$$f.framework/$$f; done
 	install -Dm755 $(EVENTKIT) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/EventKit.framework/EventKit
 	install -Dm755 $(COREAUDIO) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/CoreAudio.framework/CoreAudio
+	install -Dm644 $(PCSC_TBD) $(DESTDIR)$(PREFIX)/lib/ferry/$(PCSC_TBD)
+	install -Dm644 $(VMNET_TBD) $(DESTDIR)$(PREFIX)/lib/ferry/$(VMNET_TBD)
 	for f in AudioToolbox AudioUnit CoreMIDI; do \
 	    install -Dm644 frameworks/$$f.framework/$$f.tbd $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/$$f.framework/$$f.tbd; \
 	done

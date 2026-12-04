@@ -271,6 +271,17 @@ run_one() {
             set -- env -u QTWEBENGINE_DISABLE_SANDBOX -u QTWEBENGINE_CHROMIUM_FLAGS "$top/ferry"
             { "$@" "$app" "as the app" && "$@" "$app/Contents/MacOS/QtWebApp" "by its program" &&
                 "$@" "$exe" "a program in no app"; } > "$build/$name.got" 2> "$build/$name.err" ;;
+        vmnet)
+            # a stand-in for freemac-vmnet on a socket of its own; a hang is a failure
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
+            sock="$build/home_$name/vmnet.sock"
+            python3 "$here/vmnet/service.py" "$sock" > "$build/home_$name/service.log" 2>&1 &
+            svc=$!
+            for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -S "$sock" ] && break; sleep 0.2; done
+            FREEMAC_VMNET_SOCKET="$sock" timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err"
+            status=$?
+            kill "$svc" 2> /dev/null; wait "$svc" 2> /dev/null
+            (exit $status) ;;
         *) "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
     esac
     echo "exit=$?" >> "$build/$name.got"
@@ -343,6 +354,12 @@ run_one electron_calls "$here/electron/calls.m" "$here/electron/calls.out" -fobj
 # fts, statfs, asl, os_log, O_SYMLINK and the wait macros, for Sparkle and
 # the apps (1.223).
 run_one libsystem_apps "$here/libsystem_apps.c" "$here/libsystem_apps.out"
+# XPC objects (freemac 1.319): dictionaries, arrays and their values, as
+# QEMU builds them for vmnet and reads vmnet's answers.
+run_one libsystem_xpc "$here/libsystem_xpc.c" "$here/libsystem_xpc.out" -fblocks
+# vmnet (freemac 1.319), as UTM's QEMU uses it, against a stand-in for
+# freemac's network service for virtual machines.
+run_one vmnet "$here/vmnet/vmnet.c" "$here/vmnet/vmnet.out" -fblocks -framework vmnet
 # Mach semaphores, pathconf, getpwuid_r, sigwait, statvfs and the rest of
 # what VLC's core asks of libSystem (1.232).
 run_one libsystem_vlc "$here/libsystem_vlc.c" "$here/libsystem_vlc.out"

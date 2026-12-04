@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.319 "Bridge" (done)
+
+UTM's shared and bridged networking, from Dean's fix list (item 5).
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | XPC objects for Mac programs: dictionaries, arrays, strings, numbers, booleans, data, dates and UUIDs, with copying, comparing, descriptions and block appliers | Ferry (libSystem) | done |
+| 2 | The vmnet framework: a Mac program (QEMU in UTM) starts a shared, host-only or bridged network for a virtual machine and reads and writes its frames, through freemac's network service | Ferry (vmnet) | done |
+| 3 | freemac-vmnet, a small network service started on demand: a shared network with its own addresses, DNS and NAT (works over Wi-Fi), a host-only network, and bridging onto a wired connection through a macvtap device; NetworkManager leaves its devices alone | build | done |
+| 4 | The entitlements a program was signed with come with its basic signing information, so UTM sees that its QEMU helper may use vmnet | Ferry (Security) | done |
+| 5 | A UTM machine on Shared Network gets an address from freemac (192.168.64.x), and on Bridged Network one from the wired network's own router; UTM's row in the compatibility table | Docs | done |
+
 ## 1.318 "Hosts" (done)
 
 Gas Mask's official download, an app expected to fail, and what it needed.
@@ -1279,7 +1291,7 @@ calibre 9.19, the e-book manager, runs from its official download: it installs f
 | 3 | System symbols named in nibs (catalog "system") load as symbols: UTM's VM window toolbar was blank | Ferry (AppKit) | done |
 | 4 | A Linux guest in UTM gets its address by DHCP and fetches a file from the host; typing in the VM window reaches it | Ferry | done (checked) |
 | 5 | Tests (the sandbox calls, a Qt WebEngine app started both ways, the nib symbol), guide topic, README row and screenshots | Tests, Docs | done |
-| 6 | QEMU's vmnet backends (shared and bridged network) | Ferry | not yet |
+| 6 | QEMU's vmnet backends (shared and bridged network) | Ferry | done in 1.319 |
 
 ## 1.310 "Guest" (done)
 
@@ -1294,7 +1306,7 @@ UTM 5.0.9 now runs the virtual machines it makes: QEMU starts from UTM's helper,
 | 5 | A file's resource identifier stays the same between calls; Swift errors' localizedDescription is never missing and uses LocalizedError | Ferry (Foundation, Swift) | done |
 | 6 | Windows marked visible in a nib show after the nib is loaded; more NSApplication keys; global hotkey modes | Ferry (AppKit) | done |
 | 7 | Tests, guide topic, README row and screenshot | Tests, Docs | done |
-| 8 | A machine's shared network (QEMU's vmnet backend) | Ferry | not yet |
+| 8 | A machine's shared network (QEMU's vmnet backend) | Ferry | done in 1.319 |
 
 ## 1.309 "Virtual" (done)
 
