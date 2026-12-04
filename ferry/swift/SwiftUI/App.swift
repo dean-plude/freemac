@@ -1050,6 +1050,9 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         let glyph = s.image.map { Image.glyph($0) } ?? ""
         if let picture = s.picture {
             item.button?.image = picture
+        } else if let name = s.image, let symbol = NSImage(systemSymbolName: name, accessibilityDescription: s.title) {
+            // its symbol, as AppKit draws it (freemac 1.317)
+            item.button?.image = symbol
         } else {
             item.button?.title = glyph.isEmpty ? s.title : glyph
         }
@@ -1201,7 +1204,7 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         }
         for (item, builder) in statusItems {
             if let builder, let m = item.menu { builder.menuNeedsUpdate(m) }   // as when it opens
-            print("status item \"\(item.button?.title ?? "")\"")
+            print("status item \"\(item.button?.title ?? "")\"" + (item.button?.image != nil ? " with a picture" : ""))
             func show(_ m: NSMenu, _ indent: String) {
                 for i in m.itemArray {
                     if i.isSeparatorItem { print(indent + "---"); continue }
@@ -1223,6 +1226,8 @@ final class AppRunner: NSObject, NSApplicationDelegate {
             if b.state == .on { s += " (on)" }
         } else if let t = v as? NSTextField {
             s = (t.isEditable ? "field \"" : "text \"") + t.stringValue + "\""
+        } else if let i = v as? NSImageView, let name = i.image?.accessibilityDescription, !name.isEmpty {
+            s = "symbol \"\(name)\""
         } else if let sl = v as? NSSlider {
             s = "slider \(sl.doubleValue)"
         } else if let sw = v as? NSSwitch {

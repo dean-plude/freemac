@@ -4,7 +4,8 @@
  * "sun.max.fill" and "largecircle.fill.circle" draw a picture of their own
  * rather than the dashed stand-in a made-up name gets; and a textured
  * button whose width is tied to its height fits its image (its intrinsic
- * size counts in its fitting size), where it had come out 0 wide. */
+ * size counts in its fitting size), where it had come out 0 wide.
+ * (1.317) Ice's and Stats' symbols have drawings of their own too. */
 #import <Cocoa/Cocoa.h>
 
 /* the symbol drawn at 30 by 30, as its pixels' alpha */
@@ -41,7 +42,9 @@ int main(void)
     @autoreleasepool {
         [NSApplication sharedApplication];
         NSData *unknown = pixels(@"no.such.symbol.anywhere");
-        for (NSString *name in @[ @"sun.max.fill", @"largecircle.fill.circle", @"safari" ]) {
+        for (NSString *name in @[ @"sun.max.fill", @"largecircle.fill.circle", @"safari", @"arrowshape.left.fill",
+                                 @"door.left.hand.closed", @"sunglasses.fill", @"fanblades.fill", @"opticaldiscdrive",
+                                 @"point.3.filled.connected.trianglepath.dotted" ]) {
             NSData *d = pixels(name);
             printf("%s: drawn %s, not the stand-in %s\n", [name UTF8String], count(d) > 20 ? "yes" : "no",
                    d && ![d isEqual:unknown] ? "yes" : "no");
