@@ -56,7 +56,12 @@ jobs:
         run: |
           sudo mkdir -p /mnt/fm-install
           sudo chown "$USER" /mnt/fm-install
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'freemac-*-amd64.iso' --dir /mnt/fm-install
+          # freemac's releases are all marked pre-release, so there is no
+          # "latest" release: take the newest one that has an ISO.
+          TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=10" \
+            --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name | endswith("-amd64.iso")))][0].tag_name')
+          echo "testing $TAG"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'freemac-*-amd64.iso' --dir /mnt/fm-install
           ls -la /mnt/fm-install
 
       - name: Install it in QEMU and start the installed computer (Secure Boot on, ${{ matrix.variant }})
