@@ -7,6 +7,10 @@
 // from what Apple documents of Core Foundation's equality and hashing.
 
 @_exported import CoreFoundation
+// Darwin, Swift's overlay for the C library, as a Mac's CoreFoundation
+// overlay has it: it is what makes MacTypes' Boolean (CFEqual's result) a
+// Bool. On a clean build nothing before this module loads it (freemac 1.315).
+import Darwin
 
 public protocol _CFObject: AnyObject, Hashable {}
 

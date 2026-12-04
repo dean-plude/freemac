@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.315 "Swift in the box" (done)
+
+Mac apps written in Swift (Rectangle, IINA, AeroSpace, Loop, Stats and the others) now run from the download itself. Every release from 1.261 to 1.314 shipped Ferry without Swift's runtime, because its build step failed and the release went on without it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The release's Swift step installs LLVM's libc++ headers, which the runtime's C++ needs, and stops the release when Swift's runtime doesn't build | release workflow | done |
+| 2 | A clean build of Ferry's Swift modules: CoreFoundation's overlay loads Swift's Darwin overlay itself, so MacTypes' Boolean comes in as Bool, as on a Mac (only builds on top of older modules had worked) | Ferry (swift/overlays) | done |
+| 3 | A check that builds Swift's runtime and every Swift module on pull requests that touch them, and that Ferry's package carries them | swift-runtime workflow | done |
+| 4 | The whole install with Secure Boot on now holds a release back, having passed in 1.314's build | release workflow | done |
+
 ## 1.314 "More PCs" (done)
 
 Every release now starts on more kinds of PC before it's published, and is installed the way a person installs it.
@@ -1191,7 +1202,7 @@ Every release now starts on more kinds of PC before it's published, and is insta
 | --- | --- | --- | --- |
 | 1 | An older PC: a processor from before AVX (Nehalem, as in first-generation Core i3 laptops), 4 GB of memory and plain VGA graphics with no 3D; the live desktop must start and a crash must be reported | smoke-test.py (--cpu, --memory, --vga), release workflow | done |
 | 2 | A newer PC: the Q35 chipset (PCI Express, AHCI), UEFI, 4 cores, 8 GB and QXL graphics | smoke-test.py (--q35, --cpus), release workflow | done |
-| 3 | The whole install with Secure Boot on: the ISO beside an empty disk, the installer's backend run with a request as Keel sends it, then the installed computer started from the disk alone; its desktop must run and it must say Secure Boot is on. Shown but not yet holding a release back until it has passed once | install-test.py, release workflow | done |
+| 3 | The whole install with Secure Boot on: the ISO beside an empty disk, the installer's backend run with a request as Keel sends it, then the installed computer started from the disk alone; its desktop must run and it must say Secure Boot is on. Holds a release back from 1.315 | install-test.py, release workflow | done |
 
 ## 1.313 "Second chance" (done)
 
