@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Publishes a release that Release ISO built and checked but GitHub refused
+# to publish: that run keeps its build as the "freemac-release" artifact for
+# a week, and this publishes it from there without building it again
+# (freemac 1.316). Run by hand from the Actions tab with that run's id.
+name: Publish a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "The Release ISO run whose build to publish"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Find the commit that run built
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          case "$RUN_ID" in *[!0-9]*|"") echo "::error::run_id is a number"; exit 1 ;; esac
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq 'select(.name == "Release ISO") | .head_sha + " " + .conclusion')
+          [ -n "$RUN" ] || { echo "::error::$RUN_ID isn't a Release ISO run"; exit 1; }
+          echo "built from $RUN"
+          echo "sha=${RUN%% *}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+
+      - name: Make room on the runner
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: freemac-release
+          path: built
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -laR built
+          [ "$(cat built/VERSION)" = "$(cat VERSION)" ] || { echo "::error::the build's VERSION doesn't match its commit"; exit 1; }
+          sh scripts/publish-release.sh "$(cat VERSION)" "${{ steps.run.outputs.sha }}" \
+            built/out/freemac-*-amd64.iso built/out/freemac-update-*.tar.xz \
+            "$(ls built/out-ferry/freemac-ferry_*_amd64.deb 2>/dev/null | head -1 || true)"
