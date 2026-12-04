@@ -592,7 +592,11 @@ static int codec_id_ok(UInt32 id)
     case kAudioFormatMPEGLayer3:
     case kAudioFormatMPEGLayer2:
     case kAudioFormatAC3:
-    case kAudioFormatEnhancedAC3: return 1;
+    case kAudioFormatEnhancedAC3:
+    case kAudioFormatMPEGLayer1:
+    case kAudioFormatAppleIMA4:
+    case kAudioFormatULaw:
+    case kAudioFormatALaw: return 1;
     default: return 0;
     }
 }
@@ -774,6 +778,9 @@ static OSStatus codec_new(const AudioStreamBasicDescription *from, const AudioSt
                                      : cf->mFormatID == kAudioFormatMPEGLayer3 ||
                                              cf->mFormatID == kAudioFormatMPEGLayer2 ? 1152
                                      : cf->mFormatID == kAudioFormatAppleLossless ? 4096
+                                     : cf->mFormatID == kAudioFormatMPEGLayer1 ? 384
+                                     : cf->mFormatID == kAudioFormatAppleIMA4 ? 64
+                                     : cf->mFormatID == kAudioFormatULaw || cf->mFormatID == kAudioFormatALaw ? 1
                                      : cf->mFormatID == kAudioFormatOpus ? 960 : 0;
     }
     *out = c;

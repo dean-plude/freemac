@@ -178,6 +178,10 @@ static const char *decoder_for(uint32_t id)
     case FOURCC('o', 'p', 'u', 's'): return "libopus";
     case FOURCC('a', 'c', '-', '3'): return "ac3";
     case FOURCC('e', 'c', '-', '3'): return "eac3";
+    case FOURCC('.', 'm', 'p', '1'): return "mp1float";
+    case FOURCC('i', 'm', 'a', '4'): return "adpcm_ima_qt";
+    case FOURCC('u', 'l', 'a', 'w'): return "pcm_mulaw";
+    case FOURCC('a', 'l', 'a', 'w'): return "pcm_alaw";
     }
     return NULL;
 }

@@ -16,4 +16,6 @@
 #include <AudioToolbox/AudioConverter.h>
 #include <AudioToolbox/AudioCodec.h>
 #include <AudioToolbox/AudioServices.h>
+#include <AudioToolbox/AudioFile.h>
+#include <AudioToolbox/ExtendedAudioFile.h>
 #endif

@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.317 "Fix list" (done)
+
+Dean's fix list, most important first, and Mac apps' sound files.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Contacts no longer crashes when you edit a contact or add one, and a test edits and adds contacts | Crew | done |
+| 2 | The Swift app tests (NetNewsWire, CotEditor, AeroSpace, Ice and the rest) run on every change, rather than being skipped | swift-runtime workflow | done |
+| 3 | The desktop's 386 shell tests run on every change | shell-tests workflow | done |
+| 4 | A camera that stops while a frame is on its way no longer crashes the app (the cause of the camera test's occasional failure) | Ferry (AVFoundation) | done |
+| 5 | Swift apps' SF Symbols names draw freemac's own symbols rather than boxes | Ferry (AppKit, SwiftUI) | done |
+| 6 | Ice can hide other apps' menu bar items | Ferry (AppKit), Topline | done |
+| 7 | Audio queues play compressed sound (AAC, Apple Lossless, FLAC, MP3, AC-3, Opus), and the converters keep every packet a program gives them | Ferry Core Audio | done |
+| 8 | Audio File Services and Extended Audio File Services: Mac apps open WAVE, AIFF, CAF, MP3, AAC, .m4a and FLAC files and save WAVE, AIFF, CAF and .m4a, with an encoder's priming hidden and seeks landing on the frame | Ferry Core Audio | done |
+| 9 | The compatibility table runs through 1.316, Hex Fiend's rows agree, and the GUI notes and README describe Ferry with Swift apps running | Docs | done |
+
 ## 1.316 "Locked disk" (done)
 
 An encrypted install is now tried in full before every release, as the ordinary one is.

@@ -2180,8 +2180,9 @@ run. AudioToolbox and AudioUnit are served by the Core Audio library.
 | a null device when there is no server, which plays into a file or to its own loopback in real time | tests | done |
 | IO procs, host time | VLC (pass-through) | done for linear PCM; no compressed formats reach a device |
 | HALOutput and DefaultOutput units with render callbacks, HALOutput recording with `AudioUnitRender`, channel maps, the volume parameter | VLC, OBS | done |
-| audio queues for output and input | OBS (monitoring) | done for linear PCM, interleaved |
-| audio converters | OBS | done for linear PCM to linear PCM; AAC and other compressed formats answer `kAudioConverterErr_FormatNotSupported` |
+| audio queues for output and input | OBS (monitoring) | done for linear PCM, interleaved; from 1.317 output queues also play compressed packets (AAC, Apple Lossless, FLAC, MP3, AC-3, Opus and the rest the converters decode), with their magic cookies |
+| audio converters | OBS | done for linear PCM to linear PCM; from 1.264 AAC, Apple Lossless, FLAC and Opus encoded, and those with MP3, MP2, MP1, AC-3, E-AC-3, IMA4, µ-law and A-law decoded, through this system's FFmpeg; other formats answer `kAudioConverterErr_FormatNotSupported` |
+| Audio File Services and Extended Audio File Services, from 1.317 | apps that open or save sound files | reading WAVE (with RF64 and extensible), AIFF, AIFC, CAF, MP3, MP2, MP1, AAC in ADTS, MPEG-4 audio (.m4a, .mp4, .m4b) and FLAC; writing WAVE, AIFF, AIFC, CAF and .m4a (AAC or Apple Lossless). Extended files hide an encoder's priming and seek to the frame. Tried with files from this system's FFmpeg and LAME, and the files written open in FFmpeg. No user data chunks (markers, regions) yet |
 | Audio Format Services' channel layouts | VLC | done |
 | the default devices' volume and mute, from 1.232 | Itsycal | done, through libpulse in place of pactl and wpctl; the null device has no volume |
 
