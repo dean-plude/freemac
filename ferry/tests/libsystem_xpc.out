@@ -1,0 +1,16 @@
+dictionary: 6 values, a dictionary: yes
+  mode 1001, start 192.168.64.2, isolated yes, offset -5
+  uuid kept: yes
+  data: 3 bytes, abc
+  missing key: none, wrong kind: 0
+  isolated is the true object: yes
+  replaced: 1000, removed: 5 values left
+  applied to 5 keys
+array: 3, second enp3s0, third wlan0
+  enp3s0 found by apply: yes
+copy equal: yes
+changed copy equal: no, original start 192.168.64.2
+description: { "list" => [ "eth0", "enp3s0", "wlan0" ], "ratio" => 1.5 }
+array kept by its own reference: 3
+not an XPC object: 0
+exit=0

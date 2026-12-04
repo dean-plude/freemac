@@ -3503,6 +3503,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## UTM's shared and bridged networks (freemac 1.319, Ferry 0.137.0)
+
+A machine in UTM 5.0.9 set to Shared Network or Bridged Network now starts and is online. On Shared Network a Linux guest gets its address from freemac (192.168.64.x, with freemac as its router and DNS) and reaches the internet through the computer's own connection, Wi-Fi included. On Bridged Network it joins the wired network itself and gets its address from that network's router. What it needed:
+
+- **XPC objects.** QEMU's vmnet code talks in XPC dictionaries. Ferry now has XPC's objects (dictionaries, arrays, strings, numbers, booleans, data, dates, UUIDs and null), with copying, comparing, descriptions and block appliers, from Apple's public `xpc/xpc.h` reference.
+- **The vmnet framework.** `vmnet_start_interface` asks freemac's network service for a network, gets back an open tap device and the network's addresses, and reports them to the program's handler on its queue in the keys the public `vmnet.h` names. Reading and writing frames are `readv` and `writev` on that device; a thread watches it and calls the program's event block when frames are waiting. `vmnet_copy_shared_interface_list` lists the wired connections a machine can be bridged onto.
+- **freemac-vmnet.** A small service, started by systemd when a program first asks, does what needs administrator rights: it makes the shared network (a bridge with its own DHCP and DNS from dnsmasq, and NAT), a host-only one (no way out), or a macvtap device on a wired connection for bridging, and hands the program the device. It accepts the computer's own people only, refuses Wi-Fi for bridging (Wi-Fi can't carry another machine's address) and removes a bridged machine's device when the program closes it. NetworkManager leaves these devices alone.
+- **Entitlements in the signing information.** UTM decides whether it may offer vmnet by reading its QEMU helper's entitlements from `SecCodeCopySigningInformation` with no flags. Ferry gave the entitlements dictionary only when asked for requirement information, so UTM said its build lacked the entitlement. The dictionary now comes with the basic information. Ferry still grants a program no entitlements of its own.
+
+To try it without freemac's service, `FREEMAC_VMNET_SOCKET` names another socket; `tests/vmnet` uses a stand-in that echoes frames.
+
 ## Swift's runtime in the download (freemac 1.315, published in 1.316)
 
 Ferry's package was meant to carry Swift's runtime and Ferry's Swift
@@ -3541,7 +3552,7 @@ A machine started in UTM 5.0.9 is now usable from its window: the toolbar along 
 
 - **System symbols in nibs.** Interface Builder marks an SF Symbol in a nib with the catalog name "system". Ferry looked the name up among the app's own pictures, didn't find "keyboard" or "opticaldisc" there, and left the buttons empty. A nib's system symbol now comes from Ferry's symbols, as `imageWithSystemSymbolName:` does, and a picture an app names that it doesn't have is tried as a symbol too.
 
-The guest's network and typing needed nothing new beyond 1.310. QEMU's vmnet backends (shared and bridged network) are still not there, so UTM falls back to the emulated one.
+The guest's network and typing needed nothing new beyond 1.310. QEMU's vmnet backends (shared and bridged network) weren't there yet, so UTM fell back to the emulated one; they came in 1.319.
 
 ## UTM runs a virtual machine (freemac 1.310, Ferry 0.128.0)
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Networks for virtual machines (Ferry's vmnet)
+
+[Socket]
+ListenStream=/run/freemac-vmnet.sock
+SocketMode=0666
+
+[Install]
+WantedBy=sockets.target

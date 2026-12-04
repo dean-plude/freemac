@@ -48,6 +48,9 @@ pkexec
 # Software Update > Install important updates automatically.
 ufw
 unattended-upgrades
+# DHCP and DNS for virtual machines on a Shared or Host Only network
+# (freemac-vmnet, for Ferry's vmnet).
+dnsmasq-base
 # Everyday apps we ship but don't write: text editor, image viewer, web browser.
 gir1.2-gtksource-4
 # Check spelling while typing (spelling.py): gspell, with Hunspell's English

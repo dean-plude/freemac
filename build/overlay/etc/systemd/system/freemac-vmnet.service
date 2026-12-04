@@ -1,0 +1,7 @@
+[Unit]
+Description=Networks for virtual machines (Ferry's vmnet)
+Requires=freemac-vmnet.socket
+After=network.target
+
+[Service]
+ExecStart=/usr/libexec/freemac-vmnet

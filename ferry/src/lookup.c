@@ -442,6 +442,7 @@ static const struct ferry_symbol *const tables[] = {
     ferry_swift_symbols, ferry_copyfile_symbols, ferry_libc_vlc_symbols, ferry_compression_symbols,
     ferry_libc_apps_symbols, ferry_libc_audacity_symbols, ferry_libc_blender_symbols,
     ferry_mach_symbols, ferry_notify_symbols, ferry_libc_electron_symbols, ferry_libc_firefox_symbols,
+    ferry_xpc_symbols,
 };
 
 static void *find_own(const char *name)

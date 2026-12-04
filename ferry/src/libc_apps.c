@@ -902,69 +902,6 @@ static int mac_posix_spawnp(pid_t *pid, const char *file, struct mac_actions *co
     return spawn(pid, file, 1, fa, attr, argv, envp);
 }
 
-/* ---- XPC dates ------------------------------------------------------------------- */
-
-/* xpc_date_create, xpc_date_create_from_current and xpc_date_get_value,
- * as Apple's XPC reference describes them: a date object holding
- * nanoseconds since 1970 (freemac 1.269; kitty's kitten, a Go program,
- * asks for the current one at start). Ferry has no other XPC objects
- * yet; xpc_retain and xpc_release count a date's references. */
-struct xpc_date_obj { uint32_t magic; int refs; int64_t ns; };
-#define XPC_DATE_MAGIC 0x58444154u
-
-static void *mac_xpc_date_create(int64_t ns)
-{
-    struct xpc_date_obj *d = calloc(1, sizeof *d);
-    if (!d)
-        return NULL;
-    d->magic = XPC_DATE_MAGIC;
-    d->refs = 1;
-    d->ns = ns;
-    return d;
-}
-
-static void *mac_xpc_date_create_from_current(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_REALTIME, &t);
-    return mac_xpc_date_create((int64_t)t.tv_sec * 1000000000 + t.tv_nsec);
-}
-
-static int64_t mac_xpc_date_get_value(void *o)
-{
-    struct xpc_date_obj *d = o;
-    return d && d->magic == XPC_DATE_MAGIC ? d->ns : 0;
-}
-
-static void *mac_xpc_retain(void *o)
-{
-    struct xpc_date_obj *d = o;
-    if (d && d->magic == XPC_DATE_MAGIC)
-        __atomic_add_fetch(&d->refs, 1, __ATOMIC_RELAXED);
-    return o;
-}
-
-static void mac_xpc_release(void *o)
-{
-    struct xpc_date_obj *d = o;
-    if (d && d->magic == XPC_DATE_MAGIC && __atomic_sub_fetch(&d->refs, 1, __ATOMIC_ACQ_REL) == 0) {
-        d->magic = 0;
-        free(d);
-    }
-}
-
-/* Setting a value in an XPC dictionary (freemac 1.299, AltTab). Ferry has
- * no XPC services, so no dictionary is ever sent anywhere; setting a value
- * in one is taken and dropped. */
-static void mac_xpc_dictionary_set_string(void *dict, const char *key, const char *value)
-{
-    (void)dict, (void)key, (void)value;
-}
-static void mac_xpc_dictionary_set_uint64(void *dict, const char *key, uint64_t value)
-{
-    (void)dict, (void)key, (void)value;
-}
-
 /* ---- exec ------------------------------------------------------------------------ */
 
 /* execve(2) and the rest of the exec family: a Mac program becomes Ferry
@@ -1671,13 +1608,6 @@ const struct ferry_symbol ferry_libc_apps_symbols[] = {
     {"mach_wait_until", mac_mach_wait_until},
     {"posix_spawn", mac_posix_spawn},
     {"execve", mac_execve},
-    {"xpc_date_create", mac_xpc_date_create},
-    {"xpc_date_create_from_current", mac_xpc_date_create_from_current},
-    {"xpc_date_get_value", mac_xpc_date_get_value},
-    {"xpc_retain", mac_xpc_retain},
-    {"xpc_release", mac_xpc_release},
-    {"xpc_dictionary_set_string", mac_xpc_dictionary_set_string},
-    {"xpc_dictionary_set_uint64", mac_xpc_dictionary_set_uint64},
     {"execv", mac_execv},
     {"execvp", mac_execvp},
     {"execl", mac_execl},

@@ -209,7 +209,8 @@ int main(int argc, char **argv, char **envp)
                                                    ferry_swift_symbols, ferry_copyfile_symbols, ferry_libc_vlc_symbols, ferry_compression_symbols,
                                                     ferry_libc_apps_symbols, ferry_libc_audacity_symbols,
                                                     ferry_libc_blender_symbols, ferry_mach_symbols,
-                                                    ferry_notify_symbols, ferry_libc_electron_symbols};
+                                                    ferry_notify_symbols, ferry_libc_electron_symbols,
+                                                    ferry_xpc_symbols};
             for (size_t t = 0; t < sizeof tables / sizeof tables[0]; t++)
                 for (const struct ferry_symbol *s = tables[t]; s->name; s++)
                     printf("_%s\n", s->name);

@@ -212,6 +212,7 @@ one of them will be reverted.
 | Encrypted disks checked on every release: each one is installed onto an encrypted disk, unlocked with its password at the start-up screen, and its recovery key tried, before it's published | Keel, release checks | 1.316 |
 | Mac apps' sound files: Ferry opens WAVE, AIFF, CAF, MP3, AAC, .m4a and FLAC files and saves WAVE, AIFF, CAF and .m4a for them, and its audio queues play compressed sound | Ferry Core Audio | 1.317 |
 | Gas Mask, the hosts-file editor, from its official download: makes, renames, edits and saves hosts files (making one the computer's needs administrator rights, which Mac apps don't get) | Ferry | 1.318 |
+| Virtual machines on your network: UTM's Shared Network gives a machine its own address from freemac and works over Wi-Fi, and Bridged Network puts it straight on your wired network | Ferry, freemac-vmnet | 1.319 |
 | Tender, to bring your files over from your old computer: a Lifeboat backup, a Windows PC's disk (OneDrive too) or another computer's disk; it merges and never overwrites, and can bring your settings from a Lifeboat backup | **Tender**, Welcome | 1.143 |
 | A power schedule: start up or wake at a set time, and sleep, restart or shut down at another, every day, on weekdays or at weekends; anyone logged in gets a ten-minute countdown and can cancel | **Dials** > Battery > Schedule… | 1.144 |
 | Startup Disk: choose whether the computer starts up from freemac, Windows, another system or a USB stick, just once (Restart in…) or for good | **Dials** > Startup Disk | 1.145 |

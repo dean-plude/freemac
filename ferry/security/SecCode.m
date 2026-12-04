@@ -274,7 +274,8 @@ static SRequirement *new_requirement(NSData *blob)
 /* What the signature says: where the executable is and the Info.plist
  * always; the identifier, team, code directory hash and flags when it is
  * signed; certificates and CMS with kSecCSSigningInformation; the
- * requirements and entitlements with kSecCSRequirementInformation. */
+ * requirements and the raw entitlements with kSecCSRequirementInformation;
+ * the entitlements dictionary whenever it is signed. */
 S_EXPORT OSStatus SecCodeCopySigningInformation(SecStaticCodeRef code, SecCSFlags flags, CFDictionaryRef *information)
 {
     SCode *c = (SCode *)code;
@@ -337,9 +338,12 @@ S_EXPORT OSStatus SecCodeCopySigningInformation(SecStaticCodeRef code, SecCSFlag
             }
             if (sig->entitlements)
                 [info setObject:sig->entitlements forKey:(id)kSecCodeInfoEntitlements];
-            if (sig->entitlementsDict)
-                [info setObject:sig->entitlementsDict forKey:(id)kSecCodeInfoEntitlementsDict];
         }
+        /* Programs read the entitlements dictionary with no flags at all
+         * (UTM asks whether its QEMU helper may use vmnet that way), so it
+         * comes with the basic information. */
+        if (sig->entitlementsDict)
+            [info setObject:sig->entitlementsDict forKey:(id)kSecCodeInfoEntitlementsDict];
         if ((flags & kSecCSDynamicInformation) && c->dynamic)
             [info setObject:[NSNumber numberWithUnsignedInt:sig->flags | 1 /* valid */]
                      forKey:(id)kSecCodeInfoStatus];
