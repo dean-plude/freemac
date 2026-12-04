@@ -984,7 +984,29 @@ static NSDictionary *global_domain(void)
 {
     [self setObject:[url isFileURL] ? [url path] : [url absoluteString] forKey:key];
 }
-- (void)registerDefaults:(NSDictionary *)defaults { [_registered addEntriesFromDictionary:defaults]; }
+/* Registering defaults changes what a key reads where nothing set it in a
+ * domain above, and those watching the key hear of it, as on a Mac: the
+ * shortcut recorders in Rectangle's settings, made before its shortcuts
+ * are registered, show them once they are (freemac 1.320). */
+- (void)registerDefaults:(NSDictionary *)defaults
+{
+    NSMutableArray *changed = [NSMutableArray array];
+    for (id key in defaults) {
+        if (![key isKindOfClass:[NSString class]])
+            continue;
+        id now = [self objectForKey:key], before = [_registered objectForKey:key];
+        id after = [defaults objectForKey:key];
+        if (now == before && !(now == after || [now isEqual:after]))
+            [changed addObject:key];
+    }
+    for (NSString *key in changed)
+        [self willChangeValueForKey:key];
+    [_registered addEntriesFromDictionary:defaults];
+    for (NSString *key in changed)
+        [self didChangeValueForKey:key];
+    if ([changed count])
+        [[NSNotificationCenter defaultCenter] postNotificationName:NSUserDefaultsDidChangeNotification object:self];
+}
 - (NSDictionary *)dictionaryRepresentation
 {
     NSMutableDictionary *d = [NSMutableDictionary dictionaryWithDictionary:_registered];

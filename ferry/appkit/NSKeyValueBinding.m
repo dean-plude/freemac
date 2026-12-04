@@ -145,6 +145,7 @@ BOOL NSIsControllerMarker(id object)
     NSDictionary *options;
     NSDictionary *info;
     BOOL observing, pushing, placeholderShown;
+    BOOL applying;                /* the model's value going to the view (freemac 1.320) */
     BOOL watchingEditable;        /* observing the controller's "editable" (Ferry 0.20.0) */
     BOOL condDisabled;            /* the view disabled as its value can't be edited */
     BOOL condUneditable, savedEditable;   /* a text field made not editable, and what it was */
@@ -420,7 +421,27 @@ static BOOL is_column_rows(ABinding *b)
            [base isEqualToString:NSEnabledBinding];
 }
 
+static void apply_now(ABinding *b);
+
+/* The model's value goes to the view. A view whose setter hands the value
+ * straight back to the model, as MASShortcut's recorder in Rectangle does
+ * through -propagateValue:forBinding:, changes the model while the value is
+ * still on its way; the change that comes back is the same value, and is
+ * not sent to the view again, as on a Mac. Before freemac 1.320 the two
+ * passed it back and forth until the stack ran out. */
 static void apply(ABinding *b)
+{
+    if (b->applying)
+        return;
+    b->applying = YES;
+    @try {
+        apply_now(b);
+    } @finally {
+        b->applying = NO;
+    }
+}
+
+static void apply_now(ABinding *b)
 {
     if (!b->observed)
         return;
@@ -973,6 +994,14 @@ static void expose_defaults(void)
 
 /* How a binding sets and reads the view's property: its value is the
  * objectValue of a control, anything else the property of that name. */
+static SEL setter_for(NSString *key)
+{
+    if (![key length])
+        return NULL;
+    return NSSelectorFromString([NSString stringWithFormat:@"set%@%@:", [[key substringToIndex:1] uppercaseString],
+                                                           [key substringFromIndex:1]]);
+}
+
 @implementation NSObject (FerryBindings)
 - (void)_ferrySetValue:(id)value forBinding:(NSString *)binding
 {
@@ -980,11 +1009,37 @@ static void expose_defaults(void)
         [(NSControl *)self setObjectValue:value];
         return;
     }
-    NSString *key = base_name(binding);
-    NSString *setter = [NSString stringWithFormat:@"set%@%@:", [[key substringToIndex:1] uppercaseString],
-                                                  [key substringFromIndex:1]];
-    if (![self respondsToSelector:NSSelectorFromString(setter)])
-        return;
+    /* The property named by the binding (or, for "enabled2" and the like,
+     * by its base name). An object with no such property that takes keys of
+     * its own in setValue:forUndefinedKey: is given the value there, as on a
+     * Mac: MASShortcut's binder (Rectangle and others) learns each shortcut
+     * from the user defaults that way. */
+    NSString *key = binding;
+    if (![self respondsToSelector:setter_for(key)]) {
+        key = base_name(binding);
+        if (![self respondsToSelector:setter_for(key)]) {
+            SEL undefined = @selector(setValue:forUndefinedKey:);
+            if (class_getMethodImplementation([self class], undefined) ==
+                class_getMethodImplementation([NSObject class], undefined))
+                return;
+            key = binding;
+        }
+    }
+    /* Nothing to show where nothing is shown already: the property isn't
+     * set again. MASShortcut's recorder hands every value it is set to
+     * straight back to the defaults, an empty shortcut as an empty one, so
+     * Rectangle's settings, opened before its shortcuts are registered, put
+     * an empty shortcut over every one (freemac 1.320). */
+    if (!value && [self respondsToSelector:NSSelectorFromString(key)]) {
+        id now = nil;
+        @try {
+            now = [self valueForKey:key];
+        } @catch (NSException *e) {
+            now = self;
+        }
+        if (!now)
+            return;
+    }
     @try {
         [self setValue:value forKey:key];
     } @catch (NSException *e) {

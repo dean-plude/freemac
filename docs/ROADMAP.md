@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.320 "Rectangle" (done)
+
+Rectangle's first run and settings, from Dean's fix list (item 5: Rectangle only partly working).
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Rectangle's welcome window: its Recommended and Spectacle buttons drawn at a push button's size, not their pictures' full 256 points | Ferry (AppKit) | done |
+| 2 | Recommended no longer crashes: a binding whose view hands each value straight back to the model (MASShortcut's recorder) gets the value once | Ferry (AppKit) | done |
+| 3 | The recommended shortcuts are saved and registered: defaults registered later tell those who watch them, a view controller from a storyboard wakes with its view, and an empty shortcut isn't pushed over a saved one | Ferry (Foundation, AppKit) | done |
+| 4 | Its settings window: toolbar-style tabs read from the nib, the window fits each tab and comes down onto the screen, stack views don't let their contents be cut off, and Interface Builder's standard spacing is 20 or 8 points, not 0 | Ferry (AppKit) | done |
+| 5 | Its Settings tab opens: a number formatter with Interface Builder's "no width" (-1) no longer pads a number forever | Ferry (Foundation) | done |
+| 6 | Rectangle's row in the compatibility table: it works, snapping windows with its shortcuts | Docs | done |
+
 ## 1.319 "Bridge" (done)
 
 UTM's shared and bridged networking, from Dean's fix list (item 5).

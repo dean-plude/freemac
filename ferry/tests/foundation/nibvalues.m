@@ -56,7 +56,9 @@
 {
     [c encodeObject:@{
         @"formatterBehavior" : @1040, @"numberStyle" : @1, @"maximumFractionDigits" : @1,
-        @"minimumFractionDigits" : @1, @"usesGroupingSeparator" : @NO, @"notAProperty" : @"ignored"
+        @"minimumFractionDigits" : @1, @"usesGroupingSeparator" : @NO, @"notAProperty" : @"ignored",
+        /* Interface Builder's "no width" (freemac 1.320: Rectangle) */
+        @"formatWidth" : @-1
     }
              forKey:@"NS.attributes"];
 }

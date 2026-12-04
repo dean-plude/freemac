@@ -442,6 +442,16 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
 }
 - (NSBundle *)nibBundle { return _bundle ?: [NSBundle bundleForClass:[self class]]; }
 
+/* A storyboard's view controller is woken with its view: its first
+ * awakeFromNib comes when the nib of its view has connected its outlets,
+ * not when the scene's nib made it. Rectangle's settings controller sets
+ * up its check boxes in awakeFromNib and stopped on the first, still
+ * unconnected (freemac 1.320). */
+- (BOOL)_ferryAwakesWithItsView
+{
+    return _storyboard && !_view && _nibName && [_storyboard _pathForNibNamed:_nibName];
+}
+
 - (void)loadView
 {
     NSString *name = [self nibName];

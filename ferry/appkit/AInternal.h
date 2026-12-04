@@ -489,6 +489,8 @@ void AViewDecode(NSView *view, NSCoder *coder);
 /* The name of an image, or of a nib's stand-in for one (NSSwitch...). */
 @interface NSObject (FerryNibImage)
 - (NSString *)_imageName;
+/* a storyboard's view controller, woken when its view is loaded */
+- (BOOL)_ferryAwakesWithItsView;
 @end
 @interface NSWindow (FerryControllers)
 - (NSWindowController *)_windowController;

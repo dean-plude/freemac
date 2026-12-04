@@ -22,6 +22,20 @@
 
 @interface Swatch : NSView
 @end
+
+/* Takes keys of its own, as MASShortcut's binder does (Rectangle): each
+ * binding's value arrives in setValue:forUndefinedKey:. */
+@interface Binder : NSObject
+@property (strong) NSMutableArray *got;
+@end
+@implementation Binder
+- (void)setValue:(id)value forUndefinedKey:(NSString *)key
+{
+    if (!self.got)
+        self.got = [NSMutableArray array];
+    [self.got addObject:[NSString stringWithFormat:@"%@=%@", key, value]];
+}
+@end
 @implementation Swatch
 @end
 
@@ -100,6 +114,17 @@ int main(void)
         printf("reverted: field %s\n", pref.stringValue.UTF8String);
         [pref unbind:NSValueBinding];
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"FerryControllerTest"];
+
+        /* an object's own keys, from registered defaults, through a transformer */
+        [NSValueTransformer setValueTransformer:[Upper new] forName:@"FerryUpper"];
+        [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"FerryShortcut1" : @"left half"}];
+        Binder *binder = [Binder new];
+        [binder bind:@"FerryShortcut1" toObject:udc withKeyPath:@"values.FerryShortcut1"
+             options:@{NSValueTransformerNameBindingOption : @"FerryUpper"}];
+        [udc.values setValue:@"maximize" forKey:@"FerryShortcut1"];
+        printf("own keys: %s\n", [[binder.got componentsJoinedByString:@", "] UTF8String]);
+        [binder unbind:@"FerryShortcut1"];
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"FerryShortcut1"];
 
         [[NSUserDefaults standardUserDefaults] setValue:@"kv" forKey:@"FerryBindingsTest"];
         printf("defaults by key-value coding: %s\n",

@@ -15,5 +15,6 @@ defaults controller: field first, defaults first
 after a change: field second
 held: field third, defaults second, unapplied 1
 reverted: field second
+own keys: FerryShortcut1=LEFT HALF, FerryShortcut1=MAXIMIZE
 defaults by key-value coding: kv
 exit=0

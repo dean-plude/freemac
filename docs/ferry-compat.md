@@ -6,7 +6,7 @@ are downloaded and tried by hand, and only what happened is written down
 here. Ferry's own tests (`make check`) use programs and nibs written for
 Ferry.
 
-Last updated: 2026-12-04, at freemac 1.316. Each row gives
+Last updated: 2026-12-04, at freemac 1.320. Each row gives
 what was seen when that app last ran, in the release named in the "Since"
 column; the apps were **not all run again** for this update. The facts come
 from `docs/ferry-gui.md`, `docs/ROADMAP.md`, `docs/ferry-notes/` and the
@@ -17,12 +17,12 @@ so the "not tried" notes below are mostly about those two things.
 ## Summary
 
 - **60 apps from their official Intel or universal Mac downloads** have been
-  run, unchanged, as a user would get them. **57 of them do their main
+  run, unchanged, as a user would get them. **58 of them do their main
   job**: they open, and the things listed for them below were done in them
   (open a file, edit, save, play, record, render and so on). Five of those
-  57 were only a limited test (Firefox, PDFsam, Pearcleaner, Loop and
-  MonitorControl; see their rows). Three only get part of the way
-  (Rectangle, Ice and Blender; see their rows).
+  58 were only a limited test (Firefox, PDFsam, Pearcleaner, Loop and
+  MonitorControl; see their rows). Two only get part of the way
+  (Ice and Blender; see their rows).
 - **Swift apps and the download.** Swift's runtime was missing from the
   downloadable freemac image, and from Ferry's package, from 1.261 until
   1.316. In that time the apps below with Swift in them worked only in
@@ -61,7 +61,7 @@ in the download" below).
 
 | App (version) | Built with | Since | Status | What works | Missing, wrong or not tried |
 | --- | --- | --- | --- | --- | --- |
-| Rectangle 0.87 | Swift, storyboard | 1.260 (Ferry 0.83) | Partly | Starts from its storyboard and shows its "Authorize Rectangle" window, text wrapped as laid out; opened again from 1.316's Ferry package | Snapping windows wasn't reported, then or at 1.316. Its pictures (Assets.car) and its updater's libcompression were missing at 1.260; both came in 1.271 |
+| Rectangle 0.87 | Swift, storyboard | 1.260 (Ferry 0.83); first run and settings 1.320 (0.138) | Works | First run: "Authorize Rectangle", then its welcome window, where Recommended saves and registers its Ctrl+Option shortcuts. With its default Cmd+Option shortcuts, Cmd+Option+Left and Right snap the front window to the left and right halves. Its settings window opens on its three tabs (Keyboard Shortcuts, Snap Areas, Settings), each fitted to its contents | Snapping was checked with the stand-in compositor in the tests, not yet on a real PC. Right after Recommended, with Rectangle's own settings window in front, its Ctrl+Option keys reached it but moved no window; that wasn't looked into further. Before 1.320 Recommended crashed it, its settings never opened past the first tab, and snapping wasn't seen working. Its pictures (Assets.car) and its updater's libcompression came in 1.271 |
 | IINA 1.3.5 | Swift, mpv, FFmpeg | 1.262 (0.85) | Works | Opens a video and plays it, picture and sound, in its player window | Some buttons were blank (asset catalogue, read since 1.271); gesture recognizers don't fire; picture in picture has no play or pause buttons |
 | Audacity 3.7.5 | wxWidgets, PortAudio | 1.263 (0.86) | Works | Opens a WAV and draws its waveform, plays it with the clock and playhead moving, records | A selected row in its lists isn't highlighted; its crash reporter has nowhere to send |
 | OBS Studio 33.0.3 (Intel) | Qt 6, OpenGL | 1.263 (0.86) | Works | Opens past its first-run windows; records the screen (X11 and Wayland's portal) with sound, the microphone, and the test camera; H.264 with Core Audio's AAC | Its default "Desktop Audio" source is untried on a real sound server; a new Text source asks for Helvetica and draws nothing until a font is picked; about a quarter of frames are late under software OpenGL; no real webcam tried. See `docs/ferry-notes/obs.md` |
