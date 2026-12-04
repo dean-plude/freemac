@@ -13,5 +13,5 @@ input: 20 callbacks off the main thread: 1, times rising: 1
 heard: half a second of sound, about 600 Hz, peak 12000, right the left negated: 1
 new output on a dispatch queue: 0
 both played: yes, current time 0 at two buffers or more
-AAC: unsupported
+AAC input: unsupported
 exit=0

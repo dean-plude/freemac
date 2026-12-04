@@ -68,6 +68,15 @@ struct OpaqueAudioQueue {
     Float64 sample_time;
     aq_listener *listeners;
     int reopen;
+    /* An output queue of compressed packets (AAC, MP3, ALAC, FLAC, Opus,
+     * AC-3; freemac 1.317): each buffer is decoded, as it comes up to be
+     * played, by an audio converter to 32-bit float frames, which are
+     * played as a linear PCM queue's are. pcm describes those frames. */
+    AudioConverterRef decoder;
+    float *decoded;
+    UInt32 decoded_frames, decoded_cap;
+    aq_buffer *decoded_for, *feeding;
+    int fed;
 };
 
 static void release(AudioQueueRef q)
@@ -89,6 +98,9 @@ static void release(AudioQueueRef q)
         q->listeners = l->next;
         free(l);
     }
+    if (q->decoder)
+        AudioConverterDispose(q->decoder);
+    free(q->decoded);
     if (q->out_block)
         Block_release(q->out_block);
     if (q->in_block)
@@ -225,6 +237,65 @@ static void meter(AudioQueueRef q, const float *s, UInt32 frames)
     }
 }
 
+/* The decoder's input: the whole of the buffer being decoded, then "no
+ * more for now", so that the decoder keeps what it holds for the next. */
+#define AQ_NO_MORE 0x6e6d6f72 /* 'nmor' */
+static OSStatus feed(AudioConverterRef c, UInt32 *n, AudioBufferList *list, AudioStreamPacketDescription **descs,
+                     void *user)
+{
+    AudioQueueRef q = user;
+    aq_buffer *b = q->feeding;
+    if (!b || q->fed) {
+        *n = 0;
+        return AQ_NO_MORE;
+    }
+    q->fed = 1;
+    UInt32 bpp = q->format.mBytesPerPacket;
+    *n = b->packet_count ? b->packet_count : bpp ? b->size / bpp : 1;
+    list->mNumberBuffers = 1;
+    list->mBuffers[0].mNumberChannels = q->format.mChannelsPerFrame;
+    list->mBuffers[0].mData = b->data;
+    list->mBuffers[0].mDataByteSize = b->size;
+    if (descs)
+        *descs = b->packet_count ? b->packets : NULL;
+    return noErr;
+}
+
+/* Decodes a compressed buffer into q->decoded, once. */
+static void decode(AudioQueueRef q, aq_buffer *b)
+{
+    if (q->decoded_for == b)
+        return;
+    q->decoded_for = b;
+    q->decoded_frames = 0;
+    q->feeding = b;
+    q->fed = 0;
+    UInt32 ch = q->pcm.channels;
+    for (;;) {
+        UInt32 room = 4096;
+        if (q->decoded_frames + room > q->decoded_cap) {
+            UInt32 cap = q->decoded_cap ? q->decoded_cap * 2 : 16384;
+            while (cap < q->decoded_frames + room)
+                cap *= 2;
+            float *more = realloc(q->decoded, (size_t)cap * ch * sizeof(float));
+            if (!more)
+                break;
+            q->decoded = more;
+            q->decoded_cap = cap;
+        }
+        struct {
+            UInt32 n;
+            AudioBuffer b[1];
+        } out = {1, {{ch, room * ch * (UInt32)sizeof(float), q->decoded + (size_t)q->decoded_frames * ch}}};
+        UInt32 got = room;
+        OSStatus err = AudioConverterFillComplexBuffer(q->decoder, feed, q, &got, (AudioBufferList *)&out, NULL);
+        q->decoded_frames += got;
+        if (err || !got)
+            break;
+    }
+    q->feeding = NULL;
+}
+
 static void *queue_thread(void *arg)
 {
     AudioQueueRef q = arg;
@@ -312,11 +383,19 @@ static void *queue_thread(void *arg)
             }
             continue;
         }
-        UInt32 frames = b->size / bpf, done = 0;
+        const float *src = NULL;
+        if (q->decoder) {
+            decode(q, b);
+            src = q->decoded;
+        }
+        UInt32 frames = src ? q->decoded_frames : b->size / bpf, done = 0;
         int failed = 0;
         while (done < frames) {
             UInt32 n = frames - done < chunk ? frames - done : chunk;
-            ca_bytes_to_float(&q->pcm, (unsigned char *)b->data + (size_t)done * bpf, n, f);
+            if (src)
+                memcpy(f, src + (size_t)done * q->pcm.channels, (size_t)n * q->pcm.channels * sizeof(float));
+            else
+                ca_bytes_to_float(&q->pcm, (unsigned char *)b->data + (size_t)done * bpf, n, f);
             Float32 v = q->volume;
             if (v != 1.0f)
                 for (UInt32 i = 0; i < n * q->pcm.channels; i++)
@@ -336,6 +415,8 @@ static void *queue_thread(void *arg)
         }
         if (b == q->head && done == frames && q->running) {
             take(q);
+            if (q->decoded_for == b)
+                q->decoded_for = NULL;
             pthread_mutex_unlock(&q->lock);
             give_back(q, b, NULL);
             pthread_mutex_lock(&q->lock);
@@ -354,14 +435,28 @@ static OSStatus new_queue(int input, const AudioStreamBasicDescription *format, 
         return kAudio_ParamError;
     *out = NULL;
     ca_pcm p;
-    if (format->mFormatID != kAudioFormatLinearPCM)
-        return kAudioFormatUnsupportedDataFormatError;
-    if (ca_pcm_parse(format, &p) || p.non_interleaved || format->mSampleRate <= 0 || format->mSampleRate > 384000)
+    AudioConverterRef decoder = NULL;
+    if (format->mFormatID != kAudioFormatLinearPCM) {
+        /* compressed: played through a decoder to float frames */
+        UInt32 ch = format->mChannelsPerFrame;
+        if (input || !ch || ch > CA_MAX_CHANNELS || format->mSampleRate <= 0 || format->mSampleRate > 384000)
+            return kAudioFormatUnsupportedDataFormatError;
+        AudioStreamBasicDescription f = {format->mSampleRate, kAudioFormatLinearPCM,
+                                         kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, 4 * ch, 1, 4 * ch, ch,
+                                         32, 0};
+        if (AudioConverterNew(format, &f, &decoder) || ca_pcm_parse(&f, &p))
+            return kAudioFormatUnsupportedDataFormatError;
+    } else if (ca_pcm_parse(format, &p) || p.non_interleaved || format->mSampleRate <= 0 ||
+               format->mSampleRate > 384000)
         return kAudioFormatUnsupportedDataFormatError;
     ca_init();
     AudioQueueRef q = calloc(1, sizeof *q);
-    if (!q)
+    if (!q) {
+        if (decoder)
+            AudioConverterDispose(decoder);
         return kAudio_MemFullError;
+    }
+    q->decoder = decoder;
     q->input = input;
     q->format = *format;
     q->pcm = p;
@@ -572,11 +667,31 @@ OSStatus AudioQueueEnqueueBuffer(AudioQueueRef q, AudioQueueBufferRef ref, UInt3
         err = kAudioQueueErr_InvalidBuffer;
     else if (b->queued)
         err = kAudioQueueErr_BufferEnqueuedTwice;
-    else if (!q->input && (b->size > b->capacity || b->size % q->pcm.bytes_per_frame))
+    else if (!q->input && (b->size > b->capacity || (!q->decoder && b->size % q->pcm.bytes_per_frame)))
         err = kAudioQueueErr_InvalidBuffer;
     else if (!q->input && !b->size)
         err = kAudioQueueErr_BufferEmpty;
+    else if (q->decoder && !npackets && !q->format.mBytesPerPacket)
+        err = kAudioQueueErr_InvalidParameter; /* variable-sized packets need their descriptions */
+    else if (q->decoder && npackets && !packets && !b->packet_count)
+        err = kAudioQueueErr_InvalidParameter;
     else {
+        if (q->decoder) {
+            /* the packets' descriptions, kept with the buffer */
+            if (packets && packets != b->packets) {
+                if (b->packet_capacity < npackets) {
+                    AudioStreamPacketDescription *more = realloc(b->packets, npackets * sizeof *more);
+                    if (!more) {
+                        pthread_mutex_unlock(&q->lock);
+                        return kAudio_MemFullError;
+                    }
+                    b->packets = more;
+                    b->packet_capacity = npackets;
+                }
+                memcpy(b->packets, packets, npackets * sizeof *packets);
+            }
+            b->packet_count = packets ? npackets : 0;
+        }
         b->queued = 1;
         b->next_queued = NULL;
         if (q->tail)
@@ -656,6 +771,11 @@ static void unqueue_all(AudioQueueRef q)
     pthread_mutex_lock(&q->lock);
     while (take(q))
         ;
+    if (q->decoder) {
+        AudioConverterReset(q->decoder);
+        q->decoded_for = NULL;
+        q->decoded_frames = 0;
+    }
     pthread_mutex_unlock(&q->lock);
 }
 
@@ -956,6 +1076,9 @@ OSStatus AudioQueueSetProperty(AudioQueueRef q, AudioQueuePropertyID id, const v
         q->metering = *(const UInt32 *)data;
         break;
     case kAudioQueueProperty_MagicCookie:
+        if (q->decoder && data && size)
+            AudioConverterSetProperty(q->decoder, kAudioConverterDecompressionMagicCookie, size, data);
+        break;
     case kAudioQueueProperty_DecodeBufferSizeFrames:
     case kAudioQueueProperty_EnableTimePitch:
     case kAudioQueueProperty_TimePitchAlgorithm:

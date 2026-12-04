@@ -15,6 +15,11 @@ extern "C" {
 
 typedef UInt32 AudioFormatPropertyID;
 
+typedef struct AudioFormatListItem {
+    AudioStreamBasicDescription mASBD;
+    AudioChannelLayoutTag mChannelLayoutTag;
+} AudioFormatListItem;
+
 enum {
     kAudioFormatProperty_FormatInfo = 'fmti',
     kAudioFormatProperty_FormatName = 'fnam',

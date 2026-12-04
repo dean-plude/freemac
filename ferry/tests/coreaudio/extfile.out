@@ -1,0 +1,34 @@
+WAVE written: 0
+AIFF written: 0
+CAF with AAC written: 0
+M4A with AAC written: 0
+M4A with Apple Lossless written: 0
+tone.wav: a WAVE file of lpcm, 2 channels at 44100 Hz, 44100 frames
+  read 44100 frames (error 0); in time: yes; from the start: yes
+  seek: 0, at 22050, read 2000 (0), in time: yes
+tone.aiff: a AIFF file of lpcm, 2 channels at 44100 Hz, 44100 frames
+  read 44100 frames (error 0); in time: yes; from the start: yes
+  seek: 0, at 22050, read 2000 (0), in time: yes
+tone.caf: a caff file of aac , 2 channels at 44100 Hz, 44100 frames
+  read 44100 frames (error 0); in time: yes; from the start: yes
+  seek: 0, at 22050, read 2000 (0), in time: yes
+tone.m4a: a m4af file of aac , 2 channels at 44100 Hz, 44100 frames
+  read 44100 frames (error 0); in time: yes; from the start: yes
+  seek: 0, at 22050, read 2000 (0), in time: yes
+lossless.m4a: a m4af file of alac, 2 channels at 44100 Hz, 44100 frames
+  read 44100 frames (error 0); in time: yes; from the start: yes
+  seek: 0, at 22050, read 2000 (0), in time: yes
+tone.aac: a adts file of aac , 2 channels at 44100 Hz, 46080 frames
+  read 46080 frames (error 0); in time: yes; from the start: yes
+  seek: 0, at 22050, read 2000 (0), in time: yes
+tone.flac: a flac file of flac, 2 channels at 44100 Hz, 44100 frames
+  read 44100 frames (error 0); in time: yes; from the start: yes
+  seek: 0, at 22050, read 2000 (0), in time: yes
+AudioFile: open 0, 44100 packets of 4 bytes, 16 bits, 1.00 seconds
+  read 100 packets at 22050: 0, 100 packets, 400 bytes, the tone: yes
+  past the end: 0, 0 packets
+  readable types: 13
+  .m4a is m4af
+AIFF of floats: 1718449215
+no such file: -43
+exit=0

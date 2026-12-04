@@ -2280,8 +2280,14 @@ fi
 # encoding and decoding with this system's FFmpeg (freemac 1.264)
 if ls /lib/x86_64-linux-gnu/libavcodec.so.* /usr/lib/x86_64-linux-gnu/libavcodec.so.* > /dev/null 2>&1; then
     run_one coreaudio_codec "$here/coreaudio/codec.c" "$here/coreaudio/codec.out" -fblocks $ca_frameworks
+    run_one coreaudio_queue_compressed "$here/coreaudio/queue_compressed.c" "$here/coreaudio/queue_compressed.out" \
+        -fblocks $ca_frameworks
+    # audio files read and written (freemac 1.317)
+    run_one coreaudio_extfile "$here/coreaudio/extfile.c" "$here/coreaudio/extfile.out" -fblocks $ca_frameworks
 else
     echo "skip coreaudio_codec (it needs this system's FFmpeg libraries)"
+    echo "skip coreaudio_queue_compressed (it needs this system's FFmpeg libraries)"
+    echo "skip coreaudio_extfile (it needs this system's FFmpeg libraries)"
 fi
 # the synth units and AUGraph, as VLC's MIDI decoder uses them: always as if
 # FluidSynth weren't installed, and with this system's FluidSynth and a
