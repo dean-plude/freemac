@@ -1192,6 +1192,8 @@ An encrypted install is now tried in full before every release, as the ordinary 
 | 1 | The install test can install onto an encrypted disk (Keel's "Encrypt the disk"): the recovery key the installer shows must open it, the password is typed at the start-up screen, and it passes only when the desktop runs from the unlocked disk with Secure Boot on | scripts/install-test.py | done |
 | 2 | Every release installs both ways, ordinary and encrypted, before it's published | release workflow | done |
 | 3 | A check that runs both installs against the newest download on pull requests that change the install test | install-test workflow | done |
+| 4 | Publishing tries four times, and a release GitHub still refuses to publish keeps its build for a week, which the new Publish a release workflow publishes without building it again (1.311 to 1.313 and 1.315 passed every check but GitHub refused to publish them) | release and publish workflows | done |
+| 5 | Brings 1.315 "Swift in the box", which GitHub refused to publish on its own: Mac apps written in Swift (Rectangle, IINA, AeroSpace, Loop, Stats and others) run from the download | Ferry | done |
 
 ## 1.315 "Swift in the box" (done)
 

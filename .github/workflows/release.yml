@@ -144,23 +144,27 @@ jobs:
           python3 scripts/install-test.py out/freemac-*-amd64.iso --encrypt --work /mnt/fm-install --timeout 2700
 
       - name: Publish the release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION=$(cat VERSION)
-          TAG="v$VERSION"
-          ISO=$(ls out/freemac-*-amd64.iso)
-          SIZE=$(du -m "$ISO" | cut -f1)
-          # The update bundle installed computers download from Software Update.
-          UPDATE=$(ls out/freemac-update-*.tar.xz)
-          # Ferry's package, if it built.
-          FERRY=$(ls out-ferry/freemac-ferry_*_amd64.deb 2>/dev/null | head -1 || true)
-          python3 scripts/release-notes.py "$VERSION" "$SIZE" "$(cut -d' ' -f1 "$ISO.sha256")" \
-            "$(basename "${FERRY:-}")" > notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ISO" "$ISO.sha256" "$UPDATE" "$UPDATE.sha256" $FERRY --clobber
-            gh release edit "$TAG" --notes-file notes.md
-          else
-            gh release create "$TAG" "$ISO" "$ISO.sha256" "$UPDATE" "$UPDATE.sha256" $FERRY --target "$(git rev-parse HEAD)" \
-              --title "freemac $VERSION" --notes-file notes.md --prerelease
-          fi
+          sh scripts/publish-release.sh "$(cat VERSION)" "$(git rev-parse HEAD)" \
+            out/freemac-*-amd64.iso out/freemac-update-*.tar.xz \
+            "$(ls out-ferry/freemac-ferry_*_amd64.deb 2>/dev/null | head -1 || true)"
+
+      # When GitHub refuses the publish, keep what was built for a week, so
+      # publish.yml can publish it without building it again (freemac 1.316).
+      - name: Keep the build if it couldn't be published
+        if: failure() && steps.publish.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: freemac-release
+          retention-days: 7
+          compression-level: 0
+          path: |
+            out/freemac-*-amd64.iso
+            out/freemac-*-amd64.iso.sha256
+            out/freemac-update-*.tar.xz
+            out/freemac-update-*.tar.xz.sha256
+            out-ferry/freemac-ferry_*_amd64.deb
+            VERSION
