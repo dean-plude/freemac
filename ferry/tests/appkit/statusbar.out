@@ -7,6 +7,9 @@ item 1 ToolTip: (<('', @a(iiay) [], 'Weather', '')>,)
 item 1 Id: (<'appkit_statusbar-N'>,)
 item 1 pictures (width height): 16 16  21 22  31 32  ; drawn: yes
 item 2 pictures (width height): 16 16  22 22  32 32  ; drawn: yes
+item 1 hides left: (<false>,), position: (<-1>,)
+item 3 hides left: (<true>,), position: (<1>,)
+item 3 pictures: (<@a(iiay) []>,)
 item 2 ItemIsMenu: (<false>,), Menu: (<objectpath '/'>,)
 version: (<uint32 3>,)
 about to show: (false,)

@@ -6,7 +6,7 @@ are downloaded and tried by hand, and only what happened is written down
 here. Ferry's own tests (`make check`) use programs and nibs written for
 Ferry.
 
-Last updated: 2026-11-30, at freemac 1.290 (Ferry 0.113.0). Each row gives
+Last updated: 2026-12-04, at freemac 1.316. Each row gives
 what was seen when that app last ran, in the release named in the "Since"
 column; the apps were **not all run again** for this update. The facts come
 from `docs/ferry-gui.md`, `docs/ROADMAP.md`, `docs/ferry-notes/` and the
@@ -16,11 +16,18 @@ so the "not tried" notes below are mostly about those two things.
 
 ## Summary
 
-- **46 apps from their official Intel or universal Mac downloads** have been
-  run, unchanged, as a user would get them. **43 of them do their main
+- **60 apps from their official Intel or universal Mac downloads** have been
+  run, unchanged, as a user would get them. **57 of them do their main
   job**: they open, and the things listed for them below were done in them
-  (open a file, edit, save, play, record, render and so on). Three only get
-  part of the way (Rectangle, Ice and Blender; see their rows).
+  (open a file, edit, save, play, record, render and so on). Five of those
+  57 were only a limited test (Firefox, PDFsam, Pearcleaner, Loop and
+  MonitorControl; see their rows). Three only get part of the way
+  (Rectangle, Ice and Blender; see their rows).
+- **Swift apps and the download.** Swift's runtime was missing from the
+  downloadable freemac image, and from Ferry's package, from 1.261 until
+  1.316. In that time the apps below with Swift in them worked only in
+  tests. 1.316 is the first download with Swift's runtime in it (see
+  "Swift in the download" under the table).
 - **Twelve apps have been built from their source** with Ferry's SDK,
   most by recipes in `ferry/apps/` (Flycut, Spectacle, ShiftIt, KeyCastr,
   MacPass, MacDown, Itsycal, TomatoBar, Sequel Pro, VLC, OBS and Gas
@@ -36,7 +43,9 @@ so the "not tried" notes below are mostly about those two things.
   DRM-protected.
 - **Not yet run again.** Many earlier rows were tried before later
   releases added things they lacked (asset catalogues and libcompression in
-  1.271, system symbols in 1.289, mask drawing in 1.290). Their "missing"
+  1.271, system symbols in 1.289, mask drawing in 1.290, quieter idle apps
+  in 1.293, drawing only what changed in 1.297, system symbols in nibs in
+  1.311, and Swift's runtime in the download in 1.316). Their "missing"
   notes say what was missing at the time; some may already be fixed.
 
 ## Official downloads
@@ -45,11 +54,13 @@ The download named in each row is the app's own release (from its site or
 its GitHub releases page), Intel or universal, with nothing changed.
 "Since" is the freemac release (and Ferry version) in which it first did
 what the row says, or the pull request for apps that landed between
-releases.
+releases. For an app with Swift in it, a release from 1.261 to 1.315 means
+it did so in tests; from the download it runs only from 1.316 (see "Swift
+in the download" below).
 
 | App (version) | Built with | Since | Status | What works | Missing, wrong or not tried |
 | --- | --- | --- | --- | --- | --- |
-| Rectangle 0.87 | Swift, storyboard | 1.260 (Ferry 0.83) | Partly | Starts from its storyboard and shows its "Authorize Rectangle" window, text wrapped as laid out | Snapping windows wasn't reported. Its pictures (Assets.car) and its updater's libcompression were missing then; both came in 1.271, but Rectangle wasn't run again |
+| Rectangle 0.87 | Swift, storyboard | 1.260 (Ferry 0.83) | Partly | Starts from its storyboard and shows its "Authorize Rectangle" window, text wrapped as laid out; opened again from 1.316's Ferry package | Snapping windows wasn't reported, then or at 1.316. Its pictures (Assets.car) and its updater's libcompression were missing at 1.260; both came in 1.271 |
 | IINA 1.3.5 | Swift, mpv, FFmpeg | 1.262 (0.85) | Works | Opens a video and plays it, picture and sound, in its player window | Some buttons were blank (asset catalogue, read since 1.271); gesture recognizers don't fire; picture in picture has no play or pause buttons |
 | Audacity 3.7.5 | wxWidgets, PortAudio | 1.263 (0.86) | Works | Opens a WAV and draws its waveform, plays it with the clock and playhead moving, records | A selected row in its lists isn't highlighted; its crash reporter has nowhere to send |
 | OBS Studio 33.0.3 (Intel) | Qt 6, OpenGL | 1.263 (0.86) | Works | Opens past its first-run windows; records the screen (X11 and Wayland's portal) with sound, the microphone, and the test camera; H.264 with Core Audio's AAC | Its default "Desktop Audio" source is untried on a real sound server; a new Text source asks for Helvetica and draws nothing until a font is picked; about a quarter of frames are late under software OpenGL; no real webcam tried. See `docs/ferry-notes/obs.md` |
@@ -63,10 +74,10 @@ releases.
 | Zed 0.170.4 | Rust (GPUI), Metal | 1.268 (0.91) | Works | Opens its editor, draws with its own Metal shaders (rebuilt for the PC by `ferry-airc`) and takes typing, about a tenth of a second a key | Drawn by Ferry's software Metal, so slower than on a Mac's GPU |
 | MacVim release-184 | Objective-C, Distributed Objects | PR #348 (after 1.268) | Works | Draws Vim's screen with syntax colours; typing and `:w`; Command-N opens a window and Command-S saves through its menus | Its Sparkle updater (libcompression), `NSATSTypesetter` (MMTypesetter) and `NSKeyBindingManager` were missing then |
 | kitty 0.37 | C, Python, OpenGL | 1.269 (0.92) | Works | Installs from its LZMA disk image, runs a shell in its window with typing and 256 colours | |
-| Hex Fiend 2.18.1 | Objective-C, Swift | 1.270 (0.93) | Works | Opens a file, shows offsets, hex and text, selects, reads the selection in its data inspector, edits and saves | Binary templates need Tcl, which Ferry doesn't provide |
+| Hex Fiend 2.18.1 | Objective-C, Swift | 1.270 (0.93) | Works | Opens a file, shows offsets, hex and text, selects, reads the selection in its data inspector, edits and saves; rests at 0% when idle since 1.293 (14% before) | Binary templates need Tcl, which Ferry doesn't provide |
 | Anki 25.02.7 | Python, Qt WebEngine | PR #351 (after 1.270) | Works | Opens, shows its decks, adds a card and studies it, and keeps the progress | Its web views redraw a few seconds late |
 | Shotcut 26.4.30 | Qt, MLT, FFmpeg | PR #352 (after 1.270) | Works | Draws its window, opens and plays a video with thumbnails and a waveform, takes a clip on the timeline, exports an H.264/AAC MP4 that plays | |
-| Stats 3.1.1 | Swift | 1.271 (0.94) | Works | Live CPU, memory, disk and network readings in the menu bar; a click opens an item's panel | Some network details show Unknown; Bluetooth, Wi-Fi details and location need frameworks Ferry lacks; its widgets need WidgetKit |
+| Stats 3.1.1 | Swift | 1.271 (0.94) | Works | Live CPU, memory, disk and network readings in the menu bar; a click opens an item's panel | Some network details show Unknown; Bluetooth, Wi-Fi details and location need frameworks Ferry lacks; its widgets need WidgetKit. It used more than a core while idle, retrying a ping socket Linux refused; freemac allows those since 1.293, not yet confirmed on a PC |
 | Neovide (official x86_64 build; version not recorded) with Neovim's Mac build | Rust (winit, Skia on Metal) | PR #354 (after 1.271) | Works | Opens and draws Neovim in its embedded font, types and saves files, near 0% CPU when idle | |
 | Alacritty 0.14.0 | Rust (winit, glutin), OpenGL | 1.272 (0.95) | Works | Opens, starts a shell, takes typing, draws the output | No title-bar tabs; its input method preedit wasn't tried |
 | Firefox 161 | Gecko, WebRender on OpenGL | 1.273 (0.96) | Works, limited test | Draws its tabs, toolbar and pages, takes clicks and typing, runs page scripts and canvas drawing, goes where you type in the address bar | **Only local pages and Firefox's own pages were tried** (the test machine has no internet). Video, sound and printing untried. Its content processes run without the Mac sandbox, which Ferry doesn't have, and Firefox says so under its toolbar; its crash reporter is off |
@@ -88,13 +99,43 @@ releases.
 | BibDesk 1.9.14 | Objective-C | 1.279 (0.102) | Works | Opens a .bib file and lists its references, shows the formatted preview, edits a field, saves and reopens with the change | |
 | TomatoBar 3.6.1 | Swift, SwiftUI | 1.279 (0.102) | Works | Its menu bar panel, the interval arrows, tabs, switches, and Start running the countdown in the menu bar | The Settings tab's longer labels are cut short; its global shortcut can't be recorded |
 | CodeEdit 0.3.6 | Swift, SwiftUI | 1.280 (0.103) | Works | Welcome window, Create New File through the save panel, typing with Swift's syntax colours, indentation, minimap and line numbers, Ctrl+S | The editor window has no title bar; the project navigator and opening a folder are untried; extra spaces after auto-indentation then a closing brace can crash it (CodeEdit's own text view) |
-| Maccy 2.8.0 | Swift, SwiftUI, SwiftData | 1.282 (0.105) | Works | Keeps a clipboard history between runs, search filters it, Return copies the chosen item back; Preferences with all five panes (1.283) | A ControlGroup's buttons are drawn apart rather than joined; Sparkle says it can't check for updates, on purpose (see below) |
+| Maccy 2.8.0 | Swift, SwiftUI, SwiftData | 1.282 (0.105) | Works | Keeps a clipboard history between runs, search filters it, Return copies the chosen item back; Preferences with all five panes (1.283); opened from 1.316's Ferry package | A ControlGroup's buttons are drawn apart rather than joined; Sparkle says it can't check for updates, on purpose (see below) |
 | Keka 1.6.8 | Objective-C, Swift | 1.285 (0.108) | Works | Extracts zip, 7z and tar.gz beside the archive, compresses a folder to zip; main window and Preferences | Its Finder extension (Compress and Extract in the file manager's menu) isn't loaded |
-| Ice 0.11.12 | Swift, SwiftUI | 1.286 (0.109) | Partly | Its menu bar icon and menu; its Settings window with every pane, switches and pop-ups that change and keep its settings | **Its main job doesn't work**: hiding other apps' menu bar items needs those items to be windows, as on a Mac, and freemac's aren't, so Ice finds none to move |
+| Ice 0.11.12 | Swift, SwiftUI | 1.286 (0.109) | Partly | Its menu bar icon and menu; its Settings window with every pane, switches and pop-ups that change and keep its settings; rests at about 1% of a core when idle since 1.293 (a whole core before) | **Its main job doesn't work**: hiding other apps' menu bar items needs those items to be windows, as on a Mac, and freemac's aren't, so Ice finds none to move |
 | CotEditor 7.2.0 | Swift 6.2, SwiftUI, for macOS 26 | 1.288 (0.111) | Works | Its document window with toolbar, editor and status bar; typing keeps each line's indentation; the status bar counts follow; Command-S saves through the save panel | The navigation bar above the text is empty |
 | PDFsam Basic 5.3.2 | Java, JavaFX (OpenGL) | 1.288 (0.111) | Works, limited test | Opens on its home page of tools; the Split tool's page opens | Splitting or merging a PDF wasn't reported; needs an OpenGL driver (blank window without one) |
 | JabRef 5.15 | Java, JavaFX with a web view (OpenGL) | 1.288 (0.111) | Works | New library, adds an article, the preview drawn by its web view, Command-S saves the `.bib` | Needs an OpenGL driver (blank window without one) |
 | Kanri 0.8.2 | Tauri (Rust, WebKitGTK) | 1.288 (0.111) | Works | Makes a board, adds a card, keeps the board after quitting | Needs WebKitGTK and OpenGL (blank window without them) |
+| Kap 3.6.0 | Electron 13, Swift recorder (aperture) | 1.291 (0.114) | Works | Asks for screen recording permission, shows its cropper bar, records the whole screen to an H.264 MP4, stops from its menu bar icon, plays the recording in its editor | Exporting wasn't reported; its own HTTPS checks (updates, plugins) failed until 1.292 |
+| Syncthing for macOS 1.30.0-1 | Objective-C and Swift, Go service | 1.292 (0.115) | Works | Starts the Syncthing service, shows its status and folders in its menu; Preferences' Test reaches the service; two services under Ferry synced a 3 MB file over 127.0.0.1 | Only tried between two services on one machine; Go's SRV and TXT lookups go unanswered; the Preferences toolbar is empty, as on a Mac |
+| qBittorrent 5.2.3 | Qt 6, libtorrent | 1.295 (0.117) | Works | Main window, Preferences, the Add torrent links sheet, the file picker and the add-torrent dialog; a test torrent of a local file added, checked and seeding, on the freemac desktop too | No tracker or peers tried (a private test torrent, no internet) |
+| KiCad 10.0.8 (universal) | C++, wxWidgets, OpenGL | 1.296 (0.118) | Works | Project window, schematic editor, PCB editor and 3D viewer open the pic_programmer demo; items picked, zoom, the board turned in 3D; no processor use when idle | Only the demo project was tried; the 3D viewer's Presets list shows no choice at first; tree triangles are drawn as circles |
+| AltTab 11.7.1 | Swift | 1.299 (0.120) | Works | Option+Tab shows its switcher with a tile per window, Tab moves along, letting go of Option raises that window | Tiles show the app's icon, not a live picture of the window; its own menus show in the menu bar while the switcher is up |
+| AeroSpace 0.21.3-Beta | Swift, SwiftUI | 1.301 (0.121) | Works | Tiles windows side by side, numbered workspaces, Option-key shortcuts, the `aerospace` command (list, close, move to a workspace); the workspace number in the menu bar | A window that can't be made narrow enough overlaps its neighbour; each `aerospace` command takes about a second |
+| Pearcleaner 5.4.3 | Swift, SwiftUI | 1.304 (0.122) | Works, limited test | Lists the apps in Applications with their icons and sizes, shows the disk's space, in its own SwiftUI styles | Choosing an app to see its leftover files wasn't tried; its privileged helper (for files outside the home folder) isn't available; its update check fails where GitHub's API refuses it |
+| Loop 1.4.0 | Swift, SwiftUI | 1.305 (0.123) | Works, limited test | Its settings window: sidebar, icon grid with "25 Loops left", toggles and sliders, the Radial Menu page's live ring preview | Its radial menu on its trigger key and moving other apps' windows weren't tried; SF Symbols show as boxes |
+| WezTerm 20240203-110809-5046fc22 | Rust, its own Cocoa code | 1.305 (0.123) | Works | Opens, runs a shell, takes typing | |
+| MonitorControl 4.3.3 | Swift, nibs | 1.306 (0.124) | Works, limited test | Its welcome window; Settings from its menu bar item with all five panes; the Displays pane lists this PC's display | Brightness and volume on a real external display (DDC) not tried; the display's name reads Unknown; the About pane cuts the app's name short |
+| Sequel Ace 6.1.0 | Objective-C, Swift | 1.307 (0.125) | Works | Connects to a MariaDB server, lists its tables, Content, Structure and Table Info, runs queries typed in its editor and shows the results | Editing rows in place, export, import and SSH connections untried |
+| LMMS 1.2.2 | Qt 5, SDL, PortAudio | 1.308 (0.126) | Works | Its Song Editor plays a demo song with sound; the piano roll edits a pattern; ZynAddSubFX opens its own window | Carla's plug-in libraries don't load (they need a separate Carla.app); playing takes about a third of a core |
+| UTM 5.0.9 | Swift, SwiftUI, QEMU | 1.309 (0.127); VM 1.310 (0.128); network 1.311 (0.129) | Works | The new-machine wizard makes a Linux machine; it boots freemac's live CD to its shell in the VM window, takes typing, and is online through QEMU's emulated network | Shared and bridged networking (QEMU's vmnet) don't work; the VM window opened behind the main window (1.310) |
+| calibre 9.19.0 | Python, Qt 6, Qt WebEngine | 1.311 (0.129) | Works | Installs from its LZMA disk image; the welcome wizard and the library window; its e-book viewer opens a book and turns its pages | The e-book editor and conversion untried |
+
+**Swift in the download.** Ferry's package was meant to carry Swift's
+runtime from 1.261, but the release's Swift build step failed, and every
+release from 1.261 to 1.314 went out without it. In that time the apps
+above with Swift in them worked only in tests, on machines that had the
+runtime. 1.315 fixed the build step and stops a release when Swift's
+runtime doesn't build, but GitHub refused to publish 1.315, so 1.316 is
+the first download with Swift's runtime in it. Rectangle and Maccy were
+opened from 1.316's Ferry package; no runs of the other Swift apps from
+it are recorded here yet. Releases 1.296 to 1.299 also went out with no Ferry at all
+(1.300 put it back).
+
+**Firefox.** The Firefox row is Mozilla's Mac build run through Ferry.
+Since 1.312 freemac also comes with Firefox for Linux, from Mozilla, as
+its everyday browser. That one doesn't run through Ferry and isn't
+counted here.
 
 **Updates.** Apps that update themselves with Sparkle can now do it
 (Hammerspoon 1.0 to 1.1.1, in 1.289), because Ferry checks code signatures
@@ -125,13 +166,15 @@ commits, with Ferry's SDK, and are not the apps' official downloads.
 
 ## The first apps, as of the M6 run (2026-11-23)
 
-This table is kept as a record of where M6 left the first nine apps. It is
-**out of date**: every app in it but Gas Mask has run since (see the
-tables above).
+This table is a historical snapshot, kept as a record of where M6 left the
+first nine apps on 2026-11-23. It is **out of date**: every app in it but
+Gas Mask has run since (see the tables above). Hex Fiend in particular
+has worked since 1.270 (in tests; from the download since 1.316, the
+first with Swift's runtime in it). See its row under "Official downloads".
 
 | App (version) | What it is | How far it gets | What stops it |
 | --- | --- | --- | --- |
-| [Hex Fiend](https://github.com/HexFiend/HexFiend) 2.18.1 | Hex editor | Doesn't start | Part of it is written in Swift (`libswiftCore.dylib`), a known limit. All 16 of its nibs (`NIBArchive`) load when tried on their own. Its gradients are in Ferry now, but that doesn't help while Swift is missing |
+| [Hex Fiend](https://github.com/HexFiend/HexFiend) 2.18.1 | Hex editor | At M6, doesn't start. **Works since 1.270** | At M6, part of it is written in Swift (`libswiftCore.dylib`), a known limit. All 16 of its nibs (`NIBArchive`) load when tried on their own. Its gradients are in Ferry now, but that doesn't help while Swift is missing |
 | [Flycut](https://github.com/TermiT/Flycut) 1.9.6 | Clipboard history (menu bar) | At the last run: starts, loads its main nib, sets up its defaults and bindings, registers its global hotkey (pressed on freemac's desktop from freemac 1.215), and opens its preferences nib | At the last run, `NSTabView` in its preferences nib, then `NSStatusBar` for its menu bar item. Both are in Ferry now (1.155 and 1.157). Its source also uses `NSDistributedNotificationCenter` and `NSRunningApplication`, which are in Ferry now (1.213): its notifications pass between Ferry programs on the session bus, and its other copies are found by bundle identifier. Its shortcut recorder's gradients and shadows are in Ferry now. (Not re-run since M7) |
 | [KeyCastr](https://github.com/keycastr/keycastr) 0.9.18 | Shows the keys you press | At the last run: starts, loads its main nib (`NIBArchive`) | At the last run, `NSInvocation` and `NSMethodSignature` (forwarding), which came in (1.170). Its source also uses `NSAnimation`, which is in Ferry now (1.213), and `NSAppleScript`, which is there but runs no scripts and answers an error. Its key labels' shadow is in Ferry now and is drawn (1.213). It also needs to see every key pressed in other apps, which Wayland doesn't allow. (Not re-run since M7) |
 | [ShiftIt](https://github.com/fikovnik/ShiftIt) 1.6.6 | Moves and resizes other apps' windows | **Runs**: starts, loads its nibs, asks whether it may use the Accessibility API (freemac asks the user once, as a Mac does), and waits in its event loop | At the last run, nothing visible, because its only window was a status bar item. `NSStatusBar` is in Ferry now (1.157). Moving other apps' windows works on freemac's desktop from freemac 1.215 (Ferry 0.41.0), once the user allows it, through the Accessibility API and Wayfire's IPC. (Not re-run since M7) |
@@ -1891,7 +1934,7 @@ How it fits together:
 
 | Part | Where | What it is |
 | --- | --- | --- |
-| Swift's runtime and standard library | `swift/build-runtime.sh` into `frameworks/swift`; the package carries it in /usr/lib/ferry/frameworks/swift (freemac 1.261) | the open-source Swift project's own, at swift-6.1.3-RELEASE, built unchanged for `x86_64-apple-macosx` with `ferry-cc` and a swift.org toolchain for Linux. It is the same kind of library as a Mac's `/usr/lib/swift/libswiftCore.dylib`, with Objective-C interoperability on |
+| Swift's runtime and standard library | `swift/build-runtime.sh` into `frameworks/swift`; the package carries it in /usr/lib/ferry/frameworks/swift (meant from freemac 1.261; in the download only from 1.316, as the release went out without it until then) | the open-source Swift project's own, at swift-6.1.3-RELEASE, built unchanged for `x86_64-apple-macosx` with `ferry-cc` and a swift.org toolchain for Linux. It is the same kind of library as a Mac's `/usr/lib/swift/libswiftCore.dylib`, with Objective-C interoperability on |
 | Loading it | `src/swiftsupport.c` | `/usr/lib/swift/libswift*.dylib`, or `@rpath/libswift*.dylib` when the app carries no copy, is served from `frameworks/swift` |
 | What Swift's runtime asks of Objective-C | `src/objc/swift.c`, `src/objc/runtime.c` | classes made while the program runs are realized; class lookups go to Swift's hook first; generic classes get their names when asked. The older Swift-class bit is moved to the stable one |
 | The compiler driver | `sdk/ferry-swiftc` | the toolchain's `swift-frontend`, aimed at a Mac, reading the SDK's module map and API notes; `ferry-cc` links |
@@ -2243,7 +2286,7 @@ Counted over the nine apps:
    `NSToolbar`, `NSSegmentedControl`, `NSSearchField` and `NSStackView` in
    1.164. Split view and tab view controllers, which MacPass builds
    its windows on, came in 1.210 with `NSGradient` and `NSShadow`, the
-   drawing classes six of the apps use. Collection views and rulers, which MacPass and Sequel Pro use, came in 1.212. Tracking areas and cursors, which four of the apps use, came in 1.213, with shadows drawn and `NSAnimation`. In 1.219 a search of the apps' source added the calls they make next (child windows, login items, file calls, encodings). In 1.221 and 1.222 each app's source was compiled against Ferry's SDK and what it stopped at was added, most-used first. In 1.223 Flycut, Spectacle and ShiftIt were linked into bundles with Ferry's SDK and run, each showing its status item, its menu and its windows. In 1.224 their global shortcuts were pressed through freemac's desktop, and Spectacle's and Flycut's did what they do on a Mac; asset catalogues were compiled, so Spectacle's status item shows its picture; and KeyCastr became the fourth app to link and run. In 1.225 MacPass and MacDown became the fifth and sixth, with the frameworks they bring built from their source: MacPass opens and unlocks a KeePass database and shows its entries, and MacDown renders Markdown in its preview and opens its preferences window, whose xib, in the older format, `ferry-ibtool` now reads. In 1.226 Sequel Pro became the seventh, with its MySQL framework built against MariaDB Connector/C, built from its source, and the older AppKit, Foundation and keychain names its files stopped at: it shows its connection window, and Connect reaches the client library, which reports that no server answers. Counted over the same clones, 582 of 627 files now compile (543 before), and the table under "Sequel Pro" lists what stops the rest. In 1.228 the seven apps' windows were laid out and drawn as on a Mac: the constraints in their xibs reach their nibs, a window's size gives way to them, and MacDown has its toolbar, Flycut its bezel and KeyCastr its icon (see "The apps' windows"). In 1.229 every element in the seven apps' xibs became its own class, with its attributes (text views, web views, matrices and ten more kinds, 136 elements in all), MacPass's inspector opened at the width of its nib, and under X windows were placed as on a Mac, centred, cascaded or where their nibs put them, rather than at the top left (see "The apps' nibs and windows"). Gas Mask and Hex Fiend also have Swift in them; Ferry builds Swift since 1.227, but neither links yet. In 1.232 Itsycal, a menu-bar calendar, became the ninth (TomatoBar, in 1.230, was the eighth), with MASShortcut and Sparkle built from their source and a new EventKit on freemac's own calendar and reminders: its status item opens the month with today ringed and its events marked, and the agenda under it lists the coming days' events and reminders (see "Itsycal and Gas Mask"). Gas Mask, the tenth, still doesn't link: the Growl framework it brings stopped at older Core Foundation and Carbon names before the round was wound down.
+   drawing classes six of the apps use. Collection views and rulers, which MacPass and Sequel Pro use, came in 1.212. Tracking areas and cursors, which four of the apps use, came in 1.213, with shadows drawn and `NSAnimation`. In 1.219 a search of the apps' source added the calls they make next (child windows, login items, file calls, encodings). In 1.221 and 1.222 each app's source was compiled against Ferry's SDK and what it stopped at was added, most-used first. In 1.223 Flycut, Spectacle and ShiftIt were linked into bundles with Ferry's SDK and run, each showing its status item, its menu and its windows. In 1.224 their global shortcuts were pressed through freemac's desktop, and Spectacle's and Flycut's did what they do on a Mac; asset catalogues were compiled, so Spectacle's status item shows its picture; and KeyCastr became the fourth app to link and run. In 1.225 MacPass and MacDown became the fifth and sixth, with the frameworks they bring built from their source: MacPass opens and unlocks a KeePass database and shows its entries, and MacDown renders Markdown in its preview and opens its preferences window, whose xib, in the older format, `ferry-ibtool` now reads. In 1.226 Sequel Pro became the seventh, with its MySQL framework built against MariaDB Connector/C, built from its source, and the older AppKit, Foundation and keychain names its files stopped at: it shows its connection window, and Connect reaches the client library, which reports that no server answers. Counted over the same clones, 582 of 627 files now compile (543 before), and the table under "Sequel Pro" lists what stops the rest. In 1.228 the seven apps' windows were laid out and drawn as on a Mac: the constraints in their xibs reach their nibs, a window's size gives way to them, and MacDown has its toolbar, Flycut its bezel and KeyCastr its icon (see "The apps' windows"). In 1.229 every element in the seven apps' xibs became its own class, with its attributes (text views, web views, matrices and ten more kinds, 136 elements in all), MacPass's inspector opened at the width of its nib, and under X windows were placed as on a Mac, centred, cascaded or where their nibs put them, rather than at the top left (see "The apps' nibs and windows"). Gas Mask and Hex Fiend also have Swift in them; Ferry builds Swift since 1.227, but neither links yet (built from source; Hex Fiend's official download runs since 1.270). In 1.232 Itsycal, a menu-bar calendar, became the ninth (TomatoBar, in 1.230, was the eighth), with MASShortcut and Sparkle built from their source and a new EventKit on freemac's own calendar and reminders: its status item opens the month with today ringed and its events marked, and the agenda under it lists the coming days' events and reminders (see "Itsycal and Gas Mask"). Gas Mask, the tenth, still doesn't link: the Growl framework it brings stopped at older Core Foundation and Carbon names before the round was wound down.
 2. **`NSStatusBar`/`NSStatusItem`**: four of the apps live in the menu bar
    (Flycut, ShiftIt, Spectacle, Gas Mask). Done in 1.157, as items in
    freemac's menu bar.

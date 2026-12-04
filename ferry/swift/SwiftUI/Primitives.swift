@@ -556,9 +556,10 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     }
 }
 
-/// A picture. Ferry has no symbol images of its own, and Apple's may not be
-/// used, so a symbol's name stands for one of a few drawn characters, or
-/// for nothing.
+/// A picture. Apple's symbol images may not be used, so a symbol is drawn
+/// by Ferry's AppKit (NSImage(systemSymbolName:)), which has drawings of its
+/// own for many names; in text, a symbol's name stands for one of a few
+/// characters.
 @frozen public struct Image: View, _PrimitiveView, _TitleView {
     public typealias Body = Never
     @usableFromInline let provider: AnyImageProviderBox
@@ -648,8 +649,12 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     }
 
     func _resolve(_ cx: ResolveContext) -> RNode {
-        guard let picture = provider.picture else { return RNode(.image(name)) }
-        let resizable = provider.resizable, template = provider.template
+        // a resizable symbol fills the room it is given, as a picture does
+        // (freemac 1.317)
+        let symbol = provider.picture == nil && provider.resizable && !name.isEmpty
+            ? NSImage(systemSymbolName: name, accessibilityDescription: nil) : nil
+        guard let picture = provider.picture ?? symbol else { return RNode(.image(name)) }
+        let resizable = provider.resizable, template = provider.template || symbol != nil
         let node = RNode(.hosted(make: {
             let v = NSImageView(image: picture) ?? NSImageView(frame: .zero)
             v.imageScaling = resizable ? .scaleProportionallyUpOrDown : .scaleNone

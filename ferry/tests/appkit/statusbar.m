@@ -29,6 +29,7 @@
 
 @interface Helper : NSObject <NSMenuDelegate, NSApplicationDelegate>
 @property (strong) NSStatusItem *weather, *timer;
+@property (strong) NSStatusItem *divider;
 @property (strong) NSMenuItem *notify;
 @end
 
@@ -72,6 +73,12 @@
     self.timer.button.target = self;
     self.timer.button.action = @selector(clicked:);
     [self.timer.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+    /* a divider as Ice makes one (freemac 1.317): placed second from the
+     * right, and wider than any screen, so it hides what is left of it */
+    [[NSUserDefaults standardUserDefaults] setObject:@1 forKey:@"NSStatusItem Preferred Position Divider"];
+    self.divider = [bar statusItemWithLength:10000];
+    self.divider.autosaveName = @"Divider";
+
     printf("items made, menu %s, timer length %g\n", self.weather.menu ? "yes" : "no", self.timer.length);
     fflush(stdout);
 }

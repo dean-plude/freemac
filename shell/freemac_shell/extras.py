@@ -303,6 +303,8 @@ class Extra(Gtk.Button):
         self.add(self.image)
         self.set_no_show_all(True)
         self.props = {}
+        self.pushed_off = False     # left of a Mac app's divider that hides the items left of it
+        self.on_props = None        # told when the props come in, to arrange the bar
         self.menu = Gtk.Menu()
         self.menu.set_halign(Gtk.Align.END)
         self.menu.connect("hide", lambda *_: self.get_style_context().remove_class("open"))
@@ -317,6 +319,19 @@ class Extra(Gtk.Button):
         self.conn.signal_unsubscribe(self.subscription)
         self.menu.popdown()
         self.destroy()
+
+    # -- where it goes -----------------------------------------------------
+
+    def hides_left(self):
+        """A Mac app's divider stretched wider than the screen, as Ice and
+        Hidden Bar do: on a Mac it pushes the items left of it off the bar."""
+        return bool(self.props.get("XFreemacHidesLeft")) and self.props.get("Status", "Active") != "Passive"
+
+    def position(self):
+        """Where the app asked for it, from the right (a Mac's preferred
+        position), or None."""
+        at = self.props.get("XFreemacPosition", -1)
+        return at if isinstance(at, int) and at >= 0 else None
 
     # -- what it shows -----------------------------------------------------
 
@@ -339,11 +354,13 @@ class Extra(Gtk.Button):
         except GLib.Error:
             return
         self.show_props()
+        if self.on_props:
+            self.on_props()
 
     def show_props(self):
         props = self.props
         status = props.get("Status", "Active")
-        if status == "Passive":
+        if status == "Passive" or self.pushed_off or self.hides_left():
             self.hide()
             return
         theme_path = props.get("IconThemePath") or ""
@@ -450,18 +467,43 @@ class Extras(Gtk.Box):
     def __init__(self):
         super().__init__(spacing=0)
         self.buttons = {}
+        self.order = []             # in the order they came: index 0 is the oldest, furthest right
         self.conn = None
         self.watcher = Watcher(self._added, self._removed)
 
     def _added(self, key, name, path):
         conn = self.watcher.conn or Gio.bus_get_sync(Gio.BusType.SESSION, None)
         button = Extra(conn, name, path)
+        button.on_props = self.arrange
         self.buttons[key] = button
+        self.order.append(button)
         # Newest furthest left, as on a Mac.
         self.pack_end(button, False, False, 0)
         self.show()
 
+    def arrange(self):
+        """Puts the items an app placed (a Mac's preferred position) on the
+        right, lowest first, then the rest, newest furthest left; and hides
+        the items left of a divider that pushes them off, as Ice's does
+        (freemac 1.317)."""
+        placed = sorted((b for b in self.order if b.position() is not None),
+                        key=lambda b: (b.position(), self.order.index(b)))
+        rest = [b for b in self.order if b.position() is None]
+        pushed = False
+        for index, button in enumerate(placed + rest):   # right to left
+            if button.get_parent() is self:
+                self.reorder_child(button, index)
+            if button.pushed_off != pushed:
+                button.pushed_off = pushed
+                if button.props:        # once it has said what it shows
+                    button.show_props()
+            if button.hides_left():
+                pushed = True
+
     def _removed(self, key):
         button = self.buttons.pop(key, None)
         if button is not None:
+            if button in self.order:
+                self.order.remove(button)
             button.gone()
+            self.arrange()

@@ -539,11 +539,26 @@ final class HostCore {
             v.color = c.nsColor
             made = v
         case .image(let name):
-            let f = view(p) { NSTextField(labelWithString: name) }
-            f.stringValue = Image.glyph(name)
-            f.font = n.font?.nsFont ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
-            f.textColor = n.foreground?.nsColor ?? NSColor.labelColor
-            made = f
+            // a symbol, drawn as AppKit draws it (NSImage(systemSymbolName:)),
+            // at its text's size and in its colour; before 1.317 it was a
+            // character standing for it, which most fonts don't have, so
+            // many showed as boxes
+            let font = n.font?.nsFont ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+            let color = n.foreground?.nsColor ?? NSColor.labelColor
+            if let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil) {
+                let v = view(p + "@symbol") { NSImageView(frame: .zero) }
+                let config = NSImageSymbolConfiguration(pointSize: font.pointSize, weight: NSFont.Weight(rawValue: 0))
+                v.image = symbol.withSymbolConfiguration(config)
+                v.contentTintColor = color
+                v.imageScaling = .scaleNone
+                made = v
+            } else {
+                let f = view(p) { NSTextField(labelWithString: name) }
+                f.stringValue = Image.glyph(name)
+                f.font = font
+                f.textColor = color
+                made = f
+            }
         case .shape(let spec):
             let v = view(p + "@shape") { ShapeView(frame: .zero) }
             v.spec = spec

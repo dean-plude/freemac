@@ -43,6 +43,25 @@ static NSString *fcc(FourCharCode c)
 }
 @end
 
+/* takes its time over a picture, as an app drawing or encoding it does, and
+ * says whether it was still busy with it when the session had stopped */
+@interface Slow : NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>
+@property (atomic, strong) dispatch_semaphore_t begun;
+@property (atomic) int inside, pictures;
+@end
+@implementation Slow
+- (void)captureOutput:(AVCaptureOutput *)output
+    didOutputSampleBuffer:(CMSampleBufferRef)sample
+           fromConnection:(AVCaptureConnection *)connection
+{
+    self.inside = 1;
+    if (++self.pictures == 1)
+        dispatch_semaphore_signal(self.begun);
+    usleep(200000);
+    self.inside = 0;
+}
+@end
+
 @implementation Catcher
 - (void)captureOutput:(AVCaptureOutput *)output
     didOutputSampleBuffer:(CMSampleBufferRef)sample
@@ -264,6 +283,21 @@ int main(void)
 
         printf("1280x720 offered: %d, 3840x2160: %d\n", [session canSetSessionPreset:AVCaptureSessionPreset1280x720],
                [session canSetSessionPreset:AVCaptureSessionPreset3840x2160]);
+
+        /* a picture the app is still busy with when it stops the session is
+         * finished before stopRunning returns, so the app may free what its
+         * delegate uses as soon as the session has stopped (freemac 1.317:
+         * this test failed now and then when a picture was handed over just
+         * as the session stopped) */
+        Slow *slow = [Slow new];
+        slow.begun = dispatch_semaphore_create(0);
+        [out setSampleBufferDelegate:slow queue:dispatch_queue_create("slow", NULL)];
+        [session startRunning];
+        long none = dispatch_semaphore_wait(slow.begun, dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC));
+        [session stopRunning];
+        int busy = slow.inside;
+        [out setSampleBufferDelegate:nil queue:nil];
+        printf("stopped while the app had a picture: had one %d, still busy after %d\n", !none, busy);
 
         /* a running session the app lets go of stops, as OBS's legacy camera
          * source counts on, and pictures queued before the stop aren't handed

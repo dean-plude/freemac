@@ -990,6 +990,103 @@ static void draw_heart(NSRect r, CGFloat line)
     [p stroke];
 }
 static void draw_heart_fill(NSRect r, CGFloat line) { [heart_path(r) fill]; }
+/* freemac 1.317: symbols that Ice and Stats ask for */
+static void arrowshape(NSRect r, CGFloat line, BOOL fill)
+{
+    /* a broad arrow pointing left: a triangle head and a square tail */
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.06, 0.5)];
+    [p lineToPoint:at(r, 0.48, 0.12)];
+    [p lineToPoint:at(r, 0.48, 0.32)];
+    [p lineToPoint:at(r, 0.94, 0.32)];
+    [p lineToPoint:at(r, 0.94, 0.68)];
+    [p lineToPoint:at(r, 0.48, 0.68)];
+    [p lineToPoint:at(r, 0.48, 0.88)];
+    [p closePath];
+    if (fill)
+        [p fill];
+    [p stroke];
+}
+static void draw_arrowshape_left(NSRect r, CGFloat line) { arrowshape(r, line, NO); }
+static void draw_arrowshape_left_fill(NSRect r, CGFloat line) { arrowshape(r, line, YES); }
+static void draw_door(NSRect r, CGFloat line)
+{
+    /* a door in its frame, with a knob on the right */
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.08, 0.94)];
+    [p lineToPoint:at(r, 0.92, 0.94)];
+    [p stroke];
+    stroke_rounded(part(r, 0.22, 0.06, 0.56, 0.88), NSWidth(r) * 0.04, line);
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.6, 0.48, 0.1, 0.1)] fill];
+}
+static void draw_sunglasses(NSRect r, CGFloat line)
+{
+    /* two dark lenses joined by a bridge */
+    for (int i = 0; i < 2; i++) {
+        NSBezierPath *lens = [NSBezierPath bezierPathWithRoundedRect:part(r, i ? 0.56 : 0.04, 0.34, 0.4, 0.34)
+                                                             xRadius:NSWidth(r) * 0.12
+                                                             yRadius:NSWidth(r) * 0.12];
+        [lens fill];
+    }
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.42, 0.42)];
+    [p curveToPoint:at(r, 0.58, 0.42) controlPoint1:at(r, 0.46, 0.34) controlPoint2:at(r, 0.54, 0.34)];
+    [p stroke];
+}
+static void draw_fanblades(NSRect r, CGFloat line)
+{
+    /* three blades, leaning the same way, around a hub */
+    NSPoint c = at(r, 0.5, 0.5);
+    CGFloat w = NSWidth(r);
+    for (int i = 0; i < 3; i++) {
+        NSAffineTransform *t = [NSAffineTransform transform];
+        [t translateXBy:c.x yBy:c.y];
+        [t rotateByDegrees:i * 120 + 20];
+        NSBezierPath *b = [NSBezierPath bezierPathWithOvalInRect:NSMakeRect(-w * 0.13, -w * 0.47, w * 0.26, w * 0.42)];
+        [b transformUsingAffineTransform:t];
+        [b fill];
+    }
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.38, 0.38, 0.24, 0.24)] fill];
+}
+static void draw_opticaldiscdrive(NSRect r, CGFloat line)
+{
+    /* a drive lying flat with a slot for the disc */
+    stroke_rounded(part(r, 0.06, 0.28, 0.88, 0.44), NSHeight(r) * 0.08, line);
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.22, 0.44)];
+    [p lineToPoint:at(r, 0.78, 0.44)];
+    [p stroke];
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.74, 0.56, 0.08, 0.08)] fill];
+}
+static void triangle_path(NSRect r, CGFloat line, BOOL filled)
+{
+    /* three points joined by dotted lines, as a triangle; each line stops
+     * at the rim of the points it joins */
+    const CGFloat pts[3][2] = {{0.5, 0.14}, {0.14, 0.84}, {0.86, 0.84}};
+    const CGFloat rad = 0.11;
+    NSBezierPath *p = stroke_path(line);
+    for (int i = 0; i < 3; i++) {
+        const CGFloat *a = pts[i], *b = pts[(i + 1) % 3];
+        CGFloat dx = b[0] - a[0], dy = b[1] - a[1], len = hypot(dx, dy);
+        CGFloat k = (rad + 0.08) / len;
+        [p moveToPoint:at(r, a[0] + dx * k, a[1] + dy * k)];
+        [p lineToPoint:at(r, b[0] - dx * k, b[1] - dy * k)];
+    }
+    const CGFloat dash[] = {line * 0.1, line * 2.2};
+    [p setLineDash:dash count:2 phase:0];
+    [p stroke];
+    for (int i = 0; i < 3; i++) {
+        NSBezierPath *dot = [NSBezierPath bezierPathWithOvalInRect:part(r, pts[i][0] - rad, pts[i][1] - rad, 2 * rad, 2 * rad)];
+        if (filled) {
+            [dot fill];
+        } else {
+            [dot setLineWidth:line];
+            [dot stroke];
+        }
+    }
+}
+static void draw_point_3(NSRect r, CGFloat line) { triangle_path(r, line, NO); }
+static void draw_point_3_filled(NSRect r, CGFloat line) { triangle_path(r, line, YES); }
 static void draw_unknown_symbol(NSRect r, CGFloat line)
 {
     NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect:part(r, 0.1, 0.1, 0.8, 0.8) xRadius:NSWidth(r) * 0.14 yRadius:NSWidth(r) * 0.14];
@@ -1086,6 +1183,14 @@ static symbol_drawer symbol_drawer_lookup(NSString *name, BOOL variants)
             @"display" : [NSValue valueWithPointer:(void *)draw_display],
             @"cloud" : [NSValue valueWithPointer:(void *)draw_cloud],
             @"square.grid.3x3.fill.square" : [NSValue valueWithPointer:(void *)draw_square_grid_3x3_fill_square],
+            @"arrowshape.left" : [NSValue valueWithPointer:(void *)draw_arrowshape_left],
+            @"arrowshape.left.fill" : [NSValue valueWithPointer:(void *)draw_arrowshape_left_fill],
+            @"door" : [NSValue valueWithPointer:(void *)draw_door],
+            @"sunglasses" : [NSValue valueWithPointer:(void *)draw_sunglasses],
+            @"fanblades" : [NSValue valueWithPointer:(void *)draw_fanblades],
+            @"opticaldiscdrive" : [NSValue valueWithPointer:(void *)draw_opticaldiscdrive],
+            @"point.3.connected.trianglepath.dotted" : [NSValue valueWithPointer:(void *)draw_point_3],
+            @"point.3.filled.connected.trianglepath.dotted" : [NSValue valueWithPointer:(void *)draw_point_3_filled],
         } retain];
     symbol_drawer d = (symbol_drawer)[[names objectForKey:name] pointerValue];
     if (!variants)

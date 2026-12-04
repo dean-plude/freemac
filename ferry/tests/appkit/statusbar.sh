@@ -31,6 +31,10 @@ for i in 1 2; do
     ink=no; prop /StatusNotifierItem/$i IconPixmap | grep -q '0xff' && ink=yes
     echo "item $i pictures (width height): $sizes; drawn: $ink"
 done
+for i in 1 3; do
+    echo "item $i hides left: $(prop /StatusNotifierItem/$i XFreemacHidesLeft), position: $(prop /StatusNotifierItem/$i XFreemacPosition)"
+done
+echo "item 3 pictures: $(prop /StatusNotifierItem/3 IconPixmap)"
 echo "item 2 ItemIsMenu: $(prop /StatusNotifierItem/2 ItemIsMenu), Menu: $(prop /StatusNotifierItem/2 Menu)"
 menu() { call -o /MenuBar/1 -m com.canonical.dbusmenu."$@"; }
 echo "version: $(call -o /MenuBar/1 -m org.freedesktop.DBus.Properties.Get com.canonical.dbusmenu Version)"

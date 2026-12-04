@@ -40,6 +40,8 @@ static const char *const ITEM_XML =
     "<property name='ToolTip' type='(sa(iiay)ss)' access='read'/>"
     "<property name='ItemIsMenu' type='b' access='read'/>"
     "<property name='XFreemacMacBar' type='b' access='read'/>"
+    "<property name='XFreemacHidesLeft' type='b' access='read'/>"
+    "<property name='XFreemacPosition' type='i' access='read'/>"
     "<property name='Menu' type='o' access='read'/>"
     "<signal name='NewTitle'/><signal name='NewIcon'/><signal name='NewToolTip'/>"
     "<signal name='NewStatus'><arg type='s'/></signal>"
@@ -313,6 +315,12 @@ static NSColor *bar_ink(void)
 
 /* The item's picture, `height` pixels high: SNI's a(iiay) entry, ARGB in
  * network byte order, not premultiplied. */
+/* An item this long is wider than any screen: on a Mac it pushes the items
+ * to its left off the menu bar, which is how Ice and Hidden Bar hide them
+ * (10000 points). The desktop's menu bar is told, and hides them (freemac
+ * 1.317). */
+#define HIDES_LEFT 1000
+
 static GVariant *picture(NSStatusItem *item, int height)
 {
     NSImage *image = [[item button] image];
@@ -334,6 +342,8 @@ static GVariant *picture(NSStatusItem *item, int height)
         }
     }
     CGFloat width;                          /* in points */
+    if ([item length] >= HIDES_LEFT)          /* a divider pushing the others off: nothing to draw */
+        return NULL;
     if (view)
         width = [view frame].size.width;
     else if ([item length] > 0)
@@ -748,6 +758,18 @@ static void menu_will_open(NSMenu *menu)
      * own (freemac 1.301). */
     if (!strcmp(name, "XFreemacMacBar"))
         return g_variant_new_boolean(TRUE);
+    if (!strcmp(name, "XFreemacHidesLeft"))
+        return g_variant_new_boolean(_length >= HIDES_LEFT);
+    /* Where the app asked for it, counted from the right, as a Mac keeps it
+     * in the app's defaults under "NSStatusItem Preferred Position" and the
+     * item's autosave name (Ice puts its icon at 0 and its divider at 1,
+     * so that what is left of the divider is what it hides); -1 for none */
+    if (!strcmp(name, "XFreemacPosition")) {
+        id at = _autosaveName ? [[NSUserDefaults standardUserDefaults]
+                                    objectForKey:[@"NSStatusItem Preferred Position " stringByAppendingString:_autosaveName]]
+                              : nil;
+        return g_variant_new_int32([at respondsToSelector:@selector(doubleValue)] ? (int)fmax(0, [at doubleValue]) : -1);
+    }
     if (!strcmp(name, "ItemIsMenu"))
         return g_variant_new_boolean(_menu != nil);
     if (!strcmp(name, "Menu")) {

@@ -21,6 +21,10 @@ Linux with clang and lld. GUI apps need four more layers, built in order:
 | M7 | What the apps needed first (`NSImage`, exceptions, window and view controllers), then polish: Dock icons, Open/Save panels, clipboard, drag and drop, scaling | **done**, merged (#171) |
 | After M7 | More apps, and a graphical installer: Ferry's Installer, scroll and text views, key-value observing, Carbon answers | **done**, merged (#174); real apps since, see `docs/ferry-compat.md` |
 
+Note (2026-12-04): the paragraph above the table describes Ferry before
+M1. Ferry now runs windowed Mac apps built with AppKit, SwiftUI, Qt,
+Electron and more, Swift apps included; `docs/ferry-compat.md` lists them.
+
 ## Ground rules
 
 - **Clean room.** Everything is written from public material: the Mach-O
@@ -3007,8 +3011,8 @@ dconf: a running app hears both changes and its colours follow.
 - **Apple silicon (arm64)-only apps** would need a CPU translator. Ferry runs
   x86-64 programs and the x86-64 slice of universal ones.
 - **Mac App Store apps** are encrypted (FairPlay) and won't run.
-- **Metal, SwiftUI, AVFoundation** and other large frameworks are out of scope until M1 to M7 are solid. WebKit is in, drawn by this system's WebKitGTK (from Ferry 0.40.0).
-- **Swift apps** need the Swift runtime; that is a later milestone after M4.
+- **Large frameworks** were out of scope until M1 to M7 were solid. Since then Ferry has its own Metal, SwiftUI and parts of AVFoundation, each still missing pieces. WebKit is in, drawn by this system's WebKitGTK (from Ferry 0.40.0).
+- **Swift apps** run: Ferry serves Swift's runtime (from Ferry 0.51.0, freemac 1.227). It was missing from the downloadable freemac image from 1.261 until 1.316, so in that time Swift apps only worked in tests; 1.316 is the first download with it (see "Swift's runtime in the download").
 
 ## Plan for M2 onwards (sketch)
 
@@ -3364,6 +3368,10 @@ the open-source Swift project's source at the same release (6.1.3) and runs
 `swift/build-runtime.sh` and `swift/build-modules.sh`. A package built
 without them still runs everything but apps written in Swift.
 
+Note (2026-12-04): this didn't reach the downloads until 1.316. The
+release's Swift step failed and the releases from 1.261 to 1.314 went out
+without Swift's runtime; see "Swift's runtime in the download".
+
 ## IINA and what it needed (freemac 1.262, Ferry 0.85.0)
 
 IINA 1.3.5, from its official download, opens a video and plays it. What it
@@ -3494,6 +3502,29 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## Swift's runtime in the download (freemac 1.315, published in 1.316)
+
+Ferry's package was meant to carry Swift's runtime and Ferry's Swift
+modules from 1.261 (see "Swift in the package"). The release's Swift step
+failed, and the release went on without them, so every release from 1.261
+to 1.314 shipped Ferry without Swift's runtime. In that time the Swift
+apps in these notes, from Rectangle and IINA to AltTab, AeroSpace, Loop
+and UTM, worked only in tests, on machines that had the runtime. What
+1.315 changed:
+
+- The release's Swift step installs LLVM's libc++ headers, which the
+  runtime's C++ needs, and stops the release when Swift's runtime doesn't
+  build.
+- Ferry's Swift modules build from clean: CoreFoundation's overlay loads
+  Swift's Darwin overlay itself, so MacTypes' Boolean comes in as Bool, as
+  on a Mac. Only builds on top of older modules had worked.
+- A check on pull requests that touch them builds Swift's runtime and
+  every Swift module, and checks that Ferry's package carries them.
+
+GitHub refused to publish 1.315, so 1.316 is the first download with
+Swift's runtime in it. Rectangle and Maccy were opened from 1.316's Ferry
+package.
 
 ## calibre and its e-book viewer (freemac 1.311, Ferry 0.129.0)
 

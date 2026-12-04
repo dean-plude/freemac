@@ -47,6 +47,8 @@ FourCharCode AVCameraSubtype(uint32_t fourcc);
 @interface AVCaptureVideoDataOutput ()
 /* a picture already in a pixel buffer (a screen's), at a host time */
 - (void)_send:(CVPixelBufferRef)pb time:(uint64_t)hostTime duration:(CMTime)duration;
+/* the session stopped: waits for a picture the delegate has */
+- (void)_stopped;
 @end
 @interface AVCaptureMovieFileOutput ()
 /* one frame of the screen, on the session's capture queue; NULL frame: the session stopped */

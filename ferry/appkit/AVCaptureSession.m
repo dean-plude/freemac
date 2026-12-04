@@ -361,6 +361,7 @@ static NSArray<NSNumber *> *offered_formats(void)
     BOOL _discardLate;
     atomic_int _inFlight;
     atomic_int _generation; /* moved on when the session stops: pictures queued before it aren't handed over */
+    pthread_mutex_t _handing; /* held while the delegate has a picture; a stop waits for it (recursive) */
     CVPixelBufferPoolRef _pool;
     OSType _poolFormat;
     int _poolW, _poolH;
@@ -371,11 +372,17 @@ static NSArray<NSNumber *> *offered_formats(void)
     if ((self = [super init])) {
         _discardLate = YES;
         pthread_mutex_init(&_lock, NULL);
+        pthread_mutexattr_t a;
+        pthread_mutexattr_init(&a);
+        pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+        pthread_mutex_init(&_handing, &a);
+        pthread_mutexattr_destroy(&a);
     }
     return self;
 }
 - (void)dealloc
 {
+    pthread_mutex_destroy(&_handing);
     [_settings release];
     if (_queue)
         dispatch_release(_queue);
@@ -543,15 +550,36 @@ static NSArray<NSNumber *> *offered_formats(void)
     AVCaptureConnection *connection = _connection;
     int generation = atomic_load(&_generation);
     dispatch_async(queue, ^{
+        /* held while the delegate has it, so a stop that comes meanwhile
+         * waits for it to be done with (_stopped) */
+        pthread_mutex_lock(&self->_handing);
         @autoreleasepool {
             id d = self->_delegate;
             if (d && atomic_load(&self->_generation) == generation)
                 [d captureOutput:self didOutputSampleBuffer:sample fromConnection:connection];
         }
+        pthread_mutex_unlock(&self->_handing);
         CFRelease(sample);
         atomic_fetch_sub(&self->_inFlight, 1);
         [self release];
     });
+}
+
+/* The session has stopped: pictures still on their way to the delegate's
+ * queue aren't handed over, and one the delegate has now is finished with
+ * before this returns, as a Mac's stopRunning does, so an app may free what
+ * its delegate uses once the session has stopped (OBS's camera source does).
+ * The wait has a limit, so a delegate that waits for the thread stopping the
+ * session (a dispatch_sync to the main queue, say) can't hang it for good
+ * (freemac 1.317). */
+- (void)_stopped
+{
+    BOOL held = NO;
+    for (int i = 0; i < 400 && !(held = pthread_mutex_trylock(&_handing) == 0); i++)
+        usleep(5000);
+    atomic_fetch_add(&_generation, 1);
+    if (held)
+        pthread_mutex_unlock(&_handing);
 }
 @end
 
@@ -1033,6 +1061,8 @@ static void *capture_main(void *arg);
         for (AVCaptureOutput *o in outputs)
             if ([o isKindOfClass:[AVCaptureMovieFileOutput class]])
                 [(AVCaptureMovieFileOutput *)o _sessionStopped];
+            else if ([o isKindOfClass:[AVCaptureVideoDataOutput class]])
+                [(AVCaptureVideoDataOutput *)o _stopped];
         [[NSNotificationCenter defaultCenter] postNotificationName:AVCaptureSessionDidStopRunningNotification
                                                             object:self];
         return;
@@ -1044,11 +1074,9 @@ static void *capture_main(void *arg);
     else
         pthread_join(t, NULL);
     /* pictures already on their way to a delegate's queue aren't handed over */
-    pthread_mutex_lock(&_lock);
-    for (AVCaptureOutput *o in _outputs)
+    for (AVCaptureOutput *o in outputs)
         if ([o isKindOfClass:[AVCaptureVideoDataOutput class]])
-            atomic_fetch_add(&((AVCaptureVideoDataOutput *)o)->_generation, 1);
-    pthread_mutex_unlock(&_lock);
+            [(AVCaptureVideoDataOutput *)o _stopped];
     [[NSNotificationCenter defaultCenter] postNotificationName:AVCaptureSessionDidStopRunningNotification
                                                         object:self];
 }
