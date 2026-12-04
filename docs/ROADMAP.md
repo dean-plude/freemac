@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.316 "Locked disk" (done)
+
+An encrypted install is now tried in full before every release, as the ordinary one is.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The install test can install onto an encrypted disk (Keel's "Encrypt the disk"): the recovery key the installer shows must open it, the password is typed at the start-up screen, and it passes only when the desktop runs from the unlocked disk with Secure Boot on | scripts/install-test.py | done |
+| 2 | Every release installs both ways, ordinary and encrypted, before it's published | release workflow | done |
+| 3 | A check that runs both installs against the newest download on pull requests that change the install test | install-test workflow | done |
+
 ## 1.315 "Swift in the box" (done)
 
 Mac apps written in Swift (Rectangle, IINA, AeroSpace, Loop, Stats and the others) now run from the download itself. Every release from 1.261 to 1.314 shipped Ferry without Swift's runtime, because its build step failed and the release went on without it.

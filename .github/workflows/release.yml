@@ -132,6 +132,17 @@ jobs:
           sudo chown "$USER" /mnt/fm-install
           python3 scripts/install-test.py out/freemac-*-amd64.iso --work /mnt/fm-install --timeout 2700
 
+      # The same with "Encrypt the disk" on: the recovery key must open the
+      # disk, and the password typed at the start-up screen must unlock it
+      # (freemac 1.316).
+      - name: Install it onto an encrypted disk and unlock it at start-up (Secure Boot on)
+        timeout-minutes: 50
+        run: |
+          sudo rm -rf /mnt/fm-install
+          sudo mkdir -p /mnt/fm-install
+          sudo chown "$USER" /mnt/fm-install
+          python3 scripts/install-test.py out/freemac-*-amd64.iso --encrypt --work /mnt/fm-install --timeout 2700
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
