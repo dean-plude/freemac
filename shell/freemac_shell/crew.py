@@ -172,8 +172,11 @@ class Card(Gtk.ScrolledWindow):
                 self._show(KIND_NAMES[kind], number)
             for kind, address in contact.emails:
                 self._show(KIND_NAMES[kind] if kind != "other" else "email", address, f"mailto:{address}")
-            for kind, street, city, region, code, country in contact.addresses:
-                lines = [street, " ".join(p for p in (city, region, code) if p), country]
+            # "state", not "region": a loop variable named region would make
+            # the region module a local name in all of __init__, and editing
+            # crashed with UnboundLocalError (freemac 1.317).
+            for kind, street, city, state, code, country in contact.addresses:
+                lines = [street, " ".join(p for p in (city, state, code) if p), country]
                 self._show(KIND_NAMES[kind], "\n".join(p for p in lines if p))
             if contact.birthday:
                 self._show("birthday", birthday_text(contact.birthday))
