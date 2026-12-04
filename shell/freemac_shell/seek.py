@@ -377,8 +377,8 @@ class SeekWindow(ReadyPanel, Gtk.Window):
                                           Gio.ThemedIcon.new("folder" if os.path.isdir(path) else "text-x-generic"),
                                           lambda p=path: open_path(p), path=path))
                 room = MAX_RESULTS - len(results)
-                for path, words in seek_index.search(query, room, exclude=set(named)) if room > 0 else []:
-                    results.append(Result(os.path.basename(path), f"{short(os.path.dirname(path))}: {words}",
+                for path, snippet in seek_index.search(query, room, exclude=set(named)) if room > 0 else []:
+                    results.append(Result(os.path.basename(path), f"{short(os.path.dirname(path))}: {snippet}",
                                           Gio.ThemedIcon.new("text-x-generic"), lambda p=path: open_path(p),
                                           path=path))
         self._show(results[:MAX_RESULTS])
