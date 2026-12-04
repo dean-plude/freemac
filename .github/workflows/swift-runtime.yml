@@ -55,35 +55,3 @@ jobs:
           OUTDIR="$PWD/out-ferry" sh ferry/packaging/build-deb.sh
           dpkg-deb -c out-ferry/freemac-ferry_*_amd64.deb | grep -E "frameworks/swift/libswift(Core|SwiftOnoneSupport|_Concurrency)\.dylib"
           dpkg-deb -c out-ferry/freemac-ferry_*_amd64.deb | grep -c "frameworks/swift/" | sed 's/^/files in frameworks\/swift: /'
-
-      - name: Say what the Swift side sees, after a failure
-        if: failure()
-        run: |
-          res=ferry/frameworks/swift/usr/lib/swift
-          tc=$(ls -d "$RUNNER_TEMP"/ferry-swift/swift-*-RELEASE-ubuntu24.04)
-          ls "$res/macosx"
-          grep -c DarwinBoolean "$res"/macosx/Darwin.swiftmodule/*.swiftinterface || true
-          md5sum "$res"/macosx/*.swiftmodule/*.swiftinterface
-          echo "=== Darwin.swiftinterface"; cat "$res"/macosx/Darwin.swiftmodule/*.swiftinterface; echo "=== end"
-          printf 'import CoreFoundation\nlet f: Int = CFEqual\n' > /tmp/u.swift
-          "$tc/usr/bin/swift-frontend" -frontend -typecheck /tmp/u.swift -target x86_64-apple-macosx11.0 \
-            -resource-dir "$res" -sdk ferry/sdk -enable-objc-interop -swift-version 5 -Xcc -nostdlibinc \
-            -Xcc -isystem -Xcc ferry/sdk/include -I "$res/macosx" -module-cache-path /tmp/mc3 \
-            -runtime-compatibility-version none -disable-implicit-string-processing-module-import \
-            -disable-implicit-concurrency-module-import 2>&1 | head -20 || true
-          printf 'import Darwin\nlet b: DarwinBoolean = true\n' > /tmp/t.swift
-          "$tc/usr/bin/swift-frontend" -frontend -typecheck /tmp/t.swift -target x86_64-apple-macosx11.0 \
-            -resource-dir "$res" -sdk ferry/sdk -enable-objc-interop -swift-version 5 -Xcc -nostdlibinc \
-            -Xcc -isystem -Xcc ferry/sdk/include -I "$res/macosx" -module-cache-path /tmp/mc \
-            -runtime-compatibility-version none -disable-implicit-string-processing-module-import \
-            -disable-implicit-concurrency-module-import -Rmodule-loading 2>&1 | tail -40 || true
-
-      - name: Keep what was built, to look into a failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ferry-swift-frameworks
-          path: |
-            ferry/frameworks/swift
-            !ferry/frameworks/swift/usr/lib/swift/clang
-          retention-days: 3
