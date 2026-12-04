@@ -677,6 +677,7 @@ typedef struct {
     CGFloat _wantX;          /* the column up and down keep to, or -1 */
     BOOL _editable, _selectable, _rich, _graphics, _fieldEditor, _fontPanel, _drawsBackground;
     BOOL _horizontal, _vertical, _undo, _began, _dragging;
+    CGFloat _lineWidth; /* the widest laid-out line, for a horizontally resizable view */
     NSColor *_background, *_insertionColor;
     NSDictionary *_typing, *_selectedAttrs, *_linkAttrs, *_markedAttrs;
     NSParagraphStyle *_paragraph;
@@ -1087,6 +1088,7 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
     NSAttributedString *text = [self _laidText];
     NSUInteger n = [text length];
     CGFloat bottom = 0;
+    _lineWidth = 0;
     if (n) {
         const CGFloat tall = 1e6;
         CTFramesetterRef fs = CTFramesetterCreateWithAttributedString((CFAttributedStringRef)text);
@@ -1101,7 +1103,8 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
         for (CFIndex i = 0; i < count; i++) {
             CTLineRef line = CFArrayGetValueAtIndex(lines, i);
             CGFloat a, d, l;
-            CTLineGetTypographicBounds(line, &a, &d, &l);
+            double lw = CTLineGetTypographicBounds(line, &a, &d, &l);
+            _lineWidth = fmax(_lineWidth, origins[i].x + lw);
             CFRange r = CTLineGetStringRange(line);
             TVLine *t = &_lines[_lineCount++];
             t->line = CFRetain(line);
@@ -1148,6 +1151,8 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
  * minimum size or the clip view showing it. */
 - (void)_sizeToText
 {
+    if (_horizontal && !_sizing)
+        [self _sizeToTextWidth];
     if (_sizing || !_vertical)
         return;
     CGFloat h = fmax(_used.size.height + 2 * _inset.height, _minSize.height);
@@ -1159,6 +1164,23 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
         return;
     _sizing = YES;
     [self setFrameSize:NSMakeSize([self frame].size.width, h)];
+    _sizing = NO;
+}
+/* A horizontally resizable view (text that doesn't wrap, as in Gas Mask's
+ * hosts editor) is as wide as its longest line, never narrower than its
+ * minimum size or the clip view showing it. */
+- (void)_sizeToTextWidth
+{
+    CGFloat pad = [_container lineFragmentPadding];
+    CGFloat w = fmax(ceil(_lineWidth) + 2 * pad + 2 * _inset.width, _minSize.width);
+    NSView *sv = [self superview];
+    if ([sv isKindOfClass:[NSClipView class]])
+        w = fmax(w, [sv bounds].size.width);
+    w = fmin(w, _maxSize.width);
+    if (fabs(w - [self frame].size.width) < 0.5)
+        return;
+    _sizing = YES;
+    [self setFrameSize:NSMakeSize(w, [self frame].size.height)];
     _sizing = NO;
 }
 - (void)_clipViewResized:(NSClipView *)clip

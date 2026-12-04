@@ -53,6 +53,8 @@ static const char *yes(BOOL b) { return b ? "yes" : "no"; }
 @property (strong) Helper *helper;
 @property (strong) NSImageView *badge;
 @property (strong) NSImageView *symbol;
+@property (strong) NSButton *tool;
+@property (strong) NSPopUpButton *pulldown;
 @end
 @implementation PanelController
 - (void)awakeFromNib { printf("PanelController awakeFromNib\n"); }
@@ -186,6 +188,10 @@ static NSEvent *key(NSString *chars)
                yes(im == [NSImage imageNamed:@"dot"]));
         NSImage *sym = c.symbol.image;  /* a system symbol named in the nib (freemac 1.311) */
         printf("symbol: an image %s, template %s\n", yes(sym.size.width > 0), yes(sym.template));
+        /* the nib's image position, and a menu item's image (freemac 1.317) */
+        printf("tool: \"%s\", image only %s, dot %s; pull-down shows the dot %s, then \"%s\"\n",
+               str(c.tool.title), yes(c.tool.imagePosition == NSImageOnly), yes(c.tool.image == im),
+               yes([c.pulldown itemAtIndex:0].image == im), str([c.pulldown itemAtIndex:1].title));
     }
 
     printf("cmd-q:\n");

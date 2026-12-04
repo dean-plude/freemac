@@ -506,7 +506,7 @@ static char tightening_key;
     NSEventModifierFlags _keyMask;
     NSBezelStyle _bezel;
     NSButtonType _type;
-    BOOL _typeKnown, _transparent, _mixed, _imageOnly;
+    BOOL _typeKnown, _transparent, _mixed, _imageOnly, _imagePositionKnown;
     id _image, _alternateImage;
     NSCellStyleMask _highlightsBy, _showsStateBy;
     NSCellImagePosition _imagePosition;
@@ -562,6 +562,21 @@ static char tightening_key;
         unsigned f = (unsigned)[coder decodeInt64ForKey:@"NSButtonFlags"];
         _bordered = (f & 0x00800000u) != 0;
         _transparent = (f & 0x00008000u) != 0;
+        /* Where the image goes: 0x00400000 overlaps the title (alone, the
+         * image only), 0x00080000 image and title side by side, 0x00200000
+         * across rather than up and down, 0x00100000 to the left or below.
+         * Gas Mask's toolbar buttons are images titled "Create" that show
+         * only the image (freemac 1.NEXT). */
+        BOOL both = (f & 0x00080000u) != 0, low = (f & 0x00100000u) != 0;
+        if (f & 0x00400000u)
+            _imagePosition = both ? NSImageOverlaps : NSImageOnly;
+        else if (!both)
+            _imagePosition = NSNoImage;
+        else if (f & 0x00200000u)
+            _imagePosition = low ? NSImageLeft : NSImageRight;
+        else
+            _imagePosition = low ? NSImageBelow : NSImageAbove;
+        _imagePositionKnown = YES;
     }
     if ([coder containsValueForKey:@"NSButtonFlags2"]) {
         unsigned f2 = (unsigned)[coder decodeInt64ForKey:@"NSButtonFlags2"];
@@ -679,7 +694,12 @@ static char tightening_key;
 - (NSCellStyleMask)showsStateBy { return _showsStateBy; }
 - (void)setShowsStateBy:(NSCellStyleMask)m { _showsStateBy = m; }
 - (NSCellImagePosition)imagePosition { return _imagePosition; }
-- (void)setImagePosition:(NSCellImagePosition)p { _imagePosition = p; }
+- (void)setImagePosition:(NSCellImagePosition)p
+{
+    _imagePosition = p;
+    _imagePositionKnown = YES;
+}
+- (BOOL)_hasImagePosition { return _imagePositionKnown; }
 /* the title in the cell's font, or the attributed title it was given while
  * the title is still that one's text */
 - (NSAttributedString *)attributedTitle

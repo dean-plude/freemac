@@ -275,6 +275,34 @@ static void newer(void)
     [w release];
 }
 
+/* Text that doesn't wrap, as in Gas Mask's hosts editor: a horizontally
+ * resizable text view is as wide as its scroll view, or its longest line */
+static void no_wrap(void)
+{
+    printf("text that doesn't wrap:\n");
+    NSScrollView *sv = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 200, 100)];
+    [sv setHasVerticalScroller:NO];
+    [sv setHasHorizontalScroller:NO];
+    NSTextView *tv = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 120, 100)];
+    [tv setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+    [tv setHorizontallyResizable:YES];
+    [tv setMaxSize:NSMakeSize(1e7, 1e7)];
+    [[tv textContainer] setWidthTracksTextView:NO];
+    [[tv textContainer] setContainerSize:NSMakeSize(1e7, 1e7)];
+    [sv setDocumentView:tv];
+    [sv setFrameSize:NSMakeSize(300, 100)];
+    printf("  as wide as its scroll view: %s\n", fabs([tv frame].size.width - [[sv contentView] bounds].size.width) < 1 ? "yes" : "no");
+    NSString *line = [@"" stringByPaddingToLength:200 withString:@"x" startingAtIndex:0];
+    [tv setString:line];
+    [tv sizeToFit];
+    printf("  a long line widens it: %s\n", [tv frame].size.width > 400 ? "yes" : "no");
+    [tv setString:@"short"];
+    [tv sizeToFit];
+    printf("  back to the scroll view's width: %s\n", fabs([tv frame].size.width - [[sv contentView] bounds].size.width) < 1 ? "yes" : "no");
+    [tv release];
+    [sv release];
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -287,6 +315,7 @@ int main(void)
         cells_and_matrices();
         history();
         newer();
+        no_wrap();
     }
     return 0;
 }

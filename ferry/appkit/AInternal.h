@@ -338,6 +338,7 @@ NSUInteger ABeepCount(void);
 @interface NSButtonCell (FerryPrivate)
 - (BOOL)_hasButtonType;
 - (NSButtonType)_buttonType;
+- (BOOL)_hasImagePosition;
 @end
 
 @interface NSButton (FerryPrivate)

@@ -565,6 +565,10 @@ static char made_cell_key;
             [self setImage:[b image]];
         if (drawable([b alternateImage]))
             [self setAlternateImage:[b alternateImage]];
+        /* the nib's image position, for a button that has an image to
+         * place (a check box's stand-in image isn't one) */
+        if ([b _hasImagePosition] && drawable([b image]))
+            [self setImagePosition:[b imagePosition]];
     }
     _state = [cell state];
 }
@@ -1638,10 +1642,13 @@ static BOOL keeps_state(NSButtonType t)
 {
     NSTableView *table = [[[self _editingTable] retain] autorelease];
     if (_editing) {
-        /* the delegate may keep the editing going, unless it is cancelled */
+        /* the delegate may keep the editing going, unless it is cancelled;
+         * the field is its own field editor, which the delegate is given
+         * (Gas Mask reads the new name from it; nil read as a name with a
+         * slash in it, freemac 1.NEXT) */
         if (_began && _movement != NSTextMovementCancel &&
             [_delegate respondsToSelector:@selector(control:textShouldEndEditing:)] &&
-            ![_delegate control:self textShouldEndEditing:nil]) {
+            ![_delegate control:self textShouldEndEditing:(NSText *)self]) {
             _movement = NSTextMovementOther;
             return NO;
         }
@@ -1776,7 +1783,7 @@ static BOOL keeps_state(NSButtonType t)
     }
     /* the first change asks the delegate whether editing may begin */
     if (!_began && [_delegate respondsToSelector:@selector(control:textShouldBeginEditing:)] &&
-        ![_delegate control:self textShouldBeginEditing:nil]) {
+        ![_delegate control:self textShouldBeginEditing:(NSText *)self]) {
         NSBeep();
         return;
     }

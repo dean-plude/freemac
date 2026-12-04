@@ -61,4 +61,8 @@ frame notifications:
   the same frame: 0 posted
   two changes: 2 posted
   window alpha: 0.0
+text that doesn't wrap:
+  as wide as its scroll view: yes
+  a long line widens it: yes
+  back to the scroll view's width: yes
 exit=0

@@ -32,7 +32,8 @@ so the "not tried" notes below are mostly about those two things.
   most by recipes in `ferry/apps/` (Flycut, Spectacle, ShiftIt, KeyCastr,
   MacPass, MacDown, Itsycal, TomatoBar, Sequel Pro, VLC, OBS and Gas
   Mask). All but Gas Mask link and run; KeyCastr and Sequel Pro only part
-  of the way. **Gas Mask still doesn't build.**
+  of the way. Gas Mask still doesn't build from source, but its official
+  download runs (1.318, see its row under "Official downloads").
 - **Installers**: Ferry's Installer opens `.pkg` and `.dmg` files; MacPorts,
   XQuartz and Sequel Pro were tried and install, and most of the apps below
   were installed from their disk images through it.
@@ -120,6 +121,7 @@ in the download" below).
 | LMMS 1.2.2 | Qt 5, SDL, PortAudio | 1.308 (0.126) | Works | Its Song Editor plays a demo song with sound; the piano roll edits a pattern; ZynAddSubFX opens its own window | Carla's plug-in libraries don't load (they need a separate Carla.app); playing takes about a third of a core |
 | UTM 5.0.9 | Swift, SwiftUI, QEMU | 1.309 (0.127); VM 1.310 (0.128); network 1.311 (0.129) | Works | The new-machine wizard makes a Linux machine; it boots freemac's live CD to its shell in the VM window, takes typing, and is online through QEMU's emulated network | Shared and bridged networking (QEMU's vmnet) don't work; the VM window opened behind the main window (1.310) |
 | calibre 9.19.0 | Python, Qt 6, Qt WebEngine | 1.311 (0.129) | Works | Installs from its LZMA disk image; the welcome wizard and the library window; its e-book viewer opens a book and turns its pages | The e-book editor and conversion untried |
+| Gas Mask 0.8.6 | Objective-C, nibs | 1.318 (0.136) | Works, limited test | Its window with the hosts list and the editor, colours for addresses and comments, its toolbar pictures, the Create menu (Local, Remote, Combined); makes a local hosts file, renames it, edits it and saves it with Command-S | Activating a hosts file (making it the system's) asks for administrator rights, which Ferry doesn't give a Mac app, so it can't change the computer's hosts file; its remote and combined files and its menu bar item weren't tried |
 
 **Swift in the download.** Ferry's package was meant to carry Swift's
 runtime from 1.261, but the release's Swift build step failed, and every
@@ -162,7 +164,7 @@ commits, with Ferry's SDK, and are not the apps' official downloads.
 | Sequel Pro 1.1.2 | Partly | Its connection window; Connect reaches the client library (no server was tried) | Its recipe was lost and must be rewritten; never connected to a real MySQL server |
 | VLC 3.0.24 | Works | Plays video and sound in its window, subtitles, playlist, seeking, Preferences, MIDI files, its updater | Built from VideoLAN's source tarball; **installing VideoLAN's own disk image is untried**. Keychain, speech, CD and SecureTransport modules don't build. See `docs/ferry-notes/vlc.md` |
 | OBS Studio 33 (own build) | Works | As the official download above, plus the camera sources built here | See `docs/ferry-notes/obs.md` |
-| Gas Mask 0.8.6 | **Doesn't run** | | Its bundled Growl framework doesn't compile against Ferry's SDK (older Core Foundation and Carbon names such as `AliasHandle`), and it has Swift in it; the round was wound down in 1.232 and it wasn't tried again |
+| Gas Mask 0.8.6 (own build) | **Doesn't build** | | Its bundled Growl framework doesn't compile against Ferry's SDK (older Core Foundation and Carbon names such as `AliasHandle`), and it has Swift in it; the round was wound down in 1.232. Its official download runs instead (1.318, see "Official downloads") |
 
 ## The first apps, as of the M6 run (2026-11-23)
 
