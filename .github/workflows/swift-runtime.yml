@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds Swift's runtime and Ferry's Swift modules (ferry/packaging/
+# build-swift.sh), as the release build does, on every pull request that
+# touches them, so a change that breaks them is seen before it is merged.
+#
+# Every release from 1.261 to 1.314 shipped without Swift's runtime (its
+# build step failed quietly), so no Swift Mac app ran from the download;
+# this check and the release now both fail when it doesn't build
+# (freemac 1.315).
+name: Swift runtime for Ferry
+
+on:
+  pull_request:
+    paths:
+      - "ferry/swift/**"
+      - "ferry/packaging/build-swift.sh"
+      - "ferry/packaging/build-deb.sh"
+      - "ferry/sdk/**"
+      - ".github/workflows/swift-runtime.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swift-runtime-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make room on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install build tools
+        run: |
+          echo 'Acquire::Retries "8";' | sudo tee /etc/apt/apt.conf.d/80-retries >/dev/null
+          sudo apt-get update
+          # The same list as release.yml's "Build Swift's runtime for Ferry"
+          sudo apt-get install -y clang lld llvm libgl-dev libcurl4-openssl-dev libedit2 libncurses-dev libpython3-dev \
+            libsqlite3-0 libstdc++-13-dev libxml2-dev libz3-dev zlib1g-dev libc++-dev libc++abi-dev
+
+      - name: Build Swift's runtime and Ferry's Swift modules
+        timeout-minutes: 75
+        run: sh ferry/packaging/build-swift.sh "$RUNNER_TEMP/ferry-swift"
+
+      - name: Check Ferry's package carries them
+        run: |
+          OUTDIR="$PWD/out-ferry" sh ferry/packaging/build-deb.sh
+          dpkg-deb -c out-ferry/freemac-ferry_*_amd64.deb | grep -E "frameworks/swift/libswift(Core|SwiftOnoneSupport|_Concurrency)\.dylib"
+          dpkg-deb -c out-ferry/freemac-ferry_*_amd64.deb | grep -c "frameworks/swift/" | sed 's/^/files in frameworks\/swift: /'

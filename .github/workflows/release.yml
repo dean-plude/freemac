@@ -58,13 +58,17 @@ jobs:
 
       - name: Build Swift's runtime for Ferry
         # Mac apps written in Swift need it, and a freemac computer has no
-        # Swift of its own. A failure here doesn't stop the release: that
-        # package just runs no Swift apps.
-        continue-on-error: true
+        # Swift of its own. A failure here stops the release (from 1.315):
+        # one that went on without it quietly shipped no Swift runtime from
+        # 1.261 to 1.314. swift-runtime.yml builds it on pull requests too.
         timeout-minutes: 45
         run: |
+          # libc++-dev: the runtime's C++ is built with ferry-cc, which
+          # needs LLVM's libc++ headers. Without them every release from 1.261
+          # to 1.314 shipped with no Swift runtime, so no Swift app ran from
+          # the download (found in 1.315).
           sudo apt-get install -y clang lld llvm libgl-dev libcurl4-openssl-dev libedit2 libncurses-dev libpython3-dev \
-            libsqlite3-0 libstdc++-13-dev libxml2-dev libz3-dev zlib1g-dev
+            libsqlite3-0 libstdc++-13-dev libxml2-dev libz3-dev zlib1g-dev libc++-dev libc++abi-dev
           sh ferry/packaging/build-swift.sh "$RUNNER_TEMP/ferry-swift"
           rm -rf "$RUNNER_TEMP/ferry-swift"
 
@@ -123,9 +127,6 @@ jobs:
       # (freemac 1.314).
       - name: Install it in QEMU and start the installed computer (Secure Boot on)
         timeout-minutes: 50
-        # New in 1.314: its result is shown but doesn't hold a release back
-        # until it has passed in a release build.
-        continue-on-error: true
         run: |
           sudo mkdir -p /mnt/fm-install
           sudo chown "$USER" /mnt/fm-install
