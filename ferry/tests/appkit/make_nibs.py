@@ -330,10 +330,12 @@ def panel_nib(path, nib_archive_form=False):
     helper = custom(a, "Helper")
     missing = custom(a, "NoSuchHelper")
     content, note, badge, symbol = a.reserve(), a.reserve(), a.reserve(), a.reserve()
+    tool, pulldown, pd_menu, pd_first, pd_second = (a.reserve() for _ in range(5))
     panel = a.add(a.obj("NSWindowTemplate", (), NSWindowStyleMask=3, NSWindowBacking=2,
                         NSWindowRect="{{100, 100}, {240, 120}}", NSWindowTitle=a.add("A Panel"),
                         NSWindowClass=a.add("NSPanel"), NSWindowView=content))
-    view(a, content, "NSView", VIEW, "{{0, 0}, {240, 120}}", 256 | 18, UID(0), NSSubviews=a.array([note, badge, symbol]))
+    view(a, content, "NSView", VIEW, "{{0, 0}, {240, 120}}", 256 | 18, UID(0),
+         NSSubviews=a.array([note, badge, symbol, tool, pulldown]))
     view(a, note, "NSTextField", CONTROL, "{{20, 50}, {200, 20}}", 256, content,
          NSCell=text_cell(a, "NSTextFieldCell", "From the panel nib", 0x04000000, background=False))
     dot = a.add(a.obj("NSCustomResource", (), NSClassName=a.add("NSImage"), NSResourceName=a.add("dot")))
@@ -348,13 +350,35 @@ def panel_nib(path, nib_archive_form=False):
                               NSAlign=0, NSScale=3, NSStyle=0, NSAnimates=False))
     view(a, symbol, "NSImageView", CONTROL, "{{40, 80}, {16, 16}}", 256, content,
          NSCell=symbol_cell, NSEditable=False, NSEnabled=True)
+    # a toolbar-style button whose flags place its image alone, though the
+    # cell has a title ("Create"), as Gas Mask's toolbar buttons do, and a
+    # pull-down whose first item carries the image it shows (freemac 1.317)
+    tool_cell = a.add(a.obj("NSButtonCell", CELL, NSContents=a.add("Create"), NSCellFlags=-2080374784,
+                            NSCellFlags2=0x08000000, NSSupport=font(a), NSButtonFlags=-2033958912,
+                            NSButtonFlags2=163, NSNormalImage=dot, NSAlternateContents=a.add(""),
+                            NSKeyEquivalent=a.add("")))
+    view(a, tool, "NSButton", CONTROL, "{{60, 80}, {32, 25}}", 256, content, NSCell=tool_cell, NSEnabled=True)
+    a.fill(pd_first, a.obj("NSMenuItem", (), NSMenu=pd_menu, NSTitle=a.add(""), NSKeyEquiv=a.add(""),
+                           NSKeyEquivModMask=CMD, NSMnemonicLoc=0x7fffffff, NSIsHidden=True, NSImage=dot))
+    a.fill(pd_second, a.obj("NSMenuItem", (), NSMenu=pd_menu, NSTitle=a.add("Local"), NSKeyEquiv=a.add(""),
+                            NSKeyEquivModMask=CMD, NSMnemonicLoc=0x7fffffff))
+    a.fill(pd_menu, a.obj("NSMenu", (), NSTitle=a.add("OtherViews"), NSMenuItems=a.array([pd_first, pd_second])))
+    pd_cell = a.add(a.obj("NSPopUpButtonCell", ("NSMenuItemCell", "NSButtonCell") + CELL,
+                          NSCellFlags=-2080374720, NSCellFlags2=0x08000000, NSSupport=font(a),
+                          NSButtonFlags=-2030551040, NSButtonFlags2=35, NSKeyEquivalent=a.add(""),
+                          NSAlternateContents=a.add(""), NSMenu=pd_menu, NSMenuItem=pd_first, NSPullDown=True,
+                          NSUsesItemFromMenu=True, NSAltersState=True, NSPreferredEdge=1, NSArrowPosition=2))
+    view(a, pulldown, "NSPopUpButton", ("NSButton",) + CONTROL, "{{100, 80}, {52, 25}}", 256, content,
+         NSCell=pd_cell, NSEnabled=True)
     out = "NSNibOutletConnector"
     conns = [connector(a, out, owner, panel, "panel"), connector(a, out, owner, note, "note"),
              connector(a, out, owner, helper, "helper"), connector(a, out, helper, owner, "owner"),
              connector(a, out, owner, note, "noSuchOutlet"), connector(a, out, owner, badge, "badge"),
-             connector(a, out, owner, symbol, "symbol")]
+             connector(a, out, owner, symbol, "symbol"), connector(a, out, owner, tool, "tool"),
+             connector(a, out, owner, pulldown, "pulldown")]
     pairs = [(owner, owner), (first, owner), (app, owner), (helper, owner), (missing, owner), (panel, owner),
-             (content, panel), (note, content), (badge, content), (symbol, content)]
+             (content, panel), (note, content), (badge, content), (symbol, content), (tool, content),
+             (pulldown, content)]
     data = object_data(a, owner, pairs, conns, [], [(owner, "File's Owner")])
     if nib_archive_form:
         a.save_nib_archive(path, {"IB.objectdata": data, "IB.systemFontUpdateVersion": 1})

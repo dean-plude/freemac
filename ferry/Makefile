@@ -21,6 +21,9 @@ SRC += src/compression.c
 SRC += src/libc_apps.c
 # ditto, for Mac programs that start it (Sparkle unpacks updates with it; freemac 1.289)
 SRC += src/ditto.c
+# dscacheutil, for Mac programs that start it (Gas Mask flushes the name
+# cache with it; freemac 1.317)
+SRC += src/dscacheutil.c
 # open, for Mac programs that start it (AltTab starts itself again with it; freemac 1.299)
 SRC += src/open.c
 # Mach ports and exception ports that fail as when exhausted, confstr and more, for Audacity (freemac 1.263)

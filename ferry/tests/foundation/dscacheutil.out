@@ -1,0 +1,4 @@
+flushcache: 0
+query: 0, finds 127.0.0.1
+unknown: 1, 0 bytes out
+exit=0

@@ -559,6 +559,8 @@ run_one foundation_corefoundation "$here/foundation/corefoundation.c" "$here/fou
 # Run loop sources and CFSockets on 127.0.0.1, from plain C.
 run_one corefoundation_socket "$here/foundation/cfsocket.c" "$here/foundation/cfsocket.out" -framework CoreFoundation
 run_one foundation_constant_literals "$here/foundation/constant_literals.m" "$here/foundation/constant_literals.out" -framework Foundation
+# dscacheutil as Gas Mask starts it (freemac 1.317): Ferry's stand-in
+run_one foundation_dscacheutil "$here/foundation/dscacheutil.m" "$here/foundation/dscacheutil.out" -fobjc-arc -framework Foundation
 # What kitty's official download asks for before its window: the old dyld
 # symbol calls, literal dictionaries and float numbers, HIToolbox's bundle
 # and Menlo among the available fonts (freemac kitty work)

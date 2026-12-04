@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.318 "Hosts" (done)
+
+Gas Mask's official download, an app expected to fail, and what it needed.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A button set to show only its picture (a toolbar button) shows the picture, not its title, and a pull-down menu's items keep their pictures from the nib | Ferry (AppKit) | done |
+| 2 | Text that doesn't wrap (a horizontally resizable text view) is as wide as its longest line or its scroll view, so clicks and typing reach the whole width and new text is drawn | Ferry (AppKit) | done |
+| 3 | A text field asks its delegate before editing begins and ends, with the field itself as the editor, as on a Mac (Gas Mask's rename) | Ferry (AppKit) | done |
+| 4 | `dscacheutil -flushcache` and `-q host` work when a Mac app runs them, flushing freemac's resolver cache | Ferry | done |
+| 5 | Gas Mask opens, makes, renames, edits and saves hosts files; its row in the compatibility table | Docs | done |
+
 ## 1.317 "Fix list" (done)
 
 Dean's fix list, most important first, and Mac apps' sound files.

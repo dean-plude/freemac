@@ -354,6 +354,12 @@ BOOL AValidateItem(id target, id item)
     _separator = [c decodeBoolForKey:@"NSIsSeparator"];
     _enabled = !_separator && ![c decodeBoolForKey:@"NSIsDisabled"];
     _hidden = [c decodeBoolForKey:@"NSIsHidden"];
+    /* its own image (NSOnImage and NSMixedImage are the check mark and
+     * dash every item gets); Gas Mask's Create pull-down shows its first
+     * item's (freemac 1.NEXT) */
+    NSImage *image = [c decodeObjectForKey:@"NSImage"];
+    if ([image isKindOfClass:[NSImage class]])
+        [self setImage:image];
     NSMenu *sub = [c decodeObjectForKey:@"NSSubmenu"];
     if ([sub isKindOfClass:[NSMenu class]])
         [self setSubmenu:sub];
@@ -373,6 +379,8 @@ BOOL AValidateItem(id target, id item)
     [c encodeBool:_separator forKey:@"NSIsSeparator"];
     [c encodeBool:!_enabled forKey:@"NSIsDisabled"];
     [c encodeBool:_hidden forKey:@"NSIsHidden"];
+    if (_image)
+        [c encodeObject:_image forKey:@"NSImage"];
     if (_submenu)
         [c encodeObject:_submenu forKey:@"NSSubmenu"];
 }

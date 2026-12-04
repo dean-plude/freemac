@@ -1550,6 +1550,10 @@ NSString *AMenuShortcut(NSMenuItem *item)
     if (image) {
         NSSize s = [image size];
         CGFloat k = fmin(1, fmin(16 / fmax(s.width, 1), 16 / fmax(s.height, 1)));
+        /* an image with no title sits in the middle of the room left of
+         * the arrows (Gas Mask's Create pull-down in its toolbar) */
+        if (![[self title] length])
+            x = fmax(bezel.origin.x + 3, round(bezel.origin.x + (right - bezel.origin.x - s.width * k) / 2));
         NSRect ir = NSMakeRect(x, round(NSMidY(bezel) - s.height * k / 2), s.width * k, s.height * k);
         [image _drawInControlRect:ir color:text fraction:dim];
         x += ir.size.width + 4;
