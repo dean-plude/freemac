@@ -1,0 +1,12 @@
+encoded: a second of AAC
+AAC queue: 0
+cookie given: 0
+its format: AAC, as asked
+played: started 0, listened for two seconds
+played: a second of sound, about 440 Hz on the left
+every packet given: 1
+played again: started 0, listened for two seconds
+played again: a second of sound, about 440 Hz on the left
+AAC without descriptions: refused
+QDesign: unsupported
+exit=0

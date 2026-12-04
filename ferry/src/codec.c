@@ -367,11 +367,14 @@ int ferry_acodec_send(struct ferry_acodec *h, const void *data, int count)
         int err = ff.send_packet(h->ctx, p);
         AT(p, PK_DATA, const void *) = NULL;
         AT(p, PK_SIZE, int) = 0;
-        return err < 0 && err != AVERROR_EAGAIN ? -1 : 0;
+        return err == AVERROR_EAGAIN ? 1 : err < 0 ? -1 : 0;
     }
     h->flushed = 1;
     return ff.send_packet(h->ctx, NULL) < 0 ? -1 : 0;
 }
+
+/* (Sending a packet to a decoder gives 1 when it must first give out what
+ * it holds: the packet was not taken, and is sent again after a receive.) */
 
 /* Encoding: the next packet into out (up to cap bytes): its size, 0 if
  * the encoder needs more input, -1 at the end, -2 if out is too small.

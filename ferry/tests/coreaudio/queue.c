@@ -209,8 +209,10 @@ int main(void)
            now.mSampleTime >= FRAMES ? "two buffers or more" : "too few frames");
     AudioQueueStop(out, true);
     AudioQueueDispose(out, true);
+    /* compressed packets need a decoder (queue_compressed.c), and an input
+     * queue records only linear PCM */
     AudioStreamBasicDescription aac = {RATE, kAudioFormatMPEG4AAC, 0, 0, 1024, 0, 2, 0, 0};
-    err = AudioQueueNewOutput(&aac, output_callback, &p, NULL, NULL, 0, &out);
-    printf("AAC: %s\n", err == kAudioFormatUnsupportedDataFormatError ? "unsupported" : "?");
+    err = AudioQueueNewInput(&aac, input_callback, &r, NULL, NULL, 0, &in);
+    printf("AAC input: %s\n", err == kAudioFormatUnsupportedDataFormatError ? "unsupported" : "?");
     return 0;
 }

@@ -45,6 +45,10 @@ struct OpaqueAudioConverter {
     AudioConverterComplexInputDataProc user_proc;
     void *user_data;
     OSStatus user_err;
+    /* packets the program gave at once, which the codec takes one at a
+     * time (freemac 1.317: all but the first were lost) */
+    UInt8 *held;
+    UInt32 *held_sizes, held_bytes, held_count, held_next, held_at, held_cap, held_sizes_cap;
 };
 
 struct ferry_acodec;
@@ -114,6 +118,8 @@ OSStatus AudioConverterDispose(AudioConverterRef c)
         AudioConverterDispose(c->pcm);
     free(c->cookie);
     free(c->queue);
+    free(c->held);
+    free(c->held_sizes);
     free(c->layout[0]);
     free(c->layout[1]);
     free(c);
@@ -134,6 +140,7 @@ OSStatus AudioConverterReset(AudioConverterRef c)
         c->codec = NULL;
         c->started = c->ended = 0;
     }
+    c->held_count = c->held_next = c->held_at = c->held_bytes = 0;
     return noErr;
 }
 
@@ -830,7 +837,17 @@ static OSStatus dec_pull(AudioConverterRef inner, UInt32 *n, AudioBufferList *io
             *n = 0;
             return noErr;
         }
-        /* the codec needs another packet */
+        /* the codec needs another packet: one the program gave before, */
+        if (c->held_next < c->held_count) {
+            UInt32 size = c->held_sizes[c->held_next];
+            if (ferry_acodec_send(c->codec, c->held + c->held_at, (int)size) != 1) {
+                c->held_at += size;
+                c->held_next++;
+            }
+            continue;
+        }
+        /* or a new one */
+        c->held_count = c->held_next = c->held_at = c->held_bytes = 0;
         UInt32 np = 1;
         struct {
             UInt32 n;
@@ -842,8 +859,28 @@ static OSStatus dec_pull(AudioConverterRef inner, UInt32 *n, AudioBufferList *io
         for (UInt32 i = 0; i < np && bytes; i++) {
             UInt32 off = pd ? (UInt32)pd[i].mStartOffset : 0;
             UInt32 size = pd ? pd[i].mDataByteSize : list.b[0].mDataByteSize;
-            if (size && off + size <= list.b[0].mDataByteSize)
-                ferry_acodec_send(c->codec, bytes + off, (int)size);
+            if (size && off + size <= list.b[0].mDataByteSize) {
+                /* kept until the codec has taken it */
+                if (c->held_bytes + size > c->held_cap) {
+                    UInt32 cap = (c->held_bytes + size) * 2;
+                    UInt8 *more = realloc(c->held, cap);
+                    if (!more)
+                        break;
+                    c->held = more;
+                    c->held_cap = cap;
+                }
+                if (c->held_count == c->held_sizes_cap) {
+                    UInt32 cap = c->held_sizes_cap ? c->held_sizes_cap * 2 : 16;
+                    UInt32 *more = realloc(c->held_sizes, cap * sizeof *more);
+                    if (!more)
+                        break;
+                    c->held_sizes = more;
+                    c->held_sizes_cap = cap;
+                }
+                memcpy(c->held + c->held_bytes, bytes + off, size);
+                c->held_sizes[c->held_count++] = size;
+                c->held_bytes += size;
+            }
             if (!pd)
                 break;
         }
