@@ -798,7 +798,10 @@ static void split_pattern(NSString *pat, NSString **prefix, NSString **number, N
     _usesSig = YES;
 }
 - (NSUInteger)formatWidth { return _width; }
-- (void)setFormatWidth:(NSUInteger)n { _width = n; }
+/* Interface Builder writes -1 for no width: taken as a width it padded a
+ * number out to 2^64 characters, and Rectangle's settings never opened
+ * (freemac 1.320) */
+- (void)setFormatWidth:(NSUInteger)n { _width = (NSInteger)n < 0 ? 0 : n; }
 - (NSString *)paddingCharacter { return _pad; }
 - (void)setPaddingCharacter:(NSString *)s { SETSTR(_pad, [s length] ? s : @" "); }
 - (NSNumberFormatterPadPosition)paddingPosition { return _padPos; }

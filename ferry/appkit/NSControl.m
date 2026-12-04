@@ -860,6 +860,13 @@ static BOOL keeps_state(NSButtonType t)
         return NSMakeSize(ceil(t.width) + 22, 18);
     NSCellImagePosition pos = [self imagePosition];
     NSSize im = pos != NSNoImage ? [drawable(_image) size] : NSZeroSize;
+    /* A push button is a fixed height on a Mac, so an image beside its
+     * title is scaled down into the bezel rather than making the button
+     * taller (freemac 1.320: Rectangle's welcome window puts a 256-point
+     * picture on its Recommended button, which Interface Builder sizes
+     * 145 by 32). */
+    if ([self _isFixedHeightPushButton] && pos != NSImageOnly && im.height > 16)
+        im = NSMakeSize(im.width * 16 / im.height, 16);
     if (pos == NSImageOnly || pos == NSImageOverlaps || ![[self title] length])
         t = im.width > 0 ? im : t;
     else if (pos == NSImageAbove || pos == NSImageBelow)
@@ -898,9 +905,13 @@ static BOOL keeps_state(NSButtonType t)
  * 1.250). Its intrinsic size above is the frame it wants. */
 - (BOOL)_isRegularPushButton
 {
+    return [self _isFixedHeightPushButton] && [self imagePosition] != NSImageOnly &&
+           [self controlSize] == NSControlSizeRegular;
+}
+- (BOOL)_isFixedHeightPushButton
+{
     return _bordered && _bezel == NSBezelStyleRounded && _type != NSButtonTypeSwitch && _type != NSButtonTypeRadio &&
-           [self imagePosition] != NSImageOnly && [self controlSize] == NSControlSizeRegular &&
-           !(drawable(_image) && [drawable(_image) size].height > 16);
+           !([[self title] length] == 0 && drawable(_image) && [drawable(_image) size].height > 16);
 }
 - (NSEdgeInsets)alignmentRectInsets
 {

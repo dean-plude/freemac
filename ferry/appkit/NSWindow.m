@@ -1514,8 +1514,12 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
     BOOL was = _visible;
     if (!was)
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillOrderOnScreenNotification object:self];
-    if (!was && !_gtk)
-        [self _constrainToScreen];   /* as a Mac puts it on screen, display or not */
+    /* as a Mac puts it on screen, display or not; and a window shown
+     * again whose title bar is above the screen's top comes down, as
+     * Rectangle's settings, grown to its tabs' 628 points from a nib
+     * window near the top, came up cut to 284 before freemac 1.320 */
+    if (!was && (!_gtk || NSMaxY(_frame) > NSMaxY(AScreenFrame(YES))))
+        [self _constrainToScreen];
     if (!was)
         [_contentViewController viewWillAppear];
     _visible = YES;

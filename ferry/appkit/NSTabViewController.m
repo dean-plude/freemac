@@ -18,6 +18,7 @@ static const CGFloat SEGMENT_MARGIN = 8;
 @end
 @interface NSTabViewController (FerryTabs)
 - (void)_viewMovedToWindow:(NSWindow *)window;
+- (void)_fitWindowTo:(NSTabViewItem *)item;
 @end
 @implementation FTabControllerView
 - (void)viewDidMoveToWindow
@@ -49,10 +50,18 @@ static const CGFloat SEGMENT_MARGIN = 8;
 - (instancetype)initWithCoder:(NSCoder *)coder
 {
     if ((self = [super initWithCoder:coder])) {
-        _style = [coder containsValueForKey:@"NSTabStyle"] ? [coder decodeIntegerForKey:@"NSTabStyle"]
-                                                           : NSTabViewControllerTabStyleSegmentedControlOnTop;
-        _transition = NSViewControllerTransitionCrossfade | NSViewControllerTransitionSlideForward;
-        _propagates = [coder decodeBoolForKey:@"NSCanPropagateSelectedChildViewControllerTitle"];
+        /* Interface Builder writes the style, the transition and the
+         * title's propagation under these names; Rectangle's settings put
+         * their tabs in the toolbar (freemac 1.320) */
+        _style = [coder containsValueForKey:@"NSViewControllerTabStyle"]
+                     ? [coder decodeIntegerForKey:@"NSViewControllerTabStyle"]
+                 : [coder containsValueForKey:@"NSTabStyle"] ? [coder decodeIntegerForKey:@"NSTabStyle"]
+                                                             : NSTabViewControllerTabStyleSegmentedControlOnTop;
+        _transition = [coder containsValueForKey:@"NSViewControllerTransitionOption"]
+                          ? (NSViewControllerTransitionOptions)[coder decodeIntegerForKey:@"NSViewControllerTransitionOption"]
+                          : NSViewControllerTransitionCrossfade | NSViewControllerTransitionSlideForward;
+        _propagates = [coder decodeBoolForKey:@"NSCanPropagateSelectedChildViewControllerTitle"] ||
+                      [coder decodeBoolForKey:@"NSTabViewControllerCanPropagateSelectedChildViewControllerTitle"];
         NSArray *items = [coder decodeObjectForKey:@"NSTabViewItems"];
         if ([items isKindOfClass:[NSArray class]])
             for (id item in items)
@@ -267,6 +276,39 @@ static const CGFloat SEGMENT_MARGIN = 8;
     _toolbarWindow = window;
     [self _reloadToolbar];
     [window setToolbar:_toolbar];
+    [self _fitWindowTo:[[self tabView] selectedTabViewItem]];
+}
+
+/* With its tabs in the toolbar, a tab view controller that fills a window
+ * sizes the window to the tab shown, as a Mac's settings windows do: to
+ * the tab's preferred content size, else the size its view was made at
+ * (or the least its constraints allow, if more). The window's top left
+ * stays where it is. Rectangle's settings window was the 433 by 270 of
+ * its nib, a third of its shortcuts showing (freemac 1.320). */
+- (void)_fitWindowTo:(NSTabViewItem *)item
+{
+    NSWindow *w = [[self view] window];
+    if (_style != NSTabViewControllerTabStyleToolbar || !w || !item || [w contentView] != [self view])
+        return;
+    NSViewController *vc = [item viewController];
+    NSSize want = vc ? [vc preferredContentSize] : NSZeroSize;
+    if (want.width <= 0 || want.height <= 0) {
+        NSView *iv = vc ? [vc view] : [item view];
+        if (!iv)
+            return;
+        want = [iv frame].size;
+        NSSize fit = [iv fittingSize];
+        want = NSMakeSize(fmax(want.width, fit.width), fmax(want.height, fit.height));
+    }
+    if (want.width < 1 || want.height < 1)
+        return;
+    NSRect frame = [w frame];
+    NSRect content = [w contentRectForFrameRect:frame];
+    if (NSEqualSizes(content.size, want))
+        return;
+    NSRect next = [w frameRectForContentRect:NSMakeRect(content.origin.x, content.origin.y, want.width, want.height)];
+    next.origin.y = NSMaxY(frame) - next.size.height;   /* the top stays put */
+    [w setFrame:[w constrainFrameRect:next toScreen:[w screen]] display:YES];
 }
 - (void)_removeToolbar
 {
@@ -445,6 +487,7 @@ static const CGFloat SEGMENT_MARGIN = 8;
     }
     [_segments setSelectedSegment:[self selectedTabViewItemIndex]];
     [self _markToolbarSelection];
+    [self _fitWindowTo:item];
     if (_propagates && [[item viewController] title])
         [self setTitle:[[item viewController] title]];
 }

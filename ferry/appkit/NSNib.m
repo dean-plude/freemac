@@ -994,7 +994,8 @@ static id instantiate(NSCustomObject *placeholder, BOOL isRoot, id owner)
             [awake addObject:real];
     }
     for (id o in awake)
-        if ([o respondsToSelector:@selector(awakeFromNib)])
+        if ([o respondsToSelector:@selector(awakeFromNib)] &&
+            !([o respondsToSelector:@selector(_ferryAwakesWithItsView)] && [o _ferryAwakesWithItsView]))
             [o awakeFromNib];
     if ([owner respondsToSelector:@selector(awakeFromNib)])
         [owner awakeFromNib];

@@ -548,10 +548,20 @@ static NSString *item_name(id item)
     NSLayoutAttribute a1 = [c decodeIntegerForKey:@"NSFirstAttribute"];
     NSLayoutAttribute a2 = [c decodeIntegerForKey:@"NSSecondAttribute"];
     CGFloat m = [c containsValueForKey:@"NSMultiplier"] ? [c decodeDoubleForKey:@"NSMultiplier"] : 1;
+    CGFloat k = [c decodeDoubleForKey:@"NSConstant"];
+    /* Interface Builder's "standard" space comes as a name, not a number:
+     * as on a Mac, 20 points from an edge of the view around it (the same
+     * edge of both) and 8 between neighbours (facing edges). Rectangle's
+     * shortcut list sat on its window's bottom edge before freemac 1.320. */
+    if (i2 && [c containsValueForKey:@"NSSymbolicConstant"]) {
+        id name = [c decodeObjectForKey:@"NSSymbolicConstant"];
+        if ([name isKindOfClass:[NSString class]] && [name isEqualToString:@"NSSpace"])
+            k = a1 == a2 ? 20 : 8;
+    }
     self = [self _initWithItem:i1 attribute:a1 minus:nil attribute:0
                       relation:[c decodeIntegerForKey:@"NSRelation"]
                           item:i2 attribute:a2 minus:nil attribute:0
-                    multiplier:m constant:[c decodeDoubleForKey:@"NSConstant"]];
+                    multiplier:m constant:k];
     if ([c containsValueForKey:@"NSPriority"])
         _priority = (NSLayoutPriority)[c decodeIntegerForKey:@"NSPriority"];
     if ([c containsValueForKey:@"NSShouldBeArchived"])

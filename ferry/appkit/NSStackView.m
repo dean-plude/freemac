@@ -593,6 +593,22 @@ static NSSize size_of(NSView *v)
     return p;
 }
 
+/* As on a Mac, where a stack's own constraints keep its views from being
+ * clipped at its clipping resistance priority (required unless set): along
+ * the stack it gives up no length its views need to anything weaker
+ * (freemac 1.320: Rectangle's shortcut list, whose stack is also asked to
+ * be 100 points tall at priority 750, was cut to a third). Required is
+ * kept just short of required, so a window too small for it doesn't log a
+ * broken constraint. */
+- (NSLayoutPriority)contentCompressionResistancePriorityForOrientation:(NSLayoutConstraintOrientation)o
+{
+    NSLayoutPriority p = [super contentCompressionResistancePriorityForOrientation:o];
+    BOOL along = (o == NSLayoutConstraintOrientationHorizontal) == [self _horizontal];
+    if (!along || ![[self _shown] count])
+        return p;
+    return fmax(p, fmin(_clipping[o ? 1 : 0], NSLayoutPriorityRequired - 1));
+}
+
 /* The views or their spacing changed: the stack's length may have. */
 - (void)_arrangedChanged
 {
