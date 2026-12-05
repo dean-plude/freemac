@@ -2071,6 +2071,39 @@ if [ -n "${xvfb_pid:-}" ] && command -v import > /dev/null 2>&1 && command -v co
 else
     echo "skip $name (needs Xvfb and ImageMagick's import and convert)"
 fi
+# A pop-up that opens under the pointer where the focus follows it (an X
+# display with no window manager) leaves the key window key, and the
+# pointer on the desktop takes it (freemac 1.339, Ferry 0.157.0): the
+# program runs while this moves the pointer, and says when by files.
+name=appkit_x11_popup_focus
+if [ -n "${xvfb_pid:-}" ] && command -v python3 > /dev/null 2>&1; then
+    d="$build/home_$name"; rm -rf "$d"; mkdir -p "$d"
+    if ! "$top/sdk/ferry-cc" -O1 -o "$build/$name" "$here/appkit/x11_popup_focus.m" -fobjc-arc -framework Cocoa \
+            2> "$build/$name.cc.log"; then
+        echo "FAIL $name (did not compile)"; sed 's/^/    /' "$build/$name.cc.log"; fail=$((fail + 1))
+    else
+        DISPLAY="$webkit_display" python3 -I "$here/tools/warp_pointer.py" 1000 900 2>> "$build/$name.err"
+        env -u WAYLAND_DISPLAY DISPLAY="$webkit_display" GDK_BACKEND=x11 NO_AT_BRIDGE=1 HOME="$d" \
+            XDG_RUNTIME_DIR="$d" XDG_CONFIG_HOME= FERRY_TEST_DATA="$d" \
+            timeout 60 "$top/ferry" "$build/$name" > "$build/$name.got" 2> "$build/$name.err" &
+        focus_pid=$!
+        sleep 3
+        DISPLAY="$webkit_display" python3 -I "$here/tools/warp_pointer.py" 300 250 2>> "$build/$name.err"
+        touch "$d/in_window"
+        for i in $(seq 1 200); do grep -q "^list closed" "$build/$name.got" 2> /dev/null && break; sleep 0.1; done
+        DISPLAY="$webkit_display" python3 -I "$here/tools/warp_pointer.py" 1000 900 2>> "$build/$name.err"
+        touch "$d/on_desktop"
+        wait "$focus_pid"; echo "exit=$?" >> "$build/$name.got"
+        if diff -u "$here/appkit/x11_popup_focus.out" "$build/$name.got" > "$build/$name.diff"; then
+            echo "ok   $name"; pass=$((pass + 1))
+        else
+            echo "FAIL $name"; sed 's/^/    /' "$build/$name.diff"; sed 's/^/    stderr: /' "$build/$name.err"
+            fail=$((fail + 1))
+        fi
+    fi
+else
+    echo "skip $name (needs Xvfb and python3)"
+fi
 if [ -n "${xvfb_pid:-}" ]; then
     kill "$xvfb_pid" 2> /dev/null; wait "$xvfb_pid" 2> /dev/null
 fi

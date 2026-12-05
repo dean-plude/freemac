@@ -1218,6 +1218,7 @@ The new or extended ones:
 | `libsystem_dnssd` | (freemac 1.338, Ferry 0.156.0) `DNSServiceBrowse`, `DNSServiceResolve`, `DNSServiceRegister`, `DNSServiceGetAddrInfo`, `DNSServiceCreateConnection` and `DNSServiceQueryRecord` answer -65563 (the service isn't running) and set the reference to none; `DNSServiceRefSockFD` gives -1 |
 | `security_cdsa` | (freemac 1.338, Ferry 0.156.0, added to) A system authority's trust settings in the system domain: empty, which means trusted for everything; in the user's domain: none (-25300) |
 | `coreaudio_pulse` | (freemac 1.338, Ferry 0.156.0, added to) Recording from a sink's monitor while the sink is suspended: the callbacks go on with silence, and stopping takes under a second |
+| `appkit_x11_popup_focus` | (freemac 1.339, Ferry 0.157.0) On an X display with no window manager, where the focus follows the pointer: with the pointer in a key window, a window that can't become key opening over it under the pointer leaves the window key and isn't key itself; once it closes the window is still key; the pointer on the desktop takes the key away |
 | `mac_thread_block` | (freemac 1.337, Ferry 0.155.0, added to) A key with a destructor whose value a thread set: the value is in the thread block's slot for the key, and when the thread ends the destructor gets the value with the slot, and `pthread_getspecific`, already cleared |
 | `appkit_window_min_size` | (freemac 1.337, Ferry 0.155.0, added to) A borderless window with a 200 by 3000 minimum size takes the 200 by 400 frame it is set to |
 | `appkit_controls` | (freemac 1.337, Ferry 0.155.0, added to) `separatorItem` asked of a subclass of `NSMenuItem` gives a separator of that subclass, whose own methods answer |
@@ -3533,6 +3534,14 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## Avidemux (freemac 1.339, Ferry 0.157.0)
+
+Avidemux 2.8.1, the video editor, now works from its official Mac download (its Qt 6 build). A video opens and plays, its encoder and file type are picked from its lists, a filter is added and previewed, and the video saves as a re-encoded MP4.
+
+- **Drop-down lists.** Qt draws a combo box's list in a pop-up window of its own, and closes its pop-ups when the window under them loses key. Where the keyboard focus follows the pointer, as on an X display with no window manager, the list opened under the click and took the focus from Avidemux's window before it could say it had, so Ferry took key from the window and the list closed the moment it opened. A pop-up that can't become key and holds the pointer now leaves the key window key, as on a Mac, where a menu never takes the keys. When the focus then leaves the pop-up, Ferry asks again whether the key window still has it.
+
+Avidemux's encoders (x264 among them), its MP4 muxer, its filters and their preview ran with nothing more from Ferry. Not tried: cutting with the A and B markers, other encoders, encoding the audio, subtitles, and its scripting and batch jobs. Sound wasn't heard, since the test machine had no sound server it could reach.
 
 ## Mumble (freemac 1.338, Ferry 0.156.0)
 

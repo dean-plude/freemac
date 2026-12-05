@@ -1183,6 +1183,15 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.339 "Avidemux" (done)
+
+Avidemux, the video editor (C++, Qt 6, FFmpeg's codecs, x264 and OpenGL), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A pop-up that opens under the pointer, where the keyboard focus follows the pointer (an X display with no window manager), leaves the key window key, so Qt's combo box lists stay open and take a choice; the focus leaving such a pop-up is asked about again for the key window | Ferry (AppKit) | done |
+| 2 | Avidemux's compatibility row, docs, a test and screenshots | Docs, tests | done |
+
 ## 1.338 "Mumble" (done)
 
 Mumble, the voice chat app (C++, Qt 5 built in statically, Core Audio's AUHAL, Opus and Speex), from its official download (Dean: "improve compatibility").
