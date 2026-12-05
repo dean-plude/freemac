@@ -1020,7 +1020,7 @@ static int mac_pthread_kill(pthread_t t, int sig)
     int lsig = sig ? ferry_signal_to_linux(sig) : 0;
     if (sig && !lsig)
         return ferry_errno_to_mac(EINVAL);
-    return ferry_errno_to_mac(pthread_kill(t, lsig));
+    return ferry_errno_to_mac(pthread_kill((pthread_t)ferry_pthread_to_host((unsigned long)t), lsig));
 }
 
 /* The Mac program's handlers get Mac signal numbers, so they run behind a trampoline. */

@@ -210,6 +210,15 @@ const char *gtk_file_chooser_get_choice(void *chooser, const char *id);
 GtkFileFilter *gtk_file_filter_new(void);
 void gtk_file_filter_set_name(GtkFileFilter *filter, const char *name);
 void gtk_file_filter_add_pattern(GtkFileFilter *filter, const char *pattern);
+/* a filter that asks a function about each file (GTK 3): needed is the
+ * fields of GtkFileFilterInfo it wants, 1 for the file's path */
+typedef struct {
+    int contains;
+    const char *filename, *uri, *display_name, *mime_type;
+} GtkFileFilterInfo;
+void gtk_file_filter_add_custom(GtkFileFilter *filter, int needed, gboolean (*func)(const GtkFileFilterInfo *, void *),
+                                void *data, void (*notify)(void *));
+void gtk_file_chooser_set_filter(void *chooser, GtkFileFilter *filter);
 void g_slist_free(GSList *list);
 void gtk_drag_dest_set(GtkWidget *widget, int flags, const GtkTargetEntry *targets, int n_targets, int actions);
 void gtk_drag_dest_unset(GtkWidget *widget);

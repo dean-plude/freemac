@@ -55,6 +55,8 @@ NSArray *AExtensionsForType(NSString *type)
     NSView *_accessory;
     id _panelDelegate;
     NSArray *_startTypes;   /* the allowed types when the panel was run */
+    void *_shownChooser;    /* the chooser up now, filtered by the delegate */
+    NSArray *_shownChoices; /* its choices, watched while it is up */
 }
 
 + (NSSavePanel *)savePanel { return [[[self alloc] init] autorelease]; }
@@ -83,6 +85,7 @@ NSArray *AExtensionsForType(NSString *type)
 - (void)dealloc
 {
     [_directory release];
+    [_shownChoices release];
     [_chosen release];
     [_nameField release];
     [_nameLabel release];
@@ -150,7 +153,61 @@ COPY_PROPERTY(tagNames, setTagNames, _tagNames)
 
 - (IBAction)ok:(id)sender {}
 - (IBAction)cancel:(id)sender {}
-- (void)validateVisibleColumns {}
+/* The delegate's answer may have changed: Qt's dialogs call this when a
+ * format is chosen from their own list under the panel. */
+- (void)validateVisibleColumns
+{
+    if (_shownChooser)
+        [self _filterByDelegate:_shownChooser];
+}
+- (void)_forgetChooser:(void *)chooser
+{
+    if (_shownChooser == chooser) {
+        _shownChooser = NULL;
+        [_shownChoices release];
+        _shownChoices = nil;
+    }
+}
+
+/* While a filtered chooser is up, a format picked from its choices goes to
+ * the accessory's pop-up at once, as a click on it would, so the delegate
+ * (Qt's file dialog) changes its name filters, and the files are asked
+ * about again. Qt asks for that itself only of a panel that answers to
+ * validateVisibleColumns: with a colon, so the panel does it here. */
+struct choice_watch {
+    NSSavePanel *panel;
+    void *chooser;
+};
+static int watch_choices(void *data)
+{
+    struct choice_watch *w = data;
+    @autoreleasepool {
+        if (![w->panel _isShowingChooser:w->chooser]) {
+            [w->panel release];
+            free(w);
+            return 0;
+        }
+        [w->panel _takeShownChoices];
+    }
+    return 1;
+}
+- (BOOL)_isShowingChooser:(void *)chooser { return chooser && _shownChooser == chooser; }
+- (void)_takeShownChoices
+{
+    if (_shownChooser && _shownChoices && [self _takeChoices:_shownChoices fromChooser:_shownChooser])
+        [self _filterByDelegate:_shownChooser];
+}
+- (void)_watchChoices:(NSArray *)choices ofChooser:(void *)chooser
+{
+    if (![choices count] || _shownChooser != chooser)
+        return;
+    [_shownChoices release];
+    _shownChoices = [choices retain];
+    struct choice_watch *w = calloc(1, sizeof *w);
+    w->panel = [self retain];
+    w->chooser = chooser;
+    g_timeout_add(250, watch_choices, w);
+}
 
 /* What kind of chooser, and whether more than one file may be chosen. */
 - (int)_action { return GTK_FILE_CHOOSER_ACTION_SAVE; }
@@ -265,15 +322,15 @@ static NSString *current_value(NSDictionary *c)
 }
 
 /* A value the chooser gave back, put into its control as a click would. */
-static void apply_value(NSDictionary *c, NSString *value)
+static BOOL apply_value(NSDictionary *c, NSString *value)
 {
     if (!value || [value isEqualToString:current_value(c)])
-        return;
+        return NO;
     id control = c[@"control"];
     if (c[@"titles"]) {
         NSInteger i = [value integerValue];
         if (![c[@"indexes"] containsObject:@(i)])
-            return;
+            return NO;
         [[control cell] _menuView:nil didChooseItem:[control itemAtIndex:i]];
     } else {
         NSButton *b = control;
@@ -281,6 +338,7 @@ static void apply_value(NSDictionary *c, NSString *value)
         ABindingsPush(b, NO);
         [b sendAction:[b action] to:[b target]];
     }
+    return YES;
 }
 
 static const char **cstrings(NSArray *strings)
@@ -308,14 +366,17 @@ static const char **cstrings(NSArray *strings)
     }
 }
 
-- (void)_takeChoices:(NSArray *)choices fromChooser:(void *)chooser
+- (BOOL)_takeChoices:(NSArray *)choices fromChooser:(void *)chooser
 {
+    BOOL changed = NO;
     for (NSUInteger k = 0; k < [choices count]; k++) {
         char id[16];
         snprintf(id, sizeof id, "c%lu", (unsigned long)k);
         const char *v = gtk_file_chooser_get_choice(chooser, id);
-        apply_value(choices[k], v ? @(v) : nil);
+        if (apply_value(choices[k], v ? @(v) : nil))
+            changed = YES;
     }
+    return changed;
 }
 
 /* FERRY_PANEL_CHOICES: "Label=Option" lines, an option by its title, a
@@ -424,6 +485,7 @@ static void panel_finish(struct panel_run *run, NSModalResponse answer)
         return;
     run->finished = YES;
     void *chooser = run->chooser;
+    [run->panel _forgetChooser:chooser];
     if (g_signal_handler_is_connected(chooser, run->on_response))
         g_signal_handler_disconnect(chooser, run->on_response);
     if (run->on_destroy && g_signal_handler_is_connected(chooser, run->on_destroy))
@@ -509,6 +571,38 @@ static int panel_confirm_overwrite(void *chooser, struct panel_run *run)
     return [self _accept:paths];
 }
 
+/* An Open panel whose delegate says which files may be chosen
+ * (panel:shouldEnableURL:) shows only those, as a Mac shows the others
+ * greyed out. Qt's file dialogs filter this way, by the name filters picked
+ * from their own Format list, and before freemac 1.344 listed every file
+ * (mGBA's Load ROM showed the Makefile beside the games). Folders are
+ * always shown. The filter is set without being added to the chooser's own
+ * list of filters, so no second list of formats appears. */
+static gboolean delegate_filter(const GtkFileFilterInfo *info, void *data)
+{
+    if (!info || !info->filename)
+        return 1;
+    @autoreleasepool {
+        NSSavePanel *panel = data;
+        NSString *path = [[NSFileManager defaultManager] stringWithFileSystemRepresentation:info->filename
+                                                                                     length:strlen(info->filename)];
+        BOOL dir = NO;
+        if ([[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&dir] && dir)
+            return 1;
+        id delegate = [panel delegate];
+        if (![delegate respondsToSelector:@selector(panel:shouldEnableURL:)])
+            return 1;
+        return [delegate panel:panel shouldEnableURL:[NSURL fileURLWithPath:path]] ? 1 : 0;
+    }
+}
+- (void)_filterByDelegate:(void *)chooser
+{
+    /* a new filter each time, so GTK looks at the files again */
+    GtkFileFilter *filter = gtk_file_filter_new();
+    gtk_file_filter_add_custom(filter, 1 /* the path */, delegate_filter, self, NULL);
+    gtk_file_chooser_set_filter(chooser, filter);
+}
+
 /* Shows the chooser and returns; done is called once, with the answer,
  * when it closes. NO when there is no chooser to show. */
 - (BOOL)_showChooserThen:(void (^)(NSModalResponse))done
@@ -575,7 +669,13 @@ static int panel_confirm_overwrite(void *chooser, struct panel_run *run)
             gtk_file_chooser_add_filter(chooser, all);
         }
     }
+    if (![patterns count] && action == GTK_FILE_CHOOSER_ACTION_OPEN
+        && [_panelDelegate respondsToSelector:@selector(panel:shouldEnableURL:)]) {
+        [self _filterByDelegate:chooser];
+        _shownChooser = chooser;
+    }
     [self _addChoices:choices toChooser:chooser];
+    [self _watchChoices:choices ofChooser:chooser];
     struct panel_run *run = calloc(1, sizeof *run);
     run->panel = [self retain];
     run->chooser = chooser;

@@ -151,6 +151,7 @@ int pthread_main_np(void);
 int pthread_is_threaded_np(void);
 int pthread_threadid_np(pthread_t, uint64_t *);
 mach_port_t pthread_mach_thread_np(pthread_t);
+pthread_t pthread_from_mach_thread_np(mach_port_t);
 int pthread_setname_np(const char *);
 int pthread_getname_np(pthread_t, char *, size_t);
 size_t pthread_get_stacksize_np(pthread_t);

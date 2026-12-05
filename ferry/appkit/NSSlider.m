@@ -154,6 +154,41 @@ static const CGFloat track_width = 4;
     [self setDoubleValue:[s doubleValue]];
 }
 
+/* A slider made in code has no cell until it is asked for one. A Mac's
+ * slider always has one, and drawing code that works through it gets one
+ * made here, which says what the slider holds each time it is asked for:
+ * Qt 5's Mac style draws every QSlider by setting up an NSSlider and asking
+ * its cell to draw the bar and the knob, and mGBA's volume sliders, among
+ * every Qt 5 app's, were left blank before freemac 1.344. */
+static char made_cell_key;
+- (NSCell *)cell
+{
+    NSCell *c = [super cell];
+    if (!c && [[[self class] cellClass] isSubclassOfClass:[NSSliderCell class]]) {
+        c = [[[[[self class] cellClass] alloc] init] autorelease];
+        [self setCell:c];
+        objc_setAssociatedObject(self, &made_cell_key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if ([c isKindOfClass:[NSSliderCell class]] && objc_getAssociatedObject(self, &made_cell_key)) {
+        NSSliderCell *sc = (NSSliderCell *)c;
+        [sc setMinValue:_min];
+        [sc setMaxValue:_max];
+        [sc setAltIncrementValue:_alt];
+        [sc setNumberOfTickMarks:_ticks];
+        [sc setAllowsTickMarkValuesOnly:_ticksOnly];
+        [sc setTickMarkPosition:_tickPosition];
+        [sc setSliderType:_sliderType];
+        if (_vertical >= 0)
+            [sc setVertical:_vertical != 0];
+        [sc setDoubleValue:[self doubleValue]];
+        [sc setEnabled:[self isEnabled]];
+        [sc setHighlighted:[self isHighlighted]];
+        [sc setControlSize:[self controlSize]];
+        [sc setContinuous:[self isContinuous]];
+    }
+    return c;
+}
+
 - (void)dealloc
 {
     [_trackFill release];
