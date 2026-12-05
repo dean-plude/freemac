@@ -1,0 +1,11 @@
+C: space 1 0, alpha 1 0, digit 1 0, upper 1, punct 1, xdigit 1
+  masks: a alpha+lower 1, ' ' space 1, 9 digit 1, ! punct 1
+  first space at 2, first non-alpha at 2
+  isspace 1, isalpha 1
+C.UTF-8: space 1 0, alpha 1 0, digit 1 0, upper 1, punct 1, xdigit 1
+  masks: a alpha+lower 1, ' ' space 1, 9 digit 1, ! punct 1
+  first space at 2, first non-alpha at 2
+  isspace 1, isalpha 1
+read "font_size" 14, then "show_doc_path"
+after the comment: "key" "value"
+exit=0

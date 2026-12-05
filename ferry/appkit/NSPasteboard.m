@@ -75,6 +75,7 @@ static BOOL is_text_type(NSString *type)
 @interface NSPasteboardItem ()
 - (void)_setPasteboard:(NSPasteboard *)pasteboard;
 - (id)_valueForType:(NSString *)type;
+- (BOOL)_hasType:(NSString *)type;
 @end
 
 @implementation NSPasteboardItem {
@@ -156,12 +157,17 @@ static BOOL is_text_type(NSString *type)
         [[provider retain] autorelease];
         [_providers removeObjectForKey:type];
         [provider pasteboard:_pasteboard item:self provideDataForType:type];
+        /* nothing came: the promise still stands for a later read */
+        if (![_values objectForKey:type] && ![_providers objectForKey:type])
+            [_providers setObject:provider forKey:type];
     }
     return [_values objectForKey:type];
 }
 
 - (NSData *)dataForType:(NSPasteboardType)type
 {
+    if ([type isEqualToString:NSPasteboardTypeString] && [self _otherPlainTextType])
+        return [[self stringForType:type] dataUsingEncoding:NSUTF8StringEncoding];
     id v = [self _valueForType:type];
     if ([v isKindOfClass:[NSData class]])
         return v;
@@ -173,8 +179,53 @@ static BOOL is_text_type(NSString *type)
     return nil;
 }
 
+/* Plain text comes in several forms, and a Mac's pasteboard turns one into
+ * another when it's read: a program asking for a string (UTF-8) gets text
+ * another put as UTF-16 or as Mac Roman. Qt 5 puts its text only as UTF-16
+ * (Sioyek's Copy reached nothing, freemac 1.349). */
+static NSString *const AUTF16Text = @"public.utf16-plain-text";
+static NSString *const AUTF16ExternalText = @"public.utf16-external-plain-text";
+static NSString *const AMacRomanText = @"com.apple.traditional-mac-plain-text";
+
+- (NSString *)_otherPlainTextType
+{
+    if ([_types containsObject:NSPasteboardTypeString])
+        return nil;
+    for (NSString *t in @[ AUTF16Text, AUTF16ExternalText, AMacRomanText ])
+        if ([_types containsObject:t])
+            return t;
+    return nil;
+}
+
+- (BOOL)_hasType:(NSString *)type
+{
+    return [_types containsObject:type] || ([type isEqualToString:NSPasteboardTypeString] && [self _otherPlainTextType]);
+}
+
+static NSString *AStringFromPlainText(NSData *d, NSString *type)
+{
+    const unsigned char *b = [d bytes];
+    NSUInteger n = [d length];
+    if ([type isEqualToString:AMacRomanText])
+        return [[[NSString alloc] initWithData:d encoding:NSMacOSRomanStringEncoding] autorelease];
+    NSStringEncoding enc = [type isEqualToString:AUTF16Text] ? NSUTF16LittleEndianStringEncoding
+                                                             : NSUTF16BigEndianStringEncoding;
+    if (n >= 2 && ((b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF))) {
+        enc = b[0] == 0xFF ? NSUTF16LittleEndianStringEncoding : NSUTF16BigEndianStringEncoding;
+        d = [d subdataWithRange:NSMakeRange(2, n - 2)];
+    }
+    return [[[NSString alloc] initWithData:d encoding:enc] autorelease];
+}
+
 - (NSString *)stringForType:(NSPasteboardType)type
 {
+    NSString *other = [type isEqualToString:NSPasteboardTypeString] ? [self _otherPlainTextType] : nil;
+    if (other) {
+        id v = [self _valueForType:other];
+        if ([v isKindOfClass:[NSString class]])
+            return v;
+        return [v isKindOfClass:[NSData class]] ? AStringFromPlainText(v, other) : nil;
+    }
     id v = [self _valueForType:type];
     if ([v isKindOfClass:[NSString class]])
         return v;
@@ -445,6 +496,8 @@ static NSMutableDictionary *pasteboards;
         for (NSString *t in [item types])
             if (![all containsObject:t])
                 [all addObject:t];
+        if ([item _hasType:NSPasteboardTypeString] && ![all containsObject:NSPasteboardTypeString])
+            [all addObject:NSPasteboardTypeString];
         files |= [[item types] containsObject:NSPasteboardTypeFileURL];
     }
     if (files && ![all containsObject:NSFilenamesPboardType])
@@ -494,7 +547,7 @@ static NSMutableDictionary *pasteboards;
 {
     [self _syncFromSystem];
     for (NSPasteboardItem *item in _items) {
-        if (![[item types] containsObject:type])
+        if (![item _hasType:type])
             continue;
         if (_owner && ![item _valueForType:type] && [_owner respondsToSelector:@selector(pasteboard:provideDataForType:)])
             [_owner pasteboard:self provideDataForType:type];

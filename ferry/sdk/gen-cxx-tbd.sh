@@ -25,7 +25,12 @@ if [ -z "$cxx" ] || [ -z "$abi" ] || [ -z "$nm" ]; then
 fi
 symbols() {
     echo '    symbols:     [ '
-    "$nm" -D --defined-only "$1" | awk '$2 ~ /^[TDBRVW]$/ {print $3}' | sed 's/@.*//' | sort -u |
+    # a wide stream's int_type is wint_t, an int on a Mac and unsigned here:
+    # the three members that take one are listed under the Mac's names too,
+    # which src/cxx.c turns back into these
+    "$nm" -D --defined-only "$1" | awk '$2 ~ /^[TDBRVW]$/ {print $3}' | sed 's/@.*//' |
+        awk '{print} /IwNS_11char_traitsIwEE/ && /(6ignoreEl|8overflowE|9pbackfailE)j$/ {sub(/j$/, "i"); print}' |
+        sort -u |
         sed "s/.*/                   '_&',/" | sed '$ s/,$/ ]/'
 }
 abi_document() {

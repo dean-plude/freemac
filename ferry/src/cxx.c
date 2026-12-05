@@ -237,6 +237,28 @@ static int is_cxx_name(const char *name)
            !strcmp(name, "__dynamic_cast");
 }
 
+/* A wide stream's int_type is wint_t, an int on a Mac and an unsigned int
+ * here, so the calls that take one are named with "i" there and "j" here:
+ * wistream::ignore and the wide stream buffers' overflow and pbackfail
+ * (Sioyek reads its settings with wifstream, freemac 1.349). */
+static void *wide_int_type_name(const char *name)
+{
+    static const char *const ends[] = {"6ignoreEli", "8overflowEi", "9pbackfailEi"};
+    if (!strstr(name, "IwNS_11char_traitsIwEE"))
+        return NULL;
+    size_t n = strlen(name);
+    for (size_t i = 0; i < sizeof ends / sizeof ends[0]; i++) {
+        size_t e = strlen(ends[i]);
+        if (n > e && n < 256 && !strcmp(name + n - e, ends[i])) {
+            char host[256];
+            memcpy(host, name, n + 1);
+            host[n - 1] = 'j';
+            return ferry_cxx_symbol(host);
+        }
+    }
+    return NULL;
+}
+
 void *ferry_cxx_lookup(const char *name)
 {
     if (!ferry_cxx_active || !is_cxx_name(name))
@@ -251,5 +273,8 @@ void *ferry_cxx_lookup(const char *name)
      * __cxa_thread_atexit is Ferry's, with the thread-local variables (tlv.c) */
     if (!strcmp(name, "__cxa_atexit") || !strcmp(name, "__cxa_finalize") || !strcmp(name, "__cxa_thread_atexit"))
         return NULL;
-    return ferry_cxx_symbol(name);
+    void *addr = ferry_cxx_symbol(name);
+    if (!addr)
+        addr = wide_int_type_name(name);
+    return addr;
 }
