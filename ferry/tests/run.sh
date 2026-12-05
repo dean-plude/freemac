@@ -105,7 +105,7 @@ run_one() {
         foundation_url*)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             url_env "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        appkit_panes|appkit_tables|appkit_table_dragging|appkit_controls|appkit_binding_controls|appkit_array_controller|appkit_tree_controller|appkit_nib_controllers|appkit_binding_validation|appkit_pdfkit|appkit_heif|appkit_alttab_ui)
+        appkit_panes|appkit_tables|appkit_table_dragging|appkit_controls|appkit_binding_controls|appkit_array_controller|appkit_tree_controller|appkit_nib_controllers|appkit_binding_validation|appkit_pdfkit|appkit_heif|appkit_alttab_ui|appkit_qt_cocoa)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= FERRY_TEST_DATA="$here/appkit" env -u WAYLAND_DISPLAY -u DISPLAY \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
@@ -359,6 +359,7 @@ run_one login_env "$here/login_env.c" "$here/login_env.out"
 for k in 1 2 3; do
     run_one exit_threads "$here/exit_threads.c" "$here/exit_threads.out"
 done
+run_one pthread_handle "$here/pthread_handle.c" "$here/pthread_handle.out"
 # libffi closures, whose cif, function and user data sit where a Mac
 # keeps them; and the GTK_PATH and GDK_PIXBUF_MODULE_FILE settings a
 # program changes for itself (Gaphor, freemac 1.330)
@@ -1205,6 +1206,7 @@ run_one appkit_autosave "$here/appkit/autosave.m" "$here/appkit/autosave.out" -f
 # Pop-up buttons, segmented controls, search fields, stack views and
 # toolbars, built in code and from a nib (1.161).
 run_one appkit_controls "$here/appkit/controls.m" "$here/appkit/controls.out" -fobjc-arc -framework Cocoa
+run_one appkit_qt_cocoa "$here/appkit/qt_cocoa.m" "$here/appkit/qt_cocoa.out" -fobjc-arc -framework Cocoa
 # A view that types the way Zed's GPUI does: first responder though it
 # declines, keys through interpretKeyEvents to insertText:replacementRange:.
 run_one appkit_text_input_view "$here/appkit/text_input_view.m" "$here/appkit/text_input_view.out" -fobjc-arc \

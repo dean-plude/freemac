@@ -226,10 +226,13 @@ class Server(http.server.ThreadingHTTPServer):
 
 def main():
     server = Server(("127.0.0.1", 0), Handler)
+    # a port nothing answers on: bound and never listened on, so connecting is
+    # refused, and kept bound so no client socket is given the same port
+    # (a socket given it would connect to itself, and the test would see the
+    # connection lost rather than refused)
     unused = socket.socket()
     unused.bind(("127.0.0.1", 0))
     closed = unused.getsockname()[1]
-    unused.close()
     ports = "%d %d" % (server.server_address[1], closed)
     if len(sys.argv) >= 4:
         secure = Server(("127.0.0.1", 0), Handler)

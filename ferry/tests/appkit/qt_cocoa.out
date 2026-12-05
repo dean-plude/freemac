@@ -1,0 +1,12 @@
+before it is shown: the window
+shown: its view
+two views: the top view
+with an initial first responder: the bottom view
+nothing to take it: the window
+chosen before: the chosen view
+cell: NSSliderCell, min 0 max 256 value 64
+value moved: 192
+bar inside the slider: yes, knob three quarters along: yes
+drawn: accent-filled bar yes, white knob yes
+the program's own cell: kept
+exit=0

@@ -1,0 +1,13 @@
+signature: THRD
+after a push and pop: local 8, errno kept
+join: 0, value 42
+handlers ran: xcba
+same handle inside and out: yes
+kill 0 while running: 0
+main thread id by handle: matches
+from its Mach port: same
+main signature: THRD
+worker id known inside: yes
+name by handle: main test
+stack size by handle: known
+exit=0

@@ -84,6 +84,7 @@ void ferry_thread_tsd_init(void);    /* points gs at the thread's Mac slots */
 void ferry_thread_forget_self(void); /* a dispatch thread is ending */
 int ferry_pthread_live_threads(void);   /* threads the program started, still running */
 int ferry_pthread_is_main(void);
+unsigned long ferry_pthread_to_host(unsigned long t);   /* a Mac program's pthread_t to this system's */
 extern const char *const ferry_passthrough[];
 extern const struct ferry_symbol ferry_blocks_symbols[];   /* libSystem's blocks */
 extern const struct ferry_symbol ferry_dispatch_symbols[]; /* libSystem's libdispatch */

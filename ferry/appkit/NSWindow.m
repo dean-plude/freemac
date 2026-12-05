@@ -1610,8 +1610,13 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
     _frontSerial = ++front_serial;
     _savedFrame = NO;
     if (!was) {
-        if (!_first && _initialFirst)
-            [self makeFirstResponder:_initialFirst];
+        /* With no initial first responder set, a Mac starts the window at
+         * the first view of its key-view loop that takes one, as its
+         * first text field gets the caret. Qt counts on this: it never
+         * makes its own view first responder, so mGBA's arrow keys went
+         * to the window and no further before freemac 1.344. */
+        if (!_first)
+            [self makeFirstResponder:_initialFirst ? _initialFirst : [self _firstContentKeyView]];
         [self _noteNeedsDisplay];
         AWindowsNeedUpdate();
         if (!_miniaturized)
@@ -2222,6 +2227,16 @@ static void collect_key_views(NSView *view, NSMutableArray *out)
         return NSOrderedSame;
     }];
     return views;
+}
+
+/* the first view of the key-view loop inside the content view, not the
+ * toolbar's: where a window starts its typing */
+- (NSView *)_firstContentKeyView
+{
+    for (NSView *v in [self _keyViewOrder])
+        if (v == _contentView || [v isDescendantOf:_contentView])
+            return v;
+    return nil;
 }
 
 - (NSView *)_keyViewAfter:(NSView *)view forward:(BOOL)forward

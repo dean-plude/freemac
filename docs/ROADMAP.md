@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.344 "mGBA" (done)
+
+mGBA, the Game Boy Advance emulator (C, with a Qt 5 interface, OpenGL video and SDL 2 sound), from its official download, the first app tried that writes a thread's cleanup handlers into the thread itself, as a Mac's `<pthread.h>` macros do (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A Mac program gets a `pthread_t` of its own for each thread, laid out as a Mac's: a signature, then the thread's list of cleanup handlers. Qt's threads push a cleanup handler by writing through `pthread_self()`, and the handle Ferry gave out was this system's own thread block, whose second word is its table of thread-local storage; mGBA's video thread then crashed in Mesa the first time it drew. Handlers pushed that way and with Ferry's own macros now share one list, which `pthread_exit` runs, and every call that takes or gives a `pthread_t` (join, detach, kill, names, stacks, the Mach calls) turns one into the other | Ferry (libSystem) | done |
+| 2 | A window shown with no first responder chosen starts at the first view in its content that takes one, as a Mac's does. Qt never makes its own view first responder, so mGBA's keys went to the window and no further, and the game didn't move | Ferry (AppKit) | done |
+| 3 | A slider made in code has a cell, which holds what the slider holds and draws its bar and knob. Qt 5's Mac style draws every `QSlider` through it, and they were blank: mGBA's volume sliders, and any Qt 5 app's | Ferry (AppKit) | done |
+| 4 | `pthread_from_mach_thread_np` in the SDK's `<pthread.h>` | Ferry (SDK) | done |
+| 5 | An Open panel whose delegate says which files may be chosen shows only those, and picking another format from the program's own list under the panel lists the files again at once. mGBA's Load ROM listed every file in a folder, its Makefile beside its games, and a format picked there changed nothing until the panel closed | Ferry (AppKit) | done |
+| 6 | The URL tests' closed port stays bound, unlistened, while they run. It was let go once picked, so now and then a test's own connection was given that port and reached itself, and a test expecting "could not connect" saw "connection lost" | Tests | done |
+| 7 | mGBA's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.343 "Gramps" (done)
 
 Gramps, the family tree app (Python 3, GTK 3 through PyGObject, SQLite, Graphviz), from its official download, the first app tried that runs the Mac's `defaults` command (Dean: "improve compatibility").

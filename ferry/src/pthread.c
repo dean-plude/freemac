@@ -179,7 +179,36 @@ struct mac_cleanup {
     void *arg;
     struct mac_cleanup *next;
 };
-static __thread struct mac_cleanup *cleanup_stack;
+
+/* A thread as a Mac program holds it (freemac 1.344, Ferry 0.162.0). A
+ * Mac's pthread_t points at the thread's own structure, and its
+ * <pthread.h> lays out the start of it: a signature, then the thread's
+ * list of cleanup handlers, which the pthread_cleanup_push and
+ * pthread_cleanup_pop macros a Mac program is built with change in place.
+ * Qt's QThread does this as every thread it starts begins. This system's
+ * pthread_t points at its own thread block, whose second word is the table
+ * of the thread's thread-local storage, so each Qt thread wrote a stack
+ * address over that table: a library loaded later that kept thread-local
+ * data, as Mesa's LLVM does, crashed on the first use of it in such a
+ * thread (mGBA's video thread). So a Mac program is given a pthread_t of
+ * its own for each thread: this block, kept in Ferry's thread-local
+ * storage. It lies the same distance from this system's thread block in
+ * every thread, so either is found from the other by adding or taking away
+ * that distance. Its list of cleanup handlers is the one Ferry's own
+ * macros keep, so pthread_exit runs both alike. */
+struct mac_thread {
+    long sig;                       /* a Mac's "THRD" */
+    struct mac_cleanup *cleanup;    /* the newest cleanup handler */
+    void *reserved[6];
+};
+static __thread struct mac_thread mac_self;
+#define cleanup_stack (mac_self.cleanup)
+
+static inline ptrdiff_t mac_self_offset(void) { return (char *)&mac_self - (char *)pthread_self(); }
+/* this system's thread to the Mac program's, and back */
+static inline pthread_t to_mac(pthread_t t) { return t ? (pthread_t)((char *)t + mac_self_offset()) : 0; }
+static inline pthread_t to_host(pthread_t t) { return t ? (pthread_t)((char *)t - mac_self_offset()) : 0; }
+unsigned long ferry_pthread_to_host(unsigned long t) { return (unsigned long)to_host((pthread_t)t); }
 
 static void mac___ferry_pthread_cleanup_push(struct mac_cleanup *c, void (*routine)(void *), void *arg)
 {
@@ -227,7 +256,8 @@ void ferry_thread_tsd_init(void)
 {
     if (mac_tsd[0])
         return;
-    mac_tsd[0] = (void *)pthread_self();
+    mac_self.sig = 0x54485244;
+    mac_tsd[0] = (void *)to_mac(pthread_self());
     syscall(SYS_arch_prctl, ARCH_SET_GS, (unsigned long)mac_tsd);
     if (!pthread_equal(pthread_self(), main_thread)) {
         remember(pthread_self(), gettid_now());
@@ -246,7 +276,8 @@ void ferry_thread_tsd_signal(void)
 {
     if (mac_tsd[0])
         return;
-    mac_tsd[0] = (void *)pthread_self();
+    mac_self.sig = 0x54485244;
+    mac_tsd[0] = (void *)to_mac(pthread_self());
     syscall(SYS_arch_prctl, ARCH_SET_GS, (unsigned long)mac_tsd);
 }
 
@@ -299,7 +330,7 @@ static int mac_pthread_create(pthread_t *out, const struct mac_attr *attr, void 
         return err(rc);
     }
     if (out)
-        *out = t;
+        *out = to_mac(t);
     return 0;
 }
 
@@ -318,9 +349,9 @@ static void mac_pthread_exit(void *value)
     pthread_exit(value);
 }
 
-static int mac_pthread_join(pthread_t t, void **value) { return err(pthread_join(t, value)); }
-static int mac_pthread_detach(pthread_t t) { return err(pthread_detach(t)); }
-static pthread_t mac_pthread_self(void) { return pthread_self(); }
+static int mac_pthread_join(pthread_t t, void **value) { return err(pthread_join(to_host(t), value)); }
+static int mac_pthread_detach(pthread_t t) { return err(pthread_detach(to_host(t))); }
+static pthread_t mac_pthread_self(void) { return to_mac(pthread_self()); }
 static int mac_pthread_equal(pthread_t a, pthread_t b) { return pthread_equal(a, b); }
 static int mac_pthread_main_np(void) { return pthread_equal(pthread_self(), main_thread); }
 static int mac_pthread_self_is_exiting_np(void) { return exiting; }
@@ -330,6 +361,7 @@ static int mac_pthread_threadid_np(pthread_t t, uint64_t *id)
 {
     if (!id)
         return err(EINVAL);
+    t = to_host(t);
     if (!t || pthread_equal(t, pthread_self())) {
         *id = (uint64_t)gettid_now();
         return 0;
@@ -364,7 +396,7 @@ static unsigned mac_mach_thread_self(void) { return (unsigned)gettid_now(); }
 static pthread_t mac_pthread_from_mach_thread_np(unsigned port)
 {
     if ((pid_t)port == getpid())
-        return main_thread;
+        return to_mac(main_thread);
     pthread_t found = 0;
     pthread_mutex_lock(&known_lock);
     for (struct known *k = known_threads; k; k = k->next)
@@ -373,7 +405,7 @@ static pthread_t mac_pthread_from_mach_thread_np(unsigned port)
             break;
         }
     pthread_mutex_unlock(&known_lock);
-    return found;
+    return to_mac(found);
 }
 
 /* A Mac thread names itself; this system keeps 15 characters of it. */
@@ -387,7 +419,7 @@ static int mac_pthread_setname_np(const char *name)
 static int mac_pthread_getname_np(pthread_t t, char *buf, size_t len)
 {
     char name[16] = "";
-    int rc = pthread_getname_np(t, name, sizeof name);
+    int rc = pthread_getname_np(to_host(t), name, sizeof name);
     if (rc)
         return err(rc);
     if (len)
@@ -450,6 +482,7 @@ static void grow_main_stack(void **addr, size_t *size)
 
 static int stack_of(pthread_t t, void **addr, size_t *size)
 {
+    t = to_host(t);
     pthread_attr_t a;
     if (pthread_getattr_np(t, &a))
         return -1;
@@ -510,6 +543,7 @@ static __thread int cancel_disabled;
 
 static int mac_pthread_cancel(pthread_t t)
 {
+    t = to_host(t);
     int found = 0;
     pthread_mutex_lock(&known_lock);
     for (struct known *k = known_threads; k; k = k->next)
