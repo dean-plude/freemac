@@ -353,6 +353,8 @@ static AWayfireHotkeyHandler hotkey_handler, release_handler;
 void AWayfireSetHotkeyReleaseHandler(AWayfireHotkeyHandler handler) { release_handler = handler; }
 static AWayfireScrollHandler scroll_handler;
 void AWayfireSetScrollHandler(AWayfireScrollHandler handler) { scroll_handler = handler; }
+static AWayfireKeyHandler key_handler;
+void AWayfireSetKeyHandler(AWayfireKeyHandler handler) { key_handler = handler; }
 static NSString *hotkey_path;
 static CFSocketRef hotkey_socket;
 
@@ -382,6 +384,11 @@ static void hotkey_readable(CFSocketRef s, CFSocketCallBackType type, CFDataRef 
                      [j[@"delta"] isKindOfClass:[NSNumber class]])
                 A_REPORTING(scroll_handler([j[@"orientation"] isEqual:@"horizontal"], [j[@"delta"] doubleValue],
                                            [j[@"steps"] isKindOfClass:[NSNumber class]] ? [j[@"steps"] intValue] : 0);)
+            else if ([j isKindOfClass:[NSDictionary class]] && [j[@"event"] isEqual:@"key"] && key_handler &&
+                     [j[@"key"] isKindOfClass:[NSNumber class]])
+                A_REPORTING(key_handler([j[@"key"] unsignedIntValue], [j[@"state"] isEqual:@"down"],
+                                        [j[@"modifiers"] isKindOfClass:[NSNumber class]] ? [j[@"modifiers"] unsignedIntValue] : 0,
+                                        [j[@"pid"] isKindOfClass:[NSNumber class]] ? (pid_t)[j[@"pid"] intValue] : 0);)
         }
     }
 }

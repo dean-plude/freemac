@@ -19,6 +19,7 @@ int ferry_run(const char *path, int argc, char **argv, char **envp);
 int ferry_ditto(int argc, char **argv);   /* ferry --ditto ARGS (ditto.c) */
 int ferry_open(int argc, char **argv);    /* ferry --open ARGS (open.c) */
 int ferry_dscacheutil(int argc, char **argv); /* ferry --dscacheutil ARGS (dscacheutil.c) */
+int ferry_launchctl(int argc, char **argv);   /* ferry --launchctl ARGS (launchctl.c) */
 
 /* lookup.c */
 int ferry_library_supported(const char *install_name);

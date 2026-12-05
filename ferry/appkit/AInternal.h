@@ -138,6 +138,12 @@ void ASetMouseLocation(NSPoint screenPoint, NSUInteger buttons);
  * event handed to the global monitors (the app's own hotkeys). */
 NSEvent *ALocalMonitorsFilter(NSEvent *event);
 void AGlobalMonitorsDeliver(NSEvent *event);
+BOOL AGlobalMonitorsWant(NSEventMask mask);
+/* A key typed in another app, as Strata hands a key tap it (freemac 1.325),
+ * and the app's key taps or global key monitors changed: Strata hands it
+ * other apps' keys, or no longer. */
+NSEvent *AKeyEventFromStrata(unsigned key, BOOL down, unsigned wayfireModifiers);
+void AKeyTapsChanged(void);
 /* event taps (CGServices.m): the app's own events, and its shortcuts' release */
 CGEventRef ACGEventTapsDeliver(CGEventRef event);
 BOOL ACGEventTapsWant(CGEventType type);

@@ -61,6 +61,13 @@ run_one() {
             cp "$here/launch/env.plist" "$app/Contents/Info.plist"
             { FERRY_TEST_KEPT="set by hand" "$top/ferry" "$app" && echo "-" &&
                 env -u FERRY_TEST_KEPT "$top/ferry" "$app" | grep KEPT; } > "$build/$name.got" 2> "$build/$name.err" ;;
+        launch_launchctl)
+            # launchctl run by its plain name, as Espanso runs it: a job loaded,
+            # listed, set to start at login, then unloaded and turned off
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name/config"
+            HOME="$build/home_$name" XDG_CONFIG_HOME="$build/home_$name/config" \
+                FERRY_LAUNCHD_DIR="$build/home_$name/launchd" \
+                "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         media_blas_noavx2)
             # the loops a PC without AVX2 and FMA runs
             FERRY_ACCELERATE_NO_AVX2=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
@@ -372,6 +379,7 @@ run_one mach_task "$here/mach_task.c" "$here/mach_task.out"
 run_one electron_args "$here/electron/args.c" "$here/electron/args.out"
 # the variables an app's Info.plist lists under LSEnvironment (Espanso, 1.324)
 run_one launch_env "$here/launch/env.c" "$here/launch/env.out"
+run_one launch_launchctl "$here/launch/launchctl.c" "$here/launch/launchctl.out"
 run_one electron_calls "$here/electron/calls.m" "$here/electron/calls.out" -fobjc-arc -framework Foundation \
     -framework Security -framework Accelerate -framework SystemConfiguration
 # fts, statfs, asl, os_log, O_SYMLINK and the wait macros, for Sparkle and

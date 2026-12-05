@@ -33,6 +33,11 @@ void AWayfireSetHotkeyReleaseHandler(AWayfireHotkeyHandler handler);
 NSString *AWayfireEventSocket(void);
 typedef void (*AWayfireScrollHandler)(BOOL horizontal, double delta, int steps);
 void AWayfireSetScrollHandler(AWayfireScrollHandler handler);
+/* The keys Strata hands an app's key tap there (freemac 1.325): the key's
+ * evdev code, whether it went down, Wayfire's modifier mask and the process
+ * whose window had the keyboard. */
+typedef void (*AWayfireKeyHandler)(unsigned key, BOOL down, unsigned modifiers, pid_t pid);
+void AWayfireSetKeyHandler(AWayfireKeyHandler handler);
 /* Watches Wayfire's window events (window-rules/events/watch) on a thread of
  * its own, made the first time: each event bumps a count, which a poller can
  * compare with the count it last saw instead of asking Wayfire again

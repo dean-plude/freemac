@@ -144,6 +144,12 @@ void gtk_window_set_geometry_hints(GtkWidget *window, GtkWidget *geometry_widget
                                    int geom_mask);
 uint32_t gdk_keyval_to_unicode(unsigned keyval);
 unsigned gdk_keyval_to_lower(unsigned keyval);
+typedef struct _GdkKeymap GdkKeymap;
+typedef unsigned GdkModifierType;
+GdkKeymap *gdk_keymap_get_for_display(GdkDisplay *display);
+int gdk_keymap_translate_keyboard_state(GdkKeymap *keymap, unsigned hardware_keycode, GdkModifierType state,
+                                        int group, unsigned *keyval, int *effective_group, int *level,
+                                        GdkModifierType *consumed_modifiers);
 
 /* Clipboard, file choosers and drops (M7) */
 typedef void *GdkAtom;
