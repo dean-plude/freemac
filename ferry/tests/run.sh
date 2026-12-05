@@ -35,6 +35,8 @@ run_one() {
     case $name in
         hello*) FERRY_TEST_VALUE=tide "$top/ferry" "$exe" boat > "$build/$name.got" 2> "$build/$name.err" ;;
         system) "$top/ferry" "$exe" -a -b val file > "$build/$name.got" 2> "$build/$name.err" ;;
+        login_env) env -u USER -u LOGNAME "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_system)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
@@ -332,6 +334,14 @@ done
 # The start-up format of Mac OS X 10.7 and earlier (LC_UNIXTHREAD).
 run_one hello_unixthread "$here/unixthread.c" "$here/unixthread.out" -Wl,-headerpad,0x400
 run_one twins "$here/twins.c" "$here/twins.out" -lz -lbz2 -licucore -lxml2
+# Mac programs that write into stdout's buffer themselves, as the fmt library
+# does; a program started without USER and LOGNAME; and threads that all call
+# exit at once (UltiMaker Cura's CuraEngine, freemac 1.328)
+run_one stdio_buffer "$here/stdio_buffer.c" "$here/stdio_buffer.out"
+run_one login_env "$here/login_env.c" "$here/login_env.out"
+for k in 1 2 3; do
+    run_one exit_threads "$here/exit_threads.c" "$here/exit_threads.out"
+done
 # The plumbing the nine apps' sources needed first (freemac 1.221, Ferry
 # 0.45.0): the SDK's availability, target and BSD headers, zlib's and
 # Mach-O's, and malloc zones, basename, extended attributes and scandir.

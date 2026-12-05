@@ -31,9 +31,10 @@ const char *const ferry_passthrough[] = {
     /* message catalogs (catopen(3)): the same calls and flags */
     "catopen", "catgets", "catclose",
     /* formatted text that doesn't involve a FILE */
-    "printf", "vprintf", "sprintf", "vsprintf", "snprintf", "vsnprintf", "asprintf",
-    "vasprintf", "dprintf", "vdprintf", "sscanf", "vsscanf", "scanf", "vscanf",
-    "puts", "putchar", "getchar", "putchar_unlocked", "getchar_unlocked", "remove", "rename",
+    "sprintf", "vsprintf", "snprintf", "vsnprintf", "asprintf",
+    "vasprintf", "dprintf", "vdprintf", "sscanf", "vsscanf", "remove", "rename",
+    /* (printf, puts, putchar, getchar and scanf are in stdio.c: they keep
+     * the program's own stdout buffer in order, freemac 1.328) */
     /* character classes as functions */
     "isalnum", "isalpha", "isblank", "iscntrl", "isdigit", "isgraph", "islower", "isprint",
     "ispunct", "isspace", "isupper", "isxdigit", "isascii", "tolower", "toupper", "toascii",

@@ -22,6 +22,7 @@ and with: 0
 GetIconRefFromFileInfo: 0, an icon yes, acquired 0, released 0 0, of NULL -50
 IOServiceGetMatchingService: found yes
 platform: model is data yes, uuid 36 characters, class IOPlatformExpertDevice, root is it yes, unknown key yes
+platform path: IOService:/ (ok), a missing entry's: "" (refused)
 assertions: 0 0, different ids yes, no idle sleep held yes
 released: 0 0, again yes
 SecItemImport: 0, 1 item(s)

@@ -426,6 +426,22 @@ static int mac_cxa_thread_atexit(void (*fn)(void *), void *obj, void *dso)
  * static ones (__cxa_atexit's, run by this system's exit). */
 __attribute__((noreturn)) static void mac_exit(int status)
 {
+    /* One exit at a time, as a Mac's libSystem keeps it: when several
+     * threads call exit together, the first ends the process and the others
+     * wait for that. This system's exit runs the exit handlers from each
+     * caller at once, and they ran into each other (UltiMaker Cura's
+     * CuraEngine, whose worker threads all exit on a bad setting, freemac
+     * 1.328). */
+    static pthread_t exiting;
+    static int started;
+    pthread_t self = pthread_self();
+    if (__atomic_exchange_n(&started, 1, __ATOMIC_ACQ_REL)) {
+        if (!pthread_equal(__atomic_load_n(&exiting, __ATOMIC_ACQUIRE), self))
+            for (;;)
+                pause();
+    } else {
+        __atomic_store_n(&exiting, self, __ATOMIC_RELEASE);
+    }
     ferry_tlv_exit();
     exit(status);
 }

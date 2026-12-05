@@ -10,6 +10,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <limits.h>
+#include <pwd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -241,6 +242,29 @@ static void qt_webengine_env(void)
         fprintf(stderr, "ferry: a Qt WebEngine app; it runs without the Mac app sandbox and draws its pages in software\n");
 }
 
+/* A Mac's launchd gives every program USER and LOGNAME, the name of the
+ * person signed in. Some environments here start programs without them,
+ * and a Mac program can't cope with an empty name: UltiMaker Cura's
+ * CuraEngine hides the user's name in the paths it logs by replacing every
+ * place an empty name matches, and its memory ran away (freemac 1.328). */
+static void login_env(void)
+{
+    const char *user = getenv("USER"), *logname = getenv("LOGNAME");
+    if (user && *user && logname && *logname)
+        return;
+    struct passwd *pw = getpwuid(getuid());
+    const char *name = pw && pw->pw_name && *pw->pw_name ? pw->pw_name
+                       : user && *user                    ? user
+                       : logname && *logname              ? logname
+                                                          : NULL;
+    if (!name)
+        return;
+    if (!(user && *user))
+        setenv("USER", name, 1);
+    if (!(logname && *logname))
+        setenv("LOGNAME", name, 1);
+}
+
 /* A program started by its own path inside an app (calibre's ebook-viewer,
  * as calibre's Terminal tools and its own windows start it): the app it
  * belongs to, Contents/MacOS's grandparent, if it is in one (freemac 1.311). */
@@ -445,11 +469,16 @@ int main(int argc, char **argv, char **envp)
                 qt_webengine_env();
         }
     }
+    login_env();
     /* The program sees itself as argv[0], as it would on a Mac. */
     ferry_library_init();
     ferry_commpage_init();
     ferry_thread_tsd_init();
     ferry_crash_report_init();
     ferry_profile_init();
-    exit(ferry_run(argv[i], argc - i, argv + i, envp));
+    /* the environment as Ferry left it (the variables set above included):
+     * a program that reads main's envp, as Go's runtime does, sees them too */
+    extern char **environ;
+    (void)envp;
+    exit(ferry_run(argv[i], argc - i, argv + i, environ));
 }

@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.328 "UltiMaker Cura" (done)
+
+UltiMaker Cura, the 3D-printer slicer, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A Mac program's output streams have a real buffer behind them, which a program can write into itself as the fmt library does; it is written out at a newline, before other output and at exit | Ferry (libSystem stdio) | done |
+| 2 | Programs started without USER and LOGNAME get them, as launchd always sets them on a Mac | Ferry (loader) | done |
+| 3 | When several threads call exit at once, the first ends the program and the exit handlers run once | Ferry (libSystem) | done |
+| 4 | IOKit gives an entry's path in a plane, so Cura's USB printing plug-in loads | Ferry (IOKit) | done |
+| 5 | Stellarium checked: it works with no change | Docs | done |
+| 6 | Cura's and Stellarium's compatibility rows, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.327 "OrcaSlicer" (done)
 
 OrcaSlicer, the 3D-printer slicer, from its official download (Dean: "improve compatibility").
