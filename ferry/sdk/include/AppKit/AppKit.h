@@ -1361,6 +1361,10 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidOrderOffScreenNotification;
 @property BOOL ignoresMouseEvents;
 @property BOOL hidesOnDeactivate;
 @property (getter=isExcludedFromWindowsMenu) BOOL excludedFromWindowsMenu;
+@property (getter=isOneShot) BOOL oneShot;
+/* the rectangle the pointer is kept in while the window is key (macOS 10.13
+ * and later; SDL 2 sets it); kept, not enforced */
+@property NSRect mouseConfinementRect;
 @property NSWindowCollectionBehavior collectionBehavior;
 @property NSWindowAnimationBehavior animationBehavior;
 - (void)disableFlushWindow;

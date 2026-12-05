@@ -4,7 +4,8 @@
  *
  * Ferry gives a Mac program this system's folders where it asks the
  * system for its own (NSSearchPathForDirectoriesInDomains): ~/.local/share
- * for Application Support, ~/.cache for Caches. Many programs don't ask:
+ * for Application Support, ~/.cache for Caches, ~/.config/ferry/preferences
+ * for Preferences (freemac 1.341, for SDL). Many programs don't ask:
  * they put "Library/Application Support" after the home folder themselves.
  * TextMate unpacks its bundles into the passwd entry's home there and then
  * looks for them where NSSearchPath points; Go's os.UserConfigDir and
@@ -12,12 +13,12 @@
  * two would be different folders here, and the program would not find
  * what it wrote.
  *
- * So, when the home folder has no ~/Library/Application Support or
- * ~/Library/Caches yet, each is made a link to the folder Ferry gives for
- * it, and both ways lead to the same files. A real folder already there is
- * left as it is. Library is new to this home folder then, so it is listed
- * in the home folder's .hidden file, which this system's file managers
- * read, as a Mac's Finder hides it.
+ * So, when the home folder has no ~/Library/Application Support,
+ * ~/Library/Caches or ~/Library/Preferences yet, each is made a link to the
+ * folder Ferry gives for it, and both ways lead to the same files. A real
+ * folder already there is left as it is. Library is new to this home folder
+ * then, so it is listed in the home folder's .hidden file, which this
+ * system's file managers read, as a Mac's Finder hides it.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -85,10 +86,14 @@ void ferry_library_init(void)
         access(home, W_OK) != 0)
         return;
     static const struct {
-        const char *name, *var, *fallback;
+        const char *name, *var, *fallback, *sub;
     } folders[] = {
-        {"Application Support", "XDG_DATA_HOME", ".local/share"},
-        {"Caches", "XDG_CACHE_HOME", ".cache"},
+        {"Application Support", "XDG_DATA_HOME", ".local/share", NULL},
+        {"Caches", "XDG_CACHE_HOME", ".cache", NULL},
+        /* where NSUserDefaults keeps each app's property list, as on a
+         * Mac; apps that keep their own settings files there, as DOSBox
+         * Staging does, expect it to exist (freemac 1.341) */
+        {"Preferences", "XDG_CONFIG_HOME", ".config", "ferry/preferences"},
     };
     char lib[PATH_MAX];
     if (snprintf(lib, sizeof lib, "%s/Library", home) >= (int)sizeof lib)
@@ -102,6 +107,21 @@ void ferry_library_init(void)
             continue; /* a real folder, or a link someone made */
         if (!xdg(folders[i].var, home, folders[i].fallback, target, sizeof target))
             continue;
+        if (folders[i].sub) {
+            /* a folder inside the XDG one, made when missing */
+            size_t len = strlen(target);
+            if (snprintf(target + len, sizeof target - len, "/%s", folders[i].sub) >= (int)(sizeof target - len))
+                continue;
+            for (char *c = target + len + 1; *c; c++)
+                if (*c == '/') {
+                    *c = 0;
+                    mkdir(target, 0700);
+                    *c = '/';
+                }
+            mkdir(target, 0700);
+            if (stat(target, &s) != 0 || !S_ISDIR(s.st_mode))
+                continue;
+        }
         if (lstat(lib, &s) != 0) {
             if (mkdir(lib, 0700) != 0)
                 return;

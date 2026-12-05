@@ -43,6 +43,12 @@ int main(void)
         [popup setMinSize:NSMakeSize(200, 3000)];
         [popup setFrame:NSMakeRect(300, 100, 200, 400) display:NO];
         show("pop-up with a 200x3000 minimum, set to 200x400", popup);
+        /* what SDL 2 sets on its windows (DOSBox Staging, freemac 1.341) */
+        [popup setOneShot:YES];
+        [popup setMouseConfinementRect:NSMakeRect(10, 20, 30, 40)];
+        NSRect c = [popup mouseConfinementRect];
+        printf("one shot: %d; pointer confined to %gx%g at %g,%g\n", [popup isOneShot], c.size.width, c.size.height,
+               c.origin.x, c.origin.y);
     }
     return 0;
 }

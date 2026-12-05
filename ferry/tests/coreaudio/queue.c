@@ -87,6 +87,8 @@ static void input_callback(void *data, AudioQueueRef q, AudioQueueBufferRef b, c
 }
 
 static int running_heard;
+static void noop_callback(void *data, AudioQueueRef q, AudioQueueBufferRef b) {}
+
 static void running_listener(void *data, AudioQueueRef q, AudioQueuePropertyID id)
 {
     UInt32 running = 0, size = sizeof running;
@@ -209,6 +211,19 @@ int main(void)
            now.mSampleTime >= FRAMES ? "two buffers or more" : "too few frames");
     AudioQueueStop(out, true);
     AudioQueueDispose(out, true);
+    /* a queue that calls back on a run loop is a source on it, as on a Mac:
+     * SDL's audio thread runs its loop for a tenth of a second at a time
+     * and would spin a core if the loop returned at once (DOSBox Staging) */
+    AudioQueueRef looped = NULL;
+    err = AudioQueueNewOutput(&s16, noop_callback, NULL, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode, 0, &looped);
+    CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+    SInt32 why = CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, true);
+    CFTimeInterval took = CFAbsoluteTimeGetCurrent() - t0;
+    printf("run loop with a queue on it: %d, timed out %d, waited %d\n", (int)err, why == kCFRunLoopRunTimedOut,
+           took >= 0.08);
+    AudioQueueDispose(looped, true);
+    why = CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.1, true);
+    printf("after the queue is gone: finished %d\n", why == kCFRunLoopRunFinished);
     /* compressed packets need a decoder (queue_compressed.c), and an input
      * queue records only linear PCM */
     AudioStreamBasicDescription aac = {RATE, kAudioFormatMPEG4AAC, 0, 0, 1024, 0, 2, 0, 0};

@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.341 "DOSBox Staging" (done)
+
+DOSBox Staging, the DOS emulator (C++, SDL 2, OpenGL, Core Audio through SDL), from its official download, the first SDL 2 app tried from a download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `~/Library/Preferences` is a folder, kept with the user's other settings, and `FSFindFolder` gives it for preferences; SDL keeps an app's settings there and DOSBox quit when it couldn't make its own folder in it | Ferry (libSystem, Foundation) | done |
+| 2 | The helpers the compiler calls to multiply and divide complex numbers (`__muldc3`, `__divdc3` and the float and long double ones) | Ferry (libSystem) | done |
+| 3 | `NSWindow` keeps `oneShot` and `mouseConfinementRect`, which SDL sets on every window it makes | Ferry (AppKit) | done |
+| 4 | An audio queue given a run loop puts a source on it, so a thread that runs that loop waits for the queue's callbacks instead of returning at once; SDL's audio thread spun at full speed without it | Ferry (Core Audio) | done |
+| 5 | DOSBox Staging's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.340 "Tiled" (done)
 
 Tiled, the map editor for games (C++, Qt 6.11), and LibreCAD, the 2D CAD app (C++, Qt 6), from their official downloads, and two newer releases of apps that already worked: Shotcut 26.11 and KeePassXC 2.8 (Dean: "improve compatibility").

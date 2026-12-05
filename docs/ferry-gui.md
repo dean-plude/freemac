@@ -1221,6 +1221,9 @@ The new or extended ones:
 | `appkit_x11_popup_focus` | (freemac 1.339, Ferry 0.157.0) On an X display with no window manager, where the focus follows the pointer: with the pointer in a key window, a window that can't become key opening over it under the pointer leaves the window key and isn't key itself; once it closes the window is still key; the pointer on the desktop takes the key away |
 | `appkit_qt_popups` (window off the screen) | (freemac 1.340, Ferry 0.158.0) A titled window set to run past the right and bottom of the screen's visible area before it is first shown comes up inside it, its size and its top kept |
 | `appkit_qt_popups` (zoom before shown) | (freemac 1.340, Ferry 0.158.0) A resizable window zoomed before it is ordered front comes up filling the screen's visible area and says it is zoomed; zoomed again, it has its old frame back and isn't |
+| `libsystem_sdl` | (freemac 1.341, Ferry 0.159.0) Complex multiplication and division in double, float and long double give the right answers through the compiler's helpers; `~/Library/Preferences` is a folder an app can make its own folder in |
+| `coreaudio_queue` | (freemac 1.341, Ferry 0.159.0, added to) A queue made with a run loop keeps that loop waiting: running it for a tenth of a second times out instead of returning at once, and once the queue is disposed the loop has nothing to wait for |
+| `appkit_window_min_size` | (freemac 1.341, Ferry 0.159.0, added to) `oneShot` and `mouseConfinementRect` keep what they are set to |
 | `mac_thread_block` | (freemac 1.337, Ferry 0.155.0, added to) A key with a destructor whose value a thread set: the value is in the thread block's slot for the key, and when the thread ends the destructor gets the value with the slot, and `pthread_getspecific`, already cleared |
 | `appkit_window_min_size` | (freemac 1.337, Ferry 0.155.0, added to) A borderless window with a 200 by 3000 minimum size takes the 200 by 400 frame it is set to |
 | `appkit_controls` | (freemac 1.337, Ferry 0.155.0, added to) `separatorItem` asked of a subclass of `NSMenuItem` gives a separator of that subclass, whose own methods answer |
@@ -3536,6 +3539,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## DOSBox Staging (freemac 1.341, Ferry 0.159.0)
+
+DOSBox Staging 0.83.1, the DOS emulator, works from its official Mac download. It is the first app tried from a download that is built on SDL 2, which many games and emulators use. Its DOS prompt takes commands, a folder of the Mac's mounts as drive C, a program draws in VGA graphics, the PC speaker sounds, and Alt+Return takes it to full screen and back.
+
+- **Preferences.** SDL keeps an app's settings in `~/Library/Preferences`, and DOSBox quit at once when it couldn't make its folder there. That folder is now made with the user's other settings, in `~/.config/ferry/preferences`, and `FSFindFolder` gives it too.
+- **Complex numbers.** The compiler turns multiplying and dividing complex numbers into calls to helpers, `__muldc3` and `__divdc3` among them, which DOSBox's sound filters use. Ferry now has them, for double, float and long double.
+- **Window settings.** SDL sets `oneShot` and `mouseConfinementRect` on every window it makes, and Ferry's `NSWindow` didn't answer to them. They now keep what they are set to; the pointer isn't held inside the rectangle.
+- **The audio thread.** SDL's audio thread makes its queue with that thread's run loop and then runs the loop a tenth of a second at a time. On a Mac the queue puts a source on the loop, so the loop waits. Ferry's queue put nothing there, so the loop returned at once and the thread took a whole core. The queue now adds a source to the loop it is given and takes it off when it goes.
+
+Its OpenGL window, keyboard, full screen and sound needed nothing more. Without a graphics card, Mesa draws its CRT shader in software, which takes about two cores at 70 frames a second; picking a plainer shader in its settings costs less.
 
 ## Tiled (freemac 1.340, Ferry 0.158.0)
 

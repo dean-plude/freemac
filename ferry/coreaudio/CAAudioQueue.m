@@ -50,6 +50,7 @@ struct OpaqueAudioQueue {
     dispatch_queue_t dispatch;
     CFRunLoopRef run_loop;
     CFStringRef mode;
+    CFRunLoopSourceRef source; /* keeps the run loop waiting, as on a Mac */
 
     pthread_mutex_t lock;
     pthread_cond_t cond;
@@ -107,6 +108,10 @@ static void release(AudioQueueRef q)
         Block_release(q->in_block);
     if (q->dispatch)
         dispatch_release(q->dispatch);
+    if (q->source) {
+        CFRunLoopSourceInvalidate(q->source);
+        CFRelease(q->source);
+    }
     if (q->run_loop)
         CFRelease(q->run_loop);
     if (q->mode)
@@ -489,6 +494,16 @@ static OSStatus finish_new(AudioQueueRef q, CFRunLoopRef rl, CFStringRef mode, A
         q->run_loop = (CFRunLoopRef)CFRetain(rl);
         if (mode)
             q->mode = CFRetain(mode);
+        /* On a Mac the queue is a source on the run loop it calls back on,
+         * so the loop waits there for its callbacks. SDL runs one in its own
+         * thread with CFRunLoopRunInMode; with nothing on it the loop
+         * returned at once and the thread spun a whole core (DOSBox
+         * Staging, freemac 1.341). */
+        CFRunLoopSourceContext ctx = {0};
+        ctx.info = q;
+        q->source = CFRunLoopSourceCreate(NULL, 0, &ctx);
+        if (q->source)
+            CFRunLoopAddSource(rl, q->source, mode ? mode : kCFRunLoopCommonModes);
     }
     pthread_mutex_lock(&q->lock);
     OSStatus err = start_thread(q);
@@ -581,6 +596,8 @@ OSStatus AudioQueueDispose(AudioQueueRef q, Boolean immediate)
         pthread_join(t, NULL);
     else if (q->has_thread)
         pthread_detach(t);
+    if (q->source)
+        CFRunLoopSourceInvalidate(q->source); /* the loop no longer waits for it */
     if (was_running)
         tell_listeners(q, kAudioQueueProperty_IsRunning);
     release(q);
