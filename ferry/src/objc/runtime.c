@@ -590,7 +590,9 @@ static void call_class_load(Class cls)
         for (uint32_t i = 0; i < l->count; i++)
             if (l->m[i].name == SEL_load)
                 m = &l->m[i];   /* the last list is the class's own */
-    const struct c_class_ro *ro = (const void *)(cls->bits & ~(uintptr_t)7);
+    /* The class methods are the metaclass's: a class with a +load and no
+     * instance methods has none in its own list (freemac 1.327). */
+    const struct c_class_ro *ro = (const void *)(cls->isa->bits & ~(uintptr_t)7);
     if (m && ro && ro->methods) {
         /* check that it came from the class itself, not a category */
         struct fmlist *own = class_rt(cls->isa)->methods;

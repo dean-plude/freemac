@@ -69,6 +69,7 @@ static void open_once(void)
     E(GetPlatformDisplayEXT, GetPlatformDisplayEXT);
     E(GetDisplay, GetDisplay);
     E(QueryDevicesEXT, QueryDevicesEXT);
+    E(QueryDeviceStringEXT, QueryDeviceStringEXT);
     E(Initialize, Initialize);
     E(BindAPI, BindAPI);
     E(GetConfigs, GetConfigs);
@@ -102,24 +103,40 @@ static void open_once(void)
         return;
     EGLDisplay d = EGL_NO_DISPLAY;
     EGLint major = 0, minor = 0;
-    /* the surfaceless platform needs no window system; then the first
-     * device; then whatever the default display is */
-    if (ferry_egl.GetPlatformDisplay)
-        d = ferry_egl.GetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
-    else if (ferry_egl.GetPlatformDisplayEXT)
-        d = ferry_egl.GetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
-    if (d && !ferry_egl.Initialize(d, &major, &minor))
-        d = EGL_NO_DISPLAY;
-    if (!d && ferry_egl.QueryDevicesEXT && (ferry_egl.GetPlatformDisplay || ferry_egl.GetPlatformDisplayEXT)) {
-        EGLDeviceEXT dev[4];
+    /* A device's own display first, the graphics card's where there is one:
+     * it is Ferry's alone. The surfaceless display is one for the whole
+     * process, and other libraries in it initialize and terminate it as
+     * they please; WebKitGTK terminates it when it makes its first web view,
+     * which ended every OpenGL context Ferry had made on it (freemac 1.327,
+     * OrcaSlicer's 3D view beside its web pages). Then the surfaceless
+     * display, which needs no window system; then the default one. */
+    if (ferry_egl.QueryDevicesEXT && (ferry_egl.GetPlatformDisplay || ferry_egl.GetPlatformDisplayEXT)) {
+        EGLDeviceEXT dev[8];
         EGLint n = 0;
-        if (ferry_egl.QueryDevicesEXT(4, dev, &n) && n > 0) {
-            d = ferry_egl.GetPlatformDisplay ? ferry_egl.GetPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, dev[0], NULL)
-                                             : ferry_egl.GetPlatformDisplayEXT(EGL_PLATFORM_DEVICE_EXT, dev[0], NULL);
-            if (d && !ferry_egl.Initialize(d, &major, &minor))
-                d = EGL_NO_DISPLAY;
-        }
+        if (!ferry_egl.QueryDevicesEXT(8, dev, &n))
+            n = 0;
+        /* hardware devices before the software one */
+        for (int pass = 0; pass < 2 && !d; pass++)
+            for (EGLint i = 0; i < n && !d; i++) {
+                const char *ext = ferry_egl.QueryDeviceStringEXT ? ferry_egl.QueryDeviceStringEXT(dev[i], EGL_EXTENSIONS)
+                                                                 : NULL;
+                int software = ext && strstr(ext, "EGL_MESA_device_software");
+                if (pass == 0 && (software || !ext || !strstr(ext, "EGL_EXT_device_drm")))
+                    continue;
+                if (pass == 1 && !software)
+                    continue;
+                d = ferry_egl.GetPlatformDisplay ? ferry_egl.GetPlatformDisplay(EGL_PLATFORM_DEVICE_EXT, dev[i], NULL)
+                                                 : ferry_egl.GetPlatformDisplayEXT(EGL_PLATFORM_DEVICE_EXT, dev[i], NULL);
+                if (d && !ferry_egl.Initialize(d, &major, &minor))
+                    d = EGL_NO_DISPLAY;
+            }
     }
+    if (!d && ferry_egl.GetPlatformDisplay)
+        d = ferry_egl.GetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
+    else if (!d && ferry_egl.GetPlatformDisplayEXT)
+        d = ferry_egl.GetPlatformDisplayEXT(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
+    if (d && !major && !ferry_egl.Initialize(d, &major, &minor))
+        d = EGL_NO_DISPLAY;
     if (!d && ferry_egl.GetDisplay) {
         d = ferry_egl.GetDisplay(EGL_DEFAULT_DISPLAY);
         if (d && !ferry_egl.Initialize(d, &major, &minor))

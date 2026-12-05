@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.327 "OrcaSlicer" (done)
+
+OrcaSlicer, the 3D-printer slicer, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A class with a `+load` and no instance methods has its `+load` run, as on a Mac | Ferry (Objective-C runtime) | done |
+| 2 | Each of AppKit's control classes has its own `-initWithFrame:`, so an app that swaps one class's (wxWidgets swaps NSTextField's) changes only that class | Ferry (AppKit) | done |
+| 3 | A window's frame view answers for its title bar's controller, whose view holds the title as a text field | Ferry (AppKit) | done |
+| 4 | OpenGL draws on a display of Ferry's own, so a web view in the same app can no longer end every OpenGL context | Ferry (OpenGL) | done |
+| 5 | The fonts an app brings in the folder its Info.plist names (`ATSApplicationFontsPath`) are the app's own from the start | Ferry (AppKit, Core Text) | done |
+| 6 | OrcaSlicer's compatibility row, docs, test and screenshot | Docs, tests | done |
+
 ## 1.326 "AppleScript" (done)
 
 AppleScript for Mac apps that run it, so Espanso's "Add to PATH" step works (Dean: "improve compatibility").

@@ -904,6 +904,7 @@ run_one quartzcore_animations "$here/quartzcore/animations.m" "$here/quartzcore/
 # AppKit (M4). First with no display, where windows are drawn off screen,
 # linked through Cocoa and through AppKit itself.
 run_one appkit_views "$here/appkit/views.m" "$here/appkit/views.out" -fblocks -framework Cocoa
+run_one appkit_swapped_init "$here/appkit/swapped_init.m" "$here/appkit/swapped_init.out" -framework Cocoa
 run_one appkit_hidden_redraw "$here/appkit/hidden_redraw.m" "$here/appkit/hidden_redraw.out" -framework Cocoa
 # Idle windows that drew themselves again (freemac 1.293, Hex Fiend): a
 # table's pop-up cells; NSThread's call stack; FERRY_PROFILE
