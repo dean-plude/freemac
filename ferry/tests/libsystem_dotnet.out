@@ -11,6 +11,7 @@ set_state 0
 resume 0
 landed where sent: yes
 task_for_pid of itself 0, is its task: yes
+task_name_for_pid of itself 0, is its task: yes; of its parent refused: yes
 open a missing semaphore: -1, errno ENOENT: yes
 unwinder walks: yes
 exit=0

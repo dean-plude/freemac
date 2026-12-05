@@ -3503,6 +3503,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## VSCodium (freemac 1.322, Ferry 0.140.0)
+
+VSCodium 1.143, the open-source build of VS Code on Electron 43, from its official Intel Mac download, opens a folder, edits and saves files, runs a shell in its integrated terminal, and its JSON language server marks mistakes as you type. What it needed:
+
+- **Gestures in the responder chain.** Electron puts its own `swipeWithEvent:` on its window's frame view, swapping it with `NSResponder`'s, and stopped at start when `NSResponder` had none. Trackpad gestures, touches and tablet events now pass along the chain as on a Mac; Ferry sends none of them yet.
+- **Whether this is a virtual machine.** Chromium's renderer reads `kern.hv_vmm_present` as it starts and stops if it can't. Ferry answers from the processor's own hypervisor bit.
+- **A terminal the way node-pty opens one.** node-pty, behind VS Code's terminal, names, grants and unlocks its pseudo-terminal with ioctls (`TIOCPTYGNAME`, `TIOCPTYGRANT`, `TIOCPTYUNLK`) rather than `ptsname`, `grantpt` and `unlockpt`. Ferry translates them, and the terminal runs bash.
+- **`task_name_for_pid`.** Electron's Node processes, which run the language servers, look one up as they start; it wasn't there, so they stopped at once. A process gets its own task, and another's is refused, as on a Mac without the right. Electron logs the refusal for its parent and goes on.
+
+Not done yet: extensions from the marketplace weren't tried, debugging wasn't tried, and Electron draws in software as for Obsidian. On a computer without freemac's Mac app support set up (a test machine), VSCodium can't read the shell's environment, because the shell can't start a Mac program; freemac sets that up.
+
 ## Mos and smooth scrolling (freemac 1.321, Ferry 0.139.0)
 
 Mos 3.5.0, from its official download, makes a mouse wheel scroll smoothly in every app, as it does on a Mac. After its first-run window and the Accessibility check, each notch of the wheel becomes a short glide of small scrolls, in Mac apps and in freemac's own apps (it was tried in Quill) alike. What it needed:

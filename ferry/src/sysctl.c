@@ -548,6 +548,17 @@ static int get_cpufrequency(struct value *v)
     return set_quad(v, strtoll(text, NULL, 10) * 1000); /* kHz */
 }
 static int get_one(struct value *v) { return set_int(v, 1); }
+
+/* Whether the computer is a virtual machine: 1 when the processor says it
+ * runs under a hypervisor (CPUID leaf 1, ECX bit 31), as macOS answers in a
+ * VM. Chromium checks it on start and stops if the name is missing
+ * (VSCodium, freemac 1.322). */
+static int get_hv_vmm_present(struct value *v)
+{
+    unsigned a = 0, b = 0, c = 0, d = 0;
+    __get_cpuid(1, &a, &b, &c, &d);
+    return set_int(v, (c >> 31) & 1);
+}
 static int get_zero(struct value *v) { return set_int(v, 0); }
 static int get_brand(struct value *v)
 {
@@ -705,6 +716,7 @@ static const struct entry entries[] = {
     {"kern.osversion", {CTL_KERN, 65}, 2, get_osversion},
     {"kern.osproductversion", {CTL_KERN, AUTO}, 2, get_osproductversion},
     {"kern.memorystatus_level", {CTL_KERN, AUTO + 1}, 2, get_memorystatus_level},
+    {"kern.hv_vmm_present", {CTL_KERN, AUTO + 2}, 2, get_hv_vmm_present},
     {"hw", {CTL_HW}, 1, NULL},
     {"hw.machine", {CTL_HW, 1}, 2, get_machine},
     {"hw.model", {CTL_HW, 2}, 2, get_model},
@@ -914,6 +926,8 @@ static int mac_sysctlbyname(const char *name, void *old, size_t *oldlen, void *n
 {
     const struct entry *e = by_name(name);
     if (!e) {
+        if (getenv("FERRY_VERBOSE"))
+            fprintf(stderr, "ferry: sysctlbyname(\"%s\"): no such name here\n", name ? name : "");
         errno = ENOENT;
         return -1;
     }

@@ -161,6 +161,10 @@ static void names(void)
     if (family == 0xf)
         family += (r[0] >> 20) & 0xff;
     printf("machdep.cpu.family matches cpuid: %s\n", yes(number_by_name("machdep.cpu.family") == family));
+    /* Chromium stops if it can't learn whether it runs in a virtual machine
+     * (VSCodium, freemac 1.322) */
+    printf("kern.hv_vmm_present matches cpuid: %s\n",
+           yes(number_by_name("kern.hv_vmm_present") == (long long)((r[2] >> 31) & 1)));
 
     struct timeval boot, now;
     len = sizeof boot;

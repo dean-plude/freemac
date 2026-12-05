@@ -367,6 +367,23 @@ PASS(scrollWheel)
 PASS(keyDown)
 PASS(keyUp)
 PASS(flagsChanged)
+/* Trackpad gestures, touches and tablets, which pass along the chain as
+ * on a Mac. Ferry sends none of them yet, but apps look them up: Electron
+ * swaps in its own swipeWithEvent: on its window's frame view and stops if
+ * NSResponder has none (VSCodium, freemac 1.322). */
+PASS(magnifyWithEvent)
+PASS(rotateWithEvent)
+PASS(swipeWithEvent)
+PASS(smartMagnifyWithEvent)
+PASS(pressureChangeWithEvent)
+PASS(quickLookWithEvent)
+PASS(changeModeWithEvent)
+PASS(touchesBeganWithEvent)
+PASS(touchesMovedWithEvent)
+PASS(touchesEndedWithEvent)
+PASS(touchesCancelledWithEvent)
+PASS(tabletPoint)
+PASS(tabletProximity)
 #undef PASS
 - (BOOL)performKeyEquivalent:(NSEvent *)event { return NO; }
 /* A window has one (or its document's); a responder uses its window's. */

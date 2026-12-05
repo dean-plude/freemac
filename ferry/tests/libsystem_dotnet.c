@@ -26,6 +26,7 @@ kern_return_t thread_swap_exception_ports(thread_act_t, unsigned int mask, mach_
                                           mach_port_t *, int *, thread_state_flavor_t *);
 kern_return_t thread_get_register_pointer_values(thread_t, uintptr_t *, size_t *, uintptr_t *);
 kern_return_t task_for_pid(mach_port_t, int, mach_port_t *);
+kern_return_t task_name_for_pid(mach_port_t, int, mach_port_t *);
 
 static volatile unsigned long counter;
 static volatile int ready, landed;
@@ -126,6 +127,12 @@ int main(void)
     mach_port_t task;
     printf("task_for_pid of itself %d, is its task: %s\n", task_for_pid(mach_task_self(), getpid(), &task),
            task == mach_task_self() ? "yes" : "no");
+    /* Electron's Node processes look one up as they start (VSCodium's
+     * language servers, freemac 1.322) */
+    mach_port_t name = 0, other = 0;
+    printf("task_name_for_pid of itself %d, is its task: %s; of its parent refused: %s\n",
+           task_name_for_pid(mach_task_self(), getpid(), &name), name == mach_task_self() ? "yes" : "no",
+           task_name_for_pid(mach_task_self(), getppid(), &other) != 0 ? "yes" : "no");
 
     errno = 0;
     sem_t *s = sem_open("/ferry-no-such-semaphore", 0);
