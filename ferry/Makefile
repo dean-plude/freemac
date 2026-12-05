@@ -169,6 +169,10 @@ INSTALLER_SRC = installer/Installer.m installer/IPackage.m
 INSTALLER_APP = installer/Installer.app
 INSTALLER = $(INSTALLER_APP)/Contents/MacOS/Installer
 
+# The Mac's command-line tools that Mac programs run and this system lacks,
+# built as Mac programs against the frameworks above: defaults (freemac 1.343).
+DEFAULTS_CMD = commands/build/defaults
+
 # Core Data: models, contexts and stores (SQLite on this system's SQLite,
 # binary and in memory).
 COREDATA_SRC = $(wildcard coredata/*.m)
@@ -212,7 +216,7 @@ QUARTZCORE_HEADERS += $(GPU_HEADERS)
 SDK_GL = sdk/usr/include/GL
 GPU = $(SDK_GL) $(IOSURFACE) $(OPENGL) $(COREVIDEO)
 
-all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(VMNET_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK) $(MTK)
+all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(VMNET_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(DEFAULTS_CMD) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK) $(MTK)
 
 include media/media.mk
 
@@ -458,6 +462,10 @@ $(INSTALLER): $(INSTALLER_SRC) installer/IPackage.h installer/Info.plist $(APPKI
 	cp installer/Info.plist $(INSTALLER_APP)/Contents/Info.plist
 	sdk/ferry-cc $(OBJCFLAGS) -fblocks -o $@ $(INSTALLER_SRC) -framework Cocoa -lz -llzma -lbz2
 
+$(DEFAULTS_CMD): commands/defaults.m $(FOUNDATION) $(TWIN_TBD)
+	@mkdir -p commands/build
+	sdk/ferry-cc $(OBJCFLAGS) -o $@ commands/defaults.m -framework Foundation
+
 coredata/build/%.o: coredata/%.m $(COREDATA_HEADERS) sdk/ferry-cc
 	@mkdir -p coredata/build
 	sdk/ferry-cc $(OBJCFLAGS) -fblocks -c -o $@ $<
@@ -538,7 +546,8 @@ $(MTK): $(MTK_OBJ) $(APPKIT) $(QUARTZCORE)
 check: all
 	./tests/run.sh
 
-install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(MEDIA) $(SCK) $(MTK)
+install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(DEFAULTS_CMD) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(MEDIA) $(SCK) $(MTK)
+	install -Dm755 $(DEFAULTS_CMD) $(DESTDIR)$(PREFIX)/lib/ferry/commands/defaults
 	install -Dm755 $(INSTALLER) $(DESTDIR)$(PREFIX)/lib/ferry/Installer.app/Contents/MacOS/Installer
 	install -Dm644 $(INSTALLER_APP)/Contents/Info.plist $(DESTDIR)$(PREFIX)/lib/ferry/Installer.app/Contents/Info.plist
 	install -Dm644 packaging/ferry-installer.desktop $(DESTDIR)$(PREFIX)/share/applications/ferry-installer.desktop
@@ -581,7 +590,7 @@ clean:
 	rm -f ferry $(OBJ) $(TBD) $(TBD_ALIASES) src/host_names.h src/webkit_names.h src/jsc_names.h
 	rm -rf sdk/usr
 	rm -rf tests/build foundation/build graphics/build quartzcore/build security/build appkit/build frameworks \
-	    installer/Installer.app coredata/build webkit/build javascriptcore/build cloudkit/build eventkit/build coreaudio/build \
+	    installer/Installer.app commands/build coredata/build webkit/build javascriptcore/build cloudkit/build eventkit/build coreaudio/build \
 	    iosurface/build opengl/build corevideo/build media/build metal/build screencapturekit/build metalkit/build
 
 .PHONY: all check install clean

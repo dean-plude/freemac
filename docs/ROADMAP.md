@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.343 "Gramps" (done)
+
+Gramps, the family tree app (Python 3, GTK 3 through PyGObject, SQLite, Graphviz), from its official download, the first app tried that runs the Mac's `defaults` command (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A `defaults` command of Ferry's own, a Mac program that reads, writes, deletes, imports and exports settings in the files `NSUserDefaults` keeps; a Mac program that runs `/usr/bin/defaults`, through `NSTask`, `posix_spawn` or `fork` and `exec`, gets it. Gramps reads the language from `defaults read -g AppleLocale` as it starts, and warned twice that it couldn't | Ferry (commands, Foundation) | done |
+| 2 | The global domain gives `AppleLocale` and `AppleLanguages` from the system's language, and settings written there with `defaults write -g` reach every app | Ferry (Foundation) | done |
+| 3 | A titled child window that would come up with its title bar above the screen comes down onto it, as other windows do; Gramps' Edit Person dialog came up with its title bar out of reach | Ferry (AppKit) | done |
+| 4 | Gramps' compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.342 "FontForge" (done)
 
 FontForge, the font editor (C, its own toolkit on GTK 3 and Cairo, Python), from its official download, the first app tried that draws with Cairo's Quartz backend and reads its events through GTK's Mac backend (Dean: "improve compatibility").

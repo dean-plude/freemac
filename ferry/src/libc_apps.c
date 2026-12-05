@@ -423,7 +423,9 @@ static char **mac_tar_argv(const char *path, char *const argv[])
  * ARGS" (dscacheutil.c, freemac 1.317), and launchctl, named with or without
  * its folder, "ferry --launchctl ARGS" (launchctl.c, freemac 1.325), and
  * osascript, also with or without its folder, "ferry --osascript ARGS"
- * (osascript.c, freemac 1.326). The returned argv is the caller's to
+ * (osascript.c, freemac 1.326), and /usr/bin/defaults "ferry --defaults
+ * ARGS", which runs Ferry's own defaults command (commands/defaults.m,
+ * freemac 1.343). The returned argv is the caller's to
  * free, with the program to run in self; NULL when the tool is this
  * system's own. */
 static char **mac_tool_argv(const char *path, char *const argv[], char *self, size_t size)
@@ -434,11 +436,13 @@ static char **mac_tool_argv(const char *path, char *const argv[], char *self, si
                        : !strcmp(path, "/usr/bin/dscacheutil") ? "--dscacheutil"
                        : !strcmp(path, "/bin/launchctl") || !strcmp(path, "launchctl") ? "--launchctl"
                        : !strcmp(path, "/usr/bin/osascript") || !strcmp(path, "osascript") ? "--osascript"
+                       : !strcmp(path, "/usr/bin/defaults") ? "--defaults"
                                                           : NULL;
     /* ditto only where this system has none; open always, since this
      * system's own open (run-mailcap or openvt), where there is one, knows
-     * none of the Mac's flags */
-    if (!flag || (strcmp(flag, "--open") && access(path, X_OK) == 0))
+     * none of the Mac's flags; and defaults always, since GNUstep's, where
+     * it is installed, keeps other settings than Ferry's */
+    if (!flag || (strcmp(flag, "--open") && strcmp(flag, "--defaults") && access(path, X_OK) == 0))
         return NULL;
     ssize_t n = readlink("/proc/self/exe", self, size - 1);
     if (n <= 0)

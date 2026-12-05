@@ -1,0 +1,12 @@
+locale: [fr_FR|]
+languages: [(|    "fr-FR"|)|]
+locale, forked: [fr_FR|]
+a missing key: status 1, 0 bytes out
+global written: 0, the app sees Centimeters
+the app's own written: 0, it reads 7
+read back: [{|    Recent =     (|        one,|        "two words"|    );|    Shown = 1;|}|]
+its type: [Type is boolean|]
+after a delete: []
+its status: 1
+domains: [foundation_defaults_command, org.example.saved|]
+exit=0

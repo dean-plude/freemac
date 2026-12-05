@@ -866,13 +866,59 @@ static NSMutableDictionary *global_values;
             [global_values removeObjectForKey:key];
     }
 }
-/* The user's languages, which a Mac always keeps there: Gaphor reads the
- * first of AppleLanguages as it starts (freemac 1.330, Ferry 0.148.0). */
+/* The locale this system's environment names, as a Mac's identifier
+ * ("en_US"); a Mac always has one, so C and POSIX give en_US. */
+static NSString *environment_locale(void)
+{
+    const char *vars[] = {"LC_ALL", "LC_MESSAGES", "LANG"};
+    for (int i = 0; i < 3; i++) {
+        const char *v = getenv(vars[i]);
+        if (v && *v && strcmp(v, "C") && strcmp(v, "POSIX") && strncmp(v, "C.", 2)) {
+            NSString *s = [[NSString stringWithUTF8String:v] componentsSeparatedByString:@"."][0];
+            s = [s componentsSeparatedByString:@"@"][0];
+            if ([s length])
+                return s;
+        }
+    }
+    return @"en_US";
+}
+/* The user's languages and locale, which a Mac always keeps there: Gaphor
+ * reads the first of AppleLanguages as it starts (freemac 1.330, Ferry
+ * 0.148.0), and Gramps asks the defaults command for AppleLocale
+ * (freemac 1.343). */
 static id system_value(NSString *key)
 {
     if ([key isEqualToString:@"AppleLanguages"])
         return [NSLocale preferredLanguages];
+    if ([key isEqualToString:@"AppleLocale"])
+        return environment_locale();
     return nil;
+}
+/* What the defaults command wrote to the global domain ("defaults write
+ * -g KEY VALUE"), kept in .GlobalPreferences.plist beside each program's
+ * own settings as a Mac keeps it in its Preferences folder, and read again
+ * when the file changes (freemac 1.343). */
+static NSDictionary *saved_global_domain(void)
+{
+    static NSDictionary *saved;
+    static struct timespec seen;
+    static BOOL looked;
+    NSString *path = [[[FConfigHome() stringByAppendingPathComponent:@"ferry"] stringByAppendingPathComponent:@"preferences"]
+        stringByAppendingPathComponent:@".GlobalPreferences.plist"];
+    struct stat st;
+    BOOL exists = stat([path fileSystemRepresentation], &st) == 0;
+    @synchronized([NSUserDefaults class]) {
+        if (looked && (exists ? (st.st_mtimespec.tv_sec == seen.tv_sec && st.st_mtimespec.tv_nsec == seen.tv_nsec) : !saved))
+            return [[saved retain] autorelease];
+    }
+    NSDictionary *read = exists ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
+    @synchronized([NSUserDefaults class]) {
+        [saved release];
+        saved = [read copy];
+        seen = exists ? st.st_mtimespec : (struct timespec){0, 0};
+        looked = YES;
+        return [[saved retain] autorelease];
+    }
 }
 static id global_value(NSString *key)
 {
@@ -880,12 +926,16 @@ static id global_value(NSString *key)
     @synchronized([NSUserDefaults class]) {
         v = [[[global_values objectForKey:key] retain] autorelease];
     }
-    return v ?: system_value(key);
+    return v ?: [saved_global_domain() objectForKey:key] ?: system_value(key);
 }
 static NSDictionary *global_domain(void)
 {
-    NSMutableDictionary *d = [NSMutableDictionary dictionaryWithObject:system_value(@"AppleLanguages")
-                                                                forKey:@"AppleLanguages"];
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (NSString *key in @[ @"AppleLanguages", @"AppleLocale" ])
+        [d setObject:system_value(key) forKey:key];
+    NSDictionary *saved = saved_global_domain();
+    if (saved)
+        [d addEntriesFromDictionary:saved];
     @synchronized([NSUserDefaults class]) {
         if (global_values)
             [d addEntriesFromDictionary:global_values];
