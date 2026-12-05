@@ -420,7 +420,8 @@ static char **mac_tar_argv(const char *path, char *const argv[])
  * with "ditto -x -k - DEST") gets "ferry --ditto ARGS" (ditto.c,
  * freemac 1.289), and one that starts /usr/bin/open gets "ferry --open
  * ARGS" (open.c, freemac 1.299), and dscacheutil "ferry --dscacheutil
- * ARGS" (dscacheutil.c, freemac 1.317). The returned argv is the caller's to
+ * ARGS" (dscacheutil.c, freemac 1.317), and launchctl, named with or without
+ * its folder, "ferry --launchctl ARGS" (launchctl.c, freemac 1.325). The returned argv is the caller's to
  * free, with the program to run in self; NULL when the tool is this
  * system's own. */
 static char **mac_tool_argv(const char *path, char *const argv[], char *self, size_t size)
@@ -429,6 +430,7 @@ static char **mac_tool_argv(const char *path, char *const argv[], char *self, si
                        : !strcmp(path, "/usr/bin/ditto") ? "--ditto"
                        : !strcmp(path, "/usr/bin/open")  ? "--open"
                        : !strcmp(path, "/usr/bin/dscacheutil") ? "--dscacheutil"
+                       : !strcmp(path, "/bin/launchctl") || !strcmp(path, "launchctl") ? "--launchctl"
                                                           : NULL;
     /* ditto only where this system has none; open always, since this
      * system's own open (run-mailcap or openvt), where there is one, knows

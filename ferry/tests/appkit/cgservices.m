@@ -9,7 +9,11 @@
  * Command-V and arrow keys (Flycut) and typed text (MacPass) as Strata's
  * key presses, text only with the English (US) layout; mouse events never;
  * scrolls posted as Strata's scrolls, and a tap on the mouse wheel handed
- * every turn, as Mos uses it (freemac 1.321); an event posted to the app
+ * every turn, as Mos uses it (freemac 1.321); keys typed in other apps to
+ * a global key monitor and a key tap, as Espanso watches for abbreviations,
+ * none of the app's own, none it typed itself and none with secure input on
+ * (freemac 1.325); an
+ * event posted to the app
  * itself; the events' own
  * fields; and nothing posted once Dials turns it off again. */
 #import <Cocoa/Cocoa.h>
@@ -56,6 +60,39 @@ static CGEventRef wheel_tap(CGEventTapProxy proxy, CGEventType type, CGEventRef 
             CFRelease(smooth);
         }
     return NULL;
+}
+
+/* Espanso's way with the keyboard (freemac 1.325): a global monitor of
+ * key events and a listen-only tap, handed the keys typed in other apps. */
+static volatile int keys_seen;
+static void seen(const char *who, NSEvent *e)
+{
+    BOOL flags = [e type] == NSEventTypeFlagsChanged;
+    printf("  %s: type %lu, code %u, characters %u (%u), shift %d, command %d\n", who, (unsigned long)[e type],
+           [e keyCode], flags || ![[e characters] length] ? 0 : [[e characters] characterAtIndex:0],
+           flags || ![[e charactersIgnoringModifiers] length] ? 0 : [[e charactersIgnoringModifiers] characterAtIndex:0],
+           ([e modifierFlags] & NSEventModifierFlagShift) != 0, ([e modifierFlags] & NSEventModifierFlagCommand) != 0);
+    keys_seen++;
+}
+static CGEventRef key_tap(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *info)
+{
+    UniChar text[8];
+    UniCharCount n = 0;
+    CGEventKeyboardGetUnicodeString(event, 8, &n, text);
+    printf("  the key tap: type %u, code %lld, %lu characters, first %u\n", type,
+           CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode), (unsigned long)n, n ? text[0] : 0);
+    keys_seen++;
+    return event;
+}
+static void type_key(const char *label, NSDictionary *key, int expect)
+{
+    int from = keys_seen;
+    NSDictionary *r = fake_call(@"fake/key", key);
+    printf("%s: sent to %d\n", label, [r[@"sent"] intValue]);
+    for (int i = 0; i < 50 && keys_seen < from + expect; i++)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+    for (int i = 0; i < 4; i++)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
 }
 
 static void turn_wheel(const char *label, NSDictionary *turn)
@@ -272,6 +309,38 @@ int main(void)
         show_log("the wheel tap off");
         turn_wheel("a notch with the tap off", @{@"delta" : @15, @"steps" : @120});
         CFRelease(wheel);
+
+        /* keys typed in other apps */
+        id monitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskKeyDown | NSEventMaskFlagsChanged
+                                                             handler:^(NSEvent *e) { seen("the monitor", e); }];
+        show_log("a global key monitor");
+        type_key("shift down in another app", @{@"key" : @42, @"state" : @"down", @"pid" : @4242}, 1);
+        type_key("a with shift", @{@"key" : @30, @"state" : @"down", @"modifiers" : @1, @"pid" : @4242}, 1);
+        type_key("a let go (not watched)", @{@"key" : @30, @"state" : @"up", @"modifiers" : @1, @"pid" : @4242}, 0);
+        type_key("shift up", @{@"key" : @42, @"state" : @"up", @"modifiers" : @1, @"pid" : @4242}, 1);
+        CFMachPortRef keys = CGEventTapCreate(kCGSessionEventTap, kCGTailAppendEventTap, kCGEventTapOptionListenOnly,
+                                              CGEventMaskBit(kCGEventKeyDown), key_tap, NULL);
+        show_log("a key tap too");
+        type_key("semicolon", @{@"key" : @39, @"state" : @"down", @"pid" : @4242}, 2);
+        type_key("a key in the app's own window", @{@"key" : @30, @"state" : @"down", @"pid" : @(getpid())}, 0);
+        EnableSecureEventInput();
+        show_log("secure input on");
+        type_key("a key with secure input on", @{@"key" : @30, @"state" : @"down", @"pid" : @4242}, 0);
+        DisableSecureEventInput();
+        show_log("secure input off");
+        type_key("return", @{@"key" : @28, @"state" : @"down", @"pid" : @4242}, 2);
+        CGEventRef b = CGEventCreateKeyboardEvent(NULL, kVK_ANSI_B, true);
+        CGEventPost(kCGHIDEventTap, b);
+        CFRelease(b);
+        show_log("the app types b");
+        type_key("its own b, handed back", @{@"key" : @48, @"state" : @"down", @"pid" : @4242}, 0);
+        type_key("its own b let go", @{@"key" : @48, @"state" : @"up", @"pid" : @4242}, 0);
+        type_key("then the user types b", @{@"key" : @48, @"state" : @"down", @"pid" : @4242}, 1);
+        [NSEvent removeMonitor:monitor];
+        show_log("the monitor gone");
+        CGEventTapEnable(keys, false);
+        show_log("the key tap off");
+        CFRelease(keys);
 
         CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
         CGEventSourceSetUserData(source, 77);

@@ -1,0 +1,15 @@
+load -w: exit 0
+the job ran: 1 time(s), with its environment 1
+loaded again: exit 0
+list: exit 0, listed 1
+list org.freemac.test.helper: exit 0, running 1
+starts at login: 1 (runs launchctl 1)
+unload -w: exit 0
+list org.freemac.test.helper: exit 113
+starts at login: 0, turned off 1
+load a turned-off job: exit 0, runs 1
+load -w turns it on: exit 0
+ran again: 2, turned off 0
+stop and remove: exit 0 0
+start a job nobody loaded: exit 3
+exit=0

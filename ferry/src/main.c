@@ -301,6 +301,9 @@ int main(int argc, char **argv, char **envp)
         } else if (!strcmp(argv[i], "--dscacheutil")) {
             /* the Mac's dscacheutil, which this system lacks (dscacheutil.c) */
             return ferry_dscacheutil(argc - i - 1, argv + i + 1);
+        } else if (!strcmp(argv[i], "--launchctl")) {
+            /* the Mac's launchctl, which this system lacks (launchctl.c) */
+            return ferry_launchctl(argc - i - 1, argv + i + 1);
         } else if (!strcmp(argv[i], "--ditto")) {
             /* the Mac's ditto, which this system lacks (ditto.c) */
             return ferry_ditto(argc - i - 1, argv + i + 1);

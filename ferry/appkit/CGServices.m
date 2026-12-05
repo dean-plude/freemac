@@ -45,6 +45,7 @@
 #include <Carbon/Carbon.h>
 #include <HIServices/Accessibility.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -781,8 +782,60 @@ static BOOL is_modifier_key(int key)
 
 static int said_no_strata, said_not_allowed, said_layout, said_mouse, said_taps;
 
+/* The keys this app pressed, as Strata will hand them back to its own key
+ * tap (freemac 1.325): an app watching every key does not see the keys it
+ * typed itself, or a text expander would read its own expansion as typing
+ * (Espanso, whose undo on Backspace then typed on for ever). */
+#define POSTED_MAX 256
+static struct { int key; BOOL down; double at; } posted[POSTED_MAX];
+static int posted_count;
+static pthread_mutex_t posted_lock = PTHREAD_MUTEX_INITIALIZER;
+static NSString *key_registered;
+
+static void note_posted(int key, BOOL down)
+{
+    pthread_mutex_lock(&posted_lock);
+    if (posted_count == POSTED_MAX) {
+        memmove(posted, posted + 1, sizeof posted[0] * (POSTED_MAX - 1));
+        posted_count--;
+    }
+    posted[posted_count].key = key;
+    posted[posted_count].down = down;
+    posted[posted_count].at = [[NSProcessInfo processInfo] systemUptime];
+    posted_count++;
+    pthread_mutex_unlock(&posted_lock);
+}
+
+/* Whether a key Strata handed over is one this app pressed: the oldest
+ * such press is used up, and presses older than a few seconds forgotten. */
+static BOOL was_posted(int key, BOOL down)
+{
+    double now = [[NSProcessInfo processInfo] systemUptime];
+    BOOL found = NO;
+    pthread_mutex_lock(&posted_lock);
+    int keep = 0;
+    for (int i = 0; i < posted_count; i++) {
+        if (now - posted[i].at > 3)
+            continue;
+        if (!found && posted[i].key == key && posted[i].down == down) {
+            found = YES;
+            continue;
+        }
+        posted[keep++] = posted[i];
+    }
+    posted_count = keep;
+    pthread_mutex_unlock(&posted_lock);
+    return found;
+}
+
 static BOOL press(int key, NSString *action)
 {
+    if (key_registered) {
+        if (![action isEqual:@"release"])
+            note_posted(key, YES);
+        if (![action isEqual:@"press"])
+            note_posted(key, NO);
+    }
     id reply = AWayfireCall(@"strata/press-key", @{@"key" : @(key), @"action" : action});
     NSString *error = AWayfireError(reply);
     if (error && [error hasPrefix:@"No such method"])
@@ -901,6 +954,13 @@ static BOOL may_post(void)
  * notch scrolled 40 lines of text a notch at one unit a pixel). A Mac's
  * positive scroll goes up or left, Wayland's down or right. */
 #define PIXELS_PER_UNIT 7.0
+static BOOL key_trace(void)
+{
+    static int on = -1;
+    if (on < 0)
+        on = getenv("FERRY_KEY_TAP_TRACE") && *getenv("FERRY_KEY_TAP_TRACE");
+    return on;
+}
 static BOOL scroll_trace(void)
 {
     static int on = -1;
@@ -1040,6 +1100,7 @@ void AScrollTapsChanged(void)
         dispatch_async(dispatch_get_main_queue(), ^{ AScrollTapsChanged(); });
         return;
     }
+    AKeyTapsChanged();
     BOOL want = NO, listen = YES;
     for (ACGEventTap *t in event_taps)
         if (t->valid && t->enabled && (t->mask & CGEventMaskBit(kCGEventScrollWheel))) {
@@ -1070,6 +1131,89 @@ void AScrollTapsChanged(void)
     scroll_listening = listen;
     if (scroll_trace())
         fprintf(stderr, "ferry: scroll tap registered%s\n", listen ? " (listen only)" : "");
+}
+
+/* ---- event taps and global monitors on the keyboard: every app's keys --------------------- */
+
+/* A tap on key events, or a global monitor of them, in an app the user has
+ * allowed to control the computer (a text expander such as Espanso) is
+ * handed the keys typed in other apps, as on a Mac (strata/key-tap,
+ * key-taps.hpp, freemac 1.325). Strata only lets the app watch: the key goes
+ * on to its window, and keys typed in a password field, with secure input
+ * on, or outside an app's window (the lock screen) never come. Whether the
+ * user allows it is read again every few seconds while the app wants keys,
+ * so an answer given later counts at once. */
+static NSTimer *key_recheck;
+
+static void key_from_strata(unsigned key, BOOL down, unsigned modifiers, pid_t pid)
+{
+    @autoreleasepool {
+        /* the app's own keys reach it as ever, and a Mac's global monitors
+         * don't see them */
+        if (!key_registered || !pid || pid == getpid() || was_posted((int)key, down))
+            return;
+        NSEvent *ns = AKeyEventFromStrata(key, down, modifiers);
+        if (!ns)
+            return;
+        if ([ns type] == NSEventTypeFlagsChanged)
+            ASetCurrentModifiers([ns modifierFlags]);
+        CGEventRef cg = [ns CGEvent];
+        if (key_trace())
+            fprintf(stderr, "ferry: key %u %s from pid %d -> mac %#x \"%s\"\n", key, down ? "down" : "up", (int)pid,
+                    [ns keyCode], [[ns type] == NSEventTypeFlagsChanged ? @"" : [ns characters] UTF8String]);
+        CGEventType type = EV(cg)->type;
+        if (ACGEventTapsWant(type))
+            deliver_taps(cg, (CGEventTapProxy)&global_proxy);
+        AGlobalMonitorsDeliver(ns);
+    }
+}
+
+void AKeyTapsChanged(void)
+{
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ AKeyTapsChanged(); });
+        return;
+    }
+    const CGEventMask keys = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventKeyUp) |
+                             CGEventMaskBit(kCGEventFlagsChanged);
+    BOOL want = AGlobalMonitorsWant(NSEventMaskKeyDown | NSEventMaskKeyUp | NSEventMaskFlagsChanged);
+    for (ACGEventTap *t in event_taps)
+        if (t->valid && t->enabled && (t->mask & keys))
+            want = YES;
+    if (want && !AWayfireAvailable())
+        want = NO;
+    /* look again while the app wants keys: the user may allow it later */
+    if (want && !key_recheck) {
+        key_recheck = [[NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *timer) {
+            AKeyTapsChanged();
+        }] retain];
+    } else if (!want && key_recheck) {
+        [key_recheck invalidate];
+        [key_recheck release];
+        key_recheck = nil;
+    }
+    if (want && !AXIsProcessTrusted())
+        want = NO;
+    if (want == (key_registered != nil))
+        return;
+    if (!want) {
+        AWayfireCall(@"strata/key-tap/unregister", @{@"socket" : key_registered});
+        [key_registered release];
+        key_registered = nil;
+        if (key_trace())
+            fprintf(stderr, "ferry: key tap unregistered\n");
+        return;
+    }
+    AWayfireSetKeyHandler(key_from_strata);
+    NSString *socket = AWayfireEventSocket();
+    if (!socket)
+        return;
+    id reply = AWayfireCall(@"strata/key-tap/register", @{@"socket" : socket});
+    if (AWayfireError(reply))
+        return;
+    key_registered = [socket copy];
+    if (key_trace())
+        fprintf(stderr, "ferry: key tap registered\n");
 }
 
 /* One turn of a wheel, in Wayland's units: a Mac wheel event, given to the
@@ -1142,8 +1286,7 @@ void CGEventTapEnable(CFMachPortRef tap, bool enable)
     ACGEventTap *t = as_tap(tap);
     if (t && t->valid) {
         t->enabled = enable;
-        if (t->mask & CGEventMaskBit(kCGEventScrollWheel))
-            AScrollTapsChanged();
+        AScrollTapsChanged();     /* and the key taps */
     }
 }
 bool CGEventTapIsEnabled(CFMachPortRef tap)

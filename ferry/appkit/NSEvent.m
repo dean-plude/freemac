@@ -333,6 +333,88 @@ NSString *ACharactersForKeyval(unsigned keyval, unsigned state, BOOL ignoringMod
     return one((unichar)u);
 }
 
+/* A key that Strata handed an app's key tap (freemac 1.325): its evdev code,
+ * whether it went down and Wayfire's modifier mask from before it (Shift 1,
+ * Caps Lock 2, Control 4, Alt 8, Logo 64), as the Mac event an app watching
+ * every key gets, with the characters the keyboard's own layout types. */
+static unsigned gdk_state_from_wayfire(unsigned m)
+{
+    unsigned state = m & (GDK_SHIFT_MASK | GDK_LOCK_MASK | GDK_CONTROL_MASK | GDK_MOD1_MASK);
+    if (m & 64)
+        state |= GDK_SUPER_MASK;
+    return state;
+}
+
+/* With no display to ask for the keyboard's layout: English (US)'s. */
+static unsigned us_keyval(unsigned key, unsigned state)
+{
+    static const char plain[] = "\0\0" "1234567890-=\0\0qwertyuiop[]\0\0asdfghjkl;'`\0\\zxcvbnm,./";
+    static const char shifted[] = "\0\0" "!@#$%^&*()_+\0\0QWERTYUIOP{}\0\0ASDFGHJKL:\"~\0|ZXCVBNM<>?";
+    switch (key) {
+    case 1: return 0xff1b;
+    case 14: return 0xff08;
+    case 15: return 0xff09;
+    case 28: return 0xff0d;
+    case 57: return ' ';
+    case 103: return 0xff52;
+    case 105: return 0xff51;
+    case 106: return 0xff53;
+    case 108: return 0xff54;
+    case 111: return 0xffff;
+    }
+    if (key >= sizeof plain - 1 || !plain[key])
+        return 0;
+    BOOL shift = (state & GDK_SHIFT_MASK) != 0;
+    if ((state & GDK_LOCK_MASK) && isalpha((unsigned char)plain[key]))
+        shift = !shift;
+    return (unsigned char)(shift ? shifted[key] : plain[key]);
+}
+
+NSEvent *AKeyEventFromStrata(unsigned key, BOOL down, unsigned wayfireModifiers)
+{
+    if (key > 247)
+        return nil;
+    unsigned state = gdk_state_from_wayfire(wayfireModifiers);
+    unsigned keyval = 0;
+    GdkDisplay *d = ADisplayAvailable() ? gdk_display_get_default() : NULL;
+    GdkKeymap *map = d ? gdk_keymap_get_for_display(d) : NULL;
+    if (map)
+        gdk_keymap_translate_keyboard_state(map, key + 8, (GdkModifierType)state, 0, &keyval, NULL, NULL, NULL);
+    else
+        keyval = us_keyval(key, state);
+    /* a modifier key changes the flags: a Mac reports them as they are after it */
+    static const struct { unsigned key, bit; } mods[] = {
+        {42, GDK_SHIFT_MASK}, {54, GDK_SHIFT_MASK}, {29, GDK_CONTROL_MASK}, {97, GDK_CONTROL_MASK},
+        {56, GDK_MOD1_MASK},  {100, GDK_MOD1_MASK}, {125, GDK_SUPER_MASK},  {126, GDK_SUPER_MASK},
+        {58, GDK_LOCK_MASK},
+    };
+    unsigned bit = 0;
+    for (size_t i = 0; i < sizeof mods / sizeof mods[0]; i++)
+        if (mods[i].key == key)
+            bit = mods[i].bit;
+    NSEventType type = down ? NSEventTypeKeyDown : NSEventTypeKeyUp;
+    NSString *chars = @"", *plain = @"";
+    if (bit) {
+        type = NSEventTypeFlagsChanged;
+        if (bit == GDK_LOCK_MASK)
+            state ^= down ? bit : 0;
+        else
+            state = down ? state | bit : state & ~bit;
+    } else if (keyval) {
+        chars = ACharactersForKeyval(keyval, state, NO);
+        unsigned bare = 0;
+        if (map)
+            gdk_keymap_translate_keyboard_state(map, key + 8, (GdkModifierType)0, 0, &bare, NULL, NULL, NULL);
+        else
+            bare = us_keyval(key, 0);
+        plain = ACharactersForKeyval(bare ? bare : keyval, 0, YES);
+    }
+    return [NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:AModifiersFromGdk(state)
+                           timestamp:[[NSProcessInfo processInfo] systemUptime] windowNumber:0 context:nil
+                          characters:chars charactersIgnoringModifiers:plain isARepeat:NO
+                             keyCode:AMacKeyCode((uint16_t)(key + 8))];
+}
+
 /* ---- NSResponder ------------------------------------------------------------------- */
 
 @implementation NSResponder {
@@ -528,9 +610,10 @@ SEL AKeyBindingCommand(unichar c, NSEventModifierFlags f) { return command_for(c
  * A local monitor's block sees each event of its kinds that the app sends
  * itself (-[NSApplication sendEvent:]) and returns the event to go on with,
  * another one, or nil to drop it. A global monitor's block sees events sent
- * to other apps; on freemac no app sees another's keys, so the only events a
- * global monitor gets are key-downs for the app's own registered hotkeys
- * (Carbon.m), whichever app is in front. */
+ * to other apps: key-downs for the app's own registered hotkeys (Carbon.m),
+ * whichever app is in front, and, for an app the user has allowed to control
+ * the computer, the keys typed in other apps that Strata hands its key tap
+ * (CGServices.m, freemac 1.325). */
 
 @interface AEventMonitor : NSObject {
 @public
@@ -560,6 +643,8 @@ static id add_monitor(NSEventMask mask, id block, BOOL global)
     m->block = [block copy];
     m->global = global;
     [monitors addObject:m];
+    if (global)
+        AKeyTapsChanged();
     return [m autorelease];
 }
 
@@ -574,8 +659,10 @@ static id add_monitor(NSEventMask mask, id block, BOOL global)
 }
 + (void)removeMonitor:(id)monitor
 {
-    if (monitor)
+    if (monitor) {
         [monitors removeObjectIdenticalTo:monitor];
+        AKeyTapsChanged();
+    }
 }
 @end
 
@@ -591,6 +678,14 @@ NSEvent *ALocalMonitorsFilter(NSEvent *event)
             return nil;
     }
     return event;
+}
+
+BOOL AGlobalMonitorsWant(NSEventMask mask)
+{
+    for (AEventMonitor *m in monitors)
+        if (m->global && (m->mask & mask))
+            return YES;
+    return NO;
 }
 
 void AGlobalMonitorsDeliver(NSEvent *event)

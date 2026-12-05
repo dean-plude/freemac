@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.325 "Espanso" (done)
+
+Espanso, the text expander, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Keys typed in any app reach an app the user has allowed to control the computer, through a global event monitor or an event tap on keys, from Strata; never keys typed into a password or PIN field, while an app has secure input on, or with the lock screen, a login prompt or the desktop's panels | Strata, Ferry (AppKit, ApplicationServices) | done |
+| 2 | An app's own posted keys don't come back to it as if typed; Espanso saw its expansion as typing and expanded it again, forever | Ferry (ApplicationServices) | done |
+| 3 | `EnableSecureEventInput` and `DisableSecureEventInput` tell the desktop, so no app watching keys sees what is typed meanwhile | Ferry (Carbon), Strata | done |
+| 4 | `launchctl`, for apps that start a helper at login with a property list in ~/Library/LaunchAgents: load, unload, list, start, stop and their newer forms; a job set to run at load starts at once and again at each login | Ferry | done |
+| 5 | Espanso's row in the compatibility table, tests and screenshots | Docs, tests | done |
+
 ## 1.324 "LosslessCut" (done)
 
 LosslessCut, the lossless video cutter, from its official download (Dean: "improve compatibility").

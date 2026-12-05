@@ -20,7 +20,9 @@ few windows of its own:
   255, tap, press or release); strata/input-source (the layouts, NAME first,
   English (US) unless --layout says otherwise); strata/scroll-tap/register
   and unregister (the same socket checks as hotkeys) and strata/scroll
-  (noted, as scroll-taps.hpp checks it, freemac 1.321)
+  (noted, as scroll-taps.hpp checks it, freemac 1.321); strata/key-tap/register
+  and unregister and strata/secure-input (the same socket checks, as
+  key-taps.hpp has them, freemac 1.325)
 
 and two calls for the test itself:
 
@@ -34,6 +36,10 @@ and two calls for the test itself:
                                                  a mouse wheel turned: the scroll tap's datagram is
                                                  sent ({"sent": true, "passed": false}), or the turn
                                                  goes on to the window ({"passed": true})
+  fake/key {"key": EVDEV, "state": "down", "modifiers": M, "pid": P}
+                                                 a key typed in the window of process P: each key
+                                                 tap's datagram is sent ({"sent": N taps}), none
+                                                 while an app has secure input on
 
 With --scene, the displays and windows are FILE's instead (screen capture
 on Wayland, freemac 1.240): JSON {"outputs": [as list-outputs answers],
@@ -91,6 +97,8 @@ class Fake:
         self.focused = 10
         self.hotkeys = {}
         self.scroll_taps = []
+        self.key_taps = []
+        self.secure = set()
         self.next_id = 1
         self.sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.watchers = []
@@ -155,6 +163,8 @@ class Fake:
             return {"result": "ok", "log": self.log}
         if method == "fake/press":
             return self.press(data)
+        if method == "fake/key":
+            return self.key(data)
         if method == "fake/wheel":
             return self.wheel(data)
         if method == "fake/layout":
@@ -203,6 +213,25 @@ class Fake:
             if method == "strata/scroll-tap/unregister":
                 self.scroll_taps = [t for t in self.scroll_taps if t["socket"] != data.get("socket")]
                 self.note("scroll-tap unregister")
+                return {"result": "ok"}
+            if method == "strata/key-tap/register":
+                path = data.get("socket")
+                if not isinstance(path, str) or not self.allowed_socket(path):
+                    return {"error": "not an app's socket"}
+                if path not in self.key_taps:
+                    self.key_taps.append(path)
+                self.note("key-tap register")
+                return {"result": "ok"}
+            if method == "strata/key-tap/unregister":
+                self.key_taps = [t for t in self.key_taps if t != data.get("socket")]
+                self.note("key-tap unregister")
+                return {"result": "ok"}
+            if method == "strata/secure-input":
+                path = data.get("socket")
+                if not isinstance(path, str) or not self.allowed_socket(path) or not isinstance(data.get("on"), bool):
+                    return {"error": "not an app's socket"}
+                (self.secure.add if data["on"] else self.secure.discard)(path)
+                self.note("secure-input %s" % ("on" if data["on"] else "off"))
                 return {"result": "ok"}
             if method == "strata/scroll":
                 dx, dy = data.get("dx", 0), data.get("dy", 0)
@@ -296,6 +325,21 @@ class Fake:
                 continue
             return {"result": "ok", "sent": True, "passed": t["listen"]}
         return {"result": "ok", "sent": False, "passed": True}
+
+
+    def key(self, data):
+        if self.secure:
+            return {"result": "ok", "sent": 0}
+        msg = json.dumps({"event": "key", "key": data.get("key", 30), "state": data.get("state", "down"),
+                          "modifiers": data.get("modifiers", 0), "pid": data.get("pid", 4242)}).encode()
+        sent = 0
+        for t in list(self.key_taps):
+            try:
+                self.sender.sendto(msg, t)
+                sent += 1
+            except OSError:
+                self.key_taps.remove(t)
+        return {"result": "ok", "sent": sent}
 
 
 def read_exact(conn, n):

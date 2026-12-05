@@ -390,10 +390,30 @@ OSStatus ReceiveNextEvent(ItemCount count, const EventTypeSpec *list, EventTimeo
 }
 EventRef GetCurrentEvent(void) { return NULL; }
 
-/* Secure input (password fields): no other app can read keys here anyway. */
+/* Secure input (password fields): while any app has it on, Strata hands no
+ * app's key tap a key (freemac 1.325), as on a Mac; an app that quits with
+ * it on has it off. */
 static int secure_input;
-OSStatus EnableSecureEventInput(void) { secure_input++; return noErr; }
-OSStatus DisableSecureEventInput(void) { if (secure_input) secure_input--; return noErr; }
+static void tell_strata_secure(BOOL on)
+{
+    if (!AWayfireAvailable())
+        return;
+    NSString *socket = AWayfireEventSocket();
+    if (socket)
+        AWayfireCall(@"strata/secure-input", @{@"socket" : socket, @"on" : @(on)});
+}
+OSStatus EnableSecureEventInput(void)
+{
+    if (secure_input++ == 0)
+        tell_strata_secure(YES);
+    return noErr;
+}
+OSStatus DisableSecureEventInput(void)
+{
+    if (secure_input && --secure_input == 0)
+        tell_strata_secure(NO);
+    return noErr;
+}
 Boolean IsSecureEventInputEnabled(void) { return secure_input > 0; }
 
 OSStatus SetApplicationIsDaemon(Boolean daemon) { (void)daemon; return noErr; }

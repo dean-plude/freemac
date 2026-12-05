@@ -80,6 +80,38 @@ the wheel tap off:
   wayfire: scroll-tap unregister
 a notch with the tap off: sent 0
   then: nothing
+a global key monitor:
+  wayfire: key-tap register
+shift down in another app: sent to 1
+  the monitor: type 12, code 56, characters 0 (0), shift 1, command 0
+a with shift: sent to 1
+  the monitor: type 10, code 0, characters 65 (97), shift 1, command 0
+a let go (not watched): sent to 1
+shift up: sent to 1
+  the monitor: type 12, code 56, characters 0 (0), shift 0, command 0
+a key tap too: nothing
+semicolon: sent to 1
+  the key tap: type 10, code 41, 1 characters, first 59
+  the monitor: type 10, code 41, characters 59 (59), shift 0, command 0
+a key in the app's own window: sent to 1
+secure input on:
+  wayfire: secure-input on
+a key with secure input on: sent to 0
+secure input off:
+  wayfire: secure-input off
+return: sent to 1
+  the key tap: type 10, code 36, 1 characters, first 13
+  the monitor: type 10, code 36, characters 13 (13), shift 0, command 0
+the app types b:
+  wayfire: press-key 48 tap
+its own b, handed back: sent to 1
+its own b let go: sent to 1
+then the user types b: sent to 1
+  the key tap: type 10, code 11, 1 characters, first 98
+  the monitor: type 10, code 11, characters 98 (98), shift 0, command 0
+the monitor gone: nothing
+the key tap off:
+  wayfire: key-tap unregister
 a key: type 10, code 0, flags 0x20000, user data 77, source state 1, same type 1
 a copy: code 1, the first still 0
 as an NSEvent: type 10, "A" ("a"), key code 0, shift 1
