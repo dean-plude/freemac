@@ -3823,7 +3823,7 @@ Ice 0.11.12, the open source menu bar organizer written in Swift, runs from its 
 - **More of SwiftUI, Combine and Core Graphics.** `Animatable` and the newer `Shape` requirements, `Image(size:renderer:)` with a `GraphicsContext`, `ImageResource` and `ColorResource` (with DeveloperToolsSupport, where Xcode keeps an asset catalogue's names), shadow and blend shape styles, `dismissWindow` and `sidebarRowSize`; Combine's connectable publishers and `autoconnect`, `map` with a key path, `encode` and merges of three and four publishers; and the window-server calls Ice makes to list windows, answered from the window list.
 - **Symbols.** The gear pair, the top-third rectangle, the swatch and paint palettes, the paintbrush and the slider symbols, for Ice's sidebar and panes.
 
-Not there yet: Ice's main job, hiding other apps' menu bar items behind its own, needs those items to be windows, as they are on a Mac; freemac's menu bar items aren't, so Ice finds none to move, and its Menu Bar Layout pane asks for screen recording permission, as a Mac does before it is given.
+Ice's main job, hiding other apps' menu bar items behind its own, works since freemac 1.317 (Ferry 0.135.0). On a Mac, Ice stretches a divider wider than the screen, which pushes every item left of it off the menu bar, and keeps its own icon and the divider on the right by their preferred position. Ferry tells freemac's menu bar both, and the menu bar hides every item left of a stretched divider, Linux apps' too; a click on Ice's icon shows them again. Its Menu Bar Layout pane still asks for screen recording permission, as a Mac does before it is given.
 
 ## Keka extracts and compresses archives (freemac 1.285, Ferry 0.108.0)
 

@@ -17,12 +17,12 @@ so the "not tried" notes below are mostly about those two things.
 ## Summary
 
 - **60 apps from their official Intel or universal Mac downloads** have been
-  run, unchanged, as a user would get them. **58 of them do their main
+  run, unchanged, as a user would get them. **59 of them do their main
   job**: they open, and the things listed for them below were done in them
   (open a file, edit, save, play, record, render and so on). Five of those
-  58 were only a limited test (Firefox, PDFsam, Pearcleaner, Loop and
-  MonitorControl; see their rows). Two only get part of the way
-  (Ice and Blender; see their rows).
+  59 were only a limited test (Firefox, PDFsam, Pearcleaner, Loop and
+  MonitorControl; see their rows). One only gets part of the way
+  (Blender; see its row).
 - **Swift apps and the download.** Swift's runtime was missing from the
   downloadable freemac image, and from Ferry's package, from 1.261 until
   1.316. In that time the apps below with Swift in them worked only in
@@ -65,7 +65,7 @@ in the download" below).
 | IINA 1.3.5 | Swift, mpv, FFmpeg | 1.262 (0.85) | Works | Opens a video and plays it, picture and sound, in its player window | Some buttons were blank (asset catalogue, read since 1.271); gesture recognizers don't fire; picture in picture has no play or pause buttons |
 | Audacity 3.7.5 | wxWidgets, PortAudio | 1.263 (0.86) | Works | Opens a WAV and draws its waveform, plays it with the clock and playhead moving, records | A selected row in its lists isn't highlighted; its crash reporter has nowhere to send |
 | OBS Studio 33.0.3 (Intel) | Qt 6, OpenGL | 1.263 (0.86) | Works | Opens past its first-run windows; records the screen (X11 and Wayland's portal) with sound, the microphone, and the test camera; H.264 with Core Audio's AAC | Its default "Desktop Audio" source is untried on a real sound server; a new Text source asks for Helvetica and draws nothing until a font is picked; about a quarter of frames are late under software OpenGL; no real webcam tried. See `docs/ferry-notes/obs.md` |
-| Blender 4.5 (`bpy` module from PyPI) | Python, Metal | PRs #332, #334 (after 1.263) | Partly | Blender's official Intel Mac **module**, on a Mac build of Python, builds a scene and renders it with Cycles, Workbench and EEVEE (shadows included), on Ferry's software Metal | Only the module was tried, not the Blender app with its window and editors |
+| Blender 4.5 (`bpy` module from PyPI) | Python, Metal | PRs #332, #334 (after 1.263) | Partly | Blender's official Intel Mac **module**, on a Mac build of Python, builds a scene and renders it with Cycles, Workbench and EEVEE (shadows included), on Ferry's software Metal | Only the module was tried, not the Blender app with its window and editors: the app comes only from blender.org and its mirrors, which the test machine can't reach |
 | Godot 4.5.1 | C++, Vulkan on MoltenVK | PRs #335–#340 (after 1.263) | Works | Runs GDScript projects and draws 3D (lit floor, shadows, sky, text); the Project Manager and the editor open, with the running game in the editor's Game tab | No input devices behind its HID calls (game controllers) |
 | HandBrake 1.9.2 | Objective-C, XPC helper | 1.264 (0.87) | Works | Opens a video, shows its tracks, summary and preview, encodes it to H.264 with AAC sound that plays back | Its updater (libcompression, available since 1.271, not re-run), the queue's Delete button pictures, and video playback in its preview (AVFoundation's player) |
 | Obsidian 1.8.10 | Electron | 1.266 (0.89) | Works | Start page, Quick start makes a vault, the Welcome note and the graph view, typing edits and saves a note | Drawn in software: Ferry's OpenGL can't yet fill the surfaces Chromium composites into on the graphics card |
@@ -102,7 +102,7 @@ in the download" below).
 | CodeEdit 0.3.6 | Swift, SwiftUI | 1.280 (0.103) | Works | Welcome window, Create New File through the save panel, typing with Swift's syntax colours, indentation, minimap and line numbers, Ctrl+S | The editor window has no title bar; the project navigator and opening a folder are untried; extra spaces after auto-indentation then a closing brace can crash it (CodeEdit's own text view) |
 | Maccy 2.8.0 | Swift, SwiftUI, SwiftData | 1.282 (0.105) | Works | Keeps a clipboard history between runs, search filters it, Return copies the chosen item back; Preferences with all five panes (1.283); opened from 1.316's Ferry package | A ControlGroup's buttons are drawn apart rather than joined; Sparkle says it can't check for updates, on purpose (see below) |
 | Keka 1.6.8 | Objective-C, Swift | 1.285 (0.108) | Works | Extracts zip, 7z and tar.gz beside the archive, compresses a folder to zip; main window and Preferences | Its Finder extension (Compress and Extract in the file manager's menu) isn't loaded |
-| Ice 0.11.12 | Swift, SwiftUI | 1.286 (0.109) | Partly | Its menu bar icon and menu; its Settings window with every pane, switches and pop-ups that change and keep its settings; rests at about 1% of a core when idle since 1.293 (a whole core before) | **Its main job doesn't work**: hiding other apps' menu bar items needs those items to be windows, as on a Mac, and freemac's aren't, so Ice finds none to move |
+| Ice 0.11.12 | Swift, SwiftUI | 1.286 (0.109); hiding items 1.317 (0.135) | Works | Its menu bar icon and menu; its Settings window with every pane, switches and pop-ups that change and keep its settings; hides other apps' menu bar items behind its divider and a click on its icon shows them again (since 1.317, Linux apps' items too); rests at about 1% of a core when idle since 1.293 (a whole core before) | Its Menu Bar Layout pane asks for screen recording permission, as a Mac does before it is given |
 | CotEditor 7.2.0 | Swift 6.2, SwiftUI, for macOS 26 | 1.288 (0.111) | Works | Its document window with toolbar, editor and status bar; typing keeps each line's indentation; the status bar counts follow; Command-S saves through the save panel | The navigation bar above the text is empty |
 | PDFsam Basic 5.3.2 | Java, JavaFX (OpenGL) | 1.288 (0.111) | Works, limited test | Opens on its home page of tools; the Split tool's page opens | Splitting or merging a PDF wasn't reported; needs an OpenGL driver (blank window without one) |
 | JabRef 5.15 | Java, JavaFX with a web view (OpenGL) | 1.288 (0.111) | Works | New library, adds an article, the preview drawn by its web view, Command-S saves the `.bib` | Needs an OpenGL driver (blank window without one) |
