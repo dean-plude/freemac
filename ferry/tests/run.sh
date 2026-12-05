@@ -320,6 +320,10 @@ run_one() {
             status=$?
             kill "$svc" 2> /dev/null; wait "$svc" 2> /dev/null
             (exit $status) ;;
+        libsystem_sdl)
+            rm -rf "$build/home_libsystem_sdl"; mkdir -p "$build/home_libsystem_sdl"
+            HOME="$build/home_libsystem_sdl" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
+                "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         *) "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
     esac
     echo "exit=$?" >> "$build/$name.got"
@@ -360,6 +364,9 @@ run_one toolkit_env "$here/toolkit_env.c" "$here/toolkit_env.out"
 # 0.45.0): the SDK's availability, target and BSD headers, zlib's and
 # Mach-O's, and malloc zones, basename, extended attributes and scandir.
 run_one libsystem_more "$here/libsystem_more.c" "$here/libsystem_more.out" -lz
+# What DOSBox Staging, an SDL 2 app, needed (freemac 1.341): complex
+# multiplication and division helpers, and ~/Library/Preferences.
+run_one libsystem_sdl "$here/libsystem_sdl.c" "$here/libsystem_sdl.out"
 # malloc zones as PartitionAlloc reorders them and vm_region_64, for
 # Electron apps (freemac 1.265)
 run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electron.out"

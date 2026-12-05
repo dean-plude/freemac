@@ -89,6 +89,15 @@ extern unsigned __int128 __umodti3(unsigned __int128, unsigned __int128);
 extern _Float16 __truncsfhf2(float);
 extern _Float16 __truncdfhf2(double);
 extern float __extendhfsf2(_Float16);
+/* Complex multiplication and division, which C and C++ compile to these
+ * helpers (DOSBox Staging's audio filters, freemac 1.341): the same
+ * arguments and results in the same registers on both systems. */
+extern double _Complex __muldc3(double, double, double, double);
+extern double _Complex __divdc3(double, double, double, double);
+extern float _Complex __mulsc3(float, float, float, float);
+extern float _Complex __divsc3(float, float, float, float);
+extern long double _Complex __mulxc3(long double, long double, long double, long double);
+extern long double _Complex __divxc3(long double, long double, long double, long double);
 
 /* Half-precision conversions as a Mac program calls them. On the Mac
  * (x86_64), the compiler passes a half to these helpers and takes one back
@@ -194,6 +203,12 @@ const struct ferry_symbol ferry_swift_symbols[] = {
     {"__modti3", __modti3},
     {"__udivti3", __udivti3},
     {"__umodti3", __umodti3},
+    {"__muldc3", __muldc3},
+    {"__divdc3", __divdc3},
+    {"__mulsc3", __mulsc3},
+    {"__divsc3", __divsc3},
+    {"__mulxc3", __mulxc3},
+    {"__divxc3", __divxc3},
     {"__truncsfhf2", mac_truncsfhf2},
     {"__truncdfhf2", mac_truncdfhf2},
     {"__extendhfsf2", mac_extendhfsf2},

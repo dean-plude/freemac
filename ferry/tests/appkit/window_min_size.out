@@ -5,4 +5,5 @@ set to 500x30: 500x202 at 120,-32
 set to 600x400: 600x400 at 120,140
 set to 0x0: 344x202 at 0,-202
 pop-up with a 200x3000 minimum, set to 200x400: 200x400 at 300,100
+one shot: 1; pointer confined to 30x40 at 10,20
 exit=0

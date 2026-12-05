@@ -72,6 +72,7 @@ static NSUInteger front_serial;
     NSView *_initialFirst;            /* not retained */
     NSSize _minSize, _maxSize;
     NSRect _unzoomedFrame;            /* where zoom: puts it back */
+    NSRect _mouseConfinement;         /* kept, not enforced */
     NSWindowLevel _level;
     NSUInteger _frontSerial;          /* when it last came to the front */
     CGFloat _alpha;
@@ -116,7 +117,7 @@ static NSUInteger front_serial;
      * behaviours that are kept and partly acted on (freemac 1.219) */
     NSMutableArray *_children;
     NSWindow *_parent;
-    BOOL _hiddenWithParent, _ignoresMouse, _hidesOnDeactivate, _hiddenByDeactivate, _excludedFromMenu;
+    BOOL _hiddenWithParent, _ignoresMouse, _hidesOnDeactivate, _hiddenByDeactivate, _excludedFromMenu, _oneShot;
     NSWindowCollectionBehavior _collection;
     NSWindowAnimationBehavior _animation;
     NSInteger _flushDisabled;
@@ -1798,6 +1799,15 @@ static void raise_gtk(NSWindow *w)
         [self orderFront:nil];
     }
 }
+/* A one-shot window frees its backing store when hidden on a Mac; here
+ * there is nothing to free, and the flag is kept (SDL sets it, freemac 1.341) */
+- (BOOL)isOneShot { return _oneShot; }
+/* The rectangle a Mac keeps the pointer in while the window is key (SDL's
+ * mouse rect and grab, from macOS 10.13). Kept and given back; the pointer
+ * isn't held in it here (freemac 1.341, DOSBox Staging). */
+- (NSRect)mouseConfinementRect { return _mouseConfinement; }
+- (void)setMouseConfinementRect:(NSRect)rect { _mouseConfinement = rect; }
+- (void)setOneShot:(BOOL)flag { _oneShot = flag; }
 - (BOOL)isExcludedFromWindowsMenu { return _excludedFromMenu; }
 - (void)setExcludedFromWindowsMenu:(BOOL)flag { _excludedFromMenu = flag; }
 - (NSWindowCollectionBehavior)collectionBehavior { return _collection; }

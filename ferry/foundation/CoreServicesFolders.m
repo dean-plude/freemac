@@ -35,7 +35,7 @@ static NSString *standard(NSSearchPathDirectory which)
 static NSString *folder_for(OSType type)
 {
     switch (type) {
-    case 'pref': return [standard(NSLibraryDirectory) stringByAppendingPathComponent:@"Preferences"];
+    case 'pref': return [[FConfigHome() stringByAppendingPathComponent:@"ferry"] stringByAppendingPathComponent:@"preferences"];
     case 'asup': return standard(NSApplicationSupportDirectory);
     case 'cach': return standard(NSCachesDirectory);
     case 'temp':
