@@ -44,7 +44,9 @@ SRC += src/camera.c
 SRC += src/codec.c
 # FERRY_PROFILE, where a program spends its time (freemac 1.293)
 SRC += src/profile.c
-OBJ = $(SRC:.c=.o) src/objc/msgsend.o src/objc/unwind.o
+# errno for Go 1.26 programs, which read it without asking (freemac 1.323, Ollama)
+SRC += src/goerrno.c
+OBJ = $(SRC:.c=.o) src/objc/msgsend.o src/objc/unwind.o src/goerrno_call.o
 TBD = sdk/lib/libSystem.tbd sdk/lib/libobjc.tbd sdk/lib/libiconv.tbd sdk/lib/libcompression.tbd
 # -lm, -ldl, -lpthread and -lc link libSystem, as with a Mac's SDK (freemac 1.249)
 TBD_ALIASES = sdk/lib/libm.tbd sdk/lib/libdl.tbd sdk/lib/libpthread.tbd sdk/lib/libc.tbd
@@ -235,6 +237,9 @@ src/jsc_names.h: javascriptcore/JSCNames.h
 	grep -oE '[XW]\(JS[A-Za-z0-9]+\)' $^ | sed 's/[XW](\(.*\))/    "\1",/' > $@
 
 src/objc/%.o: src/objc/%.S
+	$(CC) -c -o $@ $<
+
+src/goerrno_call.o: src/goerrno.S
 	$(CC) -c -o $@ $<
 
 sdk/lib/libSystem.tbd: ferry sdk/gen-tbd.sh

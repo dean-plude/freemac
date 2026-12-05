@@ -99,6 +99,20 @@ void vDSP_vsadd(const float *A, vDSP_Stride IA, const float *B, float *C, vDSP_S
 void vDSP_vsma(const float *A, vDSP_Stride IA, const float *B, const float *C, vDSP_Stride IC, float *D,
                vDSP_Stride ID, vDSP_Length N);
 void vDSP_vclip(const float *A, vDSP_Stride IA, const float *B, const float *C, float *D, vDSP_Stride ID, vDSP_Length N);
+/* freemac 1.323 (Ollama's llama.cpp): */
+void vDSP_vdiv(const float *B, vDSP_Stride IB, const float *A, vDSP_Stride IA, float *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vsmsa(const float *A, vDSP_Stride IA, const float *B, const float *C, float *D, vDSP_Stride ID, vDSP_Length N);
+void vDSP_maxv(const float *A, vDSP_Stride IA, float *C, vDSP_Length N);
+void vDSP_sve(const float *A, vDSP_Stride IA, float *C, vDSP_Length N);
+void vDSP_measqv(const float *A, vDSP_Stride IA, float *C, vDSP_Length N);
+
+/* BLAS's single-precision matrix product (freemac 1.323). The plain name
+ * takes int sizes; the NEWLAPACK$ILP64 one, as programs built for the new
+ * LAPACK with 64-bit integers call it, takes long ones. */
+enum CBLAS_ORDER { CblasRowMajor = 101, CblasColMajor = 102 };
+enum CBLAS_TRANSPOSE { CblasNoTrans = 111, CblasTrans = 112, CblasConjTrans = 113 };
+void cblas_sgemm(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE TransA, enum CBLAS_TRANSPOSE TransB, int M, int N, int K,
+                 float alpha, const float *A, int lda, const float *B, int ldb, float beta, float *C, int ldc);
 void vDSP_maxmgv(const float *A, vDSP_Stride IA, float *C, vDSP_Length N);
 void vDSP_svesq(const float *A, vDSP_Stride IA, float *C, vDSP_Length N);
 void vDSP_conv(const float *A, vDSP_Stride IA, const float *F, vDSP_Stride IF, float *C, vDSP_Stride IC,

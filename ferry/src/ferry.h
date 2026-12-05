@@ -173,6 +173,9 @@ const char *ferry_font_path(const char *path, char *buf, size_t size);
 int ferry_errno_to_mac(int linux_errno);
 int ferry_errno_to_linux(int mac_errno);
 void ferry_sync_errno(void);
+/* a Go program's system call, bound so that errno is current after it (goerrno.c) */
+void *ferry_go_errno_stub(const char *name, void *fn);
+void ferry_thread_tsd_signal(void);
 void ferry_set_mac_errno(int mac_errno); /* a Mac number with no Linux twin (ENOATTR) */
 
 /* posix.c */

@@ -1,0 +1,8 @@
+cblas_sgemm: 240 products, all three names, both orders, all transposes, match: yes
+y times x transposed: 1 5 / 6 14 / 10 26
+vDSP_vdiv a/b: 0.5 -0.5 3 4 0.5
+vDSP_vsmsa a*3+1: 4 -5 10 25 7
+vDSP_maxv: 8
+vDSP_sve of every other: 6
+vDSP_measqv: 16.4
+exit=0

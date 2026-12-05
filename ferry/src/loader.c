@@ -81,6 +81,7 @@ struct image {
     int has_objc;
     int initialized;
     int is_bundle;
+    int is_go;                          /* a Go program: has __go_buildinfo (goerrno.c) */
     int complete;                       /* loaded, fixed up and protected */
     int linking;                        /* its fixups are being applied */
     char *real;                         /* real path, to load each file once */
@@ -247,6 +248,9 @@ static void parse_commands(struct image *im)
             const struct macho_section *sec = (const void *)(s + 1);
             if ((const uint8_t *)(sec + s->nsects) > (const uint8_t *)lc + lc->cmdsize)
                 die("%s: damaged section list in %s", im->path, seg->name);
+            for (uint32_t k = 0; k < s->nsects; k++)
+                if (!strncmp(sec[k].sectname, "__go_buildinfo", 16))
+                    im->is_go = 1;
             for (uint32_t k = 0; k < s->nsects && im->nsect < MAX_SECTIONS; k++) {
                 struct section *d = &im->sect[im->nsect++];
                 memcpy(d->segname, sec[k].segname, 16);
@@ -437,7 +441,7 @@ static void *trie_lookup(struct image *im, const char *raw, int depth);
  * itself, -1 the main program, -2 "search everywhere". If the named library
  * doesn't have it (Ferry's libraries are organised differently from
  * Apple's), every loaded library is searched, then Ferry's own tables. */
-static void *lookup_symbol(struct image *im, const char *raw, int ordinal)
+static void *lookup_symbol_plain(struct image *im, const char *raw, int ordinal)
 {
     void *addr = NULL;
     /* Swift's availability checks are Ferry's, even bound into libswiftCore
@@ -468,6 +472,16 @@ static void *lookup_symbol(struct image *im, const char *raw, int ordinal)
     for (int i = 0; i < nimages && !addr; i++)
         if (images[i] != im || ordinal != 0)
             addr = trie_lookup(images[i], raw, 0);
+    return addr;
+}
+
+/* A Go program's system calls are bound to stubs that leave errno current
+ * after each, as Go 1.26 reads it (goerrno.c). */
+static void *lookup_symbol(struct image *im, const char *raw, int ordinal)
+{
+    void *addr = lookup_symbol_plain(im, raw, ordinal);
+    if (im->is_go && addr && raw[0] == '_' && !ferry_image_containing(addr))
+        addr = ferry_go_errno_stub(raw + 1, addr);
     return addr;
 }
 

@@ -353,3 +353,229 @@ vImage_Error vImageLookupTable_Planar8toPlanarF(const vImage_Buffer *src, const 
     }
     return kvImageNoError;
 }
+
+/* ---- freemac 1.323: what Ollama's llama.cpp calls ---------------------------------------- */
+
+/* C = A / B; vDSP names the divisor first */
+void vDSP_vdiv(const float *B, vDSP_Stride IB, const float *A, vDSP_Stride IA, float *C, vDSP_Stride IC, vDSP_Length N)
+{
+    for (vDSP_Length n = 0; n < N; n++)
+        C[n * IC] = A[n * IA] / B[n * IB];
+}
+
+/* D = A * b + c */
+void vDSP_vsmsa(const float *A, vDSP_Stride IA, const float *B, const float *C, float *D, vDSP_Stride ID, vDSP_Length N)
+{
+    float b = *B, c = *C;
+    for (vDSP_Length n = 0; n < N; n++)
+        D[n * ID] = A[n * IA] * b + c;
+}
+
+void vDSP_maxv(const float *A, vDSP_Stride IA, float *C, vDSP_Length N)
+{
+    float m = -INFINITY;
+    for (vDSP_Length n = 0; n < N; n++)
+        if (A[n * IA] > m)
+            m = A[n * IA];
+    *C = m;
+}
+
+void vDSP_sve(const float *A, vDSP_Stride IA, float *C, vDSP_Length N)
+{
+    double s = 0;
+    for (vDSP_Length n = 0; n < N; n++)
+        s += A[n * IA];
+    *C = (float)s;
+}
+
+/* the mean of the squares */
+void vDSP_measqv(const float *A, vDSP_Stride IA, float *C, vDSP_Length N)
+{
+    double s = 0;
+    for (vDSP_Length n = 0; n < N; n++)
+        s += (double)A[n * IA] * A[n * IA];
+    *C = N ? (float)(s / N) : 0.0f;
+}
+
+/* cblas_sgemm: C = alpha * op(A) * op(B) + beta * C, written from the BLAS
+ * reference's definition. Row-major is column-major transposed, so both are
+ * done as column-major. The two loops that do the work, a scaled sum of
+ * columns and four dot products at once, have a version for processors
+ * with AVX2 and FMA, picked once. */
+typedef float sgemm_v4 __attribute__((vector_size(16), aligned(4)));
+typedef float sgemm_v8 __attribute__((vector_size(32), aligned(4)));
+
+static void axpy_sse(long n, float s, const float *x, float *y)
+{
+    long i = 0;
+    sgemm_v4 vs = {s, s, s, s};
+    for (; i + 4 <= n; i += 4)
+        *(sgemm_v4 *)(y + i) += vs * *(const sgemm_v4 *)(x + i);
+    for (; i < n; i++)
+        y[i] += s * x[i];
+}
+
+__attribute__((target("avx2,fma"))) static void axpy_avx2(long n, float s, const float *x, float *y)
+{
+    long i = 0;
+    sgemm_v8 vs = {s, s, s, s, s, s, s, s};
+    for (; i + 8 <= n; i += 8)
+        *(sgemm_v8 *)(y + i) += vs * *(const sgemm_v8 *)(x + i);
+    for (; i < n; i++)
+        y[i] += s * x[i];
+}
+
+/* out[r] = the dot product of a[r] with b, for four columns a[0..3] */
+static void dot4_sse(long n, const float *const a[4], const float *b, float out[4])
+{
+    sgemm_v4 s0 = {0}, s1 = {0}, s2 = {0}, s3 = {0};
+    long i = 0;
+    for (; i + 4 <= n; i += 4) {
+        sgemm_v4 v = *(const sgemm_v4 *)(b + i);
+        s0 += v * *(const sgemm_v4 *)(a[0] + i);
+        s1 += v * *(const sgemm_v4 *)(a[1] + i);
+        s2 += v * *(const sgemm_v4 *)(a[2] + i);
+        s3 += v * *(const sgemm_v4 *)(a[3] + i);
+    }
+    float r[4] = {s0[0] + s0[1] + s0[2] + s0[3], s1[0] + s1[1] + s1[2] + s1[3], s2[0] + s2[1] + s2[2] + s2[3],
+                  s3[0] + s3[1] + s3[2] + s3[3]};
+    for (; i < n; i++)
+        for (int k = 0; k < 4; k++)
+            r[k] += a[k][i] * b[i];
+    memcpy(out, r, sizeof r);
+}
+
+__attribute__((target("avx2,fma"))) static void dot4_avx2(long n, const float *const a[4], const float *b, float out[4])
+{
+    sgemm_v8 s0 = {0}, s1 = {0}, s2 = {0}, s3 = {0};
+    long i = 0;
+    for (; i + 8 <= n; i += 8) {
+        sgemm_v8 v = *(const sgemm_v8 *)(b + i);
+        s0 += v * *(const sgemm_v8 *)(a[0] + i);
+        s1 += v * *(const sgemm_v8 *)(a[1] + i);
+        s2 += v * *(const sgemm_v8 *)(a[2] + i);
+        s3 += v * *(const sgemm_v8 *)(a[3] + i);
+    }
+    float r[4] = {0, 0, 0, 0};
+    for (int k = 0; k < 8; k++) {
+        r[0] += s0[k];
+        r[1] += s1[k];
+        r[2] += s2[k];
+        r[3] += s3[k];
+    }
+    for (; i < n; i++)
+        for (int k = 0; k < 4; k++)
+            r[k] += a[k][i] * b[i];
+    memcpy(out, r, sizeof r);
+}
+
+static int sgemm_avx2(void)
+{
+    static int known = -1;
+    if (known < 0) {
+        unsigned a, b, c, d;
+        __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
+        int fma = (c >> 12) & 1, osxsave = (c >> 27) & 1, avx = (c >> 28) & 1;
+        int ymm = 0;
+        if (osxsave) {
+            unsigned lo, hi;
+            __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
+            ymm = (lo & 6) == 6;
+        }
+        __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(7), "c"(0));
+        known = fma && avx && ymm && ((b >> 5) & 1);
+        if (getenv("FERRY_ACCELERATE_NO_AVX2")) /* to try the other loops on a PC that has AVX2 */
+            known = 0;
+    }
+    return known;
+}
+
+static void sgemm_col(int ta, int tb, long M, long N, long K, float alpha, const float *A, long lda, const float *B,
+                      long ldb, float beta, float *C, long ldc)
+{
+    if (M <= 0 || N <= 0)
+        return;
+    for (long j = 0; j < N; j++) {
+        float *c = C + j * ldc;
+        if (beta == 0.0f)
+            memset(c, 0, M * sizeof(float));
+        else if (beta != 1.0f)
+            for (long i = 0; i < M; i++)
+                c[i] *= beta;
+    }
+    if (K <= 0 || alpha == 0.0f)
+        return;
+    int fast = sgemm_avx2();
+    if (!ta) {
+        /* column j of C gains alpha * op(B)[p][j] times column p of A */
+        for (long j = 0; j < N; j++)
+            for (long p = 0; p < K; p++) {
+                float s = alpha * (tb ? B[j + p * ldb] : B[p + j * ldb]);
+                if (s != 0.0f)
+                    (fast ? axpy_avx2 : axpy_sse)(M, s, A + p * lda, C + j * ldc);
+            }
+        return;
+    }
+    /* op(A) is A transposed: each C[i][j] is a dot product of column i of A
+     * with column j of op(B), copied together when B is transposed */
+    float *packed = tb ? malloc(K * sizeof(float)) : NULL;
+    if (tb && !packed)
+        return;
+    for (long j = 0; j < N; j++) {
+        const float *b = B + j * ldb;
+        if (tb) {
+            for (long p = 0; p < K; p++)
+                packed[p] = B[j + p * ldb];
+            b = packed;
+        }
+        float *c = C + j * ldc;
+        long i = 0;
+        for (; i + 4 <= M; i += 4) {
+            const float *a[4] = {A + i * lda, A + (i + 1) * lda, A + (i + 2) * lda, A + (i + 3) * lda};
+            float d[4];
+            (fast ? dot4_avx2 : dot4_sse)(K, a, b, d);
+            for (int k = 0; k < 4; k++)
+                c[i + k] += alpha * d[k];
+        }
+        for (; i < M; i++) {
+            const float *a[4] = {A + i * lda, A + i * lda, A + i * lda, A + i * lda};
+            float d[4];
+            dot4_sse(K, a, b, d);
+            c[i] += alpha * d[0];
+        }
+    }
+    free(packed);
+}
+
+static void sgemm(int order, int transA, int transB, long M, long N, long K, float alpha, const float *A, long lda,
+                  const float *B, long ldb, float beta, float *C, long ldc)
+{
+    int ta = transA != CblasNoTrans, tb = transB != CblasNoTrans;
+    if (order == CblasRowMajor) /* C' = op(B)' op(A)' */
+        sgemm_col(tb, ta, N, M, K, alpha, B, ldb, A, lda, beta, C, ldc);
+    else
+        sgemm_col(ta, tb, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
+}
+
+void cblas_sgemm(enum CBLAS_ORDER Order, enum CBLAS_TRANSPOSE TransA, enum CBLAS_TRANSPOSE TransB, int M, int N, int K,
+                 float alpha, const float *A, int lda, const float *B, int ldb, float beta, float *C, int ldc)
+{
+    sgemm(Order, TransA, TransB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
+}
+
+/* the new LAPACK's names (macOS 13.3), with int and with long sizes */
+void sgemm_newlapack(int Order, int TransA, int TransB, int M, int N, int K, float alpha, const float *A, int lda,
+                     const float *B, int ldb, float beta, float *C, int ldc) __asm__("_cblas_sgemm$NEWLAPACK");
+void sgemm_newlapack(int Order, int TransA, int TransB, int M, int N, int K, float alpha, const float *A, int lda,
+                     const float *B, int ldb, float beta, float *C, int ldc)
+{
+    sgemm(Order, TransA, TransB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
+}
+
+void sgemm_ilp64(int Order, int TransA, int TransB, long M, long N, long K, float alpha, const float *A, long lda,
+                 const float *B, long ldb, float beta, float *C, long ldc) __asm__("_cblas_sgemm$NEWLAPACK$ILP64");
+void sgemm_ilp64(int Order, int TransA, int TransB, long M, long N, long K, float alpha, const float *A, long lda,
+                 const float *B, long ldb, float beta, float *C, long ldc)
+{
+    sgemm(Order, TransA, TransB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
+}

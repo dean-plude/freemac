@@ -3503,6 +3503,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Ollama (freemac 1.323, Ferry 0.141.0)
+
+Ollama 0.40, for running AI models on your own computer, from its official Mac download. Its app opens its welcome window, drawn with WebKit, and once you choose to use it locally it starts its server; its copy button puts `ollama` on the clipboard. Its `ollama` command makes a model from a GGUF file, lists it and runs it, and the model answers a prompt. What it needed:
+
+- **errno, the way Go 1.26 reads it.** A program Go 1.26 built for a Mac asks for errno's address once, as each thread starts, and reads it after every call into the system's library. Ferry kept a Mac program's errno up to date only when the program asked for it, so Go saw an old value: a socket that would block read as an error, and Ollama's server stopped as it started. Ferry knows a Go program by the build information Go puts in it, and for such a program each call into the system's library goes through a short stub that brings errno up to date before Go reads it.
+- **BLAS's matrix product.** llama.cpp, which runs the models, multiplies its matrices with Accelerate's `cblas_sgemm`, under the name macOS 13.3's new LAPACK gives it, with 64-bit sizes. Ferry's Accelerate now has it under all three names, written from BLAS's definition, with faster loops on processors with AVX2 and FMA and plain ones on older PCs.
+- **More of vDSP.** Division, a scale and a shift, the largest value, the sum and the mean square, which llama.cpp's processor code calls.
+- **Signals on a library's threads.** A thread that a Linux library such as GTK starts is given the Mac thread block of the thread that started it. When a helper process ended, its signal came to such a thread, Go took it for the main thread and stopped. A thread like that now gets a block of its own as a signal comes to it.
+
+Not done yet: the test machine can't reach Ollama's model library or Hugging Face, so it was tried with a tiny model made on the test machine, whose answers are nonsense by design; the matrix product was checked against plain loops in Ferry's tests. Models run on the processor, not a graphics card, and the app's menu bar item and its chat with a model weren't tried. A model needs memory to match its size, so on a 4 GB PC only small ones fit.
+
 ## VSCodium (freemac 1.322, Ferry 0.140.0)
 
 VSCodium 1.143, the open-source build of VS Code on Electron 43, from its official Intel Mac download, opens a folder, edits and saves files, runs a shell in its integrated terminal, and its JSON language server marks mistakes as you type. What it needed:

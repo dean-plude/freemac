@@ -1,0 +1,6 @@
+open of a missing file: -1, errno ENOENT: yes
+read of no file: -1, errno EBADF: yes
+read of an empty pipe: -1, errno EAGAIN: yes
+a call that works leaves errno as it was: 1, 0
+on a thread, open of a missing file: -1, errno ENOENT: yes
+exit=0
