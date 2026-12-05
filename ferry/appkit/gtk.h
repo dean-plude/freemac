@@ -445,6 +445,9 @@ GVariant *g_variant_new_byte(unsigned char value);
 uint32_t g_variant_get_uint32(GVariant *value);
 /* Cursors (NSCursor.m): a named or drawn cursor set on a window. */
 typedef struct _GdkWindow GdkWindow;
+void *gdk_seat_get_pointer(void *seat);
+GdkWindow *gdk_device_get_window_at_position(void *device, int *x, int *y);
+GdkWindow *gdk_window_get_toplevel(GdkWindow *window);
 typedef struct _GdkCursor GdkCursor;
 GdkWindow *gtk_widget_get_window(GtkWidget *widget);
 GdkCursor *gdk_cursor_new_from_name(GdkDisplay *display, const char *name);

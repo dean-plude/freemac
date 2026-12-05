@@ -2624,12 +2624,27 @@ static int on_focus_in(GtkWidget *w, GdkEvent *e, void *data)
 
 /* Whether the keyboard focus is now in one of the app's own windows that
  * can't become key: a pop-up menu or tooltip that a window manager focused
- * anyway. The key window keeps its keys then, as on a Mac. */
+ * anyway. The key window keeps its keys then, as on a Mac. Where the focus
+ * follows the pointer (an X server with no window manager, or one set up
+ * that way), a pop-up that opens under the pointer takes it without being
+ * focused at all: Qt's combo box list opened under the click and closed
+ * at once, as its window lost key. */
 static BOOL focus_in_keyless_window(void)
 {
-    for (NSWindow *w in all_windows)
-        if (w->_gtk && w->_visible && ![w canBecomeKeyWindow] && gtk_window_has_toplevel_focus(w->_gtk))
+    GdkWindow *under = NULL;
+    GdkDisplay *display = gdk_display_get_default();
+    void *seat = display ? gdk_display_get_default_seat(display) : NULL;
+    void *pointer = seat ? gdk_seat_get_pointer(seat) : NULL;
+    if (pointer && (under = gdk_device_get_window_at_position(pointer, NULL, NULL)))
+        under = gdk_window_get_toplevel(under);
+    for (NSWindow *w in all_windows) {
+        if (!w->_gtk || !w->_visible || [w canBecomeKeyWindow])
+            continue;
+        if (gtk_window_has_toplevel_focus(w->_gtk))
             return YES;
+        if (under && gtk_widget_get_window(w->_gtk) == under)
+            return YES;
+    }
     return NO;
 }
 
@@ -2653,6 +2668,10 @@ static int on_focus_out(GtkWidget *w, GdkEvent *e, void *data)
     NSWindow *win = data;
     if (key_window == win || (key_window && key_window == win->_sheet && win->_sheet->_hostedSheet))
         g_timeout_add(0, (GSourceFunc)resign_if_focus_left, [win retain]);
+    else if (key_window && key_window->_gtk && ![win canBecomeKeyWindow])
+        /* the focus leaves a pop-up that held it for the key window (see
+         * focus_in_keyless_window): asked again for the key window */
+        g_timeout_add(0, (GSourceFunc)resign_if_focus_left, [key_window retain]);
     return 0;
 }
 @end
