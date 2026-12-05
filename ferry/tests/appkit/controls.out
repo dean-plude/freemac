@@ -1,3 +1,4 @@
+a subclass's separator: its class 1, a separator 1, its own method 7
 pop-up: Green, Blue, -, Other, Red; 5 items, chosen 0 "Green", title "Green", states 1000, tag of Other at 3, pulls down 0
 intrinsic size 80x25; cell NSPopUpButtonCell
 selected by title: 1 "Blue", object value 1, states 0100

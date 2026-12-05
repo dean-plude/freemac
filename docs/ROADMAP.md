@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.337 "GnuCash" (done)
+
+GnuCash, the accounting app (C and C++, GTK 3 on its Quartz backend, WebKitGTK, Guile Scheme, libdbi and SQLite), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `NSCreateObjectFileImageFromFile`, `NSLinkModule` and their kin link a bundle from a file, so libdbi loads its SQLite driver; `get_etext`, `get_edata` and `get_end` for the Boehm collector under Guile; `_dyld_bind_fully_image_containing_address` | Ferry (dyld) | done |
+| 2 | A thread key's destructor runs with the key's slot in the thread block already cleared, so WebKit's allocator no longer crashes when a report's threads end | Ferry (pthread) | done |
+| 3 | A button event carries the time it happened, so a quick click on a GTK pop-up list leaves it open | Ferry (AppKit) | done |
+| 4 | A borderless window that can't be resized takes the frame it's given, not its minimum size, so a long GTK pop-up list fits the screen and scrolls | Ferry (AppKit) | done |
+| 5 | `+[NSMenuItem separatorItem]` makes an item of the class it is asked of, as GTK's Mac menus expect | Ferry (AppKit) | done |
+| 6 | `FERRY_MENU_BUS=1` offers an X11 app's menus on the session bus too, for tools and tests | Ferry (AppKit) | done |
+| 7 | GnuCash's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.336 "OpenShot" (done)
 
 OpenShot, the video editor (Python 3, PyQt 5, Qt WebEngine, FFmpeg), from its official download (Dean: "improve compatibility").

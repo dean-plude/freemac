@@ -1038,10 +1038,40 @@ static int mac_pthread_rwlock_unlock(struct mac_rwlock *l) { return err(pthread_
  * end keep their value in this system's key alone. */
 #define MAC_KEY_BASE 256
 
+/* A key's destructor runs at a thread's exit with its slot of the block
+ * already cleared, as on a Mac. This system clears its own key's value
+ * before it calls the destructor, but not the block's copy, so a destructor
+ * that read the key again found the old value: WebKit's memory allocator
+ * gave back its thread's cache, and a later destructor of the same thread
+ * freed memory into that cache through the key and crashed (freemac 1.337,
+ * GnuCash's reports). So a key kept in the block gets this destructor, which
+ * finds the key by its value, clears the block's slot and then calls the
+ * program's own. Two keys with the same value are found one after the
+ * other, as the slot cleared first no longer matches. */
+static void (*key_destructors[MAC_TSD_SLOTS - MAC_KEY_BASE])(void *);
+
+static void block_key_ended(void *value)
+{
+    for (int i = 0; i < MAC_TSD_SLOTS - MAC_KEY_BASE; i++) {
+        void (*destructor)(void *) = key_destructors[i];
+        if (destructor && mac_tsd[MAC_KEY_BASE + i] == value) {
+            mac_tsd[MAC_KEY_BASE + i] = NULL;
+            destructor(value);
+            return;
+        }
+    }
+}
+
 static int mac_pthread_key_create(unsigned long *key, void (*destructor)(void *))
 {
     pthread_key_t k;
-    int rc = pthread_key_create(&k, destructor);
+    int rc = pthread_key_create(&k, destructor ? block_key_ended : NULL);
+    if (!rc && k < MAC_TSD_SLOTS - MAC_KEY_BASE)
+        __atomic_store_n(&key_destructors[k], destructor, __ATOMIC_RELEASE);
+    else if (!rc && destructor) {      /* past the block: this system's key alone holds the value */
+        pthread_key_delete(k);
+        rc = pthread_key_create(&k, destructor);
+    }
     if (!rc)
         *key = (unsigned long)k + MAC_KEY_BASE;
     return err(rc);
@@ -1060,6 +1090,8 @@ static int mac_pthread_key_delete(unsigned long key)
     pthread_key_t k;
     if (!linux_key(key, &k))
         return 22; /* EINVAL */
+    if (k < MAC_TSD_SLOTS - MAC_KEY_BASE)
+        __atomic_store_n(&key_destructors[k], NULL, __ATOMIC_RELEASE);
     return err(pthread_key_delete(k));
 }
 

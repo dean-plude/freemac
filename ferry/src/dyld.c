@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include "ferry.h"
@@ -572,6 +573,13 @@ static const char *mac_dyld_get_image_name(uint32_t i) { return ferry_image_path
 /* Whether an address is one of dyld's shared-cache Objective-C constants
  * (freemac 1.227): Ferry has no shared cache, so never. */
 static int mac_dyld_is_objc_constant(int kind, const void *addr) { return 0; }
+/* Binding every lazy pointer of the image holding an address (GnuCash's
+ * libraries ask before they go on, freemac 1.337): Ferry binds lazy
+ * pointers as it loads an image, so there is nothing left to do. */
+static bool mac_dyld_bind_fully_image_containing_address(const void *addr)
+{
+    return ferry_image_containing(addr) != NULL;
+}
 
 static void mac_dyld_register_func_for_add_image(add_image_fn fn)
 {
@@ -718,6 +726,27 @@ static const void *mac_getsectbyname(const char *segname, const char *sectname)
     return mac_getsectbynamefromheader_64(mac_dyld_get_image_header(0), segname, sectname);
 }
 
+/* The old end-of-segment calls, from the main program's unslid records as
+ * a Mac gives them: the end of its code (get_etext), of its initialized
+ * data (get_edata) and of all its data (get_end). The Boehm collector,
+ * under GnuCash's Scheme, links them (freemac 1.337). */
+static unsigned long mac_sections_end(const char *segname, const char *sectname)
+{
+    const struct mac_seg64 *seg = mac_getsegbyname(segname);
+    if (!seg)
+        return 0;
+    const struct mac_sect64 *sect = (const struct mac_sect64 *)(seg + 1);
+    unsigned long end = 0;
+    for (uint32_t i = 0; i < seg->nsects; i++)
+        if (!sectname || !strncmp(sect[i].sectname, sectname, 16))
+            if (sect[i].addr + sect[i].size > end)
+                end = (unsigned long)(sect[i].addr + sect[i].size);
+    return end;
+}
+static unsigned long mac_get_etext(void) { return mac_sections_end("__TEXT", "__text"); }
+static unsigned long mac_get_edata(void) { return mac_sections_end("__DATA", "__data"); }
+static unsigned long mac_get_end(void) { return mac_sections_end("__DATA", NULL); }
+
 /* Ferry's own, for Foundation's NSBundle: the first class a loaded bundle
  * defines (its principal class when Info.plist names none). */
 static void *ferry_dl_first_class(void *h)
@@ -769,6 +798,12 @@ static void *mac_NSModuleForSymbol(void *symbol)
 }
 static const char *mac_NSNameOfModule(void *module)
 {
+    pthread_mutex_lock(&lock);
+    struct handle *p = valid_handle(module);
+    const char *linked = p && p->kind == H_IMAGE ? ferry_image_path(p->im) : NULL;
+    pthread_mutex_unlock(&lock);
+    if (linked)
+        return linked; /* a module NSLinkModule gave */
     struct mac_dl_info info;
     return module && mac_dladdr(module, &info) ? info.dli_fname : NULL;
 }
@@ -786,48 +821,129 @@ static const char *mac_NSNameOfSymbol(void *symbol)
     return name;
 }
 
-/* Linking a Mach-O module from a file image in memory (NSLinkModule and its
- * kin): Tcl tries it before writing a library out to load. Ferry loads only
- * from files, so each step fails cleanly, as a Mac does with an image it
- * can't take, and the caller goes on to its fallback (freemac 1.NEXT). */
-enum { NS_OBJECT_FILE_IMAGE_FAILURE = 0, NS_LINK_EDIT_OTHER_ERROR = 6 };
+/* Linking a Mach-O bundle as a module (NSCreateObjectFileImageFromFile,
+ * NSLinkModule and their kin, deprecated but still in macOS): libdbi loads
+ * its database drivers so, for GnuCash (freemac 1.337). An object file image
+ * is the bundle's path, checked to be a bundle for this machine as a Mac
+ * checks it, and a module is the dlopen handle of the bundle. Images in
+ * memory (Tcl tries them before writing a library out) still fail cleanly,
+ * as on a Mac with an image it can't take, so the caller goes on to its
+ * fallback. */
+enum {
+    NS_OBJECT_FILE_IMAGE_FAILURE = 0, NS_OBJECT_FILE_IMAGE_SUCCESS = 1, NS_OBJECT_FILE_IMAGE_INAPPROPRIATE = 2,
+    NS_OBJECT_FILE_IMAGE_ARCH = 3, NS_OBJECT_FILE_IMAGE_FORMAT = 4, NS_OBJECT_FILE_IMAGE_ACCESS = 5,
+};
+enum { NS_LINK_EDIT_OTHER_ERROR = 6, NSLINKMODULE_OPTION_PRIVATE = 0x2 };
+struct object_file_image { uint32_t magic; char path[PATH_MAX]; };
+#define OBJECT_FILE_IMAGE_MAGIC 0x6f66696d
+static __thread char link_edit_message[PATH_MAX + 128];
+
 static int mac_NSCreateObjectFileImageFromMemory(const void *address, size_t size, void **image)
 {
     (void)address;
     (void)size;
     if (image)
         *image = NULL;
+    snprintf(link_edit_message, sizeof link_edit_message, "Ferry links libraries from files, not from images in memory");
     return NS_OBJECT_FILE_IMAGE_FAILURE;
 }
+
+/* The Mach-O header's file type, reading through a universal binary to its
+ * x86-64 slice: 0 when there's none */
+static uint32_t bundle_file_type(int fd, int *arch_ok)
+{
+    uint32_t w[8];
+    *arch_ok = 0;
+    if (pread(fd, w, sizeof w, 0) != (ssize_t)sizeof w)
+        return 0;
+    off_t at = 0;
+    if (w[0] == 0xbebafeca) { /* FAT_MAGIC, big-endian on disk */
+        uint32_t n = __builtin_bswap32(w[1]);
+        for (uint32_t i = 0; i < n && i < 16; i++) {
+            uint32_t a[5];
+            if (pread(fd, a, sizeof a, 8 + 20 * i) != (ssize_t)sizeof a)
+                return 0;
+            if (__builtin_bswap32(a[0]) == 0x01000007)
+                at = __builtin_bswap32(a[2]);
+        }
+        if (!at)
+            return 0;
+        if (pread(fd, w, sizeof w, at) != (ssize_t)sizeof w)
+            return 0;
+    }
+    if (w[0] != 0xfeedfacf)
+        return 0;
+    *arch_ok = w[1] == 0x01000007;
+    return w[3];
+}
+
 static int mac_NSCreateObjectFileImageFromFile(const char *path, void **image)
 {
-    (void)path;
     if (image)
         *image = NULL;
-    return NS_OBJECT_FILE_IMAGE_FAILURE;
+    int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    if (fd < 0) {
+        snprintf(link_edit_message, sizeof link_edit_message, "can't open %s", path ? path : "(null)");
+        return NS_OBJECT_FILE_IMAGE_ACCESS;
+    }
+    int arch_ok;
+    uint32_t type = bundle_file_type(fd, &arch_ok);
+    close(fd);
+    if (!type)
+        return NS_OBJECT_FILE_IMAGE_FORMAT;
+    if (!arch_ok)
+        return NS_OBJECT_FILE_IMAGE_ARCH;
+    if (type != 8) /* MH_BUNDLE: a Mac links only bundles this way */
+        return NS_OBJECT_FILE_IMAGE_INAPPROPRIATE;
+    struct object_file_image *im = calloc(1, sizeof *im);
+    if (!im || !realpath(path, im->path)) {
+        free(im);
+        return NS_OBJECT_FILE_IMAGE_FAILURE;
+    }
+    im->magic = OBJECT_FILE_IMAGE_MAGIC;
+    if (image)
+        *image = im;
+    else
+        free(im);
+    return NS_OBJECT_FILE_IMAGE_SUCCESS;
 }
 static int mac_NSDestroyObjectFileImage(void *image)
 {
-    (void)image;
+    struct object_file_image *im = image;
+    if (im && im->magic == OBJECT_FILE_IMAGE_MAGIC) {
+        im->magic = 0;
+        free(im);
+    }
     return 1;
 }
 static void *mac_NSLinkModule(void *image, const char *name, unsigned options)
 {
-    (void)image;
+    struct object_file_image *im = image;
     (void)name;
-    (void)options;
-    return NULL;
+    if (!im || im->magic != OBJECT_FILE_IMAGE_MAGIC) {
+        snprintf(link_edit_message, sizeof link_edit_message, "NSLinkModule: not an object file image");
+        return NULL;
+    }
+    struct image *caller = caller_image(__builtin_return_address(0));
+    pthread_mutex_lock(&lock);
+    void *h = open_path(im->path, MAC_RTLD_NOW | (options & NSLINKMODULE_OPTION_PRIVATE ? MAC_RTLD_LOCAL : MAC_RTLD_GLOBAL),
+                        caller);
+    pthread_mutex_unlock(&lock);
+    if (!h)
+        snprintf(link_edit_message, sizeof link_edit_message, "can't link %s", im->path);
+    return h;
 }
 static int mac_NSUnLinkModule(void *module, unsigned options)
 {
-    (void)module;
     (void)options;
-    return 0;
+    return mac_dlclose(module) == 0;
 }
 static void *mac_NSLookupSymbolInModule(void *module, const char *name)
 {
-    (void)module;
-    return mac_NSLookupAndBindSymbol(name);
+    pthread_mutex_lock(&lock);
+    int ours = valid_handle(module) != NULL;
+    pthread_mutex_unlock(&lock);
+    return mac_dlsym(ours ? module : MAC_RTLD_DEFAULT, c_name(name));
 }
 static void mac_NSLinkEditError(int *kind, int *number, const char **file, const char **message)
 {
@@ -838,7 +954,7 @@ static void mac_NSLinkEditError(int *kind, int *number, const char **file, const
     if (file)
         *file = "";
     if (message)
-        *message = "Ferry links libraries from files, not from images in memory";
+        *message = link_edit_message;
 }
 
 /* A universal binary's table of contents (mach-o/fat.h): each architecture's
@@ -982,6 +1098,7 @@ const struct ferry_symbol ferry_dyld_symbols[] = {
     {"_dyld_get_image_name", mac_dyld_get_image_name},
     {"_dyld_register_func_for_add_image", mac_dyld_register_func_for_add_image},
     {"_dyld_is_objc_constant", mac_dyld_is_objc_constant},
+    {"_dyld_bind_fully_image_containing_address", mac_dyld_bind_fully_image_containing_address},
     {"_dyld_shared_cache_contains_path", mac_dyld_shared_cache_contains_path},
     {"_dyld_get_shared_cache_range", mac_dyld_get_shared_cache_range},
     {"_dyld_register_func_for_remove_image", mac_dyld_register_func_for_remove_image},
@@ -993,6 +1110,9 @@ const struct ferry_symbol ferry_dyld_symbols[] = {
     {"getsectbynamefromheader_64", mac_getsectbynamefromheader_64},
     {"getsegbyname", mac_getsegbyname},
     {"getsectbyname", mac_getsectbyname},
+    {"get_etext", mac_get_etext},
+    {"get_edata", mac_get_edata},
+    {"get_end", mac_get_end},
     {"ferry_dl_first_class", ferry_dl_first_class},
     {NULL, NULL},
 };

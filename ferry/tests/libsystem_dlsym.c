@@ -3,14 +3,32 @@
  * dladdr(3) and dyld(3) man pages: the special handles, a library found
  * through @rpath, @executable_path and @loader_path, a bundle opened
  * RTLD_LOCAL, the system frameworks Ferry provides by their Mac paths,
- * dlerror, dladdr and the _dyld calls. The library and bundle are built
+ * dlerror, dladdr and the _dyld calls, the bundle linked as a module
+ * (NSLinkModule, as libdbi loads GnuCash's database drivers) and the
+ * program's segment ends (get_etext). The library and bundle are built
  * by run.sh into build/dlfcn_lib. Only file names are printed. */
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* The old module calls and segment ends, declared here as their man pages give them. */
+typedef void *NSObjectFileImage;
+typedef void *NSModule;
+typedef void *NSSymbol;
+int NSCreateObjectFileImageFromFile(const char *path, NSObjectFileImage *image);
+int NSDestroyObjectFileImage(NSObjectFileImage image);
+NSModule NSLinkModule(NSObjectFileImage image, const char *name, uint32_t options);
+int NSUnLinkModule(NSModule module, uint32_t options);
+NSSymbol NSLookupSymbolInModule(NSModule module, const char *name);
+void *NSAddressOfSymbol(NSSymbol symbol);
+const char *NSNameOfModule(NSModule module);
+unsigned long get_etext(void);
+unsigned long get_edata(void);
+unsigned long get_end(void);
 
 /* The library defines one too (answering 2). */
 __attribute__((used)) int shared_name(void) { return 1; }
@@ -132,6 +150,29 @@ int main(int argc, char **argv)
      * "rhttp.framework/rhttp") */
     void *framed = dlopen("Extra.framework/Extra", RTLD_NOW | RTLD_LOCAL);
     printf("  a relative path through @rpath: %s\n", framed ? "ok" : dlerror());
+
+    printf("the bundle as a module\n");
+    NSObjectFileImage image = NULL;
+    char here[4096], path[4200];
+    uint32_t here_size = sizeof here;
+    _NSGetExecutablePath(here, &here_size);
+    *strrchr(here, '/') = 0;
+    snprintf(path, sizeof path, "%s/dlfcn_lib/extra.bundle", here);
+    int rc2 = NSCreateObjectFileImageFromFile(path, &image);
+    printf("  object file image: %d, image %s\n", rc2, image ? "given" : "none");
+    NSModule module = NSLinkModule(image, "extra", 0x2 /* private */);
+    NSSymbol sym = NSLookupSymbolInModule(module, "_bundle_value");
+    int (*mv)(void) = (int (*)(void))NSAddressOfSymbol(sym);
+    printf("  linked: %s, named %s, _bundle_value(): %d\n", yes(module != NULL), leaf(NSNameOfModule(module)),
+           mv ? mv() : -1);
+    printf("  unlinked %s, image destroyed %s\n", yes(NSUnLinkModule(module, 0)), yes(NSDestroyObjectFileImage(image)));
+    snprintf(path, sizeof path, "%s/dlfcn_lib/libplug.dylib", here);
+    image = (void *)1;
+    printf("  a library, not a bundle: %d, image %s\n", NSCreateObjectFileImageFromFile(path, &image),
+           image ? "given" : "none");
+    printf("  a missing file: %d\n", NSCreateObjectFileImageFromFile("/no/such/thing.bundle", &image));
+    printf("  get_etext %s, get_edata after it %s, get_end at or after that %s\n", yes(get_etext() > 0x100000000ul),
+           yes(get_edata() > get_etext()), yes(get_end() >= get_edata()));
 
     printf("libSystem and the frameworks\n");
     void *sys = dlopen("/usr/lib/libSystem.B.dylib", RTLD_LAZY);

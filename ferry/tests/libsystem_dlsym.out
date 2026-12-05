@@ -37,6 +37,13 @@ a bundle, RTLD_LOCAL
   bundle_value(), through the program's main_helper: 42
   hidden from RTLD_DEFAULT: yes
   a relative path through @rpath: ok
+the bundle as a module
+  object file image: 1, image given
+  linked: yes, named extra.bundle, _bundle_value(): 42
+  unlinked yes, image destroyed yes
+  a library, not a bundle: 2, image none
+  a missing file: 5
+  get_etext yes, get_edata after it yes, get_end at or after that yes
 libSystem and the frameworks
   /usr/lib/libSystem.B.dylib: ok, printf: yes
   libSystem.dylib by leaf name is the same: yes

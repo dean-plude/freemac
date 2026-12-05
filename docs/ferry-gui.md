@@ -1212,6 +1212,10 @@ The new or extended ones:
 | `appkit_window_min_size` | (freemac 1.331, Ferry 0.149.0) With no display, a window with no minimum size takes a 100 by 30 frame; given a minimum content size of 344 by 202, a frame set to 100 by 30, to 500 by 30 or to nothing is raised to that minimum in each direction, keeping its top edge (its origin moves down by what it grew), and a larger frame is taken as set |
 | `appkit_modal_mouse_up` | (freemac 1.332, Ferry 0.150.0) In a modal session, the release of a left or right button for another window reaches that window, and its presses and keys don't; the modal window gets its own press |
 | `coreaudio_auhal` | (freemac 1.335, Ferry 0.153.0, added to) An output unit stopped, uninitialized and disposed of, then, after 40 other units have come and gone, stopped, uninitialized, asked a property and disposed of again: each call fails with an error, and a new unit still works |
+| `mac_thread_block` | (freemac 1.337, Ferry 0.155.0, added to) A key with a destructor whose value a thread set: the value is in the thread block's slot for the key, and when the thread ends the destructor gets the value with the slot, and `pthread_getspecific`, already cleared |
+| `appkit_window_min_size` | (freemac 1.337, Ferry 0.155.0, added to) A borderless window with a 200 by 3000 minimum size takes the 200 by 400 frame it is set to |
+| `appkit_controls` | (freemac 1.337, Ferry 0.155.0, added to) `separatorItem` asked of a subclass of `NSMenuItem` gives a separator of that subclass, whose own methods answer |
+| `libsystem_dlsym` | (freemac 1.337, Ferry 0.155.0, added to) The test's bundle as a module: an object file image made from its file, linked privately, its function found with `NSLookupSymbolInModule` and run, its name, unlinked and the image destroyed; a library that isn't a bundle refused as inappropriate and a missing file as unreadable; `get_etext`, `get_edata` and `get_end` in order |
 | `mach_ports` | (freemac 1.336, Ferry 0.154.0, added to) The task port's send right taken up by one and back down by one, as Chromium 87 does before it hands the port over, and its receive right refused |
 | `qtwebengine_env` | (freemac 1.336, Ferry 0.154.0, added to) A bundle laid out as OpenShot's is, with no QtWebEngineCore framework, a `QtWebEngineProcess` next to its program and a shell script as its program: the script's program runs with the sandbox off and pages drawn in software |
 | `appkit_bitmap_pixels` | (freemac 1.336, Ferry 0.154.0) `NSBitmapImageRep`'s `getPixel:atX:y:` and `setPixel:atX:y:` on 8-bit RGBA (a pixel written through `bitmapData` read back, a pixel set and read back by sample, by colour and by byte, a point outside left alone), 16-bit grey (white, half and an untouched pixel, and the white pixel's colour) and 1-bit grey (the bits set at both ends of a row) |
@@ -3523,6 +3527,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## GnuCash (freemac 1.337, Ferry 0.155.0)
+
+GnuCash 5.10, the accounting app, now works from its official Mac download. A book set up with its assistant takes transactions, saves as SQLite or XML and opens again, and its Balance Sheet and pie charts draw in its web view.
+
+- **Its database driver.** GnuCash saves to SQLite through libdbi, which loads its drivers with `NSCreateObjectFileImageFromFile` and `NSLinkModule`, calls that macOS still has though they are long deprecated. Ferry now links a bundle from its file this way (an image in memory still fails cleanly, as Tcl expects), and gives the old `get_etext`, `get_edata` and `get_end`, which the Boehm collector under GnuCash's Scheme links.
+- **Reports.** WebKit's allocator keeps a cache per thread in the thread block and expects a key's slot to be empty by the time the key's destructor runs, as on a Mac. Ferry's copy of the value was left in the slot, so the cache was used after it was freed and GnuCash crashed as a report's threads ended. The slot is now cleared first.
+- **Pop-up lists.** GTK closes a pop-up list on a long press. Ferry gave each event the time it was read, so a quick click that waited while the list was built looked long, and the list closed at once. A button event now carries the time it happened. A borderless window that can't be resized, as GTK makes its pop-ups, also takes the frame it is given rather than its minimum size, so the long list of currencies fits the screen and scrolls.
+- **Menus.** GTK's Mac menu code asks its own `NSMenuItem` subclass for separators and calls its methods on them; `separatorItem` now makes an item of the class it is asked of. With `FERRY_MENU_BUS=1`, an app's menus are offered on the session bus in an X11 session too, so a tool or a test can read and use them.
+
+Not tried: online banking (AqBanking), importing bank files, scheduled transactions, business features and printing.
 
 ## OpenShot (freemac 1.336, Ferry 0.154.0)
 

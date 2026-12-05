@@ -5,7 +5,9 @@
  * minimum, so a frame taken as set left the content smaller than the
  * window, and only a corner of the controls showed (freemac 1.331). The
  * window grows down from the top edge asked for: its origin, at the
- * bottom, moves down by what it grew. */
+ * bottom, moves down by what it grew. A borderless window that cannot be
+ * resized, a GTK pop-up list, takes the frame it is set to: its minimum is
+ * all of its items, and it scrolls (GnuCash's currencies, freemac 1.337). */
 #import <Cocoa/Cocoa.h>
 
 static void show(const char *what, NSWindow *w)
@@ -34,6 +36,13 @@ int main(void)
         show("set to 600x400", w);
         [w setFrame:NSMakeRect(0, 0, 0, 0) display:NO];
         show("set to 0x0", w);
+        NSWindow *popup = [[NSWindow alloc] initWithContentRect:NSMakeRect(300, 100, 200, 400)
+                                                      styleMask:NSWindowStyleMaskBorderless
+                                                        backing:NSBackingStoreBuffered
+                                                          defer:YES];
+        [popup setMinSize:NSMakeSize(200, 3000)];
+        [popup setFrame:NSMakeRect(300, 100, 200, 400) display:NO];
+        show("pop-up with a 200x3000 minimum, set to 200x400", popup);
     }
     return 0;
 }
