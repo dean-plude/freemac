@@ -1243,6 +1243,13 @@ CFStringRef LSCopyDefaultHandlerForURLScheme(CFStringRef scheme) { return NULL; 
 CFArrayRef LSCopyAllHandlersForURLScheme(CFStringRef scheme) { return NULL; }
 OSStatus LSSetDefaultHandlerForURLScheme(CFStringRef scheme, CFStringRef bundleID) { return kLSCannotSetInfoErr; }
 CFStringRef LSCopyDefaultRoleHandlerForContentType(CFStringRef type, LSRolesMask role) { return NULL; }
+/* The apps for a kind of file, by content type, as GLib's app lists ask
+ * (Xournal++): like the calls above, none is set here (freemac 1.329) */
+CFArrayRef LSCopyAllRoleHandlersForContentType(CFStringRef type, LSRolesMask role) { return NULL; }
+CFURLRef LSCopyDefaultApplicationURLForContentType(CFStringRef type, LSRolesMask role, CFErrorRef *error)
+{
+    return LSCopyDefaultApplicationURLForURL(NULL, role, error);
+}
 OSStatus LSSetDefaultRoleHandlerForContentType(CFStringRef type, LSRolesMask role, CFStringRef bundleID)
 {
     return kLSCannotSetInfoErr;

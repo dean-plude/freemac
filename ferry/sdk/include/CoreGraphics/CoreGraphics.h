@@ -209,6 +209,8 @@ void CGFontRelease(CGFontRef font);
 CFStringRef CGFontCopyFullName(CGFontRef font);
 CFStringRef CGFontCopyPostScriptName(CGFontRef font);
 int CGFontGetUnitsPerEm(CGFontRef font);
+CFStringRef CGFontCopyGlyphNameForGlyph(CGFontRef font, uint16_t glyph);
+CGFontRef CGFontCreateWithPlatformFont(void *platformFontReference);
 size_t CGFontGetNumberOfGlyphs(CGFontRef font);
 CFDataRef CGFontCopyTableForTag(CGFontRef font, uint32_t tag);
 CFTypeID CGFontGetTypeID(void);

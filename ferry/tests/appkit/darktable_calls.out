@@ -2,6 +2,7 @@ a view overriding wantsLayer has a layer: yes
 its layer's delegate is the view: yes
 updateLayer asked when drawn: yes
 CVPixelBuffer contents drawn: green
+an unflipped view's surface upright: top blue, bottom green
 a plain view still has no layer: yes
 title set to itself: darktable 5
 UCCompareTextDefault apple < Banana: yes (status 0)

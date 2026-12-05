@@ -38,6 +38,7 @@ const CFStringRef kCTFontFormatAttribute = (CFStringRef)@"NSCTFontFormatAttribut
 const CFStringRef kCTFontLanguagesAttribute = (CFStringRef)@"NSCTFontLanguagesAttribute";
 const CFStringRef kCTFontFixedAdvanceAttribute = (CFStringRef)@"NSCTFontFixedAdvanceAttribute";
 const CFStringRef kCTFontFeatureSettingsAttribute = (CFStringRef)@"NSCTFontFeatureSettingsAttribute";
+const CFStringRef kCTFontFeaturesAttribute = (CFStringRef)@"NSCTFontFeaturesAttribute";
 const CFStringRef kCTFontOpenTypeFeatureTag = (CFStringRef)@"CTFeatureOpenTypeTag";
 const CFStringRef kCTFontOpenTypeFeatureValue = (CFStringRef)@"CTFeatureOpenTypeValue";
 const CFStringRef kCTFontCollectionRemoveDuplicatesOption = (CFStringRef)@"NSFontCollectionRemoveDuplicatesOption";
@@ -773,6 +774,10 @@ CFArrayRef CTFontCopyDefaultCascadeListForLanguages(CTFontRef font, CFArrayRef l
     return (CFArrayRef)out;
 }
 
+/* The older name of the same list, which Pango's Core Text backend asks for
+ * (Xournal++, freemac 1.329) */
+CFArrayRef CTFontCopyDefaultCascadeList(CTFontRef font) { return CTFontCopyDefaultCascadeListForLanguages(font, NULL); }
+
 /* ---- the font manager ---------------------------------------------------------------------- */
 
 /* The installed families, and the Mac families that stand-ins answer for,
@@ -1101,6 +1106,25 @@ CFStringRef CGFontCopyFullName(CGFontRef cgfont)
 CFStringRef CGFontCopyPostScriptName(CGFontRef cgfont)
 {
     return cgfont ? (CFStringRef)[CGF->attrs[(id)kCTFontNameAttribute] copy] : NULL;
+}
+/* A glyph's name in the font's own table, as HarfBuzz's Core Text functions
+ * ask (Xournal++, freemac 1.329) */
+CFStringRef CGFontCopyGlyphNameForGlyph(CGFontRef cgfont, CGGlyph glyph)
+{
+    if (!cgfont)
+        return NULL;
+    hb_font_t *f = hb_font_create(CGF->face);
+    char name[128];
+    BOOL found = hb_font_get_glyph_name(f, glyph, name, sizeof name) && *name;
+    hb_font_destroy(f);
+    return found ? (CFStringRef)[[NSString alloc] initWithUTF8String:name] : NULL;
+}
+/* An old Carbon font reference: there are none on freemac, so no font, as a
+ * Mac gives for a reference it doesn't know (cairo) */
+CGFontRef CGFontCreateWithPlatformFont(void *platformFontReference)
+{
+    (void)platformFontReference;
+    return NULL;
 }
 int CGFontGetUnitsPerEm(CGFontRef cgfont) { return cgfont ? (int)hb_face_get_upem(CGF->face) : 0; }
 size_t CGFontGetNumberOfGlyphs(CGFontRef cgfont) { return cgfont ? hb_face_get_glyph_count(CGF->face) : 0; }

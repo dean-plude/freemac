@@ -2199,6 +2199,7 @@ fi
 # setjmp, wait4 and waitid, the group database and UCCompareText, for Qt's core
 run_one libc_qt "$here/libc_qt.c" "$here/libc_qt.out" -framework CoreServices
 run_one libc_qt_more "$here/libc_qt_more.c" "$here/libc_qt_more.out"
+run_one libc_xournalpp "$here/libc_xournalpp.c" "$here/libc_xournalpp.out"
 run_one mac_thread_block "$here/mac_thread_block.c" "$here/mac_thread_block.out" -fblocks
 # Accelerate's cblas_sgemm and the vDSP sums llama.cpp calls, and errno for a
 # program Go 1.26 built (freemac 1.323, Ollama)

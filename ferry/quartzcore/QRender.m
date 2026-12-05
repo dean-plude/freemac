@@ -252,14 +252,11 @@ static void draw_contents(CALayer *l, NSDictionary *v, CGContextRef ctx, BOOL fl
     CGImageRef img = image_of(contents);
     if (!img)
         return;
-    /* An IOSurface is a texture: its first row is at the edge where the
-     * layer's own y is least, and unit y = 0 is that row, whichever way up
-     * the space is. A flipped space shows it upright (Qt's backing store);
-     * GTK 4's GL-drawn surfaces are bottom row first, and its tiles turn
-     * themselves over with a transform to match. */
-    Class surface = objc_getClass("IOSurface");
-    if (surface && [contents isKindOfClass:surface])
-        flipped = YES;
+    /* An IOSurface shows upright, first row at the top, like an image,
+     * whichever way up the space is: in a flipped view's layer (Qt's backing
+     * store, GTK 3 before 3.24.4x) and in an unflipped one (GTK 3.24.51,
+     * Xournal++, freemac 1.329). GTK 4's GL-drawn surfaces are bottom row
+     * first, and its tiles turn themselves over with a transform to match. */
     double scale = QNum(v, @"contentsScale");
     if (scale <= 0)
         scale = 1;
@@ -359,7 +356,9 @@ static NSDictionary *values_of(CALayer *l, BOOL pres)
 
 static void apply_mask(CALayer *mask, CGContextRef ctx, BOOL pres, BOOL flipped);
 
-static void render_layer(CALayer *l, NSDictionary *v, CGContextRef ctx, BOOL pres, BOOL flipped,
+/* turned: the layer's own transform turns it over, which turns its
+ * contents over with it, as on a Mac (GTK 4's OpenGL tiles) */
+static void render_layer(CALayer *l, NSDictionary *v, CGContextRef ctx, BOOL pres, BOOL flipped, BOOL turned,
                          void (^content)(CGContextRef))
 {
     if (pres)
@@ -420,7 +419,7 @@ static void render_layer(CALayer *l, NSDictionary *v, CGContextRef ctx, BOOL pre
         CGContextAddPath(ctx, shape);
         CGContextClip(ctx);
     }
-    draw_contents(l, v, ctx, flipped, pres);
+    draw_contents(l, v, ctx, flipped ^ turned, pres);
     CGContextSaveGState(ctx);
     [l _ferryDrawContentWithValues:v inContext:ctx flipped:flipped];
     CGContextRestoreGState(ctx);
@@ -455,7 +454,8 @@ static void render_layer(CALayer *l, NSDictionary *v, CGContextRef ctx, BOOL pre
             CGAffineTransform m = placement(sv[i]);
             CGContextSaveGState(ctx);
             CGContextConcatCTM(ctx, m);
-            render_layer(subs[i], sv[i], ctx, pres, subFlipped ^ reverses(m), nil);
+            render_layer(subs[i], sv[i], ctx, pres, subFlipped ^ reverses(m),
+                         reverses(QAffine2D(QTransform(sv[i], @"transform"))), nil);
             CGContextRestoreGState(ctx);
         }
         free(sv);
@@ -502,7 +502,7 @@ static void apply_mask(CALayer *mask, CGContextRef ctx, BOOL pres, BOOL flipped)
     CGContextBeginTransparencyLayer(ctx, NULL);
     CGContextSetBlendMode(ctx, kCGBlendModeNormal);
     CGContextConcatCTM(ctx, m);
-    render_layer(mask, mv, ctx, pres, flipped ^ reverses(m), nil);
+    render_layer(mask, mv, ctx, pres, flipped ^ reverses(m), reverses(QAffine2D(QTransform(mv, @"transform"))), nil);
     CGContextEndTransparencyLayer(ctx);
     CGContextRestoreGState(ctx);
 }
@@ -515,7 +515,7 @@ void FerryCALayerRender(CALayer *layer, CGContextRef ctx, BOOL presentation, BOO
     @autoreleasepool {
         CALayer *model = [layer modelLayer];
         [model layoutIfNeeded];
-        render_layer(model, values_of(model, presentation), ctx, presentation, flipped, content);
+        render_layer(model, values_of(model, presentation), ctx, presentation, flipped, NO, content);
     }
 }
 

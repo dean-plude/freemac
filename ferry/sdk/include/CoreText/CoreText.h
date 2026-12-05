@@ -130,6 +130,7 @@ enum {
 extern const CFStringRef kCTFontLanguagesAttribute;
 extern const CFStringRef kCTFontFixedAdvanceAttribute;
 extern const CFStringRef kCTFontFeatureSettingsAttribute;
+extern const CFStringRef kCTFontFeaturesAttribute;
 /* the keys of a feature setting: an OpenType tag ("liga") and its value */
 extern const CFStringRef kCTFontOpenTypeFeatureTag;
 extern const CFStringRef kCTFontOpenTypeFeatureValue;
@@ -190,6 +191,8 @@ CFDictionaryRef CTFontCopyVariation(CTFontRef font);
 CGGlyph CTFontGetGlyphWithName(CTFontRef font, CFStringRef glyphName);
 CFStringRef CTFontCopyNameForGlyph(CTFontRef font, CGGlyph glyph);
 CFArrayRef CTFontCopyDefaultCascadeListForLanguages(CTFontRef font, CFArrayRef languagePrefList);
+CFArrayRef CTFontCopyDefaultCascadeList(CTFontRef font);
+void CTFontGetVerticalTranslationsForGlyphs(CTFontRef font, const CGGlyph *glyphs, CGSize *translations, CFIndex count);
 CGFontRef CTFontCopyGraphicsFont(CTFontRef font, CTFontDescriptorRef *attributes);
 CTFontRef CTFontCreateWithGraphicsFont(CGFontRef graphicsFont, CGFloat size, const CGAffineTransform *matrix,
                                        CTFontDescriptorRef attributes);
@@ -218,6 +221,9 @@ bool CTFontManagerUnregisterGraphicsFont(CGFontRef font, CFErrorRef *error);
 
 extern const CFStringRef kCTFontAttributeName;
 extern const CFStringRef kCTForegroundColorAttributeName;
+extern const CFStringRef kCTLanguageAttributeName;
+extern const CFStringRef kCTVerticalFormsAttributeName;
+extern const CFStringRef kCTTypesetterOptionForcedEmbeddingLevel;
 extern const CFStringRef kCTForegroundColorFromContextAttributeName;
 extern const CFStringRef kCTKernAttributeName;
 extern const CFStringRef kCTUnderlineStyleAttributeName;

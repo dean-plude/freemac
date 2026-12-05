@@ -33,7 +33,9 @@
  */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <fstab.h>
 #include <fts.h>
+#include <ftw.h>
 #include <limits.h>
 #include <malloc.h>
 #include <math.h>
@@ -1416,6 +1418,81 @@ static int mac_res_getservers(void *state, void *servers, int count) { (void)sta
 /* the process that answers for another in privacy prompts: itself here */
 static int mac_responsibility_get_pid_responsible_for_pid(int pid) { return pid; }
 
+/* ---- mkostemp, nftw and the file system table (freemac 1.329, Xournal++) ----------
+ * mkostemp's extra flags are open's, numbered differently on a Mac. */
+int ferry_open_flags_to_linux(int mac);
+static int mac_mkostemp(char *tmpl, int flags) { return mkostemp(tmpl, ferry_open_flags_to_linux(flags)); }
+static int mac_mkostemps(char *tmpl, int suffixlen, int flags)
+{
+    return mkostemps(tmpl, suffixlen, ferry_open_flags_to_linux(flags));
+}
+
+/* lchmod: a Mac gives a symbolic link a mode of its own; Linux has none to
+ * change (every link reads rwx for all), so a link's is left as it is and
+ * the call succeeds, as libzip and GLib expect when they copy a link. */
+static int mac_lchmod(const char *path, mode_t mode)
+{
+    struct stat st;
+    if (lstat(path, &st) != 0)
+        return -1;
+    return S_ISLNK(st.st_mode) ? 0 : chmod(path, mode);
+}
+
+/* nftw: a Mac numbers the walk's options and the kinds of entry it reports
+ * differently, and hands each one a Mac stat. The program's function is
+ * kept per thread for the walk, which can't take a pointer of its own. */
+typedef int (*mac_nftw_fn)(const char *, const void *, int, struct FTW *);
+static __thread mac_nftw_fn nftw_fn;
+static int nftw_kind_to_mac(int k)
+{
+    switch (k) {
+    case FTW_F: return 0;
+    case FTW_D: return 1;
+    case FTW_DNR: return 2;
+    case FTW_DP: return 3;
+    case FTW_NS: return 4;
+    case FTW_SL: return 5;
+    case FTW_SLN: return 6;
+    }
+    return k;
+}
+static int nftw_each(const char *path, const struct stat *st, int kind, struct FTW *ftw)
+{
+    char mst[256];
+    memset(mst, 0, sizeof mst);
+    if (st && kind != FTW_NS)
+        ferry_to_mac_stat(st, mst);
+    return nftw_fn(path, mst, nftw_kind_to_mac(kind), ftw);
+}
+static int mac_nftw(const char *dir, mac_nftw_fn fn, int fds, int flags)
+{
+    int lf = ((flags & 0x01) ? FTW_PHYS : 0) | ((flags & 0x02) ? FTW_MOUNT : 0) | ((flags & 0x04) ? FTW_DEPTH : 0) |
+             ((flags & 0x08) ? FTW_CHDIR : 0);
+    mac_nftw_fn saved = nftw_fn;
+    nftw_fn = fn;
+    int r = nftw(dir, nftw_each, fds, lf);
+    nftw_fn = saved;
+    return r;
+}
+
+/* The file system table: a Mac's struct fstab has fs_passno before fs_freq */
+struct mac_fstab {
+    char *fs_spec, *fs_file, *fs_vfstype, *fs_mntops, *fs_type;
+    int fs_passno, fs_freq;
+};
+static __thread struct mac_fstab fstab_entry;
+static struct mac_fstab *fstab_to_mac(struct fstab *f)
+{
+    if (!f)
+        return NULL;
+    fstab_entry = (struct mac_fstab){f->fs_spec, f->fs_file, f->fs_vfstype, f->fs_mntops, (char *)f->fs_type,
+                                     f->fs_passno, f->fs_freq};
+    return &fstab_entry;
+}
+static struct mac_fstab *mac_getfsent(void) { return fstab_to_mac(getfsent()); }
+static struct mac_fstab *mac_getfsspec(const char *spec) { return fstab_to_mac(getfsspec(spec)); }
+static struct mac_fstab *mac_getfsfile(const char *file) { return fstab_to_mac(getfsfile(file)); }
+
 const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"res_9_ninit", mac_res_ninit},
     {"res_9_ndestroy", mac_res_ndestroy},
@@ -1461,6 +1538,15 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"fremovexattr", mac_fremovexattr},
     {"listxattr", mac_listxattr},
     {"flistxattr", mac_flistxattr},
+    {"mkostemp", mac_mkostemp},
+    {"lchmod", mac_lchmod},
+    {"mkostemps", mac_mkostemps},
+    {"nftw$INODE64", mac_nftw},
+    {"getfsent", mac_getfsent},
+    {"getfsspec", mac_getfsspec},
+    {"getfsfile", mac_getfsfile},
+    {"setfsent", setfsent},
+    {"endfsent", endfsent},
     {"fts_open$INODE64", mac_fts_open},
     {"fts_read$INODE64", mac_fts_read},
     {"fts_children$INODE64", mac_fts_children},

@@ -26,7 +26,7 @@ const char *const ferry_passthrough[] = {
     "atoi", "atol", "atoll", "atof", "strtol", "strtoul", "strtoll", "strtoull", "strtoimax",
     "strtoumax", "strtod", "strtof", "strtold", "abs", "labs", "llabs", "div", "ldiv", "lldiv",
     "rand", "srand", "rand_r", "random", "srandom", "drand48", "erand48", "lrand48", "mrand48",
-    "srand48", "arc4random", "arc4random_buf", "arc4random_uniform", "getentropy",
+    "srand48", "initstate", "setstate", "arc4random", "arc4random_buf", "arc4random_uniform", "getentropy",
     "qsort", "bsearch", "lsearch", "lfind",
     /* message catalogs (catopen(3)): the same calls and flags */
     "catopen", "catgets", "catclose",

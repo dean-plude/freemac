@@ -15,6 +15,7 @@
  */
 #include <CoreServices/CoreServices.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <wctype.h>
 
@@ -132,14 +133,42 @@ static void compare_keys(const UCCollationValue *a, ItemCount na, const UCCollat
         *order = r;
 }
 
+/* A key as GLib reads one on a Mac (g_utf8_collate_key, which GTK's file
+ * chooser sorts names with): the collator's options in the first 8 bytes,
+ * the byte length of what follows in the next 8, then bytes that sort as
+ * the text does when compared with strcmp. Each weight becomes three bytes
+ * from 1 to 128, so the bytes hold no NUL and keep the weights' order. */
+enum { KEY_HEADER = 16 };
+
+static ItemCount key_bytes(ItemCount weights) { return weights * 3; }
+
 OSStatus UCGetCollationKey(CollatorRef collatorRef, const UniChar *textPtr, UniCharCount textLength,
                            ItemCount maxKeySize, ItemCount *actualKeySize, UCCollationValue collationKey[])
 {
     if (!collatorRef || (!textPtr && textLength) || !actualKeySize)
         return paramErr;
-    ItemCount len = make_key(collatorRef->options, textPtr, textLength, collationKey, maxKeySize);
+    UCCollateOptions o = collatorRef->options;
+    ItemCount n = make_key(o, textPtr, textLength, NULL, 0);
+    ItemCount bytes = key_bytes(n);
+    ItemCount len = (KEY_HEADER + bytes + sizeof(UCCollationValue) - 1) / sizeof(UCCollationValue);
     *actualKeySize = len;
-    return len > maxKeySize ? kUCOutputBufferTooSmall : noErr;
+    if (len > maxKeySize || !collationKey)
+        return kUCOutputBufferTooSmall;
+    UCCollationValue *w = malloc((n ? n : 1) * sizeof *w);
+    if (!w)
+        return memFullErr;
+    make_key(o, textPtr, textLength, w, n);
+    unsigned char *out = (unsigned char *)collationKey;
+    memset(out, 0, len * sizeof(UCCollationValue));
+    uint64_t head[2] = {o, bytes};
+    memcpy(out, head, sizeof head);
+    for (ItemCount i = 0; i < n; i++) {
+        out[KEY_HEADER + 3 * i] = (unsigned char)((w[i] >> 14) + 1);
+        out[KEY_HEADER + 3 * i + 1] = (unsigned char)(((w[i] >> 7) & 0x7f) + 1);
+        out[KEY_HEADER + 3 * i + 2] = (unsigned char)((w[i] & 0x7f) + 1);
+    }
+    free(w);
+    return noErr;
 }
 
 OSStatus UCCompareText(CollatorRef collatorRef, const UniChar *text1Ptr, UniCharCount text1Length,
@@ -184,6 +213,27 @@ OSStatus UCCompareCollationKeys(const UCCollationValue *key1Ptr, ItemCount key1L
 {
     if ((!key1Ptr && key1Length) || (!key2Ptr && key2Length))
         return paramErr;
-    compare_keys(key1Ptr, key1Length, key2Ptr, key2Length, equivalent, order);
+    /* compares the bytes after each key's header, as GLib's strcmp does */
+    size_t n1 = 0, n2 = 0;
+    const unsigned char *b1 = NULL, *b2 = NULL;
+    if (key1Length * sizeof(UCCollationValue) >= KEY_HEADER) {
+        uint64_t head[2];
+        memcpy(head, key1Ptr, sizeof head);
+        b1 = (const unsigned char *)key1Ptr + KEY_HEADER;
+        n1 = head[1] <= key1Length * sizeof(UCCollationValue) - KEY_HEADER ? head[1] : 0;
+    }
+    if (key2Length * sizeof(UCCollationValue) >= KEY_HEADER) {
+        uint64_t head[2];
+        memcpy(head, key2Ptr, sizeof head);
+        b2 = (const unsigned char *)key2Ptr + KEY_HEADER;
+        n2 = head[1] <= key2Length * sizeof(UCCollationValue) - KEY_HEADER ? head[1] : 0;
+    }
+    int r = n1 && n2 ? memcmp(b1, b2, n1 < n2 ? n1 : n2) : 0;
+    if (!r && n1 != n2)
+        r = n1 < n2 ? -1 : 1;
+    if (equivalent)
+        *equivalent = r == 0;
+    if (order)
+        *order = r < 0 ? -1 : r > 0;
     return noErr;
 }

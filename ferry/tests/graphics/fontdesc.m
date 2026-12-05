@@ -165,6 +165,15 @@ int main(void)
         CGSize adv;
         CTFontGetAdvancesForGlyphs(of, kCTFontOrientationHorizontal, glyphs, &adv, 1);
         printf("its own advance %g\n", adv.width);
+        /* cairo and Xournal++ (freemac 1.329) */
+        CGSize vt;
+        CTFontGetVerticalTranslationsForGlyphs(of, glyphs, &vt, 1);
+        printf("vertical translation x %g, up by the ascent %d\n", vt.width, vt.height == -CTFontGetAscent(of));
+        NSArray *own_cascade = (__bridge_transfer NSArray *)CTFontCopyDefaultCascadeList(of);
+        printf("a cascade list %d\n", own_cascade != nil);
+        NSString *own_gname = (__bridge_transfer NSString *)CGFontCopyGlyphNameForGlyph(og, glyphs[0]);
+        printf("glyph name, if the font has one: %d\n", own_gname == nil || own_gname.length > 0);
+        printf("no Carbon fonts: %d\n", CGFontCreateWithPlatformFont(NULL) == NULL);
         CFErrorRef err = NULL;
         printf("registered %d\n", CTFontManagerRegisterGraphicsFont(og, &err));
         NSArray *after = (__bridge_transfer NSArray *)CTFontManagerCopyAvailableFontFamilyNames();

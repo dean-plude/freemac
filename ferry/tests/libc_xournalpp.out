@@ -1,0 +1,13 @@
+mkostemp made a file closed on exec: 1
+mkostemps kept the suffix: 1
+nftw: 1 files of 5 bytes, 2 folders, 1 link, depth 2 (0)
+folders after their contents: 2, before: 0
+lchmod on a link: 1
+fstab read: 1
+services read
+random state repeats: 1
+header swapped: 1 1
+load command swapped: 1
+symbol swapped: 1 1 1
+the program's own header: 1
+exit=0
