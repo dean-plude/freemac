@@ -1,5 +1,7 @@
 sizeof(struct termios) 72, NCCS 20
 posix_openpt, grantpt, unlockpt: ok, ptsname under /dev/pts: yes
+ioctl TIOCPTYGRANT: 0, TIOCPTYUNLK: 0, TIOCPTYGNAME is ptsname: yes
+TIOCPTYGNAME of /dev/null: ENOTTY yes
 isatty: yes
 tcgetattr: 0
 a new terminal: ICANON yes, ECHO yes, ISIG yes, ICRNL yes, OPOST yes, ONLCR yes, CS8 yes, CREAD yes

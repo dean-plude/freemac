@@ -600,6 +600,16 @@ static int mac_task_for_pid(unsigned self, int pid, unsigned *task)
     return KERN_FAILURE;
 }
 
+/* A process's task name port, which only names it (for task_info). This
+ * process gets its own task; another's isn't handed out, and its caller is
+ * told so, as a Mac tells a program without the right. Electron's Node
+ * processes look one up as they start (VSCodium's language servers,
+ * freemac 1.322). */
+static int mac_task_name_for_pid(unsigned self, int pid, unsigned *name)
+{
+    return mac_task_for_pid(self, pid, name);
+}
+
 /* The frame pointer chain: the caller's frame and its return address. */
 static uintptr_t mac_pthread_stack_frame_decode_np(uintptr_t frame, uintptr_t *ret)
 {
@@ -809,6 +819,7 @@ const struct ferry_symbol ferry_libc_electron_symbols[] = {
     {"thread_abort_safely", mac_thread_abort_safely},
     {"thread_get_register_pointer_values", mac_thread_get_register_pointer_values},
     {"task_for_pid", mac_task_for_pid},
+    {"task_name_for_pid", mac_task_name_for_pid},
     {"pthread_stack_frame_decode_np", mac_pthread_stack_frame_decode_np},
     {"host_processor_info", mac_host_processor_info},
     {"os_signpost_enabled", mac_os_signpost_enabled},

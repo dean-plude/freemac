@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.322 "VSCodium" (done)
+
+VSCodium, the open-source build of VS Code, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Trackpad gestures, touches and tablets pass along the responder chain as on a Mac (`swipeWithEvent:` and the rest); Electron 43's window stopped at start without them | Ferry (AppKit) | done |
+| 2 | `kern.hv_vmm_present`, whether this computer is a virtual machine; Chromium's renderer stopped without it | Ferry (libSystem) | done |
+| 3 | A pseudo-terminal's name, grant and unlock as ioctls (`TIOCPTYGNAME`, `TIOCPTYGRANT`, `TIOCPTYUNLK`), as node-pty asks for them; VSCodium's terminal runs a shell | Ferry (libSystem, SDK) | done |
+| 4 | `task_name_for_pid`, which Electron's Node processes look up as they start; VSCodium's language servers run | Ferry (libSystem) | done |
+| 5 | VSCodium's row in the compatibility table, tests and screenshots | Docs, tests | done |
+
 ## 1.321 "Mos" (done)
 
 Mos, the smooth scrolling app for mice, from its official download (Dean: "improve compatibility").

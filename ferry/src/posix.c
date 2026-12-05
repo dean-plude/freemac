@@ -1441,6 +1441,9 @@ static void mac_sync(void) { sync(); }
 #define MAC_TIOCGWINSZ 0x40087468ul
 #define MAC_FIONREAD   0x4004667ful
 #define MAC_FIONBIO    0x8004667eul
+#define MAC_TIOCPTYGNAME 0x40807453ul /* _IOC_OUT 't' 83, char[128] */
+#define MAC_TIOCPTYGRANT 0x20007454ul
+#define MAC_TIOCPTYUNLK  0x20007452ul
 #define MAC_SIOCGIFMTU 0xc0206933ul /* a Mac's struct ifreq is 32 bytes, Linux's 40 */
 
 /* Requests whose argument is the same on both, by their Mac numbers
@@ -1469,6 +1472,26 @@ static int mac_ioctl(int fd, unsigned long req, ...)
     for (size_t i = 0; i < sizeof same_ioctls / sizeof *same_ioctls; i++)
         if (req == same_ioctls[i].mac)
             return ioctl(fd, same_ioctls[i].linux_, req == 0x20007461ul ? 0 : arg);
+    /* A Mac's pseudo-terminal master: its other end's name (128 bytes),
+     * and the grant and unlock that grantpt and unlockpt make. node-pty,
+     * which VS Code's terminal uses, asks with these (freemac 1.322). */
+    if (req == MAC_TIOCPTYGNAME) {
+        char name[128];
+        if (!arg) {
+            errno = EFAULT;
+            return -1;
+        }
+        if (ptsname_r(fd, name, sizeof name) != 0) {
+            errno = ENOTTY;
+            return -1;
+        }
+        memcpy(arg, name, sizeof name);
+        return 0;
+    }
+    if (req == MAC_TIOCPTYGRANT)
+        return grantpt(fd);
+    if (req == MAC_TIOCPTYUNLK)
+        return unlockpt(fd);
     if (req == MAC_SIOCGIFMTU && arg) { /* both put the name first and the MTU after it */
         struct ifreq lr;
         memset(&lr, 0, sizeof lr);

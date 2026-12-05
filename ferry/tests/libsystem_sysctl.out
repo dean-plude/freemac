@@ -23,6 +23,7 @@ machdep.cpu.vendor matches cpuid: yes
 machdep.cpu.features names SSE2: yes
 machdep.cpu.extfeatures and leaf7_features: yes, yes
 machdep.cpu.family matches cpuid: yes
+kern.hv_vmm_present matches cpuid: yes
 kern.boottime: 16 bytes, in the past: yes
 NULL buffer gives the size: yes
 buffer too small: ENOMEM, the start copied: yes

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -31,7 +32,18 @@ int main(void)
     const char *name = ptsname(master);
     printf("posix_openpt, grantpt, unlockpt: ok, ptsname under /dev/pts: %s\n",
            name && !strncmp(name, "/dev/pts/", 9) ? "yes" : "no");
-    int tty = open(name, O_RDWR | O_NOCTTY);
+    /* node-pty, behind VS Code's terminal, asks with ioctls instead (freemac 1.322) */
+    char first[128] = "", by_ioctl[128] = "";
+    if (name)
+        snprintf(first, sizeof first, "%s", name);
+    int granted = ioctl(master, TIOCPTYGRANT), unlocked = ioctl(master, TIOCPTYUNLK);
+    printf("ioctl TIOCPTYGRANT: %d, TIOCPTYUNLK: %d, TIOCPTYGNAME is ptsname: %s\n", granted, unlocked,
+           yes(ioctl(master, TIOCPTYGNAME, by_ioctl) == 0 && !strcmp(by_ioctl, first)));
+    int devnull = open("/dev/null", O_RDWR);
+    int e = ioctl(devnull, TIOCPTYGNAME, by_ioctl) == -1 ? errno : 0;
+    printf("TIOCPTYGNAME of /dev/null: ENOTTY %s\n", yes(e == ENOTTY));
+    close(devnull);
+    int tty = open(first, O_RDWR | O_NOCTTY);
     printf("isatty: %s\n", yes(isatty(tty)));
 
     struct termios t;
