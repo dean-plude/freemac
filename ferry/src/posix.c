@@ -1011,6 +1011,7 @@ static void *mac_handler[65];
 
 static void trampoline(int s)
 {
+    ferry_thread_tsd_signal();
     ((void (*)(int))mac_handler[s])(ferry_signal_to_mac(s));
 }
 
@@ -1043,6 +1044,7 @@ static const int mac_reg_order[18] = {REG_RAX, REG_RBX, REG_RCX, REG_RDX, REG_RD
 
 static void trampoline_info(int s, siginfo_t *info, void *ctx)
 {
+    ferry_thread_tsd_signal();
     struct mac_siginfo mi = {.signo = ferry_signal_to_mac(s)};
     if (info) {
         mi.code = info->si_code;

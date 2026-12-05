@@ -235,6 +235,21 @@ void ferry_thread_tsd_init(void)
     }
 }
 
+/* A signal has come to a thread a Linux library started, which has never
+ * run Mac code. Such a thread was given the gs of the thread that started
+ * it, so code built for a Mac would take it for that thread: Go's runtime,
+ * which finds the running goroutine at gs, took a GTK thread that a child's
+ * SIGCHLD came to for the main thread and stopped (freemac 1.323, the
+ * Ollama app). It gets a block of its own first, with only what is safe in
+ * a signal handler. */
+void ferry_thread_tsd_signal(void)
+{
+    if (mac_tsd[0])
+        return;
+    mac_tsd[0] = (void *)pthread_self();
+    syscall(SYS_arch_prctl, ARCH_SET_GS, (unsigned long)mac_tsd);
+}
+
 /* A thread Ferry's dispatch started is ending. */
 void ferry_thread_forget_self(void) { forget(pthread_self()); }
 

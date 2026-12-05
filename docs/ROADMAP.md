@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.323 "Ollama" (done)
+
+Ollama, the app for running AI models on your own computer, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | errno for programs Go 1.26 built: Go asks for errno's address once and reads it after each call, so Ferry keeps it up to date for such programs; Ollama's server couldn't start without it | Ferry (loader, libSystem) | done |
+| 2 | `cblas_sgemm`, BLAS's matrix product, under its plain and its new-LAPACK names (with int and with 64-bit sizes), with faster loops on processors with AVX2; llama.cpp's model runner needs it | Ferry (Accelerate) | done |
+| 3 | `vDSP_vdiv`, `vDSP_vsmsa`, `vDSP_maxv`, `vDSP_sve` and `vDSP_measqv`, which llama.cpp's processor code calls | Ferry (Accelerate) | done |
+| 4 | A signal that comes to a thread a Linux library started no longer looks to Go as if it came to the main thread; the Ollama app stopped when a helper process ended | Ferry (libSystem) | done |
+| 5 | Ollama's row in the compatibility table, tests and screenshots | Docs, tests | done |
+
 ## 1.322 "VSCodium" (done)
 
 VSCodium, the open-source build of VS Code, from its official download (Dean: "improve compatibility").

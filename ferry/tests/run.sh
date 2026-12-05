@@ -44,6 +44,9 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= TZ=Europe/Paris TZDIR= LANG=en_US.UTF-8 LC_ALL= LC_MESSAGES= \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        media_blas_noavx2)
+            # the loops a PC without AVX2 and FMA runs
+            FERRY_ACCELERATE_NO_AVX2=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_archive*) FERRY_TEST_DATA="$here/foundation" "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_loop_calls)
             # twice in one home: the key-value store the first run writes, the second reads
@@ -2135,6 +2138,11 @@ fi
 run_one libc_qt "$here/libc_qt.c" "$here/libc_qt.out" -framework CoreServices
 run_one libc_qt_more "$here/libc_qt_more.c" "$here/libc_qt_more.out"
 run_one mac_thread_block "$here/mac_thread_block.c" "$here/mac_thread_block.out" -fblocks
+# Accelerate's cblas_sgemm and the vDSP sums llama.cpp calls, and errno for a
+# program Go 1.26 built (freemac 1.323, Ollama)
+run_one media_blas "$here/media/blas.c" "$here/media/blas.out" -framework Accelerate
+run_one media_blas_noavx2 "$here/media/blas.c" "$here/media/blas.out" -framework Accelerate
+run_one goerrno "$here/goerrno.c" "$here/goerrno.out"
 run_one media_frameworks "$here/media/frameworks.m" "$here/media/frameworks.out" -fobjc-arc -fblocks \
     -framework Foundation -framework IOSurface -framework Accelerate -framework Metal -framework DiskArbitration \
     -framework Network
