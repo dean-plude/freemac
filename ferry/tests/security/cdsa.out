@@ -16,4 +16,6 @@ with it as the anchor: 0, result 4, 1 in the chain
   0: index 0, bits 0x1c, 0 code(s)
 CSSM code: 0x00000000
 the system's trust settings: 0, authorities: some
+an authority's settings in the system domain: 0, empty (trusted for everything)
+and in the user's domain: -25300
 exit=0

@@ -1829,8 +1829,15 @@ static BOOL modal_passes(NSEvent *e, NSWindow *window)
     NSEventType t = [e type];
     if (!w || w == window)
         return YES;
+    /* A window that says it works while another runs modal gets its
+     * events, as on a Mac: Qt's pop-up menus and combo box lists say so,
+     * and a click on one in Mumble's audio wizard was thrown away (freemac
+     * 1.338). */
+    BOOL works = [w respondsToSelector:@selector(worksWhenModal)] && [w worksWhenModal];
     if (t == NSEventTypeKeyDown || t == NSEventTypeKeyUp)
-        return AKeyWindow() == window;
+        return AKeyWindow() == window || (works && AKeyWindow() == w);
+    if (works)
+        return YES;
     return t == NSEventTypeLeftMouseUp || t == NSEventTypeRightMouseUp || t == NSEventTypeOtherMouseUp;
 }
 

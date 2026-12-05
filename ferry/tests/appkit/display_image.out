@@ -1,0 +1,6 @@
+the main display: the size asked for 1, a pixel 0 0 0 255
+a corner of it: the size asked for 1, a pixel 0 0 0 255
+half off its right edge: the size asked for 1, a pixel 0 0 0 255
+off it: none
+a display that isn't there: none
+exit=0

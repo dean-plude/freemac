@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static AudioObjectPropertyAddress addr(AudioObjectPropertySelector s, AudioObjectPropertyScope scope)
@@ -113,9 +114,11 @@ static float recorded[WANTED];
 static UInt32 got;
 static AudioUnit recorder;
 static AudioBufferList *capture_list;
+static volatile UInt32 calls;
 static OSStatus input(void *data, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus,
                       UInt32 frames, AudioBufferList *unused)
 {
+    calls++;
     capture_list->mBuffers[0].mData = NULL;
     capture_list->mBuffers[0].mDataByteSize = frames * 8;
     if (AudioUnitRender(recorder, flags, ts, bus, frames, capture_list))
@@ -272,8 +275,42 @@ int main(void)
     AudioComponentInstanceDispose(player);
     AudioComponentInstanceDispose(recorder);
 
-    /* a sink loaded meanwhile */
+    /* a recording whose source stops sending: with the sink under its
+     * monitor suspended, the callbacks go on with silence, and stopping
+     * doesn't wait for samples that never come (freemac 1.338, Ferry
+     * 0.156.0: Mumble's audio wizard hung on Finish, its recording thread
+     * blocked in a read from a microphone that had gone quiet) */
     const char *pactl = getenv("FERRY_TEST_PACTL");
+    if (pactl) {
+        char cmd[1024];
+        recorder = hal_unit(other_monitor, 1);
+        cb = (AURenderCallbackStruct){input, NULL};
+        AudioUnitSetProperty(recorder, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &cb,
+                             sizeof cb);
+        AudioUnitInitialize(recorder);
+        AudioOutputUnitStart(recorder);
+        usleep(300000);
+        snprintf(cmd, sizeof cmd, "%s suspend-sink ferry_other_sink 1", pactl);
+        int r = system(cmd);
+        usleep(300000);
+        UInt32 at_suspend = calls;
+        usleep(1000000);
+        UInt32 after = calls;
+        struct timespec t0, t1;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        AudioOutputUnitStop(recorder);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        double ms = (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
+        printf("recording a suspended sink's monitor: suspended %d, callbacks went on %d, stopped in under a "
+               "second %d\n",
+               r, after > at_suspend + 3, ms < 1000);
+        fprintf(stderr, "suspended: %u callbacks in a second, stopped in %.0f ms\n", after - at_suspend, ms);
+        snprintf(cmd, sizeof cmd, "%s suspend-sink ferry_other_sink 0", pactl);
+        r = system(cmd);
+        AudioComponentInstanceDispose(recorder);
+    }
+
+    /* a sink loaded meanwhile */
     if (pactl) {
         UInt32 before = device_count();
         which = kAudioHardwarePropertyDevices;

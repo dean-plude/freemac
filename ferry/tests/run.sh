@@ -431,6 +431,7 @@ run_one electron_calls "$here/electron/calls.m" "$here/electron/calls.out" -fobj
 # fts, statfs, asl, os_log, O_SYMLINK and the wait macros, for Sparkle and
 # the apps (1.223).
 run_one libsystem_apps "$here/libsystem_apps.c" "$here/libsystem_apps.out"
+run_one libsystem_dnssd "$here/libsystem_dnssd.c" "$here/libsystem_dnssd.out"
 # XPC objects (freemac 1.319): dictionaries, arrays and their values, as
 # QEMU builds them for vmnet and reads vmnet's answers.
 run_one libsystem_xpc "$here/libsystem_xpc.c" "$here/libsystem_xpc.out" -fblocks
@@ -888,6 +889,9 @@ fi
 run_one graphics_geometry "$here/graphics/geometry.c" "$here/graphics/geometry.out" \
     -framework CoreGraphics -framework CoreFoundation
 run_one graphics_drawing "$here/graphics/drawing.c" "$here/graphics/drawing.out" -framework CoreGraphics
+# Core Graphics calls given no context do nothing (freemac 1.338, Mumble's Settings)
+run_one graphics_null_context "$here/graphics/null_context.c" "$here/graphics/null_context.out" \
+    -framework CoreGraphics
 run_one graphics_text "$here/graphics/text.m" "$here/graphics/text.out" \
     -framework CoreText -framework CoreGraphics -framework Foundation
 # Font descriptors, traits, names, tables and the family list, as Qt's font
@@ -1284,6 +1288,9 @@ run_one appkit_archiver "$here/appkit/archiver.m" "$here/appkit/archiver.out" -f
 # (freemac 1.221, Ferry 0.45.0).
 run_one appkit_more_names "$here/appkit/more_names.m" "$here/appkit/more_names.out" -fobjc-arc -framework Cocoa
 run_one appkit_modal_mouse_up "$here/appkit/modal_mouse_up.m" "$here/appkit/modal_mouse_up.out" -fobjc-arc -framework Cocoa
+run_one appkit_modal_popup "$here/appkit/modal_popup.m" "$here/appkit/modal_popup.out" -fobjc-arc -framework Cocoa
+# a picture of a display, blank without the say to record the screen (freemac 1.338)
+run_one appkit_display_image "$here/appkit/display_image.m" "$here/appkit/display_image.out" -fobjc-arc -framework Cocoa
 # Qt's lists: a cell's click tracks its menu until it closes, keyless pop-up
 # windows, a number read as a pointer (freemac 1.246, Ferry 0.69.0).
 run_one appkit_qt_popups "$here/appkit/qt_popups.m" "$here/appkit/qt_popups.out" -fobjc-arc -framework Cocoa

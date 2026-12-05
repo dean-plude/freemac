@@ -263,4 +263,22 @@ static inline CGAffineTransform GTransform(cairo_matrix_t m)
     return t;
 }
 
+/* ---- a missing context ----------------------------------------------------------- */
+
+/* A Core Graphics call given no context does nothing and says so once,
+ * as on a Mac, which names the call and the invalid context 0x0 and goes
+ * on: programs that draw into a context that couldn't be made, like Qt
+ * into a picture of a screen it wasn't let see, rely on it (freemac
+ * 1.338: Mumble's Settings window). Calls that answer something give
+ * what they would for an empty context. */
+#define NO_CONTEXT(c, ...)                                                                                          \
+    do {                                                                                                           \
+        if (!(c)) {                                                                                                \
+            static int said;                                                                                       \
+            if (!said++)                                                                                           \
+                fprintf(stderr, "%s: invalid context 0x0\n", __func__);                                           \
+            return __VA_ARGS__;                                                                                    \
+        }                                                                                                          \
+    } while (0)
+
 #endif

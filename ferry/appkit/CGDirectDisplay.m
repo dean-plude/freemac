@@ -12,8 +12,10 @@
  * freemac's compositor doesn't say a refresh rate. Reconfiguration
  * callbacks are kept but never called, as displays are read afresh at
  * every call. Displays can't be captured or have their modes set, as on a
- * Mac where the user hasn't allowed it; no picture of a display is taken
- * (the Screen Recording say isn't Ferry's to give). */
+ * Mac where the user hasn't allowed it. A picture of a display shows what
+ * is on it when the user has let the app record the screen, and is blank
+ * otherwise (freemac 1.338). */
+#import "ACapture.h"
 #import "AInternal.h"
 #include <CoreGraphics/CGDirectDisplay.h>
 
@@ -150,8 +152,51 @@ CGError CGDisplayShowCursor(CGDirectDisplayID d) { [NSCursor unhide]; return kCG
 CGError CGDisplayMoveCursorToPoint(CGDirectDisplayID d, CGPoint point) { return kCGErrorFailure; }
 CGError CGWarpMouseCursorPosition(CGPoint point) { return kCGErrorFailure; }
 CGError CGAssociateMouseAndMouseCursorPosition(boolean_t connected) { return kCGErrorSuccess; }
-CGImageRef CGDisplayCreateImage(CGDirectDisplayID d) { return NULL; }
-CGImageRef CGDisplayCreateImageForRect(CGDirectDisplayID d, CGRect rect) { return NULL; }
+/* A picture of part of a display, rect in the display's own points. With
+ * the user's say to record the screen it is what the main display shows;
+ * without it, or of another display, it is a blank picture of that size,
+ * as a Mac shows an app that isn't let record the screen its desktop
+ * without the other apps' windows. It is never none, as on a Mac, where Qt
+ * makes a picture of it without asking (freemac 1.338: Mumble's Settings
+ * window, which shows its overlay over a picture of the screen, crashed
+ * on none). */
+CGImageRef CGDisplayCreateImageForRect(CGDirectDisplayID d, CGRect rect)
+{
+    @autoreleasepool {
+        NSScreen *s = screen_for(d);
+        if (!s)
+            return NULL;
+        CGRect b = bounds_of(s);
+        CGRect r = CGRectIntersection(CGRectMake(b.origin.x + rect.origin.x, b.origin.y + rect.origin.y,
+                                                 rect.size.width, rect.size.height),
+                                      b);
+        if (CGRectIsEmpty(r))
+            return NULL;
+        if (d == CGMainDisplayID() && ACaptureAllowed()) {
+            CGImageRef image = ACaptureCreateScreenImage(r);
+            if (image)
+                return image;
+        }
+        CGFloat scale = [s backingScaleFactor] ?: 1;
+        size_t w = (size_t)ceil(r.size.width * scale), h = (size_t)ceil(r.size.height * scale);
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGContextRef c = CGBitmapContextCreate(NULL, w, h, 8, 0, space,
+                                               kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGColorSpaceRelease(space);
+        if (!c)
+            return NULL;
+        CGContextSetRGBFillColor(c, 0, 0, 0, 1);
+        CGContextFillRect(c, CGRectMake(0, 0, w, h));
+        CGImageRef image = CGBitmapContextCreateImage(c);
+        CGContextRelease(c);
+        return image;
+    }
+}
+CGImageRef CGDisplayCreateImage(CGDirectDisplayID d)
+{
+    NSScreen *s = screen_for(d);
+    return s ? CGDisplayCreateImageForRect(d, CGRectMake(0, 0, [s frame].size.width, [s frame].size.height)) : NULL;
+}
 
 /* A display's UUID is made from its ID, so it is the same at every call
  * and turns back into the ID. */

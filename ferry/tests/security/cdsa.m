@@ -98,6 +98,24 @@ int main(void)
         st = SecTrustSettingsCopyCertificates(kSecTrustSettingsDomainSystem, &roots);
         printf("the system's trust settings: %d, authorities: %s\n", (int)st,
                roots && CFArrayGetCount(roots) > 10 ? "some" : "none");
+        /* a system authority's own settings: none, which means trusted for
+         * everything (freemac 1.338, Ferry 0.156.0: Qt asks for each root's
+         * settings and, refused them, trusted no root, so Mumble couldn't
+         * check a server's certificate); the user's domain has none */
+        if (roots && CFArrayGetCount(roots) > 0) {
+            CFArrayRef settings = NULL;
+            SecCertificateRef root = (SecCertificateRef)CFArrayGetValueAtIndex(roots, 0);
+            st = SecTrustSettingsCopyTrustSettings(root, kSecTrustSettingsDomainSystem, &settings);
+            printf("an authority's settings in the system domain: %d, %s\n", (int)st,
+                   !settings                       ? "none given"
+                   : CFArrayGetCount(settings) == 0 ? "empty (trusted for everything)"
+                                                    : "some");
+            if (settings)
+                CFRelease(settings);
+            settings = NULL;
+            st = SecTrustSettingsCopyTrustSettings(root, kSecTrustSettingsDomainUser, &settings);
+            printf("and in the user's domain: %d\n", (int)st);
+        }
         if (roots)
             CFRelease(roots);
         CFRelease(cert);
