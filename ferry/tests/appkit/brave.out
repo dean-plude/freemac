@@ -1,0 +1,12 @@
+frame classes: 1 1, views 1 1
+a subclass of the frame: 1
+glass: 1, content inside 1, filled 1, radius 12, opaque 0
+content taken out: 1
+glass group: 1, spacing 8, glass inside 1
+bitmap colour spaces: RGB 1, gray 1
+services classes: 1 1, the methods 1 1
+services menu items: 0
+chosen by index: 1
+told of the launch: 1
+told of the app's own quitting notice: 1
+exit=0

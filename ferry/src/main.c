@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.162.0"
+#define FERRY_VERSION "0.163.0"
 
 static void usage(FILE *out)
 {
@@ -239,6 +239,62 @@ static int find_command(const char *name, char *out, size_t size)
     }
     snprintf(out, size, "/usr/lib/ferry/commands/%s", name);
     return is_file(out);
+}
+
+/* A Chromium browser (Chrome, Brave, Edge, Vivaldi and the like): its
+ * framework in Contents/Frameworks keeps its helper apps in Helpers, the one
+ * for pages named "... Helper (Renderer).app". Like an Electron app it asks
+ * for the Mac app sandbox and draws its pages on the graphics card, so it is
+ * started the same way (freemac 1.345, Brave). */
+static int helpers_have_renderer(const char *helpers)
+{
+    DIR *d = opendir(helpers);
+    if (!d)
+        return 0;
+    int found = 0;
+    struct dirent *e;
+    while (!found && (e = readdir(d)))
+        found = has_suffix(e->d_name, " helper (renderer).app"); /* (has_suffix ignores case) */
+    closedir(d);
+    return found;
+}
+
+static int chromium_bundle(const char *bundle)
+{
+    char frameworks[PATH_MAX];
+    snprintf(frameworks, sizeof frameworks, "%s/Contents/Frameworks", bundle);
+    DIR *d = opendir(frameworks);
+    if (!d)
+        return 0;
+    int found = 0;
+    struct dirent *e;
+    while (!found && (e = readdir(d))) {
+        if (!has_suffix(e->d_name, ".framework"))
+            continue;
+        char path[PATH_MAX + 512];
+        snprintf(path, sizeof path, "%s/%s/Helpers", frameworks, e->d_name);
+        found = helpers_have_renderer(path);
+        if (!found) {
+            snprintf(path, sizeof path, "%s/%s/Versions/Current/Helpers", frameworks, e->d_name);
+            found = helpers_have_renderer(path);
+        }
+        if (!found) { /* a version folder with no Current link */
+            char versions[PATH_MAX + 512];
+            snprintf(versions, sizeof versions, "%s/%s/Versions", frameworks, e->d_name);
+            DIR *v = opendir(versions);
+            struct dirent *ve;
+            while (v && !found && (ve = readdir(v))) {
+                if (ve->d_name[0] == '.')
+                    continue;
+                snprintf(path, sizeof path, "%s/%s/Helpers", versions, ve->d_name);
+                found = helpers_have_renderer(path);
+            }
+            if (v)
+                closedir(v);
+        }
+    }
+    closedir(d);
+    return found;
 }
 
 /* A Qt app with a web view (Qt WebEngine, Chromium inside, as in Anki): its
@@ -536,6 +592,7 @@ int main(int argc, char **argv, char **envp)
         snprintf(webengine, sizeof webengine, "%s/Contents/Frameworks/QtWebEngineCore.framework", argv[i]);
         char gecko[PATH_MAX];
         snprintf(gecko, sizeof gecko, "%s/Contents/MacOS/XUL", argv[i]);
+        int chromium = is_dir(electron) || chromium_bundle(argv[i]);
         argv[i] = program;
         /* A Gecko app (Firefox, Thunderbird): its content, graphics, media
          * and network helpers each ask for the Mac app sandbox and stop if
@@ -555,7 +612,7 @@ int main(int argc, char **argv, char **envp)
             if (ferry_verbose)
                 fprintf(stderr, "ferry: a Gecko app; Ferry has no Mac app sandbox, so its helpers run without one\n");
         }
-        if (is_dir(electron)) {
+        if (chromium) {
             int sandbox = 0, gpu = 0;
             for (int k = i + 1; k < argc; k++) {
                 sandbox |= !strcmp(argv[k], "--no-sandbox");
@@ -593,7 +650,7 @@ int main(int argc, char **argv, char **envp)
                 argv = args;
                 argc += n;
                 if (ferry_verbose)
-                    fprintf(stderr, "ferry: an Electron app; Ferry has no Mac app sandbox, so it runs without one%s\n",
+                    fprintf(stderr, "ferry: a Chromium app; Ferry has no Mac app sandbox, so it runs without one%s\n",
                             gpu ? "" : ", and draws it in software");
             }
         }

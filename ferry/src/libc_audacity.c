@@ -10,7 +10,8 @@
  * - thread_policy_set: accepted; this system's scheduler decides.
  * - audit_token_to_pid: the process id kept in an audit token.
  * - confstr(3) with the Mac's names, including the per-user folders
- *   (_CS_DARWIN_USER_DIR and its temporary and cache folders).
+ *   (_CS_DARWIN_USER_DIR and its temporary and cache folders), and
+ *   _dirhelper, which gives the same folders by number.
  * - gethostuuid(2), from /etc/machine-id; srandomdev(3); fsctl(2), which
  *   no file system here supports; utime(3); the checked strlcpy and strlcat
  *   that fortified Mac code calls.
@@ -163,6 +164,25 @@ static size_t mac_confstr(int name, char *buf, size_t len)
     }
 }
 
+/* _dirhelper: the same three folders by number (the user's own, its
+ * temporary and its cache folder, in that order), written into the caller's
+ * buffer, which is given back; NULL for another number or a buffer too
+ * small. libSystem's confstr is built on it, and Chromium browsers (Brave)
+ * call it themselves for the cache folder (freemac 1.345). */
+static char *mac_dirhelper(int which, char *path, size_t len)
+{
+    if (which < 0 || which > 2 || !path || !len) {
+        errno = EINVAL;
+        return NULL;
+    }
+    size_t n = mac_confstr(MAC_CS_DARWIN_USER_DIR + which, path, len);
+    if (!n || n > len) {
+        errno = ENAMETOOLONG;
+        return NULL;
+    }
+    return path;
+}
+
 /* ---- host id, random seeds, file system control ------------------------------------------ */
 
 static int mac_gethostuuid(unsigned char id[16], const struct timespec *wait)
@@ -294,6 +314,7 @@ const struct ferry_symbol ferry_libc_audacity_symbols[] = {
     {"audit_token_to_euid", mac_audit_token_to_euid},
     {"audit_token_to_ruid", mac_audit_token_to_ruid},
     {"confstr", mac_confstr},
+    {"_dirhelper", mac_dirhelper},
     {"gethostuuid", mac_gethostuuid},
     {"srandomdev", mac_srandomdev},
     {"fsctl", mac_fsctl},

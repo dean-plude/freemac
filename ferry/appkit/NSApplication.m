@@ -760,6 +760,18 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     }
     return NO;
 }
+
+/* Sends the item's action as if it were chosen. Chromium browsers match key
+ * equivalents themselves and then call this, Cmd-Q included (freemac 1.345). */
+- (void)performActionForItemAtIndex:(NSInteger)index
+{
+    if (index < 0 || index >= (NSInteger)[_items count])
+        return;
+    NSMenuItem *item = [_items objectAtIndex:index];
+    if ([item hasSubmenu] || ![item action] || (!_autoenables && ![item isEnabled]))
+        return;
+    ASendMenuItemAction(item);
+}
 @end
 
 /* ---- NSApplication --------------------------------------------------------------------- */
@@ -792,6 +804,8 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     NSWindow *_modal;
     NSModalResponse _modalCode;
     BOOL _modalStopped, _waitingToTerminate;
+    BOOL _relaying;             /* told of its own notifications, for the delegate */
+    NSNotificationName _ownPost; /* the one _post: is telling the delegate of */
 }
 
 /* The fonts an app brings in its bundle, in the folder that its
@@ -854,7 +868,35 @@ static void register_bundle_fonts(NSDictionary *info)
  * it reads as nil rather than as freed memory (freemac 1.NEXT: Avalonia
  * releases the delegate it sets, then asks NSApp for it again on quitting). */
 - (id)delegate { return objc_loadWeak(&_delegate); }
-- (void)setDelegate:(id)delegate { objc_storeWeak(&_delegate, delegate); }
+- (void)setDelegate:(id)delegate
+{
+    objc_storeWeak(&_delegate, delegate);
+    if (!_relaying) {
+        _relaying = YES;
+        [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_relayToDelegate:) name:nil
+                                                   object:self];
+    }
+}
+
+/* On a Mac the delegate is told of the application's notifications through
+ * the notification center, so one that the app posts itself reaches it too:
+ * Chromium posts NSApplicationWillTerminateNotification once its last window
+ * has closed, and its delegate's applicationWillTerminate: lets the run end
+ * (freemac 1.345: Brave stayed running after Cmd-Q). Ferry tells the
+ * delegate of its own notifications in _post:; this passes on the rest. */
+- (void)_relayToDelegate:(NSNotification *)n
+{
+    NSString *name = [n name];
+    if (_ownPost && [name isEqualToString:_ownPost])
+        return;
+    if (![name hasPrefix:@"NSApplication"] || ![name hasSuffix:@"Notification"] || [name length] <= 25)
+        return;
+    NSString *mid = [name substringWithRange:NSMakeRange(13, [name length] - 25)];
+    SEL sel = NSSelectorFromString([NSString stringWithFormat:@"application%@:", mid]);
+    id d = [self delegate];
+    if (d && [d respondsToSelector:sel])
+        ((void (*)(id, SEL, id))objc_msgSend)(d, sel, n);
+}
 - (NSMenu *)mainMenu { return _mainMenu; }
 - (void)setMainMenu:(NSMenu *)menu
 {
@@ -925,7 +967,10 @@ static void register_bundle_fonts(NSDictionary *info)
     NSNotification *n = [NSNotification notificationWithName:name object:self];
     if ([_delegate respondsToSelector:sel])
         ((void (*)(id, SEL, id))objc_msgSend)(_delegate, sel, n);
+    NSNotificationName before = _ownPost;
+    _ownPost = name;
     [[NSNotificationCenter defaultCenter] postNotification:n];
+    _ownPost = before;
 }
 
 - (void)activateIgnoringOtherApps:(BOOL)flag

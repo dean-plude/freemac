@@ -55,6 +55,21 @@ static char concurrent_key;
 {
     return [self bitmapImageRepByConvertingToColorSpace:newSpace renderingIntent:NSColorRenderingIntentDefault];
 }
+/* The bitmap's colour space as an object (freemac 1.345, Brave): the named
+ * space it was made with, gray or RGB. */
+- (NSColorSpace *)colorSpace
+{
+    NSString *name = [self colorSpaceName];
+    if ([name isEqualToString:NSDeviceWhiteColorSpace])
+        return [NSColorSpace deviceGrayColorSpace];
+    if ([name isEqualToString:NSCalibratedWhiteColorSpace])
+        return [NSColorSpace genericGrayColorSpace];
+    if ([name isEqualToString:NSDeviceCMYKColorSpace])
+        return [NSColorSpace deviceCMYKColorSpace];
+    if ([name isEqualToString:NSCalibratedRGBColorSpace])
+        return [NSColorSpace genericRGBColorSpace];
+    return [NSColorSpace sRGBColorSpace];
+}
 @end
 
 /* ---- following the mouse until the block says stop -------------------------------------- */

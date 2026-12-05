@@ -29,6 +29,8 @@ typedef NS_ENUM(NSInteger, NSColorRenderingIntent) {
 - (NSBitmapImageRep *)bitmapImageRepByConvertingToColorSpace:(NSColorSpace *)targetSpace
                                              renderingIntent:(NSColorRenderingIntent)renderingIntent;
 - (NSBitmapImageRep *)bitmapImageRepByRetaggingWithColorSpace:(NSColorSpace *)newSpace;
+/* the colour space it was made with, as an object */
+- (NSColorSpace *)colorSpace;
 @end
 
 @interface NSEvent (FerryTrackEvents)

@@ -1021,6 +1021,39 @@ static int mac_getmntinfo64(struct mac_statfs **out, int mode)
     return n < 0 ? 0 : n;
 }
 
+/* getmntinfo_r_np: the same list in a buffer of the caller's own, which it
+ * frees (freemac 1.345, Brave). */
+static int mac_getmntinfo_r_np(struct mac_statfs **out, int mode)
+{
+    if (!out) {
+        errno = EINVAL;
+        return 0;
+    }
+    *out = NULL;
+    for (int tries = 0; tries < 4; tries++) {
+        int n = mac_getfsstat64(NULL, 0, mode);
+        if (n < 0)
+            return 0;
+        struct mac_statfs *buf = malloc((size_t)(n + 4) * sizeof *buf);
+        if (!buf) {
+            errno = ENOMEM;
+            return 0;
+        }
+        int got = mac_getfsstat64(buf, (n + 4) * (int)sizeof *buf, mode);
+        if (got < 0) {
+            free(buf);
+            return 0;
+        }
+        if (got < n + 4) { /* the whole list fitted */
+            *out = buf;
+            return got;
+        }
+        free(buf); /* disks were mounted meanwhile: again */
+    }
+    errno = EAGAIN;
+    return 0;
+}
+
 /* ---- classifying numbers -------------------------------------------------------------- */
 
 /* What <math.h>'s fpclassify, isfinite, isinf, isnan, isnormal and signbit
@@ -1646,6 +1679,8 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"fstatfs", mac_fstatfs_plain},
     {"getmntinfo$INODE64", mac_getmntinfo64},
     {"getmntinfo64", mac_getmntinfo64},
+    {"getmntinfo_r_np$INODE64", mac_getmntinfo_r_np},
+    {"getmntinfo_r_np", mac_getmntinfo_r_np},
     {"regcomp", mac_regcomp},
     {"regexec", mac_regexec},
     {"regfree", mac_regfree},

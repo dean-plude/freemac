@@ -409,6 +409,12 @@ run_one mach_ports "$here/mach_ports.c" "$here/mach_ports.out"
 run_one mach_ipc "$here/mach_ipc.c" "$here/mach_ipc.out"
 # Another process's task port and thread port, as Firefox uses its children's (1.273).
 run_one mach_task "$here/mach_task.c" "$here/mach_task.out"
+# Notices for ports shared between processes: no no-senders notice while
+# another process holds a send right, one when it ends, from the kernel; the
+# dead-name notice's reference; and a dead name sent in a message (1.345, Brave)
+run_one mach_notices "$here/mach_notices.c" "$here/mach_notices.out"
+# getmntinfo_r_np and _dirhelper, which Brave calls at start (1.345)
+run_one libsystem_brave "$here/libsystem_brave.c" "$here/libsystem_brave.out"
 # Core Foundation heaps and tokenizers, the dynamic store, Security's
 # identities and trust settings, vDSP and symlink paths, which Electron's
 # Chromium calls at start (1.265)
@@ -2305,6 +2311,9 @@ run_one appkit_stats_calls "$here/appkit/stats_calls.m" "$here/appkit/stats_call
 # and printer fonts (freemac 1.NEXT)
 run_one appkit_anki "$here/appkit/anki.m" "$here/appkit/anki.out" -framework Cocoa -framework CoreText \
     -framework CoreMedia -framework CoreServices
+# Brave's window frame classes, glass views, a bitmap's colour space and the
+# Services classes it swaps methods into (freemac 1.345)
+run_one appkit_brave "$here/appkit/brave.m" "$here/appkit/brave.out" -framework Cocoa
 # What Qt and OBS need of IOSurface, Accelerate (vImage), Metal (no device),
 # DiskArbitration (no disks) and Network's path monitor, and a Mac's
 # __exp10 and __sinpi, and libcurl (freemac 1.232, Ferry 0.56.0)

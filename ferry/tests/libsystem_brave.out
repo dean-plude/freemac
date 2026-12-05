@@ -1,0 +1,8 @@
+mounts: some 1, the root among them 1
+no place for the list: 0 errno EINVAL
+folder 0: given 1, the buffer 1, as confstr says 1, ends in / 1
+folder 1: given 1, the buffer 1, as confstr says 1, ends in / 1
+folder 2: given 1, the buffer 1, as confstr says 1, ends in / 1
+another number: NULL
+too small: NULL
+exit=0

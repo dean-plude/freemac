@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.345 "Brave" (done)
+
+Brave, the web browser built on Chromium 158, from its official download, the first Chromium browser tried and the first app tried whose processes talk only over Mach ports they pass to each other (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A receive right that came from another process gets no no-senders notice while a process that was told of the port is alive, and gets it from the kernel when that process ends. Chromium's channels ask for that notice before the other side first writes, and each closed as it opened, so the page process never drew | Ferry (Mach) | done |
+| 2 | The port of a process that ends becomes a dead name with a dead-name notice that holds a reference of its own, and a dead name sent in a message arrives as `MACH_PORT_DEAD` | Ferry (Mach) | done |
+| 3 | A Chromium browser is found by the page helper in its framework and started as an Electron app is: without the Mac app sandbox, which Ferry doesn't have, and with its pages drawn by the graphics card | Ferry (launcher) | done |
+| 4 | `NSThemeFrame` and `NSNextStepFrame` as views a program can build on, macOS 26's `NSGlassEffectView` and `NSGlassEffectContainerView`, a bitmap's `colorSpace`, and the private Services classes Chromium swaps methods on | Ferry (AppKit) | done |
+| 5 | `-[NSMenu performActionForItemAtIndex:]`: Brave matches Cmd-Q itself and then has its menu perform the item, which raised an exception | Ferry (AppKit) | done |
+| 6 | The delegate hears the application's notifications through the notification center, so one the app posts itself reaches it. Chromium posts `NSApplicationWillTerminateNotification` once its last window has closed and ends its run from the delegate, so Brave closed its windows on Cmd-Q and kept running, and a second start went to it and showed nothing | Ferry (AppKit) | done |
+| 7 | `CFRunLoopRunInMode` runs in the mode it is given and tells the run loop's observers it entered and left, as Chromium counts them to know how deeply its loops are nested | Ferry (CoreFoundation) | done |
+| 8 | `getmntinfo_r_np`, `_dirhelper`, `confstr`'s per-user folders in the SDK, and `backtrace` looking up a thread's stack once rather than for every task Chromium posts | Ferry (libSystem, SDK) | done |
+| 9 | Brave's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.344 "mGBA" (done)
 
 mGBA, the Game Boy Advance emulator (C, with a Qt 5 interface, OpenGL video and SDL 2 sound), from its official download, the first app tried that writes a thread's cleanup handlers into the thread itself, as a Mac's `<pthread.h>` macros do (Dean: "improve compatibility").

@@ -694,27 +694,54 @@ static void hook_turn(void)
 /* Set by CFRunLoopRun (CoreFoundation.m) while it runs (freemac 1.235, VLC). */
 __thread BOOL _FerryRunLoopRunForever;
 
-/* For CFRunLoopRunInMode. */
-- (SInt32)runFor:(CFTimeInterval)seconds returnAfterSource:(BOOL)once
+/* For CFRunLoopRunInMode: a run in the given mode (the default one for
+ * nil), which tells the observers it entered and left, as a Mac's does.
+ * Chromium counts how deeply its run loops are nested by those two, and a
+ * nested run it couldn't see entered was never stopped: Brave hung as it
+ * quit, its windows gone (freemac 1.345). */
+- (SInt32)runMode:(NSRunLoopMode)mode for:(CFTimeInterval)seconds returnAfterSource:(BOOL)once
 {
     NSTimeInterval limit = [NSDate timeIntervalSinceReferenceDate] + seconds;
+    NSString *saved = _mode;
+    _mode = mode ?: NSDefaultRunLoopMode;
     _stopped = NO;
+    SInt32 r;
+    BOOL entered = NO;
     for (;;) {
         BOOL handled = NO;
         /* A Mac counts the main queue as a source of the main run loop, so
          * CFRunLoopRun there waits until CFRunLoopStop (VLC's main does). */
-        if (![self hasWork] && !(_FerryRunLoopRunForever && _main && pthread_main_np()))
-            return kCFRunLoopRunFinished;
+        if (![self hasWork] && !(_FerryRunLoopRunForever && _main && pthread_main_np())) {
+            r = kCFRunLoopRunFinished;
+            break;
+        }
+        if (!entered) {
+            entered = YES;
+            [self _tellObservers:kCFRunLoopEntry];
+        }
         if (_stopped) {
             _stopped = NO;
-            return kCFRunLoopRunStopped;
+            r = kCFRunLoopRunStopped;
+            break;
         }
-        if ([NSDate timeIntervalSinceReferenceDate] >= limit)
-            return kCFRunLoopRunTimedOut;
+        if ([NSDate timeIntervalSinceReferenceDate] >= limit) {
+            r = kCFRunLoopRunTimedOut;
+            break;
+        }
         [self runOnceBefore:limit handled:&handled];
-        if (handled && once)
-            return kCFRunLoopRunHandledSource;
+        if (handled && once) {
+            r = kCFRunLoopRunHandledSource;
+            break;
+        }
     }
+    if (entered)
+        [self _tellObservers:kCFRunLoopExit];
+    _mode = saved;
+    return r;
+}
+- (SInt32)runFor:(CFTimeInterval)seconds returnAfterSource:(BOOL)once
+{
+    return [self runMode:nil for:seconds returnAfterSource:once];
 }
 @end
 

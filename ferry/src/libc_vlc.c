@@ -526,12 +526,17 @@ static void mac_mach_error(const char *what, int e)
 
 static int mac_backtrace(void **out, int size)
 {
-    pthread_attr_t a;
-    void *lo = NULL;
-    size_t len = 0;
-    if (pthread_getattr_np(pthread_self(), &a) == 0) {
-        pthread_attr_getstack(&a, &lo, &len);
-        pthread_attr_destroy(&a);
+    /* the thread's stack, looked up once per thread (freemac 1.345, Brave):
+     * on the main thread the lookup reads the whole memory map, and Chromium
+     * takes a backtrace for every task it posts */
+    static __thread void *lo;
+    static __thread size_t len;
+    if (!len) {
+        pthread_attr_t a;
+        if (pthread_getattr_np(pthread_self(), &a) == 0) {
+            pthread_attr_getstack(&a, &lo, &len);
+            pthread_attr_destroy(&a);
+        }
     }
     uintptr_t low = (uintptr_t)lo, high = low + len;
     uintptr_t *fp = __builtin_frame_address(0);

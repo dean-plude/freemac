@@ -285,6 +285,7 @@ CFStringRef __CFStringMakeConstantString(const char *cstr)
 - (void)_wakeUp;
 - (BOOL)_isWaiting;
 - (SInt32)runFor:(CFTimeInterval)seconds returnAfterSource:(BOOL)once;
+- (SInt32)runMode:(NSString *)mode for:(CFTimeInterval)seconds returnAfterSource:(BOOL)once;
 @end
 
 CFRunLoopRef CFRunLoopGetCurrent(void) { return (CFRunLoopRef)[NSRunLoop currentRunLoop]; }
@@ -305,7 +306,7 @@ void CFRunLoopRun(void)
 }
 SInt32 CFRunLoopRunInMode(CFRunLoopMode mode, CFTimeInterval seconds, Boolean returnAfterSourceHandled)
 {
-    return [[NSRunLoop currentRunLoop] runFor:seconds returnAfterSource:returnAfterSourceHandled];
+    return [[NSRunLoop currentRunLoop] runMode:(NSString *)mode for:seconds returnAfterSource:returnAfterSourceHandled];
 }
 /* The mode the run loop is running in, or NULL when it isn't running
  * (Apple's CFRunLoop documentation; freemac 1.266, Chromium's message pump). */

@@ -200,6 +200,10 @@ struct port {
      * key (a message can be on its way when the right moves), until that
      * process says the port died or the right comes back */
     int forwarding;
+    /* a stand-in for a port whose receive right is on its way here
+     * (freemac 1.345, Brave): what is sent to it waits in its queue */
+    int pending;
+    long pending_since;
 };
 
 struct right {
@@ -227,7 +231,7 @@ struct kmsg {
     unsigned char *body; /* what follows the header */
     unsigned ndesc;
     struct kdesc *desc;
-    int from_pid; /* the process that sent it, when another one */
+    int from_pid; /* the process that sent it, when another one; FROM_KERNEL for a notification */
 };
 
 struct entry {
@@ -403,11 +407,18 @@ static int set_add(struct port *p, struct port *s)
 static void enqueue(struct port *p, struct kmsg *m);
 static void destroy_right(struct right r);
 
+/* A notification comes from the kernel, whose security and audit tokens are
+ * all zeros on a Mac: Chromium's Mojo takes a no-senders notification only
+ * from it, and dropped Ferry's, which named the receiving process (Brave,
+ * freemac 1.345). */
+#define FROM_KERNEL (-1)
+
 static struct kmsg *notice(struct port *to, int32_t id, size_t body_len)
 {
     struct kmsg *m = calloc(1, sizeof *m);
     if (!m)
         return NULL;
+    m->from_pid = FROM_KERNEL;
     m->size = (uint32_t)(sizeof(struct mach_header_) + body_len);
     m->id = id;
     m->dest_type = MOVE_SEND_ONCE;
@@ -439,10 +450,26 @@ static void send_notice(struct port *to, int32_t id, uint32_t value, int has_val
     port_unref(to); /* the right was used up; the message's place in the queue keeps the port */
 }
 
+static int pid_alive(int pid);
+static void watch_pid(int pid);
+
 static void no_senders_check(struct port *p)
 {
     if (p->srights || !p->ns_notify || p->dead || p->mscount < p->ns_sync)
         return;
+    /* Send rights in other processes aren't counted here, so a port that
+     * other processes were told of may still have senders there, until they
+     * end (freemac 1.345, Brave): Mojo takes a no-senders notice on a new
+     * channel's receive right to mean its peer is gone, and a notice that
+     * came before the peer's first message closed channels that were fine.
+     * The holder is watched, so that the notice comes when it ends */
+    for (unsigned i = 0; i < p->nholders;) {
+        if (pid_alive(p->holders[i])) {
+            watch_pid(p->holders[i]);
+            return;
+        }
+        p->holders[i] = p->holders[--p->nholders];
+    }
     struct port *to = p->ns_notify;
     p->ns_notify = NULL;
     send_notice(to, MACH_NOTIFY_NO_SENDERS, p->mscount, 1);
@@ -487,6 +514,24 @@ static void destroy_right(struct right r)
     port_unref(r.p);
 }
 
+static int my_pid; /* this process */
+
+/* The keys of other processes' ports that died here (freemac 1.345): a right
+ * to one that arrives late is a dead name, not a port still on its way. */
+static struct {
+    int kpid;
+    uint32_t kid;
+} died_here[256];
+static unsigned died_next;
+
+static int died_here_has(int kpid, uint32_t kid)
+{
+    for (unsigned i = 0; i < 256; i++)
+        if (died_here[i].kid == kid && died_here[i].kpid == kpid)
+            return 1;
+    return 0;
+}
+
 /* The receive right is gone: the queue is thrown away, send rights become
  * dead names and their dead-name notifications go out. */
 static void receive_destroyed(struct port *p)
@@ -495,6 +540,11 @@ static void receive_destroyed(struct port *p)
         return;
     p->dead = 1;
     p->in_space = 0;
+    if (!p->rpid && p->kid && p->kpid != my_pid) {
+        died_here[died_next].kpid = p->kpid;
+        died_here[died_next].kid = p->kid;
+        died_next = (died_next + 1) % 256;
+    }
     if (!p->rpid && p->kid)
         holders_told_dead(p);
     set_remove(p);
@@ -529,6 +579,7 @@ static void receive_destroyed(struct port *p)
         if (e->dn_notify) {
             struct port *n = e->dn_notify;
             e->dn_notify = NULL;
+            e->urefs++; /* the notification carries a reference to the dead name, which its reader lets go of (freemac 1.345) */
             send_notice(n, MACH_NOTIFY_DEAD_NAME, name_of(i), 1);
         }
         port_unref(p);
@@ -599,13 +650,18 @@ static struct port *thread_object_of(mac_port_t name)
     return t->p;
 }
 
+/* is_dest: 1 for a message's destination, COPYIN_IN_MESSAGE for a right a
+ * message carries (its reply port or a descriptor's), 0 for anything else */
+#define COPYIN_IN_MESSAGE 2
+static struct right dead_right(uint8_t type);
+
 static kern_return_t copyin(mac_port_t name, int disp, struct right *out, int is_dest)
 {
     out->p = NULL;
     out->type = 0;
     if (name == MACH_PORT_NULL || name == MACH_PORT_DEAD)
         return KERN_SUCCESS;
-    if (name == TASK_PORT && !is_dest && (disp == MOVE_SEND || disp == COPY_SEND)) {
+    if (name == TASK_PORT && is_dest != 1 && (disp == MOVE_SEND || disp == COPY_SEND)) {
         if (!task_object)
             task_server_start_locked();
         if (!task_object)
@@ -616,7 +672,7 @@ static kern_return_t copyin(mac_port_t name, int disp, struct right *out, int is
         return KERN_SUCCESS;
     }
     struct entry *e = entry_of(name);
-    if (!e && !is_dest && (disp == MOVE_SEND || disp == COPY_SEND)) {
+    if (!e && is_dest != 1 && (disp == MOVE_SEND || disp == COPY_SEND)) {
         struct port *tp = thread_object_of(name);
         if (tp) {
             tp->srights++;
@@ -627,6 +683,19 @@ static kern_return_t copyin(mac_port_t name, int disp, struct right *out, int is
     }
     if (!e)
         return KERN_INVALID_NAME;
+    if ((e->type & T_DEAD_NAME) && is_dest == COPYIN_IN_MESSAGE &&
+        (disp == MOVE_SEND || disp == COPY_SEND || disp == MOVE_SEND_ONCE)) {
+        /* a dead name in a message goes as a dead name, as on a Mac: Mojo
+         * sends a channel's ends on whether or not their peer is still there
+         * (freemac 1.345, Brave), and the message failing took its channel
+         * down with it */
+        *out = dead_right(disp == MOVE_SEND_ONCE ? MOVE_SEND_ONCE : MOVE_SEND);
+        if (!out->p)
+            return KERN_RESOURCE_SHORTAGE;
+        if (disp != COPY_SEND && --e->urefs == 0)
+            free_entry(e);
+        return KERN_SUCCESS;
+    }
     if (e->type & T_DEAD_NAME)
         return KERN_INVALID_CAPABILITY;
     struct port *p = e->p;
@@ -678,7 +747,7 @@ static kern_return_t copyin(mac_port_t name, int disp, struct right *out, int is
         free_entry(e);
         return KERN_SUCCESS;
     case MOVE_RECEIVE:
-        if (!(e->type & T_RECEIVE) || is_dest)
+        if (!(e->type & T_RECEIVE) || is_dest == 1)
             return KERN_INVALID_RIGHT;
         set_remove(p);
         p->in_space = 0;
@@ -892,7 +961,7 @@ static kern_return_t send_locked(struct mach_header_ *h, int option, unsigned se
         return MACH_SEND_INVALID_DEST;
     }
     m->dest_type = dest.type;
-    if (copyin(h->local, ldisp, &m->reply, 0) != KERN_SUCCESS) {
+    if (copyin(h->local, ldisp, &m->reply, COPYIN_IN_MESSAGE) != KERN_SUCCESS) {
         destroy_right(dest);
         free(m->body);
         free(m);
@@ -931,7 +1000,7 @@ static kern_return_t send_locked(struct mach_header_ *h, int option, unsigned se
             if (kind == MACH_MSG_PORT_DESCRIPTOR || kind == MACH_MSG_GUARDED_PORT_DESCRIPTOR) {
                 mac_port_t name;
                 memcpy(&name, d + (kind == MACH_MSG_PORT_DESCRIPTOR ? 0 : 12), 4);
-                if (copyin(name, d[10], &k->r, 0) != KERN_SUCCESS) {
+                if (copyin(name, d[10], &k->r, COPYIN_IN_MESSAGE) != KERN_SUCCESS) {
                     if (getenv("FERRY_MACH_TRACE"))
                         fprintf(stderr, "ferry-mach %d: message %#x: right %#x (disposition %d) isn't valid\n",
                                 getpid(), h->id, name, d[10]);
@@ -969,7 +1038,7 @@ static kern_return_t send_locked(struct mach_header_ *h, int option, unsigned se
                 }
                 mac_port_t *names = addr;
                 for (uint32_t j = 0; j < count; j++) {
-                    if (copyin(names[j], d[10], &k->ports[j], 0) != KERN_SUCCESS) {
+                    if (copyin(names[j], d[10], &k->ports[j], COPYIN_IN_MESSAGE) != KERN_SUCCESS) {
                         err = MACH_SEND_INVALID_RIGHT;
                         goto fail;
                     }
@@ -1091,9 +1160,11 @@ static kern_return_t copyout_msg(struct port *from, struct kmsg *m, struct mach_
     memcpy(t + 8, &v, 4);
     uint32_t uid = (uint32_t)getuid(), gid = (uint32_t)getgid();
     uint32_t pid = (uint32_t)(m->from_pid ? m->from_pid : getpid());
+    uint32_t audit[8] = {uid, uid, gid, uid, gid, pid, pid, 1};
+    if (m->from_pid == FROM_KERNEL)
+        uid = gid = 0, memset(audit, 0, sizeof audit);
     memcpy(t + 12, &uid, 4); /* the sender's security token */
     memcpy(t + 16, &gid, 4);
-    uint32_t audit[8] = {uid, uid, gid, uid, gid, pid, pid, 1};
     memcpy(t + 20, audit, 32);
     memcpy(t + 52, &from->context, 8);
     memcpy((unsigned char *)h + m->size, t, tsize);
@@ -1715,6 +1786,8 @@ static kern_return_t mac_mach_port_request_notification(mac_port_t task, mac_por
     if (previous)
         *previous = MACH_PORT_NULL;
     if (!e) {
+        if (getenv("FERRY_MACH_TRACE"))
+            fprintf(stderr, "ferry-mach %d: notification %d on %#x: no such name\n", getpid(), id, name);
         r = KERN_INVALID_NAME;
         goto out;
     }
@@ -1742,9 +1815,11 @@ static kern_return_t mac_mach_port_request_notification(mac_port_t task, mac_por
         break;
     case MACH_NOTIFY_DEAD_NAME:
         if (e->type & T_DEAD_NAME) {
-            /* already dead: the notification goes at once */
-            if (n.p)
+            /* already dead: the notification goes at once, with a reference to the name */
+            if (n.p) {
+                e->urefs++;
                 send_notice(n.p, MACH_NOTIFY_DEAD_NAME, name, 1);
+            }
             goto out;
         }
         if (!(e->type & (T_SEND | T_SEND_ONCE))) {
@@ -2038,6 +2113,7 @@ struct w_hdr {
     uint32_t complex, size;
     int32_t id;
     uint32_t dest_type, body_len, ndesc;
+    int32_t sender; /* the process that sent it, which pid only passes it on */
 };
 
 struct w_right {
@@ -2068,7 +2144,6 @@ struct w_note {
 static int net_state; /* 0 not yet, 1 up, -1 can't */
 static int net_sock = -1, net_epoll = -1;
 static char net_dir[96];
-static int my_pid;
 static uint32_t next_kid;
 
 /* the keys of ports other processes can name */
@@ -2549,6 +2624,16 @@ static void peer_died(int pid)
         port_unref(gone[i]);
     }
     free(gone);
+    /* ports here that the process was told of: its send rights are gone now */
+    for (unsigned b = 0; b < KBUCKETS; b++)
+        for (struct port *p = kbucket[b]; p; p = p->knext)
+            if (!p->rpid && p->ns_notify && !p->dead)
+                for (unsigned i = 0; i < p->nholders; i++)
+                    if (p->holders[i] == pid) {
+                        p->holders[i] = p->holders[--p->nholders];
+                        no_senders_check(p);
+                        break;
+                    }
 }
 
 static void deliver_locked(const unsigned char *buf, size_t len, int *fds, unsigned nfds);
@@ -2878,8 +2963,11 @@ static void remote_send(struct port *p, struct kmsg *m)
     }
     struct wbuf w;
     memset(&w, 0, sizeof w);
+    /* the sender stays the process (or the kernel) that sent it, when this
+     * one only passes it on to where the port's receive right has gone:
+     * Chromium's Mojo checks who sent each message (Brave, freemac 1.345) */
     struct w_hdr h = {W_MSG, 0, my_pid, 0, p->kpid, p->kid, m->complex, m->size, m->id, m->dest_type,
-                      m->size - (uint32_t)sizeof(struct mach_header_), m->ndesc};
+                      m->size - (uint32_t)sizeof(struct mach_header_), m->ndesc, m->from_pid ? m->from_pid : my_pid};
     wput(&w, &h, sizeof h);
     put_right(&w, m->reply, to);
     m->reply.p = NULL;
@@ -2986,6 +3074,78 @@ static struct right dead_right(uint8_t type)
     return (struct right){p, type == MOVE_SEND_ONCE ? MOVE_SEND_ONCE : MOVE_SEND};
 }
 
+/* A port's receive right can reach this process after a send right to it
+ * or a message for it does (freemac 1.345, Brave): its sender can pass the
+ * receive right here and a send right to a third process at once, and that
+ * process sends straight here. Such a port is held as pending: messages
+ * wait in its queue and rights to it are given out, until the receive
+ * right arrives and takes it over, or a while passes and it counts as dead. */
+#define PENDING_MAX 256
+#define PENDING_SECONDS 10
+static struct port *pending[PENDING_MAX];
+static unsigned npending;
+
+static long mono_seconds(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long)t.tv_sec;
+}
+
+static void pending_drop(struct port *p)
+{
+    for (unsigned i = 0; i < npending; i++)
+        if (pending[i] == p) {
+            pending[i] = pending[--npending];
+            break;
+        }
+    p->pending = 0;
+}
+
+static struct port *pending_port(int kpid, uint32_t kid, int from)
+{
+    struct port *p = key_find(kpid, kid);
+    if (p)
+        return p;
+    if (npending == PENDING_MAX || died_here_has(kpid, kid))
+        return NULL;
+    p = port_new(0);
+    if (!p)
+        return NULL;
+    p->kpid = kpid;
+    p->kid = kid;
+    key_insert(p);
+    p->pending = 1;
+    p->pending_since = mono_seconds();
+    p->qlimit = MACH_PORT_QLIMIT_MAX; /* the receive right brings its own */
+    p->refs = 1; /* its own, until the receive right takes it over */
+    pending[npending++] = p;
+    holder_add(p, from);
+    if (getenv("FERRY_MACH_TRACE"))
+        fprintf(stderr, "ferry-mach %d: port %d/%u from %d waits for its receive right\n", my_pid, kpid, kid, from);
+    return p;
+}
+
+/* Pending ports whose receive right never came are dead. */
+static void pending_expire(void)
+{
+    if (!npending)
+        return;
+    long now = mono_seconds();
+    for (unsigned i = 0; i < npending;) {
+        struct port *p = pending[i];
+        if (now - p->pending_since < PENDING_SECONDS) {
+            i++;
+            continue;
+        }
+        pending_drop(p);
+        if (getenv("FERRY_MACH_TRACE"))
+            fprintf(stderr, "ferry-mach %d: port %d/%u: its receive right never came\n", my_pid, p->kpid, p->kid);
+        receive_destroyed(p);
+        port_unref(p);
+    }
+}
+
 static struct right get_right(struct rbuf *rb, int from)
 {
     struct w_right wr;
@@ -3026,7 +3186,10 @@ static struct right get_right(struct rbuf *rb, int from)
     }
     struct port *p = key_find(wr.kpid, wr.kid);
     if (wr.type == MOVE_RECEIVE) {
-        if (p && (p->dead || !p->rpid)) {
+        if (p && p->pending) {
+            pending_drop(p); /* what waited for it is its now */
+            p->refs--;       /* the right holds it now (the caller's reference follows) */
+        } else if (p && (p->dead || !p->rpid)) {
             key_remove(p); /* a dead stand-in, whose names are dead names already */
             p = NULL;
         }
@@ -3052,9 +3215,17 @@ static struct right get_right(struct rbuf *rb, int from)
         port_ref(p);
         return (struct right){p, MOVE_RECEIVE};
     }
+    if (!p && wr.route == my_pid && wr.kpid != my_pid)
+        p = pending_port(wr.kpid, wr.kid, from);
+    else if (p && p->pending)
+        holder_add(p, from);
     if (!p) {
-        if (wr.route == my_pid || !pid_alive(wr.route))
+        if (wr.route == my_pid || !pid_alive(wr.route)) {
+            if (getenv("FERRY_MACH_TRACE"))
+                fprintf(stderr, "ferry-mach %d: a right from %d to port %d/%u (route %d) arrives dead: %s\n", my_pid,
+                        from, wr.kpid, wr.kid, wr.route, wr.route == my_pid ? "no such port here" : "route gone");
             return dead_right(wr.type);
+        }
         p = port_new(0);
         if (!p)
             return (struct right){NULL, 0};
@@ -3105,12 +3276,13 @@ static void deliver_locked(const unsigned char *buf, size_t len, int *fds, unsig
     }
     if (magic != W_MSG)
         goto done;
+    pending_expire();
     struct w_hdr h;
     rget(&rb, &h, sizeof h);
     struct kmsg *m = calloc(1, sizeof *m);
     if (!m)
         goto done;
-    m->from_pid = h.pid;
+    m->from_pid = h.sender ? h.sender : h.pid;
     m->complex = h.complex;
     m->size = h.size;
     m->id = h.id;
@@ -3174,10 +3346,17 @@ static void deliver_locked(const unsigned char *buf, size_t len, int *fds, unsig
         }
     }
     struct port *dp = key_find(h.dkpid, h.dkid);
+    if (!dp && !rb.err && h.dkpid != my_pid)
+        dp = pending_port(h.dkpid, h.dkid, h.pid); /* its receive right is on its way here */
+    else if (dp && dp->pending)
+        holder_add(dp, h.pid);
     if (trace_level() >= 2)
         fprintf(stderr, "ferry-mach %d: from %d: to %d/%u: id %#x, %u bytes%s\n", getpid(), h.pid, h.dkpid, h.dkid, h.id,
                 h.size, rb.err ? ", unreadable" : !dp ? ", no such port" : dp->dead ? ", port gone" : "");
     if (rb.err || !dp || dp->dead) {
+        if (getenv("FERRY_MACH_TRACE"))
+            fprintf(stderr, "ferry-mach %d: dropped id %#x from %d to %d/%u: %s\n", my_pid, h.id, h.pid, h.dkpid, h.dkid,
+                    rb.err ? "unreadable" : !dp ? "no such port" : "port gone");
         /* a port made here that is gone: the sender is told, so that its
          * rights become dead names, as a send to a dead port fails on a Mac */
         if (!rb.err && h.dkpid == my_pid && (!dp || !dp->rpid)) {
