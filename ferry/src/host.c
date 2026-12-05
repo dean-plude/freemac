@@ -145,6 +145,12 @@ static const struct twin {
     /* PC/SC smart cards (KeePassXC): pcsc-lite, through src/pcsc.c, whose
      * calls widen the Mac's 32-bit numbers; opened when a context is made */
     {"/System/Library/Frameworks/PCSC.framework/Versions/A/PCSC", "pcsc"},
+    /* OpenCL (Wings 3D's lighting, freemac 1.346): the Khronos standard,
+     * the same calls and types on both; this system's ICD loader
+     * (ocl-icd), which hands the calls to the OpenCL drivers installed,
+     * PoCL's on the processor at least, as a Mac always has one */
+    {"/System/Library/Frameworks/OpenCL.framework/Versions/A/OpenCL", "libOpenCL.so.1"},
+    {"/System/Library/Frameworks/OpenCL.framework/OpenCL", "libOpenCL.so.1"},
     /* vmnet (UTM's QEMU): freemac's networks for virtual machines, through
      * src/vmnet.c, which asks the freemac-vmnet service for each */
     {"/System/Library/Frameworks/vmnet.framework/Versions/A/vmnet", "vmnet"},
@@ -166,8 +172,8 @@ static void *open_icu(void)
     }
     return NULL;
 }
-static void *twin_handles[32];
-static int twin_linked[32];
+static void *twin_handles[48];
+static int twin_linked[48];
 
 static const char *const takes_a_file[] = {
     "BZ2_bzReadOpen", "BZ2_bzWriteOpen", "xmlDocDump", "xmlDocFormatDump", "xmlElemDump", "xmlBufferDump",

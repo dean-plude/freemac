@@ -1259,6 +1259,49 @@ static int mac_sigaltstack(const struct mac_stack *ss, struct mac_stack *old)
     return 0;
 }
 
+/* A program that ignores SIGCHLD (or asks with SA_NOCLDWAIT) wants its
+ * children gone when they end, with no zombies. Linux would do that for
+ * every child of the process, the children that this system's libraries
+ * start too, and their own waits then fail: PoCL, the OpenCL that Ferry's
+ * OpenCL.framework is served by, links each kernel with a linker it runs
+ * and waits for, and Erlang (Wings 3D, freemac 1.346) ignores SIGCHLD. So
+ * here the children the program itself starts are noted and reaped when
+ * one ends, and other children are left to whoever waits for them. */
+#define MAC_CHILDREN 256
+static pid_t mac_children[MAC_CHILDREN];
+static int children_ignored;   /* 1: SIG_IGN, 2: SIG_DFL with SA_NOCLDWAIT */
+
+static void reap_mac_children(void)
+{
+    for (int i = 0; i < MAC_CHILDREN; i++) {
+        pid_t c = __atomic_load_n(&mac_children[i], __ATOMIC_SEQ_CST);
+        if (c > 0 && waitpid(c, NULL, WNOHANG) != 0)
+            __atomic_compare_exchange_n(&mac_children[i], &c, 0, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    }
+}
+
+static void children_ended(int s)
+{
+    (void)s;
+    int saved = errno;
+    reap_mac_children();
+    errno = saved;
+}
+
+void ferry_note_child(int pid)
+{
+    if (pid <= 0)
+        return;
+    for (int i = 0; i < MAC_CHILDREN; i++) {
+        pid_t none = 0;
+        if (__atomic_compare_exchange_n(&mac_children[i], &none, pid, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+            break;
+    }
+    /* it may have ended before it was noted */
+    if (__atomic_load_n(&children_ignored, __ATOMIC_SEQ_CST))
+        reap_mac_children();
+}
+
 static int mac_sigaction(int mac, const struct mac_sigaction *act, struct mac_sigaction *old)
 {
     if (mac > 0 && mac < 32 && !mac_to_linux_sig[mac]) {
@@ -1291,8 +1334,25 @@ static int mac_sigaction(int mac, const struct mac_sigaction *act, struct mac_si
                 in.sa_handler = trampoline;
         }
     }
+    int ignoring = 0;
+    if (s == SIGCHLD && act && (act->handler == SIG_IGN || (act->handler == SIG_DFL && (act->flags & MAC_SA_NOCLDWAIT)))) {
+        ignoring = act->handler == SIG_IGN ? 1 : 2;
+        in.sa_handler = children_ended;
+        in.sa_flags = (in.sa_flags & ~(SA_NOCLDWAIT | SA_SIGINFO | SA_RESETHAND)) | SA_RESTART;
+    }
+    int was_ignoring = __atomic_load_n(&children_ignored, __ATOMIC_SEQ_CST);
     void *previous = mac_handler[s];
     int rc = ferry_sigaction(s, act ? &in : NULL, &out);
+    if (rc == 0 && s == SIGCHLD && act) {
+        __atomic_store_n(&children_ignored, ignoring, __ATOMIC_SEQ_CST);
+        if (ignoring)
+            reap_mac_children();
+    }
+    if (rc == 0 && s == SIGCHLD && out.sa_handler == children_ended) {
+        out.sa_handler = was_ignoring == 1 ? SIG_IGN : SIG_DFL;
+        if (was_ignoring == 2)
+            out.sa_flags |= SA_NOCLDWAIT;
+    }
     if (rc == 0 && old) {
         int f = out.sa_flags;
         old->handler = (out.sa_handler == trampoline || (void *)out.sa_sigaction == (void *)trampoline_info)
@@ -1408,10 +1468,21 @@ static long mac_sysconf(int name)
     case 3: return sysconf(_SC_CLK_TCK);
     case 4: return sysconf(_SC_NGROUPS_MAX);
     case 5: return sysconf(_SC_OPEN_MAX);
+    case 6: return 200112L;   /* _SC_JOB_CONTROL */
+    case 7: return 200112L;   /* _SC_SAVED_IDS */
+    case 8: return 200112L;   /* _SC_VERSION */
+    case 15: return sysconf(_SC_LINE_MAX);
+    case 26: return sysconf(_SC_STREAM_MAX);
+    case 27: return sysconf(_SC_TZNAME_MAX);
     case 29: return sysconf(_SC_PAGESIZE);
+    /* Erlang's socket module asks for the most buffers one sendmsg takes
+     * and stops if the answer isn't positive (Wings 3D, freemac 1.346). */
+    case 56: return sysconf(_SC_IOV_MAX);
     case 57: return sysconf(_SC_NPROCESSORS_CONF);
     case 58: return sysconf(_SC_NPROCESSORS_ONLN);
+    case 70: return sysconf(_SC_GETGR_R_SIZE_MAX);
     case 71: return sysconf(_SC_GETPW_R_SIZE_MAX);
+    case 73: return sysconf(_SC_LOGIN_NAME_MAX);
     case 72: return sysconf(_SC_HOST_NAME_MAX);
     case 200: return sysconf(_SC_PHYS_PAGES);
     default:
@@ -1876,10 +1947,20 @@ static int mac_ptrace(int request, int pid, void *addr, int data)
 
 /* vfork as fork: a vfork child may only exec or _exit, and fork serves that too
  * without the parent's stack being shared through a call of Ferry's. */
-static pid_t mac_vfork(void) { return fork(); }
+static pid_t mac_fork(void)
+{
+    pid_t pid = fork();
+    if (pid == 0)
+        memset(mac_children, 0, sizeof mac_children);
+    else
+        ferry_note_child(pid);
+    return pid;
+}
+static pid_t mac_vfork(void) { return mac_fork(); }
 
 const struct ferry_symbol ferry_posix_symbols[] = {
     {"vfork", mac_vfork},
+    {"fork", mac_fork},
     {"ptrace", mac_ptrace},
     {"OSMemoryBarrier", mac_OSMemoryBarrier},
     {"OSAtomicAdd32", mac_OSAtomicAdd32},

@@ -1021,6 +1021,13 @@ static int mac_getmntinfo64(struct mac_statfs **out, int mode)
     return n < 0 ? 0 : n;
 }
 
+/* posix2time and time2posix convert between POSIX time and a clock that
+ * counts leap seconds. A Mac's time zone files carry no leap seconds, so
+ * both give back what they're given, and so do these (Erlang's runtime
+ * calls them; Wings 3D, freemac 1.346). */
+static long mac_posix2time(long t) { return t; }
+static long mac_time2posix(long t) { return t; }
+
 /* getmntinfo_r_np: the same list in a buffer of the caller's own, which it
  * frees (freemac 1.345, Brave). */
 static int mac_getmntinfo_r_np(struct mac_statfs **out, int mode)
@@ -1681,6 +1688,8 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"getmntinfo64", mac_getmntinfo64},
     {"getmntinfo_r_np$INODE64", mac_getmntinfo_r_np},
     {"getmntinfo_r_np", mac_getmntinfo_r_np},
+    {"posix2time", mac_posix2time},
+    {"time2posix", mac_time2posix},
     {"regcomp", mac_regcomp},
     {"regexec", mac_regexec},
     {"regfree", mac_regfree},

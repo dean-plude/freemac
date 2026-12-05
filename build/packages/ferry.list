@@ -7,7 +7,9 @@
 # 1.264). Core Audio's AAC and other sound encoders use the system's FFmpeg
 # (libavcodec), which the desktop's gstreamer1.0-libav already brings.
 # libheif's HEVC reader reads the .heic pictures apps now ship (AltTab's,
-# freemac 1.299).
+# freemac 1.299). OpenCL.framework is served by the OpenCL ICD loader and
+# PoCL's OpenCL on the processor, which every Mac's OpenCL also has (Wings
+# 3D's lighting, freemac 1.346).
 # Installed with Ferry's own package (FERRY_DEB);
 # Ferry carries on without any of them, so a missing one only turns off what
 # it does.
@@ -21,3 +23,5 @@ lld
 libfluidsynth3
 fluid-soundfont-gm
 libheif-plugin-libde265
+ocl-icd-libopencl1
+pocl-opencl-icd

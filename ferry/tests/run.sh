@@ -415,6 +415,9 @@ run_one mach_task "$here/mach_task.c" "$here/mach_task.out"
 run_one mach_notices "$here/mach_notices.c" "$here/mach_notices.out"
 # getmntinfo_r_np and _dirhelper, which Brave calls at start (1.345)
 run_one libsystem_brave "$here/libsystem_brave.c" "$here/libsystem_brave.out"
+# sysconf(_SC_IOV_MAX), posix2time, a program that ignores SIGCHLD (its own
+# children reaped, a library's still waited for) and OpenCL, for Wings 3D (1.346)
+run_one libsystem_wings "$here/libsystem_wings.c" "$here/libsystem_wings.out"
 # Core Foundation heaps and tokenizers, the dynamic store, Security's
 # identities and trust settings, vDSP and symlink paths, which Electron's
 # Chromium calls at start (1.265)
