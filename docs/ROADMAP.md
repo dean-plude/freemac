@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.340 "Tiled" (done)
+
+Tiled, the map editor for games (C++, Qt 6.11), and LibreCAD, the 2D CAD app (C++, Qt 6), from their official downloads, and two newer releases of apps that already worked: Shotcut 26.11 and KeePassXC 2.8 (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The first time a window comes on screen, one that runs off the screen's right or bottom edge comes back inside, its left and top edges staying on screen; Qt makes a main window with a menu bar before it knows its size and grows it from the corner of the smaller window it centred, so Tiled's window came up with a third of it off the screen | Ferry (AppKit) | done |
+| 2 | `FERRY_WINDOW_TRACE=2` prints each frame change's call stack with names | Ferry (AppKit) | done |
+| 3 | Zoom works on a window that isn't on screen yet, as on a Mac: Qt's `showMaximized()` zooms before it orders the window front, so LibreCAD's first start came up small. Zoom grows the window to the visible screen (as the delegate's `windowWillUseStandardFrame:defaultFrame:` would have it, no bigger than its maximum size), asks `windowShouldZoom:toFrame:`, and a second zoom puts it back; on Wayland the compositor is asked to maximize, now or when the window is made | Ferry (AppKit) | done |
+| 4 | Tiled 1.12.2, LibreCAD 2.2.1.6, Shotcut 26.11.15 and KeePassXC 2.8.0 tried from their official downloads; compatibility rows, docs, a test and screenshots | Docs, tests | done |
+
 ## 1.339 "Avidemux" (done)
 
 Avidemux, the video editor (C++, Qt 6, FFmpeg's codecs, x264 and OpenGL), from its official download (Dean: "improve compatibility").

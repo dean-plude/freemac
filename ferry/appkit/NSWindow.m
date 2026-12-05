@@ -71,6 +71,7 @@ static NSUInteger front_serial;
     NSResponder *_first;              /* not retained */
     NSView *_initialFirst;            /* not retained */
     NSSize _minSize, _maxSize;
+    NSRect _unzoomedFrame;            /* where zoom: puts it back */
     NSWindowLevel _level;
     NSUInteger _frontSerial;          /* when it last came to the front */
     CGFloat _alpha;
@@ -948,9 +949,24 @@ static BOOL places_own_windows(void)
         r.origin.y = NSMinY(vis);
     if (NSMaxY(r) > NSMaxY(vis))
         r.origin.y = NSMaxY(vis) - r.size.height;
+    /* The first time it comes on screen, a window that runs off the
+     * screen's right or bottom edge comes back inside, its left and top
+     * edges staying on screen. Qt makes a main window with a menu bar
+     * before it knows its size, centred at the size it had then, and
+     * grows it from that top-left corner when it is shown: Tiled's
+     * 1200 by 700 window came up with a third of it past the right and
+     * bottom of a 1440 by 900 screen (freemac 1.340). */
+    if (!_gtk) {
+        if (NSMaxX(r) > NSMaxX(vis))
+            r.origin.x = fmax(NSMinX(vis), NSMaxX(vis) - r.size.width);
+        if (NSMinY(r) < NSMinY(vis))
+            r.origin.y = fmin(NSMaxY(vis) - r.size.height, NSMinY(vis));
+        if (NSMaxY(r) > NSMaxY(vis))
+            r.origin.y = NSMaxY(vis) - r.size.height;
+    }
     if (r.size.height != _frame.size.height)
         [self setFrame:r display:NO];
-    else if (r.origin.y != _frame.origin.y)
+    else if (!NSEqualPoints(r.origin, _frame.origin))
         [self setFrameOrigin:r.origin];
 }
 
@@ -964,9 +980,9 @@ static BOOL places_own_windows(void)
         fprintf(stderr, "window %p setFrame (%g,%g %gx%g) from %gx%g\n", (void *)self, frame.origin.x, frame.origin.y,
                 frame.size.width, frame.size.height, _frame.size.width, _frame.size.height);
     if (getenv("FERRY_WINDOW_TRACE") && getenv("FERRY_WINDOW_TRACE")[0] == '2') {
-        void **fp = __builtin_frame_address(0);
-        for (int i = 0; i < 12 && fp; i++, fp = (void **)fp[0])
-            fprintf(stderr, "  pc %p\n", fp[1]);
+        NSArray *stack = [NSThread callStackSymbols];
+        for (NSUInteger i = 1; i < [stack count] && i < 24; i++)
+            fprintf(stderr, "  %s\n", [[stack objectAtIndex:i] UTF8String]);
     }
     /* never smaller than the window's minimum size, unless it is a pop-up
      * (above): its drawing area asks
@@ -1488,6 +1504,8 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
     if (places_own_windows()) {
         connect(_gtk, "configure-event", on_configure, self);
         [self _placeGtk];
+    } else if (_zoomed) {
+        gtk_window_maximize(_gtk);   /* zoomed before it was shown */
     }
     if (_dropsWanted)
         [self _enableDrops];
@@ -2080,10 +2098,50 @@ static void raise_gtk(NSWindow *w)
         [self _occlusionChanged];
 }
 - (void)performMiniaturize:(id)sender { [self miniaturize:sender]; }
+/* The frame zoom: grows a window to: the visible screen, as the delegate
+ * would have it, no bigger than its maximum size, keeping its top. */
+- (NSRect)_standardFrame
+{
+    NSRect vis = AScreenFrame(YES);
+    if ([_delegate respondsToSelector:@selector(windowWillUseStandardFrame:defaultFrame:)])
+        vis = [_delegate windowWillUseStandardFrame:self defaultFrame:vis];
+    if (vis.size.width > _maxSize.width)
+        vis.size.width = _maxSize.width;
+    if (vis.size.height > _maxSize.height) {
+        vis.origin.y = NSMaxY(vis) - _maxSize.height;
+        vis.size.height = _maxSize.height;
+    }
+    return vis;
+}
+
+/* On a Mac zoom: works whether or not the window is on screen yet: Qt's
+ * showMaximized() zooms first and orders front after (freemac 1.340:
+ * LibreCAD came up small on its first start). Where this program places
+ * its own windows the frame changes here; elsewhere the compositor is
+ * asked to maximize, now or when the window is made. */
 - (void)zoom:(id)sender
 {
-    _zoomed = !_zoomed;
-    if (_gtk) {
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p zoom: zoomed %d\n", (void *)self, _zoomed);
+    if (!(_style & NSWindowStyleMaskResizable) && _style != NSWindowStyleMaskBorderless)
+        return;
+    NSRect standard = [self _standardFrame];
+    BOOL zoomIn = !_zoomed;
+    if (_zoomed && !places_own_windows() && !_gtk)
+        zoomIn = NO;
+    else if (_zoomed && places_own_windows() && !NSEqualRects(NSIntegralRect(_frame), NSIntegralRect(standard)))
+        zoomIn = YES;   /* moved or resized since: zoom again, as a Mac does */
+    NSRect to = zoomIn ? standard : _unzoomedFrame;
+    if ([_delegate respondsToSelector:@selector(windowShouldZoom:toFrame:)] &&
+        ![_delegate windowShouldZoom:self toFrame:to])
+        return;
+    if (zoomIn && !_zoomed)
+        _unzoomedFrame = _frame;
+    _zoomed = zoomIn;
+    if (places_own_windows() || !ADisplayAvailable()) {
+        if (!NSIsEmptyRect(to))
+            [self setFrame:to display:YES];
+    } else if (_gtk) {
         if (_zoomed)
             gtk_window_maximize(_gtk);
         else
