@@ -3,7 +3,9 @@
  * display. Qt sets a dialog's minimum size first and then a small frame
  * (MeshLab's dialogs, 100 by 30); the window's drawing area is held at the
  * minimum, so a frame taken as set left the content smaller than the
- * window, and only a corner of the controls showed (freemac 1.331). */
+ * window, and only a corner of the controls showed (freemac 1.331). The
+ * window grows down from the top edge asked for: its origin, at the
+ * bottom, moves down by what it grew. */
 #import <Cocoa/Cocoa.h>
 
 static void show(const char *what, NSWindow *w)

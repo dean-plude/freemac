@@ -1,7 +1,7 @@
 no minimum, set to 100x30: 100x30 at 100,100
 minimum: 344x202
-set to 100x30: 344x202 at 120,140
-set to 500x30: 500x202 at 120,140
+set to 100x30: 344x202 at 120,-32
+set to 500x30: 500x202 at 120,-32
 set to 600x400: 600x400 at 120,140
-set to 0x0: 344x202 at 0,0
+set to 0x0: 344x202 at 0,-202
 exit=0

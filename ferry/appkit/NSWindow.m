@@ -953,9 +953,14 @@ static BOOL places_own_windows(void)
      * GTK for at least that much, so GTK keeps the window that big however
      * small a frame is set, and a frame taken as set would leave the content
      * smaller than the window (MeshLab's dialogs, set to Qt's 100 by 30
-     * after their minimum, showed only a corner of their controls) */
+     * after their minimum, showed only a corner of their controls). It
+     * grows down from the top edge that was asked for, where the program
+     * means its window to start (Scribus's New Document dialog went off the
+     * top of the screen when it grew up from the bottom). */
     frame.size.width = fmax(frame.size.width, fmax(_minSize.width, 1));
-    frame.size.height = fmax(frame.size.height, fmax(_minSize.height, 1));
+    CGFloat height = fmax(frame.size.height, fmax(_minSize.height, 1));
+    frame.origin.y -= height - frame.size.height;
+    frame.size.height = height;
     BOOL moved = !NSEqualPoints(frame.origin, _frame.origin);
     CGFloat dx = frame.origin.x - _frame.origin.x, dy = frame.origin.y - _frame.origin.y;
     _frame.origin = frame.origin;
