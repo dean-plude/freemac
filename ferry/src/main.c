@@ -95,6 +95,76 @@ static int bundle_program(const char *app, char *out, size_t size)
     }
     return found;
 }
+
+/* XML's five entities, in place */
+static void xml_unescape(char *s)
+{
+    static const struct { const char *from; char to; } e[] = {
+        {"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''},
+    };
+    char *w = s;
+    for (const char *r = s; *r;) {
+        size_t k = 0;
+        while (k < sizeof e / sizeof e[0] && strncmp(r, e[k].from, strlen(e[k].from)))
+            k++;
+        if (k < sizeof e / sizeof e[0]) {
+            *w++ = e[k].to;
+            r += strlen(e[k].from);
+        } else {
+            *w++ = *r++;
+        }
+    }
+    *w = 0;
+}
+
+/* A Mac's Launch Services starts an app with the variables its Info.plist
+ * lists under LSEnvironment. Espanso's program tells from one of them
+ * (MAC_LAUNCH_CONTEXT) that it was started as an app and not from a
+ * terminal, and printed its help otherwise (freemac 1.324). A variable
+ * already set is kept, so that it can still be set by hand. */
+static void bundle_environment(const char *app)
+{
+    char path[PATH_MAX];
+    snprintf(path, sizeof path, "%s/Contents/Info.plist", app);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return;
+    static char text[1 << 16];
+    size_t n = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[n] = 0;
+    char *at = strstr(text, "<key>LSEnvironment</key>");
+    at = at ? strchr(at + 24, '<') : NULL;
+    if (!at || strncmp(at, "<dict>", 6))
+        return;
+    char *end = strstr(at, "</dict>");
+    if (!end)
+        return;
+    *end = 0;
+    for (char *k = strstr(at, "<key>"); k; k = strstr(k, "<key>")) {
+        char *kend = strstr(k, "</key>");
+        char *v = kend ? strchr(kend + 6, '<') : NULL;
+        char *value, *next, nothing[1] = "";
+        if (v && !strncmp(v, "<string/>", 9)) {
+            value = nothing;
+            next = v + 9;
+        } else if (v && !strncmp(v, "<string>", 8) && (next = strstr(v, "</string>"))) {
+            *next = 0;
+            value = v + 8;
+            next += 9;
+        } else {
+            break;
+        }
+        *kend = 0;
+        char *name = k + 5;
+        xml_unescape(name);
+        xml_unescape(value);
+        if (*name && !strchr(name, '='))
+            setenv(name, value, 0);
+        k = next;
+    }
+}
+
 static int has_suffix(const char *s, const char *suffix)
 {
     size_t a = strlen(s), b = strlen(suffix);
@@ -275,6 +345,7 @@ int main(int argc, char **argv, char **envp)
          * full path, so the program sees itself in argv[0] that way, and
          * some find their own files by it after changing directory, as
          * Double Commander does (freemac 1.NEXT). */
+        bundle_environment(argv[i]);
         char full[PATH_MAX];
         if (program[0] != '/' && realpath(program, full))
             snprintf(program, sizeof program, "%s", full);
@@ -324,10 +395,20 @@ int main(int argc, char **argv, char **envp)
             if (!gpu)
                 add[n++] = "--disable-gpu";
             if (n) {
+                /* after the app's own arguments (before a "--" that ends
+                 * them): an app's parser takes a word after --disable-gpu
+                 * for its value, and LosslessCut, given a file to open, took
+                 * the file for that (freemac 1.324) */
+                int at = argc;
+                for (int k = i + 1; k < argc; k++)
+                    if (!strcmp(argv[k], "--")) {
+                        at = k;
+                        break;
+                    }
                 char **args = calloc((size_t)(argc + n + 1), sizeof *args);
-                memcpy(args, argv, (size_t)(i + 1) * sizeof *args);
-                memcpy(args + i + 1, add, (size_t)n * sizeof *args);
-                memcpy(args + i + 1 + n, argv + i + 1, (size_t)(argc - i - 1) * sizeof *args);
+                memcpy(args, argv, (size_t)at * sizeof *args);
+                memcpy(args + at, add, (size_t)n * sizeof *args);
+                memcpy(args + at + n, argv + at, (size_t)(argc - at) * sizeof *args);
                 argv = args;
                 argc += n;
                 if (ferry_verbose)

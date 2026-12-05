@@ -1,0 +1,14 @@
+1: /tmp/a.mp4
+2: --no-sandbox
+3: --disable-gpu
+-
+1: --inspect
+2: /tmp/b.mp4
+3: --no-sandbox
+4: --disable-gpu
+5: --
+6: --not-a-switch
+-
+1: --disable-gpu
+2: --no-sandbox
+exit=0

@@ -3503,6 +3503,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## LosslessCut (freemac 1.324, Ferry 0.142.0)
+
+LosslessCut 3.70, the lossless video and audio cutter, from its official Intel Mac download. Given a video, it shows it, plays it, lets you mark a segment with I and O, and exports the segment without re-encoding, through the ffmpeg and ffprobe programs it carries, which run through Ferry like any other Mac program. What it needed:
+
+- **The app's own arguments first.** Ferry starts an Electron app with Chromium's switches for running without the Mac app sandbox and for drawing in software. It put them before the app's own arguments, and LosslessCut's parser took the file after `--disable-gpu` for that switch's value, so it opened nothing. They now come after the app's arguments, or before a `--` that ends them.
+
+Also in this release: **an app's own environment.** On a Mac, Launch Services starts an app with the variables its Info.plist lists under `LSEnvironment`, and Ferry now does the same (a variable you set yourself is kept). Espanso, the text expander, uses one to tell that it was started as an app, and without it printed its command-line help and quit.
+
+Not done yet: opening a file from its File menu or by dragging it onto the window, its other export modes and its waveform view weren't tried. Like other Electron apps, it is drawn in software.
+
 ## Ollama (freemac 1.323, Ferry 0.141.0)
 
 Ollama 0.40, for running AI models on your own computer, from its official Mac download. Its app opens its welcome window, drawn with WebKit, and once you choose to use it locally it starts its server; its copy button puts `ollama` on the clipboard. Its `ollama` command makes a model from a GGUF file, lists it and runs it, and the model answers a prompt. What it needed:
