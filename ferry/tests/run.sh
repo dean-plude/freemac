@@ -41,6 +41,10 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
                 "$top/ferry" "$exe" -Mode fast > "$build/$name.got" 2> "$build/$name.err" ;;
+        foundation_defaults_command)
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
+            HOME="$build/home_$name" XDG_CONFIG_HOME= LANG=fr_FR.UTF-8 LC_ALL= LC_MESSAGES= \
+                "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_dates|foundation_calendar|foundation_numbers|foundation_iso8601|foundation_cflocale|\
         foundation_nibvalues)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -663,6 +667,9 @@ run_one corefoundation_socket "$here/foundation/cfsocket.c" "$here/foundation/cf
 run_one foundation_constant_literals "$here/foundation/constant_literals.m" "$here/foundation/constant_literals.out" -framework Foundation
 # dscacheutil as Gas Mask starts it (freemac 1.317): Ferry's stand-in
 run_one foundation_dscacheutil "$here/foundation/dscacheutil.m" "$here/foundation/dscacheutil.out" -fobjc-arc -framework Foundation
+# The Mac's defaults command, as Gramps runs it (freemac 1.343): Ferry's own
+run_one foundation_defaults_command "$here/foundation/defaults_command.m" "$here/foundation/defaults_command.out" \
+    -fobjc-arc -framework Foundation
 # What kitty's official download asks for before its window: the old dyld
 # symbol calls, literal dictionaries and float numbers, HIToolbox's bundle
 # and Menlo among the available fonts (freemac kitty work)

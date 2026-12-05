@@ -48,6 +48,20 @@ int main(void)
         [parent setFrameOrigin:NSMakePoint(0, 0)];
         printf("a removed child stays put: (%.0f, %.0f)\n", [other frame].origin.x, [other frame].origin.y);
 
+        /* A titled child, as GTK makes each dialog of a window, keeps its
+         * title bar on the screen as any titled window does: Gramps' Edit
+         * Person dialog, centred on a short main window, came up with its
+         * top above the screen's (freemac 1.343). */
+        NSRect vis = [[NSScreen mainScreen] visibleFrame];
+        NSWindow *dialog = make(NSMakeRect(150, NSMaxY(vis) - 300, 300, 400), [NSWindow class]);
+        CGFloat tall = [dialog frame].size.height;
+        [parent addChildWindow:dialog ordered:NSWindowAbove];
+        [dialog orderFront:nil];
+        printf("a titled child put on screen with its top above it comes down: %s, as tall as it was: %s\n",
+               yn(NSMaxY([dialog frame]) <= NSMaxY(vis)), yn([dialog frame].size.height == tall));
+        [parent removeChildWindow:dialog];
+        [dialog orderOut:nil];
+
         NSWindow *p2 = make(NSMakeRect(0, 0, 200, 200), [NSWindow class]);
         [child setParentWindow:p2];
         printf("setParentWindow moves it: old parent has %lu, new parent has %lu\n",

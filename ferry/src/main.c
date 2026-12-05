@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.160.0"
+#define FERRY_VERSION "0.161.0"
 
 static void usage(FILE *out)
 {
@@ -217,6 +217,27 @@ static int find_installer(char *out, size_t size)
         }
     }
     snprintf(out, size, "/usr/lib/ferry/Installer.app/Contents/MacOS/Installer");
+    return is_file(out);
+}
+
+/* One of the Mac's commands that Ferry builds as a Mac program
+ * (commands/): beside ferry when it runs from where it was built, or
+ * where it is installed. */
+static int find_command(const char *name, char *out, size_t size)
+{
+    char self[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", self, sizeof self - 64);
+    if (n > 0) {
+        self[n] = 0;
+        char *slash = strrchr(self, '/');
+        if (slash) {
+            *slash = 0;
+            snprintf(out, size, "%s/commands/build/%s", self, name);
+            if (is_file(out))
+                return 1;
+        }
+    }
+    snprintf(out, size, "/usr/lib/ferry/commands/%s", name);
     return is_file(out);
 }
 
@@ -451,6 +472,16 @@ int main(int argc, char **argv, char **envp)
         } else if (!strcmp(argv[i], "--osascript")) {
             /* the Mac's osascript, which this system lacks (osascript.c) */
             return ferry_osascript(argc - i - 1, argv + i + 1);
+        } else if (!strcmp(argv[i], "--defaults")) {
+            /* the Mac's defaults, which this system lacks: a Mac program of
+             * Ferry's own (commands/defaults.m), run as any other is */
+            char program[PATH_MAX];
+            if (!find_command("defaults", program, sizeof program)) {
+                fprintf(stderr, "ferry: Ferry's defaults command isn't here\n");
+                return 127;
+            }
+            argv[i] = program;
+            return ferry_run(program, argc - i, argv + i, envp);
         } else if (!strcmp(argv[i], "--ditto")) {
             /* the Mac's ditto, which this system lacks (ditto.c) */
             return ferry_ditto(argc - i - 1, argv + i + 1);

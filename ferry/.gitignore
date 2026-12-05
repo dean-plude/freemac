@@ -13,6 +13,7 @@
 /src/host_names.h
 /installer/Installer.app/
 /installer/build/
+/commands/build/
 /coredata/build/
 /webkit/build/
 /src/webkit_names.h
