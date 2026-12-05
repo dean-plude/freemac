@@ -746,6 +746,7 @@ run_one foundation_trycatch_mrc "$here/foundation/trycatch.m" "$here/foundation/
 if [ -s "$top/sdk/lib/libc++.tbd" ] &&
         echo '#include <vector>' | "$top/sdk/ferry-cc" -x c++ -E -o /dev/null - 2> /dev/null; then
     run_one cxx_basics "$here/cxx/basics.cpp" "$here/cxx/basics.out" -std=c++17 -lc++
+    run_one cxx_big_frame "$here/cxx/big_frame.cpp" "$here/cxx/big_frame.out" -std=c++17 -lc++
     mkdir -p "$build/cxx_lib"
     if "$top/sdk/ferry-cc" -O1 -std=c++17 -dynamiclib -install_name @rpath/libshapes.dylib \
             -o "$build/cxx_lib/libshapes.dylib" "$here/cxx/shapes.cpp" -lc++ 2> "$build/cxx_lib.cc.log"; then

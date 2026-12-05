@@ -182,6 +182,7 @@ int main(void)
     size = sizeof stream;
     AudioObjectGetPropertyData(out, &a, 0, NULL, &size, &stream);
     AudioStreamBasicDescription f;
+    OSStatus err0;
     a = addr(kAudioStreamPropertyVirtualFormat, kAudioObjectPropertyScopeGlobal);
     size = sizeof f;
     AudioObjectGetPropertyData(stream, &a, 0, NULL, &size, &f);
@@ -196,6 +197,21 @@ int main(void)
     printf("available physical formats: %u\n",
            (unsigned)(size_of(stream, kAudioStreamPropertyAvailablePhysicalFormats, kAudioObjectPropertyScopeGlobal) /
                       sizeof(AudioStreamRangedDescription)));
+    /* the same formats asked of the device, as RtAudio does (Cardinal):
+     * they are its first stream's in the scope asked */
+    AudioStreamBasicDescription pf = {0};
+    a = addr(kAudioStreamPropertyPhysicalFormat, kAudioObjectPropertyScopeOutput);
+    size = sizeof pf;
+    err0 = AudioObjectGetPropertyData(out, &a, 0, NULL, &size, &pf);
+    printf("device physical format: %d, %.0f Hz %u channels, as the stream's %d\n", (int)err0, pf.mSampleRate,
+           (unsigned)pf.mChannelsPerFrame, pf.mSampleRate == f.mSampleRate && pf.mChannelsPerFrame == f.mChannelsPerFrame);
+    Boolean can_set = 0;
+    printf("device physical format settable: %d %d\n", (int)AudioObjectIsPropertySettable(out, &a, &can_set), can_set);
+    err0 = AudioObjectSetPropertyData(out, &a, 0, NULL, sizeof pf, &pf);
+    printf("device physical format set: %d\n", (int)err0);
+    printf("device available physical formats: %d\n",
+           size_of(out, kAudioStreamPropertyAvailablePhysicalFormats, kAudioObjectPropertyScopeOutput) ==
+               size_of(stream, kAudioStreamPropertyAvailablePhysicalFormats, kAudioObjectPropertyScopeGlobal));
     printf("available rates: %u\n",
            (unsigned)(size_of(out, kAudioDevicePropertyAvailableNominalSampleRates, kAudioObjectPropertyScopeGlobal) /
                       sizeof(AudioValueRange)));

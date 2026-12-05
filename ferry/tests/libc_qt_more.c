@@ -5,6 +5,7 @@
 #include <copyfile.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/xattr.h>
 #include <langinfo.h>
 #include <locale.h>
 #include <mach/mach.h>
@@ -177,6 +178,14 @@ int main(void)
     printf("copyfile EXCL onto it refused %d\n", copyfile(pa, pb, NULL, COPYFILE_ALL | COPYFILE_EXCL) == -1 && errno == EEXIST);
     printf("copyfile MOVE %d, original gone %d\n", copyfile(pb, pc, NULL, COPYFILE_ALL | COPYFILE_MOVE),
            access(pb, F_OK) == -1);
+    /* COPYFILE_CHECK takes no second name, as libarchive asks it (Cardinal) */
+    printf("copyfile CHECK, nothing to copy: %d\n",
+           copyfile(pc, NULL, NULL, COPYFILE_CHECK | COPYFILE_ACL | COPYFILE_XATTR));
+    int tagged = setxattr(pc, "org.freemac.tag", "1", 1, 0, 0) == 0;
+    int chk = copyfile(pc, NULL, NULL, COPYFILE_CHECK | COPYFILE_ACL | COPYFILE_XATTR);
+    printf("copyfile CHECK, an attribute: %d\n", tagged ? chk == COPYFILE_XATTR : chk == 0);
+    printf("copyfile CHECK, no file: %d\n",
+           copyfile(pb, NULL, NULL, COPYFILE_CHECK | COPYFILE_XATTR) == -1 && errno == ENOENT);
     unlink(pa);
     unlink(pc);
     rmdir(dir);

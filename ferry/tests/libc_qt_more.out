@@ -17,6 +17,9 @@ flock: first 0, second blocked 1, after unlock 0
 fcopyfile 0 "copied data" mode 640
 copyfile EXCL onto it refused 1
 copyfile MOVE 0, original gone 1
+copyfile CHECK, nothing to copy: 0
+copyfile CHECK, an attribute: 1
+copyfile CHECK, no file: 1
 times 1
 tzname "CET" "CEST", daylight 1, timezone -3600
 ulock: changed 0, timed out 1, no waiter 1, woken 1, 64-bit compare 0, csr 0 0

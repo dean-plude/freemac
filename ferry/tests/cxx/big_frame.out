@@ -1,0 +1,6 @@
+no throw: returned
+caught 0: could not get next entry
+caught 1: could not get next entry
+caught 2: could not get next entry
+callee-saved registers kept: yes
+exit=0

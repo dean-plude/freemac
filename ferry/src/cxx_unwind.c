@@ -136,6 +136,38 @@ static size_t write_cie(struct out *o, uint64_t personality_slot)
     return at;
 }
 
+/* The size a STACK_IND function subtracts from %rsp: the 32-bit
+ * immediate the encoding points at. A function whose frame is a page or
+ * more calls ___chkstk_darwin first ("mov $size, %eax; call; sub %rax,
+ * %rsp"), and its encoding can point one byte past the mov's immediate
+ * (Cardinal's patch archiver, freemac 1.334), so the unwinder read the
+ * mov's tail and the call's opcode as the size and walked off the stack.
+ * Here the prologue says where the immediate is: after its pushes, a
+ * "sub $imm32, %rsp" or that mov. A prologue of another shape keeps the
+ * encoding's offset. */
+static int stack_ind_size(const uint8_t *fn, uint64_t len, uint32_t off, uint32_t *imm)
+{
+    uint64_t i = 0;
+    if (len > 64)
+        len = 64;
+    while (i < len && ((fn[i] >= 0x50 && fn[i] <= 0x57) ||
+                       (fn[i] == 0x41 && i + 1 < len && fn[i + 1] >= 0x50 && fn[i + 1] <= 0x57)))
+        i += fn[i] == 0x41 ? 2 : 1;
+    if (i + 7 <= len && fn[i] == 0x48 && fn[i + 1] == 0x81 && fn[i + 2] == 0xec) {
+        *imm = u32(fn + i + 3);
+        return 1;
+    }
+    if (i + 10 <= len && fn[i] == 0xb8 && fn[i + 5] == 0xe8) {
+        *imm = u32(fn + i + 1);
+        return 1;
+    }
+    if (off + 4 <= len) {
+        *imm = u32(fn + off);
+        return 1;
+    }
+    return 0;
+}
+
 /* An FDE for the function [start, end) with encoding enc. */
 static int write_fde(struct out *o, size_t cie_at, int with_personality, uint64_t start, uint64_t end,
                      uint64_t lsda, uint32_t enc)
@@ -156,9 +188,12 @@ static int write_fde(struct out *o, size_t cie_at, int with_personality, uint64_
     case MODE_STACK_IMMD:
     case MODE_STACK_IND: {
         uint64_t size = (enc >> 16) & 0xff;
-        if ((enc & MODE_MASK) == MODE_STACK_IND)
-            size = u32((const uint8_t *)(start + size)) + ((enc >> 13) & 7) * 8;
-        else
+        if ((enc & MODE_MASK) == MODE_STACK_IND) {
+            uint32_t imm;
+            if (!stack_ind_size((const uint8_t *)start, end - start, (uint32_t)size, &imm))
+                return 0;
+            size = imm + ((enc >> 13) & 7) * 8;
+        } else
             size *= 8;
         int count = (int)((enc >> 10) & 7), regs[6] = {0};
         if (count > 6 || size < 8)

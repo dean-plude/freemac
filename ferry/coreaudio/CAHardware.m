@@ -269,6 +269,8 @@ static int level_control(const ca_device *d, int dir, const AudioObjectPropertyA
            a->mElement <= d->channels[dir];
 }
 
+static OSStatus stream_value(ca_device *d, int dir, const AudioObjectPropertyAddress *a, int sizing, value *v);
+
 static OSStatus device_value(ca_device *d, const AudioObjectPropertyAddress *a, UInt32 qsize, const void *q,
                              int sizing, value *v)
 {
@@ -465,6 +467,16 @@ static OSStatus device_value(ca_device *d, const AudioObjectPropertyAddress *a, 
         v->item = sizeof f[0];
         return noErr;
     }
+    /* A stream's format asked of its device, as RtAudio asks for the
+     * physical format: the device answers for its first stream in that
+     * direction (freemac 1.334, Cardinal). */
+    case kAudioStreamPropertyPhysicalFormat:
+    case kAudioStreamPropertyPhysicalFormats:
+    case kAudioStreamPropertyAvailableVirtualFormats:
+    case kAudioStreamPropertyAvailablePhysicalFormats:
+        if (!has)
+            return kAudioHardwareUnknownPropertyError;
+        return stream_value(d, dir, a, sizing, v);
     default: return kAudioHardwareUnknownPropertyError;
     }
 }
@@ -681,6 +693,7 @@ static OSStatus settable(AudioObjectID obj, const AudioObjectPropertyAddress *a,
         case kAudioDevicePropertyHogMode:
         case kAudioDevicePropertyIOCycleUsage:
         case kAudioDevicePropertyStreamFormat:
+        case kAudioStreamPropertyPhysicalFormat:
         case kAudioDevicePropertyDataSource:
         case kAudioDevicePropertyVolumeScalar:
         case kAudioDevicePropertyVolumeDecibels:
@@ -814,7 +827,8 @@ OSStatus AudioObjectSetPropertyData(AudioObjectID obj, const AudioObjectProperty
         if (size < sizeof(Float64))
             return kAudioHardwareBadPropertySizeError;
         return set_rate(d, *(const Float64 *)data);
-    case kAudioDevicePropertyStreamFormat: return set_format(d, dir, size, data);
+    case kAudioDevicePropertyStreamFormat:
+    case kAudioStreamPropertyPhysicalFormat: return set_format(d, dir, size, data);
     case kAudioDevicePropertyBufferFrameSize:
     case kAudioDevicePropertyBufferSize: {
         if (size < 4)

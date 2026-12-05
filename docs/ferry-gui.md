@@ -1211,6 +1211,7 @@ The new or extended ones:
 | `toolkit_env` | (freemac 1.330, Ferry 0.148.0) `GTK_PATH` and `GDK_PIXBUF_MODULE_FILE` set, read back, replaced and unset by a program with `setenv`, `putenv` and `unsetenv`, with `EINVAL` for an empty name or one with `=`; and a plain variable set the same way still reaches a child started with `system` |
 | `appkit_window_min_size` | (freemac 1.331, Ferry 0.149.0) With no display, a window with no minimum size takes a 100 by 30 frame; given a minimum content size of 344 by 202, a frame set to 100 by 30, to 500 by 30 or to nothing is raised to that minimum in each direction, keeping its top edge (its origin moves down by what it grew), and a larger frame is taken as set |
 | `appkit_modal_mouse_up` | (freemac 1.332, Ferry 0.150.0) In a modal session, the release of a left or right button for another window reaches that window, and its presses and keys don't; the modal window gets its own press |
+| `cxx_big_frame` | (freemac 1.334, Ferry 0.152.0) A C++ exception thrown through a function with a 64 KB frame that probes the stack with `___chkstk_darwin`, whose compact unwind encoding points one byte past the size; it is caught three times and the callee-saved registers are kept |
 | `appkit_juce_calls` | (freemac 1.333, Ferry 0.151.0) Windows listed front to back, a pop-up menu level above the rest and a window brought forward ahead of the one before it; the window under a point is the menu over it; ligatures off give one glyph per character |
 | `foundation_surge_calls` | (freemac 1.333, Ferry 0.151.0) vDSP element-wise calls and an out-of-place FFT, Unicode to Mac Roman, an interval timer that fires, MIDI 2.0 event lists that share a packet at one time, audio work groups and the page size |
 | `appkit_qt_style` shared button | (freemac 1.332, Ferry 0.150.0) One NSButton drawn as Qt 5.15.12 draws its push buttons: plain white, coloured with Return as its key, grey while pressed and white again; drawn as a selected tab (push on/off, on) it is coloured, and drawn as a plain push button after that, white |
@@ -3517,6 +3518,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## Cardinal (freemac 1.334, Ferry 0.152.0)
+
+Cardinal 24.12, the modular synthesizer built from VCV Rack, now works from its official Mac download, the first app built with DPF and pugl, the toolkits behind many open-source audio plug-ins. Its default patch runs at about 30 frames a second, cables drag between modules, a VCO plays at the right pitch, and a patch can be saved and opened again.
+
+- **The audio device's format.** RtAudio asks the output device itself for its physical format, which a Mac answers with its first stream's. Ferry only answered on the stream, so Cardinal stopped with an audio error. A device now answers the stream format questions for its first stream in the scope asked, and takes a new format the same way.
+- **Right-clicks.** Ferry gave a right-click button number 2, the middle button's, so pugl never saw one and module menus never opened. The right button is now 1 and the middle 2, as on a Mac.
+- **Errors from a large function.** A C++ error raised inside a function with a frame of a page or more made the app quit instead of showing it. Such functions probe the stack before they grow it, and the unwinding information the compiler gives them points one byte past their frame size, so Ferry read a size of billions. Ferry now reads the size from the function's own first instructions.
+- **Saving a patch.** Cardinal packs a patch with libarchive, which asks `copyfile` whether each file has extended attributes, giving no second file name. Ferry refused that question, so every save failed with "Could not check extended attributes". `COPYFILE_CHECK` now answers it.
+
+Not tried: MIDI from a real keyboard, audio input, and its remote and Carla modules. Its AU, VST2, VST3 and CLAP plug-ins need a host app.
 
 ## Surge XT (freemac 1.333, Ferry 0.151.0)
 
