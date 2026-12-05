@@ -792,6 +792,10 @@ static GLayout *make_layout(NSAttributedString *as, NSRange range, BOOL one_para
     pango_layout_set_font_description(l->layout, default_font()->desc);
 
     PangoAttrList *list = pango_attr_list_new();
+    /* A word too long for its line breaks between letters with no hyphen,
+     * as Core Text does unless asked to hyphenate; Pango would add one
+     * (Mos's title read "Mo-" over "s", freemac 1.321). */
+    add_attr(list, pango_attr_insert_hyphens_new(0), 0, (unsigned)pos);
     __block CGFloat leading = 0;
     [as enumerateAttributesInRange:range
                            options:0

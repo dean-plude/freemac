@@ -3503,6 +3503,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Mos and smooth scrolling (freemac 1.321, Ferry 0.139.0)
+
+Mos 3.5.0, from its official download, makes a mouse wheel scroll smoothly in every app, as it does on a Mac. After its first-run window and the Accessibility check, each notch of the wheel becomes a short glide of small scrolls, in Mac apps and in freemac's own apps (it was tried in Quill) alike. What it needed:
+
+- **The wheel, for an app that asks.** On a Mac, Mos's event tap is handed every turn of the wheel before any app sees it, drops it, and posts smooth scrolls of its own. Wayland lets no app see another's input, so Ferry asks Strata. When an app with Accessibility permission makes a tap on scrolling, Ferry registers it with Strata (`strata/scroll-tap/register`), and each turn of a wheel comes to the app as a scroll event in lines, as a Mac's wheel does. Unless the tap only listens, the turn goes no further. Only one app at a time has the wheel, a touchpad's scrolling is left alone, and when the app quits or turns its tap off the wheel scrolls as before.
+- **Scrolls an app posts.** `CGEventPost` and `CGEventTapPostEvent` with a scroll event ask Strata (`strata/scroll`) to scroll whatever is under the pointer, through a smooth-scrolling pointer of its own. A scroll in lines is that many notches; a smooth one is in pixels, taken at about seven pixels to a unit, so that a notch moves a few lines of text as on a Mac. Without freemac's compositor a posted scroll is dropped, with a message.
+- **Titles that wrap.** Mos's title, a single word in a large font in a wrapping label, came out as "Mo-" and "s". A wrapping label is now never narrower than its widest word, and a word too long for its line is broken without a hyphen.
+
+Not done yet: Mos's menu bar item needs a session bus to show in tests, its per-app exceptions weren't tried, and a notch scrolls a little further in GTK apps than in Qt ones.
+
 ## Rectangle's first run and settings (freemac 1.320, Ferry 0.138.0)
 
 Rectangle 0.87, from its official download, now gets through its first run and its settings. After "Authorize Rectangle" comes its welcome window; Recommended saves its Ctrl+Option shortcuts and registers them with the compositor, and its settings window opens on all three of its tabs. With its default shortcuts, Cmd+Option+Left and Right snap the front window to the halves of the screen. What it needed:

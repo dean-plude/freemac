@@ -1554,6 +1554,18 @@ static BOOL keeps_state(NSButtonType t)
     if (_lineBreak == NSLineBreakByWordWrapping && _maxLines != 1) {
         CGFloat w = _preferredWidth > 0 ? _preferredWidth
                   : (!unbounded && [self frame].size.width > 0 ? [self frame].size.width - 4 : 1e6);
+        /* never so narrow that a word must break between its letters:
+         * Ferry's fonts are a little wider than a Mac's, and a nib leaves a
+         * label no more room than a Mac needs (Mos's title, freemac 1.321) */
+        if (w < 1e6 && _preferredWidth <= 0) {
+            CGFloat word = 0;
+            for (NSString *one in [[s string] componentsSeparatedByCharactersInSet:
+                                                  [NSCharacterSet whitespaceAndNewlineCharacterSet]])
+                if ([one length])
+                    word = fmax(word, ALineSize(AAttributed(one, [self font], nil), NULL, NULL).width);
+            if (word > w)
+                w = ceil(word);
+        }
         t = [s boundingRectWithSize:NSMakeSize(w, 0) options:NSStringDrawingUsesLineFragmentOrigin].size;
         /* no taller than the lines it may show, as on a Mac: NetNewsWire
          * sizes its article rows by a field of 3 lines (freemac 1.278) */

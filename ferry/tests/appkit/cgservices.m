@@ -7,8 +7,10 @@
  * with Accessibility's bounds; the list's options; numbers and their
  * descriptions; a picture of the app's own window and of nothing else;
  * Command-V and arrow keys (Flycut) and typed text (MacPass) as Strata's
- * key presses, text only with the English (US) layout; mouse events and
- * event taps never; an event posted to the app itself; the events' own
+ * key presses, text only with the English (US) layout; mouse events never;
+ * scrolls posted as Strata's scrolls, and a tap on the mouse wheel handed
+ * every turn, as Mos uses it (freemac 1.321); an event posted to the app
+ * itself; the events' own
  * fields; and nothing posted once Dials turns it off again. */
 #import <Cocoa/Cocoa.h>
 #include <ApplicationServices/ApplicationServices.h>
@@ -28,6 +30,44 @@ static void show_log(const char *label)
     for (NSUInteger i = log_seen; i < [log count]; i++)
         printf("  wayfire: %s\n", [log[i] UTF8String]);
     log_seen = [log count];
+}
+
+/* Mos's way with a mouse wheel (freemac 1.321): its tap is handed every
+ * turn, and drops it, hands it back, or posts smooth scrolls in its place. */
+static volatile int turns;
+static int tap_does;     /* 0 drops the turn, 1 hands it back, 2 posts two smooth scrolls */
+static CGEventRef wheel_tap(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *info)
+{
+    printf("  the tap: type %u, lines %lld,%lld, fixed %.2f, points %.1f,%.1f, continuous %lld, proxy %s\n", type,
+           CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis1),
+           CGEventGetIntegerValueField(event, kCGScrollWheelEventDeltaAxis2),
+           CGEventGetDoubleValueField(event, kCGScrollWheelEventFixedPtDeltaAxis1) +
+               CGEventGetDoubleValueField(event, kCGScrollWheelEventFixedPtDeltaAxis2),
+           CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis1),
+           CGEventGetDoubleValueField(event, kCGScrollWheelEventPointDeltaAxis2),
+           CGEventGetIntegerValueField(event, kCGScrollWheelEventIsContinuous), proxy ? "given" : "none");
+    turns++;
+    if (tap_does == 1)
+        return event;
+    if (tap_does == 2)
+        for (int i = 0; i < 2; i++) {
+            CGEventRef smooth = CGEventCreateScrollWheelEvent2(NULL, kCGScrollEventUnitPixel, 2, -4, 0, 0);
+            CGEventTapPostEvent(proxy, smooth);
+            CFRelease(smooth);
+        }
+    return NULL;
+}
+
+static void turn_wheel(const char *label, NSDictionary *turn)
+{
+    int from = turns;
+    NSDictionary *r = fake_call(@"fake/wheel", turn);
+    printf("%s: sent %d\n", label, [r[@"sent"] intValue]);
+    if ([r[@"sent"] boolValue])
+        wait_for(&turns, from);
+    for (int i = 0; i < 4; i++)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
+    show_log("  then");
 }
 
 static void show_list(const char *label, CFArrayRef list)
@@ -211,6 +251,27 @@ int main(void)
                CGEventGetIntegerValueField(click, kCGMouseEventButtonNumber),
                CGEventGetIntegerValueField(click, kCGMouseEventClickState));
         CFRelease(click);
+
+        /* scrolls, posted and tapped */
+        CGEventRef lines = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 2, -3, 1);
+        CGEventPost(kCGSessionEventTap, lines);
+        CFRelease(lines);
+        CGEventRef pixels = CGEventCreateScrollWheelEvent2(NULL, kCGScrollEventUnitPixel, 1, 20, 0, 0);
+        CGEventPost(kCGSessionEventTap, pixels);
+        CFRelease(pixels);
+        show_log("posted scrolls");
+        CFMachPortRef wheel = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault,
+                                               CGEventMaskBit(kCGEventScrollWheel), wheel_tap, NULL);
+        show_log("a wheel tap");
+        turn_wheel("a notch down, dropped", @{@"delta" : @15, @"steps" : @120});
+        tap_does = 1;
+        turn_wheel("two notches up, handed back", @{@"delta" : @-30, @"steps" : @-240});
+        tap_does = 2;
+        turn_wheel("a notch right, smoothed", @{@"delta" : @15, @"steps" : @120, @"orientation" : @"horizontal"});
+        CGEventTapEnable(wheel, false);
+        show_log("the wheel tap off");
+        turn_wheel("a notch with the tap off", @{@"delta" : @15, @"steps" : @120});
+        CFRelease(wheel);
 
         CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
         CGEventSourceSetUserData(source, 77);

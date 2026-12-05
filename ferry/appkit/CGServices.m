@@ -44,7 +44,10 @@
 #import "ACapture.h"
 #include <Carbon/Carbon.h>
 #include <HIServices/Accessibility.h>
+#include <math.h>
 #include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 /* ---- saying what isn't done, once ------------------------------------------------ */
 
@@ -889,6 +892,53 @@ static BOOL may_post(void)
     return NO;
 }
 
+/* A scroll an app posts (Mos's smooth scrolling) scrolls whatever is under
+ * the pointer, as on a Mac, through Strata (strata/scroll, freemac 1.321).
+ * A scroll in lines is a wheel's notches, 15 units each. A smooth
+ * (continuous) scroll is in pixels on a Mac; on Wayland 10 smooth units
+ * are one notch, which GTK scrolls by about 70 pixels in a window of
+ * ordinary size, so a pixel is a seventh of a unit (Mos's 100 pixels a
+ * notch scrolled 40 lines of text a notch at one unit a pixel). A Mac's
+ * positive scroll goes up or left, Wayland's down or right. */
+#define PIXELS_PER_UNIT 7.0
+static BOOL scroll_trace(void)
+{
+    static int on = -1;
+    if (on < 0)
+        on = getenv("FERRY_SCROLL_TRACE") && *getenv("FERRY_SCROLL_TRACE");
+    return on;
+}
+static double scroll_units(ACGEvent *e, int axis)
+{
+    NSNumber *points = e->fields[@(kCGScrollWheelEventPointDeltaAxis1 + axis)];
+    NSNumber *fixed = e->fields[@(kCGScrollWheelEventFixedPtDeltaAxis1 + axis)];
+    NSNumber *lines = e->fields[@(kCGScrollWheelEventDeltaAxis1 + axis)];
+    double mac;
+    if ([e->fields[@(kCGScrollWheelEventIsContinuous)] boolValue])
+        mac = (points ? [points doubleValue] : [fixed doubleValue]) / PIXELS_PER_UNIT;
+    else
+        mac = (fixed ? [fixed doubleValue] : [lines doubleValue]) * 15;
+    return -mac;
+}
+static void post_scroll(ACGEvent *e)
+{
+    double dy = scroll_units(e, 0), dx = scroll_units(e, 1);
+    if (scroll_trace())
+        fprintf(stderr, "ferry: scroll out lines %lld,%lld fixed %g,%g points %g,%g continuous %d -> dx %g dy %g\n",
+                [e->fields[@(kCGScrollWheelEventDeltaAxis1)] longLongValue],
+                [e->fields[@(kCGScrollWheelEventDeltaAxis2)] longLongValue],
+                [e->fields[@(kCGScrollWheelEventFixedPtDeltaAxis1)] doubleValue],
+                [e->fields[@(kCGScrollWheelEventFixedPtDeltaAxis2)] doubleValue],
+                [e->fields[@(kCGScrollWheelEventPointDeltaAxis1)] doubleValue],
+                [e->fields[@(kCGScrollWheelEventPointDeltaAxis2)] doubleValue],
+                [e->fields[@(kCGScrollWheelEventIsContinuous)] intValue], dx + 0.0, dy + 0.0);
+    if (!isfinite(dx) || !isfinite(dy) || (dx == 0 && dy == 0))
+        return;
+    dx = fmax(-10000, fmin(10000, dx));
+    dy = fmax(-10000, fmin(10000, dy));
+    AWayfireCall(@"strata/scroll", @{@"dx" : @(dx + 0.0), @"dy" : @(dy + 0.0)});
+}
+
 void CGEventPost(CGEventTapLocation tap, CGEventRef event)
 {
     @autoreleasepool {
@@ -903,8 +953,16 @@ void CGEventPost(CGEventTapLocation tap, CGEventRef event)
                 return;
             }
             post_key(e);
+        } else if (e->type == kCGEventScrollWheel) {
+            if (!may_post())
+                return;
+            if (!AWayfireAvailable()) {
+                say_once(&said_no_strata, "%s", "posting scrolls needs freemac's compositor; the scroll was dropped");
+                return;
+            }
+            post_scroll(e);
         } else if (e->type != kCGEventNull) {
-            say_once(&said_mouse, "%s", "mouse and scroll events can't be posted to other apps (Wayland lets no app "
+            say_once(&said_mouse, "%s", "mouse events can't be posted to other apps (Wayland lets no app "
                                         "move the pointer or click for another); they were dropped");
         }
     }
@@ -956,10 +1014,94 @@ void CGEventPostToPid(pid_t pid, CGEventRef event)
 {
     valid = NO;
     enabled = NO;
+    AScrollTapsChanged();
 }
 @end
 
 static NSMutableArray *event_taps;    /* main thread */
+
+/* ---- event taps on the mouse wheel: every app's turns ------------------------------------- */
+
+/* A tap on scroll events in an app that may control other apps (Mos) is
+ * handed every turn of a mouse wheel, as a Mac's session tap is, and may
+ * drop it and post smooth scrolls of its own instead (strata/scroll-tap,
+ * scroll-taps.hpp, freemac 1.321). An app that may not, or a desktop without
+ * Strata, keeps only its own scrolls, as before. */
+static NSString *scroll_registered;     /* the socket Strata hands turns to */
+static BOOL scroll_listening;
+static char global_proxy;               /* the proxy of a turn Strata handed over */
+
+static void scroll_turn(BOOL horizontal, double delta, int steps);
+static CGEventRef deliver_taps(CGEventRef event, CGEventTapProxy proxy);
+
+void AScrollTapsChanged(void)
+{
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ AScrollTapsChanged(); });
+        return;
+    }
+    BOOL want = NO, listen = YES;
+    for (ACGEventTap *t in event_taps)
+        if (t->valid && t->enabled && (t->mask & CGEventMaskBit(kCGEventScrollWheel))) {
+            want = YES;
+            if (t->options != kCGEventTapOptionListenOnly)
+                listen = NO;
+        }
+    if (want && (!AXIsProcessTrusted() || !AWayfireAvailable()))
+        want = NO;
+    if (want && scroll_registered && listen == scroll_listening)
+        return;
+    if (!want) {
+        if (scroll_registered)
+            AWayfireCall(@"strata/scroll-tap/unregister", @{@"socket" : scroll_registered});
+        [scroll_registered release];
+        scroll_registered = nil;
+        return;
+    }
+    AWayfireSetScrollHandler(scroll_turn);
+    NSString *socket = AWayfireEventSocket();
+    if (!socket)
+        return;
+    id reply = AWayfireCall(@"strata/scroll-tap/register", @{@"socket" : socket, @"listen" : @(listen)});
+    if (AWayfireError(reply))
+        return;
+    [scroll_registered release];
+    scroll_registered = [socket copy];
+    scroll_listening = listen;
+    if (scroll_trace())
+        fprintf(stderr, "ferry: scroll tap registered%s\n", listen ? " (listen only)" : "");
+}
+
+/* One turn of a wheel, in Wayland's units: a Mac wheel event, given to the
+ * taps; scrolled on for them when a tap that took the turn hands it back. */
+static void scroll_turn(BOOL horizontal, double delta, int steps)
+{
+    @autoreleasepool {
+        if (!scroll_registered)
+            return;
+        double lines = steps ? -steps / 120.0 : -delta / 15.0;
+        if (!isfinite(lines) || lines == 0)
+            return;
+        int64_t whole = (int64_t)llround(lines);
+        if (whole == 0)
+            whole = lines > 0 ? 1 : -1;
+        int axis = horizontal ? 1 : 0;
+        ACGEvent *e = new_event(NULL, kCGEventScrollWheel);
+        e->fields[@(kCGScrollWheelEventDeltaAxis1 + axis)] = @(whole);
+        e->fields[@(kCGScrollWheelEventFixedPtDeltaAxis1 + axis)] = @(lines);
+        e->fields[@(kCGScrollWheelEventPointDeltaAxis1 + axis)] = @(lines * 10);
+        e->fields[@(kCGScrollWheelEventIsContinuous)] = @0;
+        if (scroll_trace())
+            fprintf(stderr, "ferry: scroll in %s delta %g steps %d -> lines %g\n",
+                    horizontal ? "horizontal" : "vertical", delta, steps, lines);
+        CGEventRef out = deliver_taps((CGEventRef)e, (CGEventTapProxy)&global_proxy);
+        /* Strata kept the turn back for a tap that may change it: what the
+         * taps left of it scrolls on */
+        if (out && !scroll_listening && is_event(out) && EV(out)->type == kCGEventScrollWheel)
+            post_scroll(EV(out));
+        CFRelease((CGEventRef)e);
+    }
+}
 
 static ACGEventTap *as_tap(CFMachPortRef p)
 {
@@ -982,6 +1124,7 @@ CFMachPortRef CGEventTapCreate(CGEventTapLocation tap, CGEventTapPlacement place
         if (!event_taps)
             event_taps = [[NSMutableArray alloc] init];
         [event_taps addObject:t];
+        AScrollTapsChanged();
     };
     if ([NSThread isMainThread])
         add();
@@ -997,8 +1140,11 @@ CFMachPortRef CGEventTapCreateForPid(pid_t pid, CGEventTapPlacement place, CGEve
 void CGEventTapEnable(CFMachPortRef tap, bool enable)
 {
     ACGEventTap *t = as_tap(tap);
-    if (t && t->valid)
+    if (t && t->valid) {
         t->enabled = enable;
+        if (t->mask & CGEventMaskBit(kCGEventScrollWheel))
+            AScrollTapsChanged();
+    }
 }
 bool CGEventTapIsEnabled(CFMachPortRef tap)
 {
@@ -1007,13 +1153,20 @@ bool CGEventTapIsEnabled(CFMachPortRef tap)
 }
 void CGEventTapPostEvent(CGEventTapProxy proxy, CGEventRef event)
 {
+    /* a scroll posted on from a turn Strata handed over goes back to the
+     * desktop, which kept the turn from every app */
+    if (is_event(event) && EV(event)->type == kCGEventScrollWheel && scroll_registered &&
+        (proxy == (CGEventTapProxy)&global_proxy || !scroll_listening)) {
+        post_scroll(EV(event));
+        return;
+    }
     CGEventPostToPid(getpid(), event);
 }
 
 /* Hands the event to each tap that wants its type, in the order they were
  * made; NULL when a tap that may change events dropped it, else the event
  * as the taps left it. */
-CGEventRef ACGEventTapsDeliver(CGEventRef event)
+static CGEventRef deliver_taps(CGEventRef event, CGEventTapProxy proxy)
 {
     if (![event_taps count] || !is_event(event))
         return event;
@@ -1023,7 +1176,7 @@ CGEventRef ACGEventTapsDeliver(CGEventRef event)
     for (ACGEventTap *t in [[event_taps copy] autorelease]) {
         if (!t->valid || !t->enabled || !(t->mask & CGEventMaskBit(type)))
             continue;
-        CGEventRef out = t->callback(NULL, type, event, t->userInfo);
+        CGEventRef out = t->callback(proxy, type, event, t->userInfo);
         if (t->options == kCGEventTapOptionListenOnly)
             continue;
         if (!out)
@@ -1033,8 +1186,15 @@ CGEventRef ACGEventTapsDeliver(CGEventRef event)
     }
     return event;
 }
+CGEventRef ACGEventTapsDeliver(CGEventRef event)
+{
+    return deliver_taps(event, NULL);
+}
 BOOL ACGEventTapsWant(CGEventType type)
 {
+    /* the taps have every wheel turn from Strata, the app's own included */
+    if (type == kCGEventScrollWheel && scroll_registered)
+        return NO;
     for (ACGEventTap *t in event_taps)
         if (t->valid && t->enabled && type < 64 && (t->mask & CGEventMaskBit(type)))
             return YES;

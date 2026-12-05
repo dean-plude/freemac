@@ -351,6 +351,8 @@ void AWayfireWatchEvents(void)
 static AWayfireHotkeyHandler hotkey_handler, release_handler;
 
 void AWayfireSetHotkeyReleaseHandler(AWayfireHotkeyHandler handler) { release_handler = handler; }
+static AWayfireScrollHandler scroll_handler;
+void AWayfireSetScrollHandler(AWayfireScrollHandler handler) { scroll_handler = handler; }
 static NSString *hotkey_path;
 static CFSocketRef hotkey_socket;
 
@@ -376,6 +378,10 @@ static void hotkey_readable(CFSocketRef s, CFSocketCallBackType type, CFDataRef 
             else if ([j isKindOfClass:[NSDictionary class]] && [j[@"event"] isEqual:@"hotkey-released"] &&
                      j[@"tag"] && release_handler)
                 A_REPORTING(release_handler([j[@"tag"] longLongValue]);)
+            else if ([j isKindOfClass:[NSDictionary class]] && [j[@"event"] isEqual:@"scroll"] && scroll_handler &&
+                     [j[@"delta"] isKindOfClass:[NSNumber class]])
+                A_REPORTING(scroll_handler([j[@"orientation"] isEqual:@"horizontal"], [j[@"delta"] doubleValue],
+                                           [j[@"steps"] isKindOfClass:[NSNumber class]] ? [j[@"steps"] intValue] : 0);)
         }
     }
 }
@@ -383,6 +389,11 @@ static void hotkey_readable(CFSocketRef s, CFSocketCallBackType type, CFDataRef 
 NSString *AWayfireHotkeySocket(AWayfireHotkeyHandler handler)
 {
     hotkey_handler = handler;
+    return AWayfireEventSocket();
+}
+
+NSString *AWayfireEventSocket(void)
+{
     if (hotkey_path)
         return hotkey_path;
     const char *runtime = getenv("XDG_RUNTIME_DIR");
