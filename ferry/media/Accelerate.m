@@ -579,3 +579,125 @@ void sgemm_ilp64(int Order, int TransA, int TransB, long M, long N, long K, floa
 {
     sgemm(Order, TransA, TransB, M, N, K, alpha, A, lda, B, ldb, beta, C, ldc);
 }
+
+/* ---- more of vDSP (freemac 1.333, Ferry 0.151.0): the element-wise calls
+ * Surge XT's JUCE DSP code uses, in single and double precision, and an
+ * out-of-place complex FFT. From Apple's public documentation of each call:
+ * vDSP_vsubD's first vector is the one subtracted, vDSP_vma is A*B+C, and
+ * vDSP_fft_zop scales neither way, like the rest of vDSP's FFTs. */
+#define VDSP_ELEMENTWISE(T, S)                                                                                     \
+    void vDSP_vabs##S(const T *A, vDSP_Stride IA, T *C, vDSP_Stride IC, vDSP_Length N)                             \
+    {                                                                                                              \
+        for (vDSP_Length n = 0; n < N; n++)                                                                        \
+            C[n * IC] = A[n * IA] < 0 ? -A[n * IA] : A[n * IA];                                                    \
+    }                                                                                                              \
+    void vDSP_vneg##S(const T *A, vDSP_Stride IA, T *C, vDSP_Stride IC, vDSP_Length N)                             \
+    {                                                                                                              \
+        for (vDSP_Length n = 0; n < N; n++)                                                                        \
+            C[n * IC] = -A[n * IA];                                                                                \
+    }                                                                                                              \
+    void vDSP_vclr##S(T *C, vDSP_Stride IC, vDSP_Length N)                                                         \
+    {                                                                                                              \
+        for (vDSP_Length n = 0; n < N; n++)                                                                        \
+            C[n * IC] = 0;                                                                                         \
+    }                                                                                                              \
+    void vDSP_vfill##S(const T *A, T *C, vDSP_Stride IC, vDSP_Length N)                                            \
+    {                                                                                                              \
+        T a = *A;                                                                                                  \
+        for (vDSP_Length n = 0; n < N; n++)                                                                        \
+            C[n * IC] = a;                                                                                         \
+    }                                                                                                              \
+    void vDSP_vma##S(const T *A, vDSP_Stride IA, const T *B, vDSP_Stride IB, const T *C, vDSP_Stride IC, T *D,     \
+                     vDSP_Stride ID, vDSP_Length N)                                                                \
+    {                                                                                                              \
+        for (vDSP_Length n = 0; n < N; n++)                                                                        \
+            D[n * ID] = A[n * IA] * B[n * IB] + C[n * IC];                                                         \
+    }                                                                                                              \
+    void vDSP_vmax##S(const T *A, vDSP_Stride IA, const T *B, vDSP_Stride IB, T *C, vDSP_Stride IC, vDSP_Length N) \
+    {                                                                                                              \
+        for (vDSP_Length n = 0; n < N; n++)                                                                        \
+            C[n * IC] = A[n * IA] > B[n * IB] ? A[n * IA] : B[n * IB];                                             \
+    }                                                                                                              \
+    void vDSP_vmin##S(const T *A, vDSP_Stride IA, const T *B, vDSP_Stride IB, T *C, vDSP_Stride IC, vDSP_Length N) \
+    {                                                                                                              \
+        for (vDSP_Length n = 0; n < N; n++)                                                                        \
+            C[n * IC] = A[n * IA] < B[n * IB] ? A[n * IA] : B[n * IB];                                             \
+    }
+VDSP_ELEMENTWISE(float, )
+VDSP_ELEMENTWISE(double, D)
+#undef VDSP_ELEMENTWISE
+
+void vDSP_vaddD(const double *A, vDSP_Stride IA, const double *B, vDSP_Stride IB, double *C, vDSP_Stride IC,
+                vDSP_Length N)
+{
+    for (vDSP_Length n = 0; n < N; n++)
+        C[n * IC] = A[n * IA] + B[n * IB];
+}
+
+void vDSP_vsubD(const double *B, vDSP_Stride IB, const double *A, vDSP_Stride IA, double *C, vDSP_Stride IC,
+                vDSP_Length N)
+{
+    for (vDSP_Length n = 0; n < N; n++)
+        C[n * IC] = A[n * IA] - B[n * IB];
+}
+
+void vDSP_vmulD(const double *A, vDSP_Stride IA, const double *B, vDSP_Stride IB, double *C, vDSP_Stride IC,
+                vDSP_Length N)
+{
+    for (vDSP_Length n = 0; n < N; n++)
+        C[n * IC] = A[n * IA] * B[n * IB];
+}
+
+void vDSP_vsaddD(const double *A, vDSP_Stride IA, const double *B, double *C, vDSP_Stride IC, vDSP_Length N)
+{
+    double b = *B;
+    for (vDSP_Length n = 0; n < N; n++)
+        C[n * IC] = A[n * IA] + b;
+}
+
+void vDSP_vsmulD(const double *A, vDSP_Stride IA, const double *B, double *C, vDSP_Stride IC, vDSP_Length N)
+{
+    double b = *B;
+    for (vDSP_Length n = 0; n < N; n++)
+        C[n * IC] = A[n * IA] * b;
+}
+
+void vDSP_vsmaD(const double *A, vDSP_Stride IA, const double *B, const double *C, vDSP_Stride IC, double *D,
+                vDSP_Stride ID, vDSP_Length N)
+{
+    double b = *B;
+    for (vDSP_Length n = 0; n < N; n++)
+        D[n * ID] = A[n * IA] * b + C[n * IC];
+}
+
+void vDSP_vclipD(const double *A, vDSP_Stride IA, const double *B, const double *C, double *D, vDSP_Stride ID,
+                 vDSP_Length N)
+{
+    double lo = *B, hi = *C;
+    for (vDSP_Length n = 0; n < N; n++) {
+        double v = A[n * IA];
+        D[n * ID] = v < lo ? lo : v > hi ? hi : v;
+    }
+}
+
+void vDSP_fft_zop(FFTSetup Setup, const DSPSplitComplex *A, vDSP_Stride IA, const DSPSplitComplex *C,
+                  vDSP_Stride IC, vDSP_Length Log2N, FFTDirection Direction)
+{
+    if (!Setup || Log2N > Setup->log2n)
+        return;
+    size_t n = (size_t)1 << Log2N;
+    double *xr = calloc(2 * n, sizeof *xr);
+    if (!xr)
+        return;
+    double *xi = xr + n;
+    for (size_t k = 0; k < n; k++) {
+        xr[k] = A->realp[k * IA];
+        xi[k] = A->imagp[k * IA];
+    }
+    fft_complex(xr, xi, n, Direction == kFFTDirection_Forward ? -1 : 1);
+    for (size_t k = 0; k < n; k++) {
+        C->realp[k * IC] = (float)xr[k];
+        C->imagp[k * IC] = (float)xi[k];
+    }
+    free(xr);
+}

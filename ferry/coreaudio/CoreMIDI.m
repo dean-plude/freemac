@@ -254,6 +254,93 @@ MIDIPacket *MIDIPacketListAdd(MIDIPacketList *pktlist, ByteCount listSize, MIDIP
     return next;
 }
 
+/* MIDI 2.0's event lists (freemac 1.333, Ferry 0.151.0; JUCE 7 makes its
+ * ports with them): Universal MIDI Packets of 32-bit words, laid out as
+ * Core MIDI documents them, each packet straight after the last word of
+ * the one before, packed to four bytes. Ports and endpoints made for a
+ * protocol are numbers like the others; with no devices, nothing arrives
+ * and sends go nowhere. */
+typedef SInt32 MIDIProtocolID;
+#pragma pack(push, 4)
+typedef struct MIDIEventPacket {
+    MIDITimeStamp timeStamp;
+    UInt32 wordCount;
+    UInt32 words[64];
+} MIDIEventPacket;
+typedef struct MIDIEventList {
+    MIDIProtocolID protocol;
+    UInt32 numPackets;
+    MIDIEventPacket packet[1];
+} MIDIEventList;
+#pragma pack(pop)
+
+MIDIEventPacket *MIDIEventListInit(MIDIEventList *evtlist, MIDIProtocolID protocol)
+{
+    evtlist->protocol = protocol;
+    evtlist->numPackets = 0;
+    return &evtlist->packet[0];
+}
+
+MIDIEventPacket *MIDIEventListAdd(MIDIEventList *evtlist, ByteCount listSize, MIDIEventPacket *curPacket,
+                                  MIDITimeStamp time, ByteCount wordCount, const UInt32 *words)
+{
+    Byte *end = (Byte *)evtlist + listSize;
+    if (!curPacket || wordCount > 64)
+        return NULL;
+    if (evtlist->numPackets > 0 && curPacket->timeStamp == time && curPacket->wordCount + wordCount <= 64 &&
+        (Byte *)(curPacket->words + curPacket->wordCount + wordCount) <= end) {
+        memcpy(curPacket->words + curPacket->wordCount, words, wordCount * sizeof(UInt32));
+        curPacket->wordCount += (UInt32)wordCount;
+        return curPacket;
+    }
+    MIDIEventPacket *next =
+        evtlist->numPackets ? (MIDIEventPacket *)(curPacket->words + curPacket->wordCount) : curPacket;
+    if ((Byte *)(next->words + wordCount) > end)
+        return NULL;
+    next->timeStamp = time;
+    next->wordCount = (UInt32)wordCount;
+    if (wordCount)
+        memcpy(next->words, words, wordCount * sizeof(UInt32));
+    evtlist->numPackets++;
+    return next;
+}
+
+OSStatus MIDIInputPortCreateWithProtocol(MIDIClientRef client, CFStringRef name, MIDIProtocolID protocol,
+                                         MIDIPortRef *outPort, void *receiveBlock)
+{
+    (void)name; (void)protocol; (void)receiveBlock;
+    if (!client) return kMIDIInvalidClient;
+    return new_ref(outPort);
+}
+
+OSStatus MIDISourceCreateWithProtocol(MIDIClientRef client, CFStringRef name, MIDIProtocolID protocol,
+                                      MIDIEndpointRef *outSrc)
+{
+    (void)name; (void)protocol;
+    if (!client) return kMIDIInvalidClient;
+    return new_ref(outSrc);
+}
+
+OSStatus MIDIDestinationCreateWithProtocol(MIDIClientRef client, CFStringRef name, MIDIProtocolID protocol,
+                                           MIDIEndpointRef *outDest, void *readBlock)
+{
+    (void)name; (void)protocol; (void)readBlock;
+    if (!client) return kMIDIInvalidClient;
+    return new_ref(outDest);
+}
+
+OSStatus MIDISendEventList(MIDIPortRef port, MIDIEndpointRef dest, const MIDIEventList *evtlist)
+{
+    (void)dest; (void)evtlist;
+    return port ? kMIDIUnknownEndpoint : kMIDIInvalidPort;
+}
+
+OSStatus MIDIReceivedEventList(MIDIEndpointRef src, const MIDIEventList *evtlist)
+{
+    (void)src; (void)evtlist;
+    return kMIDIUnknownEndpoint;
+}
+
 /* property names, as the documentation gives them */
 const CFStringRef kMIDIPropertyName = (CFStringRef)@"name";
 const CFStringRef kMIDIPropertyManufacturer = (CFStringRef)@"manufacturer";

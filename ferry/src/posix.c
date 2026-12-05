@@ -335,6 +335,47 @@ static int mac_lutimes(const char *path, const struct mac_timeval *m)
     struct timeval t[2];
     return lutimes(path, linux_times(m, t));
 }
+/* setitimer and getitimer (freemac 1.333, Ferry 0.151.0): an itimerval is
+ * two Mac timevals (Surge XT's JUCE timer code calls setitimer). The timer
+ * numbers and the signals they send are the same on both. */
+static void mac_from_timeval(const struct timeval *t, struct mac_timeval *m)
+{
+    m->tv_sec = t->tv_sec;
+    m->tv_usec = (int32_t)t->tv_usec;
+    m->pad = 0;
+}
+static int mac_setitimer(int which, const struct mac_timeval *value, struct mac_timeval *old)
+{
+    struct itimerval v, o;
+    if (!value) {
+        errno = EFAULT;
+        return -1;
+    }
+    v.it_interval.tv_sec = value[0].tv_sec;
+    v.it_interval.tv_usec = value[0].tv_usec;
+    v.it_value.tv_sec = value[1].tv_sec;
+    v.it_value.tv_usec = value[1].tv_usec;
+    if (setitimer(which, &v, old ? &o : NULL) < 0)
+        return -1;
+    if (old) {
+        mac_from_timeval(&o.it_interval, &old[0]);
+        mac_from_timeval(&o.it_value, &old[1]);
+    }
+    return 0;
+}
+static int mac_getitimer(int which, struct mac_timeval *out)
+{
+    struct itimerval o;
+    if (!out) {
+        errno = EFAULT;
+        return -1;
+    }
+    if (getitimer(which, &o) < 0)
+        return -1;
+    mac_from_timeval(&o.it_interval, &out[0]);
+    mac_from_timeval(&o.it_value, &out[1]);
+    return 0;
+}
 /* chflags(2): a Mac file's flags (hidden, immutable...). Linux files keep
  * none and stat reports none, so clearing them, or setting only the ones a
  * Mac treats as hints (no dump, hidden, tracked), succeeds once the file is
@@ -1947,6 +1988,8 @@ const struct ferry_symbol ferry_posix_symbols[] = {
     {"pthread_kill", mac_pthread_kill},
     {"sigaction", mac_sigaction},
     {"sigaltstack", mac_sigaltstack},
+    {"setitimer", mac_setitimer},
+    {"getitimer", mac_getitimer},
     {"signal", mac_signal},
     {"kill", mac_kill},
     {"killpg", mac_killpg},

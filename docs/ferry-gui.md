@@ -1211,6 +1211,8 @@ The new or extended ones:
 | `toolkit_env` | (freemac 1.330, Ferry 0.148.0) `GTK_PATH` and `GDK_PIXBUF_MODULE_FILE` set, read back, replaced and unset by a program with `setenv`, `putenv` and `unsetenv`, with `EINVAL` for an empty name or one with `=`; and a plain variable set the same way still reaches a child started with `system` |
 | `appkit_window_min_size` | (freemac 1.331, Ferry 0.149.0) With no display, a window with no minimum size takes a 100 by 30 frame; given a minimum content size of 344 by 202, a frame set to 100 by 30, to 500 by 30 or to nothing is raised to that minimum in each direction, keeping its top edge (its origin moves down by what it grew), and a larger frame is taken as set |
 | `appkit_modal_mouse_up` | (freemac 1.332, Ferry 0.150.0) In a modal session, the release of a left or right button for another window reaches that window, and its presses and keys don't; the modal window gets its own press |
+| `appkit_juce_calls` | (freemac 1.333, Ferry 0.151.0) Windows listed front to back, a pop-up menu level above the rest and a window brought forward ahead of the one before it; the window under a point is the menu over it; ligatures off give one glyph per character |
+| `foundation_surge_calls` | (freemac 1.333, Ferry 0.151.0) vDSP element-wise calls and an out-of-place FFT, Unicode to Mac Roman, an interval timer that fires, MIDI 2.0 event lists that share a packet at one time, audio work groups and the page size |
 | `appkit_qt_style` shared button | (freemac 1.332, Ferry 0.150.0) One NSButton drawn as Qt 5.15.12 draws its push buttons: plain white, coloured with Return as its key, grey while pressed and white again; drawn as a selected tab (push on/off, on) it is coloured, and drawn as a plain push button after that, white |
 | `foundation_applescript` | (freemac 1.213, Ferry 0.39.0; runs scripts since freemac 1.326, Ferry 0.144.0) `NSAppleScript` through Ferry's own AppleScript: a script compiles and runs and answers what it came to as text, one that comes to nothing answers the null descriptor, one that fails answers nil with an error dictionary (the script's own message and number, a brief message, the program's name and where in the source), and one that won't read doesn't compile (-2741). A copy keeps the source, a script read from a file runs, a file that isn't there gives nil with error -43, and `/usr/bin/osascript` started with `NSTask` runs too |
 | `foundation_applescript quiet` | (freemac 1.326, Ferry 0.144.0) Nothing the scripts do leaves a word on the program's own standard error |
@@ -3515,6 +3517,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## Surge XT (freemac 1.333, Ferry 0.151.0)
+
+Surge XT 1.3.4, the software synthesizer, now works from its official Mac download, the first app built with JUCE, the C++ toolkit many audio apps and plug-ins use. Its whole synth window draws, its main menu and submenus work, and its on-screen keyboard plays notes to the sound output at the right pitch, stopping when the key is let go.
+
+- **Missing calls.** Surge XT stopped at launch on calls Ferry didn't have: vDSP's element-wise calls in single and double precision and its out-of-place FFT, the Unicode to text converter, interval timers (`setitimer`), MIDI 2.0 event lists, audio work groups, `NSPageSize` and `NSWindowWillMoveNotification`.
+- **The window under the pointer is the one in front.** JUCE asks which window is under the pointer to decide whether it is over a pop-up menu. Ferry listed the key window first, so a menu over the main window looked like it was outside itself: hovering did nothing and a click closed it. Windows are now listed front to back, by level and then by the order they came forward.
+- **No more missing letters.** JUCE lays text out with ligatures turned off and then takes one glyph for each character. Ferry ignored that setting, so "fi" and "ti" became one glyph and every letter after them moved over by one, which left gaps like "Confirm atch oading". Ligatures now follow `kCTLigatureAttributeName`.
+
+Not tried: the patch library, the tuning editor and MIDI from a real keyboard. Its AU and VST3 plug-ins need a host app.
 
 ## Scribus (freemac 1.332, Ferry 0.150.0)
 

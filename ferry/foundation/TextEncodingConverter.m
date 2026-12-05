@@ -131,6 +131,62 @@ OSStatus TECFlushText(TECObjectRef conv, TextPtr out, ByteCount outLen, ByteCoun
     return conv ? noErr : paramErr;
 }
 
+/* The Unicode Converter, UTF-16 to text (freemac 1.333, Ferry 0.151.0):
+ * JUCE composes the decomposed UTF-16 of file names with it. A converter
+ * is a Text Encoding Converter from native UTF-16 to the mapping's other
+ * encoding; nothing is kept back between calls, so offsets come back as
+ * none. */
+struct OpaqueUnicodeToTextInfo {
+    TECObjectRef tec;
+};
+
+OSStatus CreateUnicodeToTextInfo(ConstUnicodeMappingPtr map, UnicodeToTextInfo *out)
+{
+    if (!map || !out)
+        return paramErr;
+    *out = NULL;
+    TECObjectRef tec = NULL;
+    OSStatus status = TECCreateConverter(
+        &tec, CreateTextEncoding(kTextEncodingUnicodeDefault, kUnicodeNoSubset, kUnicode16BitFormat),
+        map->otherEncoding);
+    if (status != noErr)
+        return status;
+    struct OpaqueUnicodeToTextInfo *info = calloc(1, sizeof *info);
+    if (!info) {
+        TECDisposeConverter(tec);
+        return memFullErr;
+    }
+    info->tec = tec;
+    *out = info;
+    return noErr;
+}
+
+OSStatus DisposeUnicodeToTextInfo(UnicodeToTextInfo *info)
+{
+    if (!info)
+        return paramErr;
+    if (*info) {
+        TECDisposeConverter((*info)->tec);
+        free(*info);
+        *info = NULL;
+    }
+    return noErr;
+}
+
+OSStatus ConvertFromUnicodeToText(UnicodeToTextInfo info, ByteCount inLen, ConstUniCharArrayPtr in,
+                                  UInt32 flags, ItemCount offsetCount, const ByteOffset *offsets,
+                                  ItemCount *outOffsetCount, ByteOffset *outOffsets, ByteCount outLen,
+                                  ByteCount *inRead, ByteCount *outUsed, LogicalAddress out)
+{
+    (void)flags; (void)offsetCount; (void)offsets; (void)outOffsets;
+    if (outOffsetCount)
+        *outOffsetCount = 0;
+    if (!info)
+        return paramErr;
+    return TECConvertText(info->tec, (ConstTextPtr)in, inLen & ~(ByteCount)1, inRead, (TextPtr)out, outLen,
+                          outUsed);
+}
+
 OSStatus LocaleRefGetPartString(LocaleRef ref, LocalePartMask mask, ByteCount max, char *buf)
 {
     if (!buf || !max)

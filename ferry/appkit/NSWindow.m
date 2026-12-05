@@ -21,6 +21,9 @@ NSNotificationName const NSWindowDidChangeBackingPropertiesNotification = @"NSWi
 NSString *const NSBackingPropertyOldScaleFactorKey = @"NSBackingPropertyOldScaleFactorKey";
 NSString *const NSBackingPropertyOldColorSpaceKey = @"NSBackingPropertyOldColorSpaceKey";
 NSNotificationName const NSWindowDidMoveNotification = @"NSWindowDidMoveNotification";
+/* a move the user starts by the title bar, heard before it happens (freemac
+ * 1.333; JUCE watches it) */
+NSNotificationName const NSWindowWillMoveNotification = @"NSWindowWillMoveNotification";
 NSNotificationName const NSWindowDidBecomeKeyNotification = @"NSWindowDidBecomeKeyNotification";
 NSNotificationName const NSWindowDidResignKeyNotification = @"NSWindowDidResignKeyNotification";
 NSNotificationName const NSWindowDidBecomeMainNotification = @"NSWindowDidBecomeMainNotification";
@@ -43,6 +46,9 @@ static NSInteger next_number = 1;
 static NSWindow *key_window, *main_window;
 
 NSArray *AAllWindows(void) { return all_windows ?: @[]; }
+/* each window brought to the front takes the next number, so the windows
+ * can be listed front to back (freemac 1.333) */
+static NSUInteger front_serial;
 
 /* The base view a window's content view sits in is the window itself; this
  * view fills the window with its background colour under the content. */
@@ -66,6 +72,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSView *_initialFirst;            /* not retained */
     NSSize _minSize, _maxSize;
     NSWindowLevel _level;
+    NSUInteger _frontSerial;          /* when it last came to the front */
     CGFloat _alpha;
     NSString *_autosaveName;
     NSWindowController *_windowController;      /* not retained */
@@ -900,6 +907,7 @@ static BOOL places_own_windows(void)
     NSPoint origin = NSMakePoint(x, AScreenFrame(NO).size.height - y - _frame.size.height);
     if (fabs(origin.x - _frame.origin.x) < 1 && fabs(origin.y - _frame.origin.y) < 1)
         return;
+    [self _post:NSWindowWillMoveNotification selector:@selector(windowWillMove:)];
     CGFloat dx = origin.x - _frame.origin.x, dy = origin.y - _frame.origin.y;
     _frame.origin = origin;
     for (NSWindow *c in [[_children copy] autorelease])
@@ -1495,6 +1503,28 @@ static BOOL overrides_ordering(NSWindow *w)
  * orderWindow:relativeTo:, as a Mac's does: window_manager hides the window
  * with it from inside its own override, which would otherwise call itself
  * again and again. */
+/* The visible windows front to back, as a Mac's window server stacks them:
+ * higher levels above lower ones, and within a level the one brought to
+ * the front last on top. JUCE asks which window is under the pointer and
+ * ignores moves over a window that isn't on top, so a pop-up menu above
+ * its window must come first (freemac 1.333, Surge XT). */
+NSArray *AWindowsFrontToBack(void)
+{
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSWindow *w in all_windows)
+        if ([w isVisible])
+            [out addObject:w];
+    [out sortWithOptions:NSSortStable
+         usingComparator:^NSComparisonResult(NSWindow *a, NSWindow *b) {
+             if (a->_level != b->_level)
+                 return a->_level > b->_level ? NSOrderedAscending : NSOrderedDescending;
+             if (a->_frontSerial != b->_frontSerial)
+                 return a->_frontSerial > b->_frontSerial ? NSOrderedAscending : NSOrderedDescending;
+             return NSOrderedSame;
+         }];
+    return out;
+}
+
 void AWindowOrderDirectly(NSWindow *w, BOOL front)
 {
     NSWindow *outer = ordering_window;
@@ -1539,6 +1569,7 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
     if (!was)
         [_contentViewController viewWillAppear];
     _visible = YES;
+    _frontSerial = ++front_serial;
     _savedFrame = NO;
     if (!was) {
         if (!_first && _initialFirst)

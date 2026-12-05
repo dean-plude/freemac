@@ -61,6 +61,32 @@ OSStatus TECConvertText(TECObjectRef encodingConverter, ConstTextPtr inputBuffer
 OSStatus TECFlushText(TECObjectRef encodingConverter, TextPtr outputBuffer, ByteCount outputBufferLength,
                       ByteCount *actualOutputLength);
 
+/* The Unicode Converter's one direction that JUCE uses (freemac 1.333,
+ * Ferry 0.151.0): UTF-16 text to another encoding, or to another form of
+ * Unicode (composed or decomposed). */
+typedef SInt32 UnicodeMapVersion;
+enum { kUnicodeUseLatestMapping = -1, kUnicodeUseHFSPlusMapping = 4 };
+typedef struct UnicodeMapping {
+    TextEncoding unicodeEncoding;
+    TextEncoding otherEncoding;
+    UnicodeMapVersion mappingVersion;
+} UnicodeMapping;
+typedef UnicodeMapping *UnicodeMappingPtr;
+typedef const UnicodeMapping *ConstUnicodeMappingPtr;
+typedef struct OpaqueUnicodeToTextInfo *UnicodeToTextInfo;
+typedef UnicodeToTextInfo *UnicodeToTextInfoPtr;
+typedef const UniChar *ConstUniCharArrayPtr;
+typedef ByteCount ByteOffset;
+typedef void *LogicalAddress;
+enum { kUnicodeDefaultDirectionMask = 0, kUnicodeUseFallbacksMask = 1 << 0 };
+OSStatus CreateUnicodeToTextInfo(ConstUnicodeMappingPtr iUnicodeMapping, UnicodeToTextInfo *oUnicodeToTextInfo);
+OSStatus DisposeUnicodeToTextInfo(UnicodeToTextInfo *ioUnicodeToTextInfo);
+OSStatus ConvertFromUnicodeToText(UnicodeToTextInfo iUnicodeToTextInfo, ByteCount iUnicodeLen,
+                                  ConstUniCharArrayPtr iUnicodeStr, UInt32 iControlFlags, ItemCount iOffsetCount,
+                                  const ByteOffset *iOffsetArray, ItemCount *oOffsetCount, ByteOffset *oOffsetArray,
+                                  ByteCount iOutputBufLen, ByteCount *oInputRead, ByteCount *oOutputLen,
+                                  LogicalAddress oOutputStr);
+
 /* A locale's name in parts, as "en_US"; NULL is the user's own locale. */
 typedef UInt32 LocalePartMask;
 enum {

@@ -1,0 +1,13 @@
+vabs 1 2 3 4
+vmax 4 3 3 1
+vsubD 9 18 27
+vsmaD 12 24 36
+vclipD 15 20 30
+fft_zop 1 1 0 1
+unicode to text 0: read 10 wrote 5, 8e
+getitimer interval 20000 us, running 1
+alarms came
+event list: 2 packets, first has 2 words, second at 200
+workgroup join 0, threads some
+page size ok, rounded ok
+exit=0

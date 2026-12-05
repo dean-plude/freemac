@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.333 "Surge XT" (done)
+
+Surge XT, the software synthesizer (C++, JUCE 7), from its official download: the first app built with JUCE (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The calls Surge XT needed to start: vDSP element-wise and out-of-place FFT calls, Unicode to text conversion, interval timers, MIDI 2.0 event lists, audio work groups, the page size and the will-move window notification | Ferry | done |
+| 2 | Windows listed front to back, so the window under the pointer is a pop-up menu and not the window behind it: JUCE's menus follow the pointer and stay open when clicked | Ferry (AppKit) | done |
+| 3 | Text laid out with ligatures turned off gets one glyph per character, so JUCE no longer drops letters after "fi" or "ti" | Ferry (Core Text) | done |
+| 4 | Surge XT's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.332 "Scribus" (done)
 
 Scribus, the desktop publishing app (C++, Qt 5.15.12), from its official download (Dean: "improve compatibility").

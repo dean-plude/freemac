@@ -196,6 +196,7 @@ NSString *AMenuAccelerator(NSString *key, NSEventModifierFlags mask);
 NSWindow *AKeyWindow(void);
 NSWindow *AMainWindow(void);
 NSArray *AAllWindows(void);
+NSArray *AWindowsFrontToBack(void);
 void AWindowDidClose(NSWindow *window);
 
 @interface NSView (FerryPrivate)

@@ -1157,6 +1157,26 @@ static void mac_OSSpinLockUnlock(volatile int32_t *l) { __atomic_store_n(l, 0, _
 
 static int mac_sched_yield(void) { return sched_yield(); }
 
+/* ---- work groups (freemac 1.333, Ferry 0.151.0) --------------------------------------------
+ * os_workgroup: a real-time audio thread joins the work group of the
+ * device it serves, so the system can schedule the group's threads
+ * together (Surge XT's JUCE audio code does). Linux has no such group:
+ * joining always succeeds and does nothing, and a group can use as many
+ * threads as there are processors. Written from Apple's public
+ * documentation of os/workgroup.h. */
+static int mac_os_workgroup_join(void *wg, void *token)
+{
+    (void)token;
+    return wg ? 0 : EINVAL;
+}
+static void mac_os_workgroup_leave(void *wg, void *token) { (void)wg; (void)token; }
+static int mac_os_workgroup_max_parallel_threads(void *wg, void *attr)
+{
+    (void)wg; (void)attr;
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? (int)n : 1;
+}
+
 /* ---- the table ------------------------------------------------------------------------ */
 
 #define F(name) {#name, (void *)mac_##name}
@@ -1199,5 +1219,6 @@ const struct ferry_symbol ferry_pthread_symbols[] = {
     {"os_unfair_lock_assert_owner", (void *)mac_os_unfair_lock_assert},
     {"os_unfair_lock_assert_not_owner", (void *)mac_os_unfair_lock_assert},
     F(OSSpinLockLock), F(OSSpinLockTry), F(OSSpinLockUnlock),
+    F(os_workgroup_join), F(os_workgroup_leave), F(os_workgroup_max_parallel_threads),
     {NULL, NULL},
 };

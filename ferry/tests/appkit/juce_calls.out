@@ -1,0 +1,8 @@
+front to back: menu before other before main
+under the menu: menu
+main brought forward: yes
+ordered windows start with the menu: yes
+will-move name: NSWindowWillMoveNotification
+ligatures off: one glyph per character
+ligatures on: laid out
+exit=0
