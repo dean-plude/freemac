@@ -1,0 +1,9 @@
+iov max positive: 1
+posix2time and time2posix keep the time: 1 1
+SIGCHLD reads back as ignored: 1
+an ended child of its own is reaped: 1
+system() still gets its child's status: 1
+SIGCHLD back to the default: 1
+then waited for as usual: 1
+OpenCL.framework opens: 1
+exit=0

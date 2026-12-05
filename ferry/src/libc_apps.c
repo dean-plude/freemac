@@ -887,6 +887,8 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
         char *const *ev = gcenv ? gcenv : fixed ? fixed : envp;
         const char *run = gc ? "/bin/sh" : exe;
         rc = search && !gc ? posix_spawnp(pid, run, &fa, &attr, av, ev) : posix_spawn(pid, run, &fa, &attr, av, ev);
+        if (rc == 0 && pid)
+            ferry_note_child(*pid);
         getconf_env_free(gcenv);
         terminfo_env_free(fixed);
         wrapper_argv_free(wrapped);

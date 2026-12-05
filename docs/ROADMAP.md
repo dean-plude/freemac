@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.346 "Wings 3D" (done)
+
+Wings 3D 2.3, the 3D modeller written in Erlang with a wxWidgets interface and OpenGL, from its official download, the first app tried that runs on the Erlang virtual machine and the first that uses OpenCL (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `sysconf(_SC_IOV_MAX)` and the other limits Erlang asks for. Its socket module stopped the virtual machine at start-up when the most buffers one write may take came back as -1 | Ferry (libSystem, SDK) | done |
+| 2 | `posix2time` and `time2posix`, which Erlang calls when it turns times into dates; a Mac's time zones count no leap seconds, so each gives the time back unchanged | Ferry (libSystem) | done |
+| 3 | OpenCL: a Mac has `OpenCL.framework`, and Ferry now opens the standard OpenCL loader in its place, with PoCL running the work on the processor. Wings builds the light for its shaded view with it | Ferry (frameworks), packages | done |
+| 4 | Child processes when a program ignores `SIGCHLD`. Erlang does, and Linux then reaps every child the moment it ends, so PoCL's compiler, which waits for the child it starts, found none and Wings stopped. Ferry now reaps only the children the program started itself, so a library that waits for its own still finds it | Ferry (libSystem) | done |
+| 5 | Wings 3D's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.345 "Brave" (done)
 
 Brave, the web browser built on Chromium 158, from its official download, the first Chromium browser tried and the first app tried whose processes talk only over Mach ports they pass to each other (Dean: "improve compatibility").

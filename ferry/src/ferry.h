@@ -246,6 +246,8 @@ struct sigaction;
 /* sigaction for posix.c: while a kqueue watches a signal, the program's
  * handler is kept here and called from the watcher's. */
 int ferry_sigaction(int linux_signal, const struct sigaction *act, struct sigaction *old);
+/* a child the program started itself (posix.c: reaped when it ignores SIGCHLD) */
+void ferry_note_child(int pid);
 /* Mac struct kevent64_s calls, for libdispatch's sources */
 struct kevent64_s {
     uint64_t ident;
