@@ -866,17 +866,31 @@ static NSMutableDictionary *global_values;
             [global_values removeObjectForKey:key];
     }
 }
+/* The user's languages, which a Mac always keeps there: Gaphor reads the
+ * first of AppleLanguages as it starts (freemac 1.330, Ferry 0.148.0). */
+static id system_value(NSString *key)
+{
+    if ([key isEqualToString:@"AppleLanguages"])
+        return [NSLocale preferredLanguages];
+    return nil;
+}
 static id global_value(NSString *key)
 {
+    id v;
     @synchronized([NSUserDefaults class]) {
-        return [[[global_values objectForKey:key] retain] autorelease];
+        v = [[[global_values objectForKey:key] retain] autorelease];
     }
+    return v ?: system_value(key);
 }
 static NSDictionary *global_domain(void)
 {
+    NSMutableDictionary *d = [NSMutableDictionary dictionaryWithObject:system_value(@"AppleLanguages")
+                                                                forKey:@"AppleLanguages"];
     @synchronized([NSUserDefaults class]) {
-        return global_values ? [NSDictionary dictionaryWithDictionary:global_values] : [NSDictionary dictionary];
+        if (global_values)
+            [d addEntriesFromDictionary:global_values];
     }
+    return d;
 }
 - (id)objectForKey:(NSString *)key
 {

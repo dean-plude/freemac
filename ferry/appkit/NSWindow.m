@@ -216,6 +216,7 @@ NSArray *AAllWindows(void) { return all_windows ?: @[]; }
     NSView *content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, rect.size.width, rect.size.height)];
     [self setContentView:content];
     [content release];
+    AGTKWindowMade(self);
     return self;
 }
 

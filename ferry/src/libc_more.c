@@ -1438,6 +1438,85 @@ static int mac_lchmod(const char *path, mode_t mode)
     return S_ISLNK(st.st_mode) ? 0 : chmod(path, mode);
 }
 
+/* The environment a program's own toolkit reads (Gaphor, freemac 1.330,
+ * Ferry 0.148.0). A program that brings its own GTK, as PyInstaller bundles
+ * do, points that GTK at the modules inside its bundle: the image loaders,
+ * GIO's modules, its schemas and GTK's own module path. Ferry draws the
+ * program's windows and its Open and Save panels with this system's GTK in
+ * the same process, which reads the same variables and would load the Mac
+ * modules (and stop, as Gaphor's Save panel did over an SVG icon). So these
+ * few variables are kept apart: what the program sets, it reads back, and
+ * this system's libraries go on seeing their own. A program also doesn't
+ * see this system's values for them, which name Linux modules. */
+static const char *const toolkit_vars[] = {
+    "GDK_PIXBUF_MODULE_FILE", "GDK_PIXBUF_MODULEDIR", "GTK_PATH", "GTK_EXE_PREFIX",
+    "GTK_DATA_PREFIX", "GTK_IM_MODULE_FILE", "GIO_MODULE_DIR", "GIO_EXTRA_MODULES",
+    "GSETTINGS_SCHEMA_DIR", NULL};
+static char *toolkit_values[sizeof toolkit_vars / sizeof toolkit_vars[0]];
+static pthread_mutex_t toolkit_lock = PTHREAD_MUTEX_INITIALIZER;
+static int toolkit_var(const char *name, size_t len)
+{
+    if (!name)
+        return -1;
+    for (int i = 0; toolkit_vars[i]; i++)
+        if (strlen(toolkit_vars[i]) == len && !strncmp(toolkit_vars[i], name, len))
+            return i;
+    return -1;
+}
+static char *mac_getenv(const char *name)
+{
+    int i = toolkit_var(name, name ? strlen(name) : 0);
+    if (i < 0)
+        return getenv(name);
+    pthread_mutex_lock(&toolkit_lock);
+    char *v = toolkit_values[i];
+    pthread_mutex_unlock(&toolkit_lock);
+    return v;
+}
+/* A value set is kept for the life of the program, as getenv's answers may
+ * still be held by the threads that asked. */
+static void toolkit_set(int i, const char *value)
+{
+    char *copy = value ? strdup(value) : NULL;
+    pthread_mutex_lock(&toolkit_lock);
+    toolkit_values[i] = copy;
+    pthread_mutex_unlock(&toolkit_lock);
+}
+static int mac_setenv(const char *name, const char *value, int overwrite)
+{
+    if (!name || !*name || strchr(name, '=')) {
+        errno = EINVAL;
+        return -1;
+    }
+    int i = toolkit_var(name, strlen(name));
+    if (i < 0)
+        return setenv(name, value, overwrite);
+    if (overwrite || !mac_getenv(name))
+        toolkit_set(i, value ? value : "");
+    return 0;
+}
+static int mac_unsetenv(const char *name)
+{
+    if (!name || !*name || strchr(name, '=')) {
+        errno = EINVAL;
+        return -1;
+    }
+    int i = toolkit_var(name, strlen(name));
+    if (i < 0)
+        return unsetenv(name);
+    toolkit_set(i, NULL);
+    return 0;
+}
+static int mac_putenv(char *string)
+{
+    const char *eq = string ? strchr(string, '=') : NULL;
+    int i = eq ? toolkit_var(string, (size_t)(eq - string)) : -1;
+    if (i < 0)
+        return putenv(string);
+    toolkit_set(i, eq + 1);
+    return 0;
+}
+
 /* nftw: a Mac numbers the walk's options and the kinds of entry it reports
  * differently, and hands each one a Mac stat. The program's function is
  * kept per thread for the walk, which can't take a pointer of its own. */
@@ -1540,6 +1619,10 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"flistxattr", mac_flistxattr},
     {"mkostemp", mac_mkostemp},
     {"lchmod", mac_lchmod},
+    {"getenv", mac_getenv},
+    {"setenv", mac_setenv},
+    {"unsetenv", mac_unsetenv},
+    {"putenv", mac_putenv},
     {"mkostemps", mac_mkostemps},
     {"nftw$INODE64", mac_nftw},
     {"getfsent", mac_getfsent},

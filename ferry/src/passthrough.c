@@ -39,8 +39,10 @@ const char *const ferry_passthrough[] = {
     "isalnum", "isalpha", "isblank", "iscntrl", "isdigit", "isgraph", "islower", "isprint",
     "ispunct", "isspace", "isupper", "isxdigit", "isascii", "tolower", "toupper", "toascii",
     "digittoint",
-    /* environment and process */
-    "getenv", "setenv", "unsetenv", "putenv", "exit", "_exit", "_Exit", "abort", "atexit",
+    /* environment and process (getenv, setenv, unsetenv and putenv are in
+     * libc_more.c: they keep a program's own toolkit variables apart,
+     * freemac 1.330) */
+    "exit", "_exit", "_Exit", "abort", "atexit",
     "system", "getpid", "getppid", "getuid", "geteuid", "getgid", "getegid", "setuid",
     "setgid", "seteuid", "setegid", "getpgrp", "setpgid", "setsid", "getsid", "getlogin",
     "fork", "alarm", "pause", "sleep",

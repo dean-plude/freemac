@@ -342,6 +342,11 @@ run_one login_env "$here/login_env.c" "$here/login_env.out"
 for k in 1 2 3; do
     run_one exit_threads "$here/exit_threads.c" "$here/exit_threads.out"
 done
+# libffi closures, whose cif, function and user data sit where a Mac
+# keeps them; and the GTK_PATH and GDK_PIXBUF_MODULE_FILE settings a
+# program changes for itself (Gaphor, freemac 1.330)
+run_one libffi_closures "$here/libffi_closures.c" "$here/libffi_closures.out"
+run_one toolkit_env "$here/toolkit_env.c" "$here/toolkit_env.out"
 # The plumbing the nine apps' sources needed first (freemac 1.221, Ferry
 # 0.45.0): the SDK's availability, target and BSD headers, zlib's and
 # Mach-O's, and malloc zones, basename, extended attributes and scandir.

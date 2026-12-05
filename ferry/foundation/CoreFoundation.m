@@ -524,3 +524,17 @@ CFArrayRef CFPreferencesCopyKeyList(CFStringRef app, CFStringRef user, CFStringR
     NSDictionary *saved = [d persistentDomainForName:[d _ferryDomain]];
     return [saved count] ? (CFArrayRef)[[saved allKeys] copy] : NULL;
 }
+
+/* The class a Mac gives Core Foundation objects that have no Foundation
+ * class of their own. PyObjC looks it up as it loads and builds its
+ * wrappers for CF types on it (Gaphor, freemac 1.330). */
+@interface __NSCFType : NSObject
+@end
+@implementation __NSCFType
+@end
+/* ...and its older name, which PyObjC asks for when it wraps a CF type
+ * whose GetTypeID function it can't find. */
+@interface NSCFType : __NSCFType
+@end
+@implementation NSCFType
+@end

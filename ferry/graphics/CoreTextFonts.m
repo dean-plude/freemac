@@ -289,7 +289,8 @@ CTFontCollectionRef CTFontCollectionCreateWithFontDescriptors(CFArrayRef descrip
 /* Lucida Grande: Java's logical fonts (Dialog, SansSerif) are it, and Java
  * finds no font at all without it (freemac 1.NEXT) */
 static const char *const listed_mac_families[] = {"Menlo",          "Monaco", "Courier", "Helvetica",
-                                                  "Helvetica Neue", "Times",  "Lucida Grande"};
+                                                  "Helvetica Neue", "Times",  "Lucida Grande",
+                                                  "Apple Color Emoji"};
 
 static NSArray *stand_in_faces(void)
 {
