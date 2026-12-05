@@ -354,6 +354,9 @@ NSUInteger ABeepCount(void);
 @interface NSButton (FerryPrivate)
 - (NSButtonType)_buttonType;
 @end
+/* whether a button's (or its cell's) key equivalent was set after its state */
+void ASetKeySetAfterState(id button, BOOL flag);
+BOOL AKeySetAfterState(id button);
 
 /* The steps of a text field's editing and drawing that NSSearchField
  * changes (NSControl.m). */

@@ -9,5 +9,7 @@ combo box: field white, button white
 the combo box's chevron points down: yes
 pressed, the button darkens: yes
 push button: white, default button: coloured
+one shared button: plain white, default coloured, pressed grey, plain again white
+selected tab coloured, then a plain push button white
 the application checks its own menu items: yes
 exit=0

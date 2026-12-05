@@ -1813,6 +1813,24 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
         AWindowsNeedUpdate();
 }
 
+/* Whether a modal loop for a window lets an event through: those for the
+ * modal window, those for no window, keys while it is the key window, and
+ * the release of a mouse button pressed before the modal window came up,
+ * which goes to the window that had the press, so that its view sees the
+ * press end (Scribus opens its Get Image dialog on a double-click's second
+ * press; Qt, never told the button went up, took the next right click for
+ * a left-and-right drag and showed no menu). */
+static BOOL modal_passes(NSEvent *e, NSWindow *window)
+{
+    NSWindow *w = [e window];
+    NSEventType t = [e type];
+    if (!w || w == window)
+        return YES;
+    if (t == NSEventTypeKeyDown || t == NSEventTypeKeyUp)
+        return AKeyWindow() == window;
+    return t == NSEventTypeLeftMouseUp || t == NSEventTypeRightMouseUp || t == NSEventTypeOtherMouseUp;
+}
+
 /* A modal loop: only events for the modal window are handled (and those
  * that aren't for any window), until stopModal. */
 - (NSModalResponse)runModalForWindow:(NSWindow *)window
@@ -1828,10 +1846,8 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
                                               inMode:NSDefaultRunLoopMode dequeue:YES];
             if (!e)
                 continue;
-            NSWindow *w = [e window];
-            BOOL key = [e type] == NSEventTypeKeyDown || [e type] == NSEventTypeKeyUp;
             @try {
-                if (!w || w == window || (key && AKeyWindow() == window))
+                if (modal_passes(e, window))
                     [self sendEvent:e];
             } @catch (NSException *x) {
                 [self reportException:x];
@@ -1883,10 +1899,8 @@ struct _NSModalSession {
                                               inMode:NSModalPanelRunLoopMode dequeue:YES];
             if (!e)
                 break;
-            NSWindow *w = [e window];
-            BOOL key = [e type] == NSEventTypeKeyDown || [e type] == NSEventTypeKeyUp;
             @try {
-                if (!w || w == window || (key && AKeyWindow() == window))
+                if (modal_passes(e, window))
                     [self sendEvent:e];
             } @catch (NSException *x) {
                 [self reportException:x];

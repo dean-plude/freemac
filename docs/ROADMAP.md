@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.332 "Scribus" (done)
+
+Scribus, the desktop publishing app (C++, Qt 5.15.12), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A mouse button's release reaches the window that had the press while a modal dialog runs, so Qt's right-click menus open after one | Ferry (AppKit) | done |
+| 2 | Only the default push button drawn blue when Qt 5.15.12 draws a tab with the same button first | Ferry (AppKit) | done |
+| 3 | Scribus's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.331 "MeshLab" (done)
 
 MeshLab, the 3D mesh and scan editor (C++, Qt 5.15, OpenGL), from its official download (Dean: "improve compatibility").

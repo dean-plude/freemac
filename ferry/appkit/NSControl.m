@@ -554,6 +554,21 @@ static NSImage *drawable(id image) { return [image isKindOfClass:[NSImage class]
  * gets one made the first time it asks, given the button's settings each
  * time it asks, so the cell draws what the button shows. */
 static char made_cell_key;
+
+/* Whether a button's key equivalent was set after its state. Qt 5.15.12's
+ * Mac style draws every push button and every tab with one shared NSButton:
+ * a tab sets it to push on/off and its state, a push button sets its key
+ * equivalent (Return for the default one, none for the others) and leaves
+ * the state a selected tab left on, so the bezel takes its colour from
+ * whichever of the two the program set last. */
+static char key_after_state_key;
+void ASetKeySetAfterState(id button, BOOL flag)
+{
+    if (flag || objc_getAssociatedObject(button, &key_after_state_key))
+        objc_setAssociatedObject(button, &key_after_state_key, flag ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key_after_state_key) != nil; }
+
 - (NSCell *)cell
 {
     NSCell *c = [super cell];
@@ -582,6 +597,7 @@ static char made_cell_key;
         [b setControlSize:[self controlSize]];
         [b setFont:[self font]];
         [b setImage:drawable(_image)];
+        ASetKeySetAfterState(b, AKeySetAfterState(self));
     }
     return c;
 }
@@ -594,6 +610,7 @@ static char made_cell_key;
         NSButtonCell *b = (NSButtonCell *)cell;
         [self setAlternateTitle:[b alternateTitle]];
         [self setKeyEquivalent:[b keyEquivalent]];
+        ASetKeySetAfterState(self, NO);   /* a nib's button: neither came first */
         _keyMask = [b keyEquivalentModifierMask];
         _bezel = [b bezelStyle];
         _bordered = [b isBordered];
@@ -684,6 +701,7 @@ static char made_cell_key;
     id wasKey = _key;
     _key = [k ?: @"" copy];
     [wasKey release];
+    ASetKeySetAfterState(self, YES);
     [self setNeedsDisplay:YES];
 }
 - (NSEventModifierFlags)keyEquivalentModifierMask { return _keyMask; }
@@ -761,6 +779,7 @@ static char made_cell_key;
     if (s == NSControlStateValueMixed && !_mixed)
         s = NSControlStateValueOn;
     _state = s;
+    ASetKeySetAfterState(self, NO);
     to_apps_cell(self, _cell, ^(NSCell *c) { [c setState:s]; });
     [self setNeedsDisplay:YES];
 }
