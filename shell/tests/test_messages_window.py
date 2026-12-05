@@ -226,7 +226,12 @@ class WindowTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         # stop(), not down(): the app keeps its bus connection to the end of
-        # the process, and down() would wait 30 seconds for it to go.
+        # the process, and down() would wait 30 seconds for it to go. A
+        # session bus connection ends the process (SIGTERM) when its bus goes
+        # away, the next time a main loop runs; a later test's would.
+        connection = cls.app.get_dbus_connection()
+        if connection is not None:
+            connection.set_exit_on_close(False)
         cls.test_bus.stop()
         cls.firewall.UFW_CONF, cls.firewall.MARK, cls.firewall.available = cls.saved_firewall
         for k, v in cls.saved.items():
