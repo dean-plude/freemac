@@ -88,6 +88,8 @@ class strata_app_hotkeys
 
     static constexpr size_t most_per_app = 100;
 
+  public:
+    /* also the socket a scroll tap's events go to (scroll-taps.hpp) */
     static bool allowed_socket(const std::string& path)
     {
         const char *runtime = getenv("XDG_RUNTIME_DIR");
@@ -129,6 +131,8 @@ class strata_app_hotkeys
         close(fd);
         return ok;
     }
+
+  private:
 
     static bool function_key(uint32_t key)
     {

@@ -26,6 +26,13 @@ NSString *AWayfireHotkeySocket(AWayfireHotkeyHandler handler);
 /* called when a pressed hotkey's Command, Option and Control keys are all
  * let go (Strata's "hotkey-released", freemac 1.299) */
 void AWayfireSetHotkeyReleaseHandler(AWayfireHotkeyHandler handler);
+/* The same socket, made without a hotkey handler, and the handler for the
+ * mouse wheel turns that Strata hands an app's scroll tap there (Strata's
+ * "scroll": delta in Wayland's units, down and right positive, and steps in
+ * 120ths of a notch; freemac 1.321). */
+NSString *AWayfireEventSocket(void);
+typedef void (*AWayfireScrollHandler)(BOOL horizontal, double delta, int steps);
+void AWayfireSetScrollHandler(AWayfireScrollHandler handler);
 /* Watches Wayfire's window events (window-rules/events/watch) on a thread of
  * its own, made the first time: each event bumps a count, which a poller can
  * compare with the count it last saw instead of asking Wayfire again

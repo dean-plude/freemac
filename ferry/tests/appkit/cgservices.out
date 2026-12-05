@@ -59,6 +59,27 @@ typed what the layout can't: nothing
 a click: nothing
 an event tap NULL, taps 0
 a click: type 1, at 10,20, button 0, clicks 1
+posted scrolls:
+  wayfire: scroll -15.00 45.00
+  wayfire: scroll 0.00 -2.86
+a wheel tap:
+  wayfire: scroll-tap register
+a notch down, dropped: sent 1
+  the tap: type 22, lines -1,0, fixed -1.00, points -10.0,0.0, continuous 0, proxy given
+  then: nothing
+two notches up, handed back: sent 1
+  the tap: type 22, lines 2,0, fixed 2.00, points 20.0,0.0, continuous 0, proxy given
+  then:
+  wayfire: scroll 0.00 -30.00
+a notch right, smoothed: sent 1
+  the tap: type 22, lines 0,-1, fixed -1.00, points 0.0,-10.0, continuous 0, proxy given
+  then:
+  wayfire: scroll 0.00 0.57
+  wayfire: scroll 0.00 0.57
+the wheel tap off:
+  wayfire: scroll-tap unregister
+a notch with the tap off: sent 0
+  then: nothing
 a key: type 10, code 0, flags 0x20000, user data 77, source state 1, same type 1
 a copy: code 1, the first still 0
 as an NSEvent: type 10, "A" ("a"), key code 0, shift 1

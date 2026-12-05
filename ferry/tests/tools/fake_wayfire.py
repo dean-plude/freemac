@@ -18,7 +18,9 @@ few windows of its own:
   modifier, at most 100 each, no combination twice); strata/press-key and
   strata/release-keys (as screen-keyboard.hpp checks them: evdev keys 1 to
   255, tap, press or release); strata/input-source (the layouts, NAME first,
-  English (US) unless --layout says otherwise)
+  English (US) unless --layout says otherwise); strata/scroll-tap/register
+  and unregister (the same socket checks as hotkeys) and strata/scroll
+  (noted, as scroll-taps.hpp checks it, freemac 1.321)
 
 and two calls for the test itself:
 
@@ -28,6 +30,10 @@ and two calls for the test itself:
   fake/layout {"name": NAME}                     the keyboard's layout is now NAME
   fake/add-view {"id", "app-id", "title", "pid", "output", "geometry", "focus"}
                                                  one more window, of process pid
+  fake/wheel {"delta": D, "steps": S, "orientation": "vertical"}
+                                                 a mouse wheel turned: the scroll tap's datagram is
+                                                 sent ({"sent": true, "passed": false}), or the turn
+                                                 goes on to the window ({"passed": true})
 
 With --scene, the displays and windows are FILE's instead (screen capture
 on Wayland, freemac 1.240): JSON {"outputs": [as list-outputs answers],
@@ -84,6 +90,7 @@ class Fake:
         self.views = {v["id"]: v for v in VIEWS}
         self.focused = 10
         self.hotkeys = {}
+        self.scroll_taps = []
         self.next_id = 1
         self.sender = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.watchers = []
@@ -148,6 +155,8 @@ class Fake:
             return {"result": "ok", "log": self.log}
         if method == "fake/press":
             return self.press(data)
+        if method == "fake/wheel":
+            return self.wheel(data)
         if method == "fake/layout":
             self.layout = str(data.get("name", ""))
             return {"result": "ok"}
@@ -181,6 +190,25 @@ class Fake:
                 if self.hotkeys.pop(data.get("id"), None) is None:
                     return {"error": "no such hotkey"}
                 self.note("unregister %d" % data["id"])
+                return {"result": "ok"}
+            if method == "strata/scroll-tap/register":
+                path = data.get("socket")
+                if not isinstance(path, str) or not self.allowed_socket(path):
+                    return {"error": "not an app's socket"}
+                listen = bool(data.get("listen", False))
+                self.scroll_taps = [t for t in self.scroll_taps if t["socket"] != path]
+                self.scroll_taps.append({"socket": path, "listen": listen})
+                self.note("scroll-tap register%s" % (" listen" if listen else ""))
+                return {"result": "ok"}
+            if method == "strata/scroll-tap/unregister":
+                self.scroll_taps = [t for t in self.scroll_taps if t["socket"] != data.get("socket")]
+                self.note("scroll-tap unregister")
+                return {"result": "ok"}
+            if method == "strata/scroll":
+                dx, dy = data.get("dx", 0), data.get("dy", 0)
+                if any(not isinstance(v, (int, float)) or isinstance(v, bool) or abs(v) > 10000 for v in (dx, dy)):
+                    return {"error": "no such scroll"}
+                self.note("scroll %.2f %.2f" % (dx, dy))
                 return {"result": "ok"}
             if method == "strata/hotkeys/clear":
                 for k in [k for k, h in self.hotkeys.items() if h["socket"] == data.get("socket")]:
@@ -254,6 +282,20 @@ class Fake:
                     return {"result": "ok", "sent": False}
                 return {"result": "ok", "sent": True}
         return {"result": "ok", "sent": False}
+
+
+    def wheel(self, data):
+        msg = json.dumps({"event": "scroll", "orientation": data.get("orientation", "vertical"),
+                          "delta": data.get("delta", 15.0), "steps": data.get("steps", 120)}).encode()
+        while self.scroll_taps:
+            t = self.scroll_taps[-1]
+            try:
+                self.sender.sendto(msg, t["socket"])
+            except OSError:
+                self.scroll_taps.pop()
+                continue
+            return {"result": "ok", "sent": True, "passed": t["listen"]}
+        return {"result": "ok", "sent": False, "passed": True}
 
 
 def read_exact(conn, n):

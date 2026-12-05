@@ -12,6 +12,7 @@
 // system bell, which GTK apps ring when something can't be done.
 // strata/outputs lists the displays and the modes each can show, for Dials.
 // strata/hotkeys/... are Mac apps' global shortcuts, for Ferry (app-hotkeys.hpp).
+// strata/scroll-tap/... and strata/scroll let a Mac app smooth the mouse wheel (scroll-taps.hpp).
 #include "gtk-shell-protocol.h"
 #include "wayfire/core.hpp"
 #include "wayfire/object.hpp"
@@ -55,6 +56,7 @@
 #include "mission-control.hpp"
 #include "attention.hpp"
 #include "app-hotkeys.hpp"
+#include "scroll-taps.hpp"
 
 #define GTK_SHELL_VERSION 3
 
@@ -435,6 +437,7 @@ class strata_shell_impl : public wf::plugin_interface_t
     strata_glide::glides_t glides;
     strata_sheets::sheets_t sheets;
     strata_app_hotkeys app_hotkeys;
+    strata_scroll_taps scroll_taps;
 
     /* strata/app-menus {id}: where the app behind a window publishes its
      * menus on the session bus (org.gtk.Menus / org.gtk.Actions). */
@@ -1023,6 +1026,12 @@ class strata_shell_impl : public wf::plugin_interface_t
             [=] (nlohmann::json data) { return app_hotkeys.unregister_hotkey(data); });
         method_repository->register_method("strata/hotkeys/clear",
             [=] (nlohmann::json data) { return app_hotkeys.clear(data); });
+        method_repository->register_method("strata/scroll-tap/register",
+            [=] (nlohmann::json data) { return scroll_taps.register_tap(data); });
+        method_repository->register_method("strata/scroll-tap/unregister",
+            [=] (nlohmann::json data) { return scroll_taps.unregister_tap(data); });
+        method_repository->register_method("strata/scroll",
+            [=] (nlohmann::json data) { return scroll_taps.post_scroll(data); });
         attention.init();
         flashes.init();
         locate.init();

@@ -141,6 +141,8 @@ void AGlobalMonitorsDeliver(NSEvent *event);
 /* event taps (CGServices.m): the app's own events, and its shortcuts' release */
 CGEventRef ACGEventTapsDeliver(CGEventRef event);
 BOOL ACGEventTapsWant(CGEventType type);
+/* the app's event taps changed: Strata hands it every wheel turn, or no longer */
+void AScrollTapsChanged(void);
 void ACGEventTapsModifiersPressed(CGEventFlags pressed);
 void AIconThemeLock(void);
 void AIconThemeUnlock(void);

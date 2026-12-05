@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.321 "Mos" (done)
+
+Mos, the smooth scrolling app for mice, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An app's event tap on scrolling gets every turn of a mouse wheel on the desktop, as on a Mac, from Strata; unless it only listens, the turn is the app's and goes no further | Strata, Ferry (ApplicationServices) | done |
+| 2 | Scrolls an app posts (`CGEventPost`, `CGEventTapPostEvent`) scroll whatever is under the pointer, smoothly, in Mac apps and freemac's own apps alike | Strata, Ferry (ApplicationServices) | done |
+| 3 | A wrapping label is never narrower than its widest word, and a word too long for its line isn't broken with a hyphen (Mos's title read "Mo-s") | Ferry (AppKit, CoreText) | done |
+| 4 | Mos's row in the compatibility table | Docs | done |
+
 ## 1.320 "Rectangle" (done)
 
 Rectangle's first run and settings, from Dean's fix list (item 5: Rectangle only partly working).
