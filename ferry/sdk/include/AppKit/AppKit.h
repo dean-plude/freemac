@@ -1470,6 +1470,7 @@ APPKIT_EXTERN NSDeviceDescriptionKey const NSDeviceSize;
 - (NSInteger)indexOfItemWithTitle:(NSString *)title;
 - (void)setSubmenu:(NSMenu *)menu forItem:(NSMenuItem *)item;
 - (BOOL)performKeyEquivalent:(NSEvent *)event;
+- (void)performActionForItemAtIndex:(NSInteger)index;
 - (void)update;
 @end
 

@@ -1810,3 +1810,98 @@ static char separator_key;
     [super replaceValueAtIndex:index inPropertyWithKey:key withValue:value];
 }
 @end
+
+/* ---- glass effect views (freemac 1.345, Brave) ----------------------------------------------- */
+
+/* macOS 26's glass: a view that shows its content view over a tinted,
+ * rounded backdrop. Ferry draws it as a light rounded fill, and lays the
+ * content view over the whole of it. Chromium builds its window frame's
+ * backdrop on it. */
+@interface NSGlassEffectView : NSView
+@end
+
+@implementation NSGlassEffectView {
+    NSView *_content;
+    NSColor *_tint;
+    CGFloat _radius;
+    NSInteger _style;
+}
+- (void)dealloc
+{
+    [_content release];
+    [_tint release];
+    [super dealloc];
+}
+- (NSView *)contentView { return _content; }
+- (void)setContentView:(NSView *)view
+{
+    if (view == _content)
+        return;
+    [_content removeFromSuperview];
+    [_content release];
+    _content = [view retain];
+    if (view) {
+        [view setFrame:[self bounds]];
+        [view setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+        [self addSubview:view];
+    }
+}
+- (CGFloat)cornerRadius { return _radius; }
+- (void)setCornerRadius:(CGFloat)r
+{
+    _radius = r;
+    [self setNeedsDisplay:YES];
+}
+- (NSColor *)tintColor { return _tint; }
+- (void)setTintColor:(NSColor *)c
+{
+    [_tint autorelease];
+    _tint = [c retain];
+    [self setNeedsDisplay:YES];
+}
+- (NSInteger)style { return _style; }
+- (void)setStyle:(NSInteger)s
+{
+    _style = s;
+    [self setNeedsDisplay:YES];
+}
+- (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)dirty
+{
+    NSColor *c = _tint ?: [NSColor colorWithWhite:0.97 alpha:_style ? 0.5 : 0.85];
+    [c setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:[self bounds] xRadius:_radius yRadius:_radius] fill];
+}
+@end
+
+/* Groups glass views so they blend; Ferry keeps the spacing and shows the
+ * content view as is. */
+@interface NSGlassEffectContainerView : NSView
+@end
+
+@implementation NSGlassEffectContainerView {
+    NSView *_content;
+    CGFloat _spacing;
+}
+- (void)dealloc
+{
+    [_content release];
+    [super dealloc];
+}
+- (NSView *)contentView { return _content; }
+- (void)setContentView:(NSView *)view
+{
+    if (view == _content)
+        return;
+    [_content removeFromSuperview];
+    [_content release];
+    _content = [view retain];
+    if (view) {
+        [view setFrame:[self bounds]];
+        [view setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+        [self addSubview:view];
+    }
+}
+- (CGFloat)spacing { return _spacing; }
+- (void)setSpacing:(CGFloat)s { _spacing = s; }
+@end

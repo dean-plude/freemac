@@ -1,0 +1,16 @@
+check in: 0
+spawn: 0
+request: 0 id 100, a receive right 1
+no-senders request: 0
+no senders while the child lives: none
+dead-name request: 0
+hello from the child: 0 value 7
+child exit: 0
+no senders after it ended: 0 id 70, from the kernel 1
+dead name: 0 id 72, for its port 1
+dead-name references: 2
+send a dead name: 0
+received: 0, as dead 1
+move it: 0
+references left: 1
+exit=0

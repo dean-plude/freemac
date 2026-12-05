@@ -215,6 +215,11 @@ int main(void)
     printf("dead name: %s, notified %d, id %d, for it %s\n", type & MACH_PORT_TYPE_DEAD_NAME ? "yes" : "no", k,
            dnr.n.not_header.msgh_id, dnr.n.not_port == victim ? "yes" : "no");
     printf("send to it: %s\n", send_small(victim, 1, MACH_MSG_TYPE_COPY_SEND) == MACH_SEND_INVALID_DEST ? "invalid" : "?");
+    /* the notice carries a reference of its own, which the receiver gives back */
+    refs = 0;
+    mach_port_get_refs(self, victim, MACH_PORT_RIGHT_DEAD_NAME, &refs);
+    printf("dead-name references: %u\n", refs);
+    mach_port_deallocate(self, victim);
     mach_port_deallocate(self, victim);
     mach_port_deallocate(self, victim);
     printf("gone: %s\n", mach_port_type(self, victim, &type) == KERN_INVALID_NAME ? "yes" : "no");

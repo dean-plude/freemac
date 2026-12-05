@@ -175,6 +175,24 @@ BOOL NSPerformService(NSString *itemName, NSPasteboard *pboard) { return NO; }
  * service: freemac has none to read (freemac 1.NEXT). */
 void NSUpdateDynamicServices(void) {}
 
+/* Chromium browsers (Brave, Chrome) trim the Services menu by swapping in
+ * their own version of the method that fills it, and stop as they start if
+ * the classes they swap into aren't there, or don't answer to the methods
+ * by those names. freemac has no services, so an entry names no app and the
+ * menu is filled with nothing; the browser's version, which passes on what
+ * it keeps, then has nothing to trim (freemac 1.345). */
+@interface _NSServiceEntry : NSObject
+@end
+@implementation _NSServiceEntry
+- (NSString *)bundleIdentifier { return nil; }
+@end
+
+@interface _NSServicesMenuUpdater : NSObject
+@end
+@implementation _NSServicesMenuUpdater
+- (void)populateMenu:(NSMenu *)menu withServiceEntries:(NSArray *)entries forDisplay:(BOOL)display {}
+@end
+
 /* An event from data that CGEventCreateData made: Ferry's events aren't
  * flattened to data, so there is none to make one from. */
 CGEventRef CGEventCreateFromData(CFAllocatorRef allocator, CFDataRef data) { return NULL; }

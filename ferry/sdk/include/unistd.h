@@ -81,6 +81,12 @@ int usleep(useconds_t);
 unsigned alarm(unsigned);
 int pause(void);
 long sysconf(int);
+/* configuration strings; the Darwin ones name the user's own folders */
+#define _CS_PATH 1
+#define _CS_DARWIN_USER_DIR 65536
+#define _CS_DARWIN_USER_TEMP_DIR 65537
+#define _CS_DARWIN_USER_CACHE_DIR 65538
+size_t confstr(int, char *, size_t);
 /* freemac 1.232: pathconf, with a Mac's numbers (VLC) */
 #define _PC_LINK_MAX 1
 #define _PC_MAX_CANON 2

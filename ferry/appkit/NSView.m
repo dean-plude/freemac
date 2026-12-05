@@ -1426,6 +1426,19 @@ static int focus_depth;
 }
 @end
 
+/* The window frame classes by the names apps build on (freemac 1.345,
+ * Brave): Chromium subclasses them for its own title bars and borderless
+ * windows, and asks its window class which to use. Ferry's frame view
+ * stands in for both, so their subclasses load and work as frames. */
+@interface NSThemeFrame : AWindowFrameView
+@end
+@implementation NSThemeFrame
+@end
+@interface NSNextStepFrame : AWindowFrameView
+@end
+@implementation NSNextStepFrame
+@end
+
 NSView *AMakeWindowFrameView(NSWindow *window)
 {
     AWindowFrameView *v = [[AWindowFrameView alloc] initWithFrame:NSZeroRect];
