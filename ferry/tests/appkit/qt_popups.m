@@ -98,6 +98,37 @@ int main(void)
                NSMaxY(tall.frame) == NSMaxY(vis), NSHeight(fixed.frame) == 300,
                NSMaxY(fixed.frame) == NSMaxY(vis));
 
+        /* one that runs off the right and bottom when first shown comes
+         * back inside, as Qt grows Tiled's window from the top-left corner
+         * of a smaller window it centred; its top stays where it was */
+        NSWindow *wide = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300)
+                                                     styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                       backing:NSBackingStoreBuffered defer:NO];
+        CGFloat wideTop = NSMaxY(vis) - 100;
+        [wide setFrame:NSMakeRect(NSMaxX(vis) - 300, wideTop - 500, 600, 500) display:NO];
+        [wide orderFront:nil];
+        NSRect wf = wide.frame;
+        printf("window off the right and bottom: inside %d, same size %d, top kept %d\n",
+               NSMinX(wf) >= NSMinX(vis) && NSMaxX(wf) <= NSMaxX(vis) && NSMinY(wf) >= NSMinY(vis),
+               NSWidth(wf) == 600 && NSHeight(wf) == 500,
+               NSMaxY(wf) == wideTop || NSMinY(wf) == NSMinY(vis));
+
+        /* Qt's showMaximized() zooms a window before it is shown, as
+         * LibreCAD does on its first start: it comes up filling the screen,
+         * and a second zoom puts it back */
+        NSWindow *big = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 640, 480)
+                                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable
+                                                      backing:NSBackingStoreBuffered defer:NO];
+        NSRect before = big.frame;
+        [big zoom:nil];
+        [big orderFront:nil];
+        BOOL filled = NSEqualRects(NSIntegralRect(big.frame), NSIntegralRect(vis));
+        BOOL zoomed = big.isZoomed;
+        [big zoom:nil];
+        printf("zoom before shown: fills the screen %d, zoomed %d; zoom again: back %d, zoomed %d\n", filled,
+               zoomed, NSEqualRects(big.frame, before), big.isZoomed);
+        [big orderOut:nil];
+
         NSNumber *screenNumber = @(1);
         printf("number as pointer: %lu, zero %p\n", (unsigned long)(uintptr_t)screenNumber.pointerValue,
                @(0).pointerValue);

@@ -2,5 +2,7 @@ cell click (choose): returned after the menu closed, open meanwhile 1, closed no
 cell click (close): returned after the menu closed, open meanwhile 1, closed now 1, selected Display 1
 keyless window: shown 1, key 0, the window still key 1
 tall window: fits 1, top at the screen's 1; fixed window: same height 1, top at the screen's 1
+window off the right and bottom: inside 1, same size 1, top kept 1
+zoom before shown: fills the screen 1, zoomed 1; zoom again: back 1, zoomed 0
 number as pointer: 1, zero (nil)
 exit=0

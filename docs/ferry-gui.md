@@ -1219,6 +1219,8 @@ The new or extended ones:
 | `security_cdsa` | (freemac 1.338, Ferry 0.156.0, added to) A system authority's trust settings in the system domain: empty, which means trusted for everything; in the user's domain: none (-25300) |
 | `coreaudio_pulse` | (freemac 1.338, Ferry 0.156.0, added to) Recording from a sink's monitor while the sink is suspended: the callbacks go on with silence, and stopping takes under a second |
 | `appkit_x11_popup_focus` | (freemac 1.339, Ferry 0.157.0) On an X display with no window manager, where the focus follows the pointer: with the pointer in a key window, a window that can't become key opening over it under the pointer leaves the window key and isn't key itself; once it closes the window is still key; the pointer on the desktop takes the key away |
+| `appkit_qt_popups` (window off the screen) | (freemac 1.340, Ferry 0.158.0) A titled window set to run past the right and bottom of the screen's visible area before it is first shown comes up inside it, its size and its top kept |
+| `appkit_qt_popups` (zoom before shown) | (freemac 1.340, Ferry 0.158.0) A resizable window zoomed before it is ordered front comes up filling the screen's visible area and says it is zoomed; zoomed again, it has its old frame back and isn't |
 | `mac_thread_block` | (freemac 1.337, Ferry 0.155.0, added to) A key with a destructor whose value a thread set: the value is in the thread block's slot for the key, and when the thread ends the destructor gets the value with the slot, and `pthread_getspecific`, already cleared |
 | `appkit_window_min_size` | (freemac 1.337, Ferry 0.155.0, added to) A borderless window with a 200 by 3000 minimum size takes the 200 by 400 frame it is set to |
 | `appkit_controls` | (freemac 1.337, Ferry 0.155.0, added to) `separatorItem` asked of a subclass of `NSMenuItem` gives a separator of that subclass, whose own methods answer |
@@ -3534,6 +3536,20 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## Tiled (freemac 1.340, Ferry 0.158.0)
+
+Tiled 1.12.2, the map editor for games, works from its official Mac download (its Qt 6.11 build). A new map takes a tileset made from a picture, is painted with the bucket fill and the stamp brush, saves as a .tmx, reopens, and exports as a PNG.
+
+- **Windows that start off the screen.** Qt's native menu bar needs the main window to exist, so Qt makes it while the window is still small, centred at that size, and then grows it from that top-left corner when it is shown, expecting the window manager to place it. Tiled's 1200 by 700 window came up with a third of it past the right and bottom of a 1440 by 900 screen. The first time a window comes on screen, one that runs off the screen's right or bottom edge now comes back inside, its left and top edges staying on screen.
+- **Tracing.** `FERRY_WINDOW_TRACE=2` prints each frame change's call stack with names, which showed where Qt made the window.
+- **Zoom before a window is shown.** LibreCAD 2.2.1.6, the 2D CAD app, calls Qt's `showMaximized()` on its first start, and Qt zooms the window before it orders it front. `zoom:` only toggled a flag then, and asked GTK to maximize a window that didn't exist yet, so the window came up at Qt's default size. Zoom now works as on a Mac whether or not the window is on screen: it grows the window to the visible screen, as the delegate's `windowWillUseStandardFrame:defaultFrame:` would have it and no bigger than its maximum size, asks `windowShouldZoom:toFrame:` first, and a second zoom puts the window back where it was (or zooms it again if it was moved or resized since). On Wayland, where the compositor places windows, it is asked to maximize the window, now or when the window is made.
+
+Tiled's open and save panels, its single running copy (a second launch hands its file to the first), its File menu and its image export needed nothing more. Its update check and news feed, both on by default, were turned off in its settings before the first start, so the test machine didn't reach the internet.
+
+LibreCAD 2.2.1.6 works from its official Mac download with that fix: its first-start dialog, then lines and a circle drawn from its command line, a drawing saved as DXF through the save panel and opened again through the open panel, and its print preview exported as a PDF.
+
+Shotcut 26.11.15 and KeePassXC 2.8.0, newer than the releases tried before, work as they ship: Shotcut opens, edits and exports a video with a text filter and reopens its project, and KeePassXC makes, saves, locks and unlocks a database with an entry holding a generated password.
 
 ## Avidemux (freemac 1.339, Ferry 0.157.0)
 
