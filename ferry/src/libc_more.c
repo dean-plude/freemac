@@ -1487,11 +1487,15 @@ static int mac_lchmod(const char *path, mode_t mode)
  * modules (and stop, as Gaphor's Save panel did over an SVG icon). So these
  * few variables are kept apart: what the program sets, it reads back, and
  * this system's libraries go on seeing their own. A program also doesn't
- * see this system's values for them, which name Linux modules. */
+ * see this system's values for them, which name Linux modules. The data
+ * directories are kept apart too (Rnote, freemac 1.350, Ferry 0.168.0): a
+ * program that names only its own bundle's for its GTK would leave this
+ * system's GTK with neither its MIME database nor its icons, and the Save
+ * panel stopped over an icon it could no longer tell was an SVG. */
 static const char *const toolkit_vars[] = {
     "GDK_PIXBUF_MODULE_FILE", "GDK_PIXBUF_MODULEDIR", "GTK_PATH", "GTK_EXE_PREFIX",
     "GTK_DATA_PREFIX", "GTK_IM_MODULE_FILE", "GIO_MODULE_DIR", "GIO_EXTRA_MODULES",
-    "GSETTINGS_SCHEMA_DIR", NULL};
+    "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS", NULL};
 static char *toolkit_values[sizeof toolkit_vars / sizeof toolkit_vars[0]];
 static pthread_mutex_t toolkit_lock = PTHREAD_MUTEX_INITIALIZER;
 static int toolkit_var(const char *name, size_t len)

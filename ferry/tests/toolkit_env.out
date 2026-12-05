@@ -10,6 +10,9 @@ putenv: 0
 after putenv: /Applications/App.app/loaders.cache
 bad name: -1 EINVAL
 empty name: -1 EINVAL
+data dirs: 0
+data dirs read back: /Applications/App.app/Contents/Resources/share
+this system keeps its own data dirs
 other: 0
 other read back: plain
 child sees other: plain

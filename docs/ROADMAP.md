@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.350 "Rnote" (done)
+
+Rnote 0.14.2, the handwriting and sketching app written in Rust with GTK 4 on its own Mac backend, from its official download (Dean: "improve compatibility"). It has no update check, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Shortcuts an app binds to Control. Apps on GTK's Mac backend take Command as GTK's Meta, and some ported from Linux bind their shortcuts to Control there too: Rnote's undo is Control-Z on a Mac. Here the Ctrl key is Command, so Ctrl-Z did nothing. Ferry now asks the app's GTK for its shortcuts, and a key that one of its Control shortcuts names, and none of its Meta ones, reaches it with Control: undo, redo, save and quit work with Ctrl as they do on Linux | Ferry (AppKit) | done |
+| 2 | The data folders kept apart. A program that names only its own bundle's data folders for its GTK left this system's GTK, which draws the Save panel, with neither its MIME database nor its icons, and Rnote stopped as its Save panel opened. `XDG_DATA_DIRS` is now one of the variables a Mac program keeps to itself | Ferry (libc) | done |
+| 3 | Pop-up menus that hear the pointer come in. A tracking area that asks for entered and exited events now gets them queued with the area, as on a Mac, so a program that reads its events from the queue itself sees them. GTK 4 counts a click in one of its pop-ups as a click outside it unless the pointer came in, so every item of Rnote's main menu closed the menu and did nothing. An entered event a program makes for an area names it by its tracking number | Ferry (AppKit) | done |
+| 4 | Open and Save panels with no folder given open where the user last chose a file in that app, or in Documents, as on a Mac, not in the folder the program was started from | Ferry (AppKit) | done |
+| 5 | Rnote's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.349 "Sioyek" (done)
 
 Sioyek 2.0, the PDF reader for papers and books, written in C++ with Qt 5 and MuPDF, from its official download (Dean: "improve compatibility"). Its update check is off in its settings file, and it was run here with no network.

@@ -14,6 +14,8 @@
  * documentation; no Apple code was used. */
 #import "AInternal.h"
 #import <objc/runtime.h>
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
 
 NSNotificationName const NSWindowWillCloseNotification = @"NSWindowWillCloseNotification";
 NSNotificationName const NSWindowDidResizeNotification = @"NSWindowDidResizeNotification";
@@ -2688,6 +2690,115 @@ static unsigned modifier_bit(unsigned keyval)
     return 0;
 }
 
+/* Apps built on GTK's own Mac backend take a Mac's Command key as GTK's
+ * Meta and its Control key as Control, and some ported from Linux bind their
+ * shortcuts to Control (Rnote's undo is Control-Z on a Mac too). Here the
+ * Ctrl key is Command, so a key that one of the app's Control shortcuts
+ * names, and none of its Meta ones, reaches it with Control instead: the
+ * shortcut works as it does on Linux, and Ctrl with any other key is still
+ * Command (freemac 1.350). The app's GTK is asked for its shortcuts. */
+struct app_gtk {
+    void *(*app_default)(void);
+    unsigned long (*app_type)(void);
+    int (*is_a)(void *, unsigned long);
+    char **(*actions_for)(void *, const char *);
+    char *(*name)(unsigned, unsigned);
+    void (*strfreev)(char **);
+    void (*free)(void *);
+};
+
+/* a symbol of the app's own GLib, GIO or GTK: first from a library beside
+ * its GTK, then from any of its libraries (never from this system's own) */
+static void *app_gtk_symbol(const char *dir, size_t dirlen, const char *symbol)
+{
+    for (int pass = 0; pass < 2; pass++)
+        for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+            const char *name = _dyld_get_image_name(i);
+            if (!name || (pass == 0 && (strncmp(name, dir, dirlen) || strchr(name + dirlen, '/'))))
+                continue;
+            const char *base = strrchr(name, '/');
+            base = base ? base + 1 : name;
+            if (strncmp(base, "libg", 4))
+                continue;
+            void *h = dlopen(name, RTLD_LAZY | RTLD_NOLOAD);
+            void *f = h ? dlsym(h, symbol) : NULL;
+            if (f)
+                return f;
+        }
+    return NULL;
+}
+
+static struct app_gtk *app_gtk(void)
+{
+    static struct app_gtk g;
+    static int looked;
+    if (looked)
+        return g.name ? &g : NULL;
+    looked = 1;
+    for (uint32_t i = 0; i < _dyld_image_count(); i++) {
+        const char *name = _dyld_get_image_name(i);
+        const char *base = name ? strrchr(name, '/') : NULL;
+        base = base ? base + 1 : name;
+        if (!base || (strncmp(base, "libgtk-4.", 9) && strncmp(base, "libgtk-3.", 9) &&
+                      strncmp(base, "libgtk-quartz-3.", 16)))
+            continue;
+        size_t dirlen = (size_t)(base - name);
+        g.app_default = (void *(*)(void))app_gtk_symbol(name, dirlen, "g_application_get_default");
+        g.app_type = (unsigned long (*)(void))app_gtk_symbol(name, dirlen, "gtk_application_get_type");
+        g.is_a = (int (*)(void *, unsigned long))app_gtk_symbol(name, dirlen, "g_type_check_instance_is_a");
+        g.actions_for = (char **(*)(void *, const char *))app_gtk_symbol(name, dirlen, "gtk_application_get_actions_for_accel");
+        g.name = (char *(*)(unsigned, unsigned))app_gtk_symbol(name, dirlen, "gtk_accelerator_name");
+        g.strfreev = (void (*)(char **))app_gtk_symbol(name, dirlen, "g_strfreev");
+        g.free = (void (*)(void *))app_gtk_symbol(name, dirlen, "g_free");
+        if (g.app_default && g.app_type && g.is_a && g.actions_for && g.name && g.strfreev && g.free)
+            return &g;
+        if (getenv("FERRY_KEY_TRACE"))
+            fprintf(stderr, "ferry: %s lacks some of what its shortcuts need\n", name);
+        memset(&g, 0, sizeof g);
+    }
+    return NULL;
+}
+
+/* GDK's modifier bits, the same in GTK 3 and 4 */
+enum { AGTK_SHIFT = 1 << 0, AGTK_CONTROL = 1 << 2, AGTK_ALT = 1 << 3, AGTK_META = 1 << 28 };
+
+/* whether the app itself (not GTK's own text and window actions) has a
+ * shortcut on this key with these modifiers */
+static BOOL app_has_shortcut(struct app_gtk *g, void *app, unsigned key, unsigned mods)
+{
+    char *accel = g->name(key, mods);
+    char **actions = accel ? g->actions_for(app, accel) : NULL;
+    static const char *gtks[] = { "text.", "gtkinternal.", "clipboard.", "selection.", "misc.", "menu.", NULL };
+    BOOL found = NO;
+    for (size_t i = 0; actions && actions[i] && !found; i++) {
+        BOOL gtk = NO;
+        for (int j = 0; gtks[j] && !gtk; j++)
+            gtk = strncmp(actions[i], gtks[j], strlen(gtks[j])) == 0;
+        if (getenv("FERRY_KEY_TRACE"))
+            fprintf(stderr, "ferry:   %s is %s%s\n", accel, actions[i], gtk ? " (GTK's own)" : "");
+        found = !gtk;
+    }
+    if (actions)
+        g->strfreev(actions);
+    g->free(accel);
+    return found;
+}
+
+static BOOL app_binds_control(unsigned keyval, unsigned state)
+{
+    struct app_gtk *g = app_gtk();
+    void *app = g ? g->app_default() : NULL;
+    if (!app || !g->is_a(app, g->app_type()))
+        return NO;
+    unsigned mods = (state & GDK_SHIFT_MASK ? AGTK_SHIFT : 0) | (state & GDK_MOD1_MASK ? AGTK_ALT : 0);
+    unsigned key = gdk_keyval_to_lower(keyval);
+    BOOL control = app_has_shortcut(g, app, key, mods | AGTK_CONTROL);
+    BOOL command = control && app_has_shortcut(g, app, key, mods | AGTK_META);
+    if (getenv("FERRY_KEY_TRACE"))
+        fprintf(stderr, "ferry: the app's own shortcuts on key 0x%x: Control %d, Command %d\n", key, control, command);
+    return control && !command;
+}
+
 static int on_key(GtkWidget *w, GdkEvent *e, void *data)
 {
     @autoreleasepool {
@@ -2730,6 +2841,15 @@ static int on_key(GtkWidget *w, GdkEvent *e, void *data)
         NSString *plain = ACharactersForKeyval(keyval, state, YES);
         if (flags & NSEventModifierFlagCommand)
             plain = [plain lowercaseString];
+        if ((flags & NSEventModifierFlagCommand) && !(flags & NSEventModifierFlagControl) &&
+            app_binds_control(keyval, state)) {
+            flags = (flags & ~NSEventModifierFlagCommand) | NSEventModifierFlagControl;
+            uint32_t u = gdk_keyval_to_unicode(gdk_keyval_to_lower(keyval));
+            if (u >= 'a' && u <= 'z') {
+                unichar c = (unichar)(u - 'a' + 1);
+                chars = [NSString stringWithCharacters:&c length:1];
+            }
+        }
         if ([chars length] == 1 && [chars characterAtIndex:0] >= 0xF700)
             flags |= NSEventModifierFlagFunction;
         AEnqueueEvent(AKeyEvent(down ? NSEventTypeKeyDown : NSEventTypeKeyUp, flags, win, chars, plain, repeat, code));
