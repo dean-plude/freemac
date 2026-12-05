@@ -938,11 +938,17 @@ static BOOL places_own_windows(void)
 /* A titled window put on screen keeps its title bar there: one whose top
  * is above the screen's visible top comes down, and a resizable one taller
  * than the screen's visible part is made to fit it, as a Mac constrains
- * it (OBS asks for 960 points on a 900-point screen) (freemac 1.247). */
+ * it (OBS asks for 960 points on a 900-point screen) (freemac 1.247).
+ * A child window is one too when it has a title bar: GTK makes each of a
+ * window's dialogs its child, and Gramps' Edit Person dialog, centred on
+ * a shorter main window, came up with its top above the screen's
+ * (freemac 1.343). */
 - (void)_constrainToScreen
 {
-    if (!(_style & NSWindowStyleMaskTitled) || _sheetParent || _parent || (_style & NSWindowStyleMaskFullScreen))
+    if (!(_style & NSWindowStyleMaskTitled) || _sheetParent || (_style & NSWindowStyleMaskFullScreen))
         return;
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p constrained to the screen%s\n", (void *)self, _parent ? " (a child)" : "");
     NSRect vis = AScreenFrame(YES), r = _frame;
     if ((_style & NSWindowStyleMaskResizable) && r.size.height > vis.size.height)
         r.size.height = fmax(vis.size.height, [self minSize].height);

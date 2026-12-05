@@ -6,6 +6,7 @@ parent ordered out: child visible no, other visible no
 parent back: child visible yes, other visible yes
 removed one: children 1, its parent nil
 a removed child stays put: (630, 80)
+a titled child put on screen with its top above it comes down: yes, as tall as it was: yes
 setParentWindow moves it: old parent has 0, new parent has 1
 closing the parent: child's parent nil, new parent's children 0
 panel hides on deactivate: yes, window does: no
