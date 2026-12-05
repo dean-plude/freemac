@@ -27,6 +27,9 @@ SRC += src/dscacheutil.c
 # launchctl, for Mac programs that start it (apps that run a background
 # service, as Espanso does; freemac 1.325)
 SRC += src/launchctl.c
+# osascript, for Mac programs that run AppleScript (Espanso adds itself to the
+# PATH with it; installers show dialogs; freemac 1.326)
+SRC += src/osascript.c
 # open, for Mac programs that start it (AltTab starts itself again with it; freemac 1.299)
 SRC += src/open.c
 # Mach ports and exception ports that fail as when exhausted, confstr and more, for Audacity (freemac 1.263)

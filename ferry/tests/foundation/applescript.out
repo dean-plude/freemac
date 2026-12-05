@@ -1,12 +1,17 @@
 made: yes, source kept yes, compiled no
-compile: no
-  its error: number -1750, a message yes, a brief message yes, app name ours yes, range 0,53
-execute: nil
-  its error: number -1750, a message yes, a brief message yes, app name ours yes, range 0,53
-execute with no place for the error: nil
+compile: yes, error none, compiled now yes
+execute: hello 5, error none
+execute with no place for the error: a result
 a copy keeps the source: yes
-from a file: source beep, error none
-run from a file: nil
-  its error: number -1750, a message yes, a brief message yes, app name ours yes, range 0,4
+a script that comes to a number: 1
+a script that comes to nothing: a result, text none
+a failing script compiles: yes
+and runs: nil
+  its error: number 42, message "Not today.", a brief message yes, app name ours yes, range 11,28
+a script that won't read compiles: no
+  its error: number -2741, message "Expected "end" but found end of line.", a brief message yes, app name ours yes, range 17,0
+from a file: source return "from a file", error none
+run from a file: from a file
 from a missing file: nil, error number -43
+osascript as a task: 0 a task
 exit=0

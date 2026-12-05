@@ -380,6 +380,28 @@ run_one electron_args "$here/electron/args.c" "$here/electron/args.out"
 # the variables an app's Info.plist lists under LSEnvironment (Espanso, 1.324)
 run_one launch_env "$here/launch/env.c" "$here/launch/env.out"
 run_one launch_launchctl "$here/launch/launchctl.c" "$here/launch/launchctl.out"
+# osascript (freemac 1.326, Ferry 0.144.0): Ferry's own AppleScript, run by
+# a Mac program and by hand (launch/osascript_test.sh): the language,
+# administrator privileges through pkexec, notifications, the clipboard, the
+# volume, dialogs through freemac-script-dialog, and System Events'
+# keystrokes against a stand-in Wayfire, once the user has allowed the app.
+if command -v python3 > /dev/null 2>&1; then
+    if "$top/sdk/ferry-cc" -O1 -o "$build/launch_osascript" "$here/launch/osascript.c" \
+            2> "$build/launch_osascript.cc.log"; then
+        sh "$here/launch/osascript_test.sh" "$top/ferry" "$build/launch_osascript" "$build/home_launch_osascript" \
+            > "$build/launch_osascript.got" 2> "$build/launch_osascript.err"
+        echo "exit=$?" >> "$build/launch_osascript.got"
+        if diff -u "$here/launch/osascript.out" "$build/launch_osascript.got" > "$build/launch_osascript.diff"; then
+            echo "ok   launch_osascript"; pass=$((pass + 1))
+        else
+            echo "FAIL launch_osascript"; sed 's/^/    /' "$build/launch_osascript.diff"
+            sed 's/^/    stderr: /' "$build/launch_osascript.err"; fail=$((fail + 1))
+        fi
+    else
+        echo "FAIL launch_osascript (did not compile)"; sed 's/^/    /' "$build/launch_osascript.cc.log"
+        fail=$((fail + 1))
+    fi
+fi
 run_one electron_calls "$here/electron/calls.m" "$here/electron/calls.out" -fobjc-arc -framework Foundation \
     -framework Security -framework Accelerate -framework SystemConfiguration
 # fts, statfs, asl, os_log, O_SYMLINK and the wait macros, for Sparkle and
@@ -1800,15 +1822,16 @@ run_one foundation_charset "$here/foundation/charset.m" "$here/foundation/charse
 # NSTextAttachment (freemac 1.213, Ferry 0.39.0): images drawn inline in
 # text, into bitmaps and in a text view.
 run_one appkit_attachment "$here/appkit/attachment.m" "$here/appkit/attachment.out" -fobjc-arc -fblocks -framework Cocoa
-# NSAppleScript (freemac 1.213, Ferry 0.39.0): it runs nothing and answers
-# an error, and says so on stderr once.
+# NSAppleScript (freemac 1.213, Ferry 0.39.0; runs scripts through Ferry's
+# own AppleScript since freemac 1.326, Ferry 0.144.0): nothing it runs
+# leaves a word on the app's own standard error.
 run_one foundation_applescript "$here/foundation/applescript.m" "$here/foundation/applescript.out" -fobjc-arc \
     -framework Foundation
-if [ -f "$build/foundation_applescript.err" ] && [ "$(grep -c "AppleScript isn't supported" "$build/foundation_applescript.err")" = 1 ]
+if [ -f "$build/foundation_applescript.err" ] && ! grep -q "AppleScript\|osascript" "$build/foundation_applescript.err"
 then
-    echo "ok   foundation_applescript message"; pass=$((pass + 1))
+    echo "ok   foundation_applescript quiet"; pass=$((pass + 1))
 else
-    echo "FAIL foundation_applescript message"; sed 's/^/    stderr: /' "$build/foundation_applescript.err"; fail=$((fail + 1))
+    echo "FAIL foundation_applescript quiet"; sed 's/^/    stderr: /' "$build/foundation_applescript.err"; fail=$((fail + 1))
 fi
 # Freemac 1.219, Ferry 0.43.0: what the nine apps surveyed call next.
 # String encodings and text (lines, words, normalization); the rest of Core
