@@ -26,6 +26,7 @@ typedef struct pa_context pa_context;
 typedef struct pa_operation pa_operation;
 typedef struct pa_proplist pa_proplist;
 typedef struct pa_simple pa_simple;
+typedef struct pa_stream pa_stream;
 typedef uint64_t pa_usec_t;
 
 enum { PA_CHANNELS_MAX = 32 };
@@ -36,6 +37,9 @@ enum {
     PA_SAMPLE_S32LE = 7,
 };
 enum { PA_STREAM_PLAYBACK = 1, PA_STREAM_RECORD = 2 };
+/* a stream's states, and the flag that sizes its fragments as asked */
+enum { PA_STREAM_READY = 2, PA_STREAM_FAILED = 3, PA_STREAM_TERMINATED = 4 };
+enum { PA_STREAM_ADJUST_LATENCY = 0x2000 };
 enum { PA_CONTEXT_NOAUTOSPAWN = 1 };
 enum {
     PA_CONTEXT_UNCONNECTED = 0,
@@ -183,7 +187,18 @@ typedef void (*pa_context_success_cb_t)(pa_context *c, int success, void *userda
     X(int, pa_simple_read, (pa_simple * s, void *data, size_t bytes, int *error))                                  \
     X(int, pa_simple_drain, (pa_simple * s, int *error))                                                           \
     X(int, pa_simple_flush, (pa_simple * s, int *error))                                                           \
-    X(pa_usec_t, pa_simple_get_latency, (pa_simple * s, int *error))
+    X(pa_usec_t, pa_simple_get_latency, (pa_simple * s, int *error))                                               \
+    X(int, pa_mainloop_prepare, (pa_mainloop * m, int timeout))                                                    \
+    X(int, pa_mainloop_poll, (pa_mainloop * m))                                                                    \
+    X(int, pa_mainloop_dispatch, (pa_mainloop * m))                                                                \
+    X(pa_stream *, pa_stream_new,                                                                                  \
+      (pa_context * c, const char *name, const pa_sample_spec *ss, const pa_channel_map *map))                     \
+    X(int, pa_stream_connect_record, (pa_stream * s, const char *dev, const pa_buffer_attr *attr, int flags))      \
+    X(int, pa_stream_get_state, (const pa_stream *s))                                                              \
+    X(int, pa_stream_peek, (pa_stream * s, const void **data, size_t *nbytes))                                     \
+    X(int, pa_stream_drop, (pa_stream * s))                                                                        \
+    X(int, pa_stream_disconnect, (pa_stream * s))                                                                  \
+    X(void, pa_stream_unref, (pa_stream * s))
 
 #define FERRY_PULSE_MEMBER(ret, name, args) ret(*name) args;
 struct ferry_pulse {

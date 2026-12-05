@@ -135,6 +135,7 @@ void CGShadingRelease(CGShadingRef s) { [OBJ(s) release]; }
 /* fills the clip with the shading */
 void CGContextDrawShading(CGContextRef c, CGShadingRef shading)
 {
+    NO_CONTEXT(c);
     GShading *s = (GShading *)shading;
     if (!c || !s)
         return;

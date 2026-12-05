@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.338 "Mumble" (done)
+
+Mumble, the voice chat app (C++, Qt 5 built in statically, Core Audio's AUHAL, Opus and Speex), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A window at a higher level than the modal window, like a pop-up menu, shows above it, and the modal window comes to the front in the app's own window order too | Ferry (AppKit) | done |
+| 2 | A window that works when modal gets its clicks during a modal session, and its keys when it is the key window, so Qt's pop-up lists in a dialog take a choice | Ferry (AppKit) | done |
+| 3 | Recording reads from the sound server with a time limit, filling with silence when the microphone sends nothing, so stopping a recording no longer waits forever | Ferry (Core Audio) | done |
+| 4 | Bonjour's calls (`DNSServiceBrowse`, `DNSServiceResolve`, `DNSServiceRegister`, `DNSServiceGetAddrInfo`, `DNSServiceCreateConnection`) answer that the service isn't running, and the SDK's libSystem lists them | Ferry (libSystem) | done |
+| 5 | `SecTrustSettingsCopyTrustSettings` gives a system authority empty settings, which means trusted for everything, so Qt trusts the system's roots | Ferry (Security) | done |
+| 6 | Core Graphics calls given no context do nothing and give back an empty answer, with a note, as on a Mac, so Mumble's Settings window no longer crashes | Ferry (Core Graphics) | done |
+| 7 | `CGDisplayCreateImage` gives a picture of the display: what is on it when the user has let the app record the screen, a blank one otherwise, as on a Mac | Ferry (AppKit) | done |
+| 8 | Mumble's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.337 "GnuCash" (done)
 
 GnuCash, the accounting app (C and C++, GTK 3 on its Quartz backend, WebKitGTK, Guile Scheme, libdbi and SQLite), from its official download (Dean: "improve compatibility").

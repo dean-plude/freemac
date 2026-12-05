@@ -1612,11 +1612,19 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
         }
     /* While a window runs modal it stays above the app's other windows, as
      * on a Mac: a document window opened under Audacity's welcome dialog
-     * would otherwise hide the dialog that takes every click. */
+     * would otherwise hide the dialog that takes every click. A window at a
+     * higher level, like a pop-up menu or a tooltip, still shows above it
+     * (freemac 1.338: Mumble's device menus in its audio wizard opened
+     * under the wizard). */
     NSWindow *modal = [NSApp modalWindow];
-    if (modal && modal != self && modal->_visible && modal->_gtk && modal->_alpha > 0 &&
-        ![self _isChildOf:modal])
-        gtk_window_present(modal->_gtk);
+    if (modal && modal != self && modal->_visible && modal->_alpha > 0 && _level <= modal->_level &&
+        ![self _isChildOf:modal]) {
+        modal->_frontSerial = ++front_serial;
+        if (modal->_gtk) {
+            gtk_window_present(modal->_gtk);
+            [modal _raiseWhatStaysAbove];
+        }
+    }
     if (!was) {
         [_contentViewController viewDidAppear];
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOnScreenNotification object:self];

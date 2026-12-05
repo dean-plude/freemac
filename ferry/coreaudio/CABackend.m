@@ -883,12 +883,116 @@ struct ca_stream {
     UInt32 channels;
     Float64 rate;
     pa_simple *simple;
+    /* a recording, read with a time limit: its own connection to the
+     * server, and what is left of the fragment last looked at */
+    connection record;
+    pa_stream *pull;
+    const unsigned char *peeked;
+    size_t peeked_left, peeked_size;
     /* the null device's clock */
     UInt64 start;
     UInt64 frames;
     FILE *file;
     int loopback;
 };
+
+/* A recording reads from a stream of its own, on a loop of its own that
+ * waits only so long: a source that stops sending, like one the server
+ * suspended or a microphone pulled out, would otherwise leave the reading
+ * thread waiting for ever, and the program that stops the device waiting
+ * for that thread (freemac 1.338: Mumble hung as its audio wizard
+ * finished). */
+static void close_record(ca_stream *s)
+{
+    if (s->pull) {
+        if (s->peeked_size)
+            pa.pa_stream_drop(s->pull);
+        pa.pa_stream_disconnect(s->pull);
+        pa.pa_stream_unref(s->pull);
+        s->pull = NULL;
+    }
+    disconnect(&s->record);
+}
+
+/* turns the loop once, waiting up to the given time */
+static int turn(connection *k, UInt64 wait_ns)
+{
+    if (pa.pa_mainloop_prepare(k->loop, (int)(wait_ns / 1000)) < 0 || pa.pa_mainloop_poll(k->loop) < 0 ||
+        pa.pa_mainloop_dispatch(k->loop) < 0)
+        return 0;
+    return 1;
+}
+
+static int open_record(ca_stream *s, const char *dev, const pa_sample_spec *spec, const pa_channel_map *map,
+                       const pa_buffer_attr *attr)
+{
+    if (!connect_server(&s->record))
+        return 0;
+    s->pull = pa.pa_stream_new(s->record.context, "Recording", spec, map);
+    if (!s->pull || pa.pa_stream_connect_record(s->pull, dev[0] ? dev : NULL, attr, PA_STREAM_ADJUST_LATENCY) < 0) {
+        close_record(s);
+        return 0;
+    }
+    UInt64 deadline = ca_now() + 2000000000ull;
+    for (;;) {
+        int state = pa.pa_stream_get_state(s->pull);
+        if (state == PA_STREAM_READY)
+            return 1;
+        if (state == PA_STREAM_FAILED || state == PA_STREAM_TERMINATED || ca_now() > deadline ||
+            !turn(&s->record, 10000000)) {
+            close_record(s);
+            return 0;
+        }
+    }
+}
+
+/* Reads the frames asked for. What the source hasn't sent within the time
+ * they take to record and a tenth of a second more reads as silence, as a
+ * Mac's device keeps its time whatever its microphone does. */
+static int read_record(ca_stream *s, float *samples, UInt32 frames)
+{
+    unsigned char *to = (unsigned char *)samples;
+    size_t want = (size_t)frames * s->channels * 4;
+    UInt64 deadline = ca_now() + (UInt64)(frames * 1e9 / s->rate) + 100000000ull;
+    while (want) {
+        if (s->peeked_left) {
+            size_t n = s->peeked_left < want ? s->peeked_left : want;
+            if (s->peeked)
+                memcpy(to, s->peeked + (s->peeked_size - s->peeked_left), n);
+            else
+                memset(to, 0, n); /* a hole in the recording */
+            to += n;
+            want -= n;
+            s->peeked_left -= n;
+            if (!s->peeked_left) {
+                pa.pa_stream_drop(s->pull);
+                s->peeked_size = 0;
+            }
+            continue;
+        }
+        int state = pa.pa_stream_get_state(s->pull);
+        if (state != PA_STREAM_READY)
+            return -1;
+        const void *data = NULL;
+        size_t size = 0;
+        if (pa.pa_stream_peek(s->pull, &data, &size) < 0)
+            return -1;
+        if (size) {
+            s->peeked = data;
+            s->peeked_size = s->peeked_left = size;
+            continue;
+        }
+        UInt64 now = ca_now();
+        if (now >= deadline) {
+            memset(to, 0, want);
+            return 0;
+        }
+        UInt64 wait = deadline - now;
+        if (!turn(&s->record, wait < 20000000ull ? wait : 20000000ull))
+            return -1;
+    }
+    return 0;
+}
 
 ca_stream *ca_stream_open(ca_device *d, int dir, Float64 rate, UInt32 channels, const UInt32 *labels,
                           UInt32 frames_per_buffer)
@@ -938,6 +1042,15 @@ ca_stream *ca_stream_open(ca_device *d, int dir, Float64 rate, UInt32 channels, 
     lock();
     snprintf(dev, sizeof dev, "%s", d->server_name[dir]);
     unlock();
+    if (dir == CA_IN) {
+        if (!open_record(s, dev, &spec, &map, &attr)) {
+            fprintf(stderr, "Ferry: Core Audio couldn't open a recording stream on %s\n", dev);
+            free(s);
+            return NULL;
+        }
+        ca_device_running(d, 1);
+        return s;
+    }
     int error = 0;
     s->simple = pa.pa_simple_new(NULL, ca_program_name(), dir == CA_OUT ? PA_STREAM_PLAYBACK : PA_STREAM_RECORD,
                                  dev[0] ? dev : NULL, dir == CA_OUT ? "Playback" : "Recording", &spec, &map, &attr,
@@ -993,10 +1106,8 @@ int ca_stream_read(ca_stream *s, float *samples, UInt32 frames)
 {
     if (!frames)
         return 0;
-    if (s->simple) {
-        int error = 0;
-        return pa.pa_simple_read(s->simple, samples, (size_t)frames * s->channels * 4, &error) < 0 ? -1 : 0;
-    }
+    if (s->pull)
+        return read_record(s, samples, frames);
     null_pace(s, frames);
     if (s->file) {
         size_t got = fread(samples, 4 * s->channels, frames, s->file);
@@ -1029,6 +1140,8 @@ void ca_stream_close(ca_stream *s, int drain)
         if (drain && s->dir == CA_OUT)
             pa.pa_simple_drain(s->simple, &error);
         pa.pa_simple_free(s->simple);
+    } else if (s->pull) {
+        close_record(s);
     } else if (drain && s->dir == CA_OUT) {
         UInt64 left = ca_stream_latency_ns(s);
         if (left)

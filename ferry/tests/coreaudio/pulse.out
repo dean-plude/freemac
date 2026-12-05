@@ -11,5 +11,6 @@ muted: 0 1, and not: 0
 started: 0 0
 recorded a second: yes; heard the sine: yes (after the server's latency)
 DefaultOutput on the other sink before the switch: silent, after: heard, its device now the other sink: 1
+recording a suspended sink's monitor: suspended 0, callbacks went on 1, stopped in under a second 1
 loaded a sink: 0, listed: 1, two more devices (it and its monitor): 1
 exit=0

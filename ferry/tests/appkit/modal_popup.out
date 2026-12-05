@@ -1,0 +1,5 @@
+with a menu over the wizard, front to back: menu, wizard, window opened later, main
+the menu got: left down, left up, key down
+the window opened later got: nothing
+the wizard got: key down
+exit=0

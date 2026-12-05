@@ -190,6 +190,44 @@ static int32_t mac_DNSServiceQueryRecord(void **ref, uint32_t flags, uint32_t in
         *ref = NULL;
     return kDNSServiceErr_ServiceNotRunning;
 }
+/* Browsing, resolving and registering services on the local network
+ * (freemac 1.338): the same answer, which Mumble takes as "no servers on
+ * the LAN" and carries on with its own list. */
+static int32_t mac_DNSServiceBrowse(void **ref, uint32_t flags, uint32_t interface, const char *type,
+                                    const char *domain, void *callback, void *context)
+{
+    if (ref)
+        *ref = NULL;
+    return kDNSServiceErr_ServiceNotRunning;
+}
+static int32_t mac_DNSServiceResolve(void **ref, uint32_t flags, uint32_t interface, const char *name,
+                                     const char *type, const char *domain, void *callback, void *context)
+{
+    if (ref)
+        *ref = NULL;
+    return kDNSServiceErr_ServiceNotRunning;
+}
+static int32_t mac_DNSServiceRegister(void **ref, uint32_t flags, uint32_t interface, const char *name,
+                                      const char *type, const char *domain, const char *host, uint16_t port,
+                                      uint16_t txt_len, const void *txt, void *callback, void *context)
+{
+    if (ref)
+        *ref = NULL;
+    return kDNSServiceErr_ServiceNotRunning;
+}
+static int32_t mac_DNSServiceGetAddrInfo(void **ref, uint32_t flags, uint32_t interface, uint32_t protocol,
+                                         const char *host, void *callback, void *context)
+{
+    if (ref)
+        *ref = NULL;
+    return kDNSServiceErr_ServiceNotRunning;
+}
+static int32_t mac_DNSServiceCreateConnection(void **ref)
+{
+    if (ref)
+        *ref = NULL;
+    return kDNSServiceErr_ServiceNotRunning;
+}
 static int32_t mac_DNSServiceProcessResult(void *ref) { return kDNSServiceErr_BadReference; }
 static int mac_DNSServiceRefSockFD(void *ref) { return -1; }
 static void mac_DNSServiceRefDeallocate(void *ref) {}
@@ -197,6 +235,11 @@ static void mac_DNSServiceRefDeallocate(void *ref) {}
 #define F(name) {#name, (void *)mac_##name}
 const struct ferry_symbol ferry_libc_firefox_symbols[] = {
     F(DNSServiceQueryRecord),
+    F(DNSServiceBrowse),
+    F(DNSServiceResolve),
+    F(DNSServiceRegister),
+    F(DNSServiceGetAddrInfo),
+    F(DNSServiceCreateConnection),
     F(DNSServiceProcessResult),
     F(DNSServiceRefSockFD),
     F(DNSServiceRefDeallocate),

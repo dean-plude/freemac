@@ -463,6 +463,7 @@ CFDateRef CGPDFStringCopyDate(CGPDFStringRef s) { return NULL; }
  * one PDF unit to one unit there. */
 void CGContextDrawPDFPage(CGContextRef c, CGPDFPageRef page)
 {
+    NO_CONTEXT(c);
     GPDFPage *p = (GPDFPage *)page;
     GContext *ctx = (GContext *)c;
     if (!ctx || !p || !p->page)

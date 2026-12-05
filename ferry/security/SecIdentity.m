@@ -170,11 +170,19 @@ S_EXPORT OSStatus SecTrustSettingsCopyCertificates(uint32_t domain, CFArrayRef *
     return errSecSuccess;
 }
 
+/* A system authority's settings are an empty list, which means trusted for
+ * everything, as on a Mac: Qt's network code takes a root as trusted only
+ * so, and found none trusted at all (freemac 1.338: Mumble warned once for
+ * every root, and its TLS had no authorities to check a server against). */
 S_EXPORT OSStatus SecTrustSettingsCopyTrustSettings(SecCertificateRef certRef, uint32_t domain, CFArrayRef *trustSettings)
 {
     if (trustSettings)
         *trustSettings = NULL;
-    return errSecItemNotFound;
+    if (domain != 2 || !certRef)
+        return errSecItemNotFound;
+    if (trustSettings)
+        *trustSettings = CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks);
+    return errSecSuccess;
 }
 
 S_EXPORT OSStatus SecTrustSettingsCopyModificationDate(SecCertificateRef certRef, uint32_t domain, CFDateRef *modificationDate)

@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.155.0"
+#define FERRY_VERSION "0.156.0"
 
 static void usage(FILE *out)
 {
@@ -423,6 +423,7 @@ int main(int argc, char **argv, char **envp)
                                                     ferry_libc_apps_symbols, ferry_libc_audacity_symbols,
                                                     ferry_libc_blender_symbols, ferry_mach_symbols,
                                                     ferry_notify_symbols, ferry_libc_electron_symbols,
+                                                    ferry_libc_firefox_symbols,
                                                     ferry_xpc_symbols};
             for (size_t t = 0; t < sizeof tables / sizeof tables[0]; t++)
                 for (const struct ferry_symbol *s = tables[t]; s->name; s++)

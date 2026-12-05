@@ -303,13 +303,14 @@ CGImageRef CGBitmapContextCreateImage(CGContextRef c)
 CGContextRef CGContextRetain(CGContextRef c) { return (CGContextRef)[OBJ(c) retain]; }
 void CGContextRelease(CGContextRef c) { [OBJ(c) release]; }
 CFTypeID CGContextGetTypeID(void) { return (CFTypeID)[GContext class]; }
-void CGContextFlush(CGContextRef c) { GContextSync(CTX); }
-void CGContextSynchronize(CGContextRef c) {}
+void CGContextFlush(CGContextRef c) { NO_CONTEXT(c); GContextSync(CTX); }
+void CGContextSynchronize(CGContextRef c) { NO_CONTEXT(c); }
 
 /* ---- graphics state ------------------------------------------------------------------ */
 
 void CGContextSaveGState(CGContextRef c)
 {
+    NO_CONTEXT(c);
     if (CTX->depth + 1 == CTX->cap) {
         CTX->cap *= 2;
         CTX->states = realloc(CTX->states, CTX->cap * sizeof *CTX->states);
@@ -330,6 +331,7 @@ static void drop_clip_masks(struct gstate *s)
 
 void CGContextRestoreGState(CGContextRef c)
 {
+    NO_CONTEXT(c);
     if (!CTX->depth)
         return;
     drop_clip_masks(GSTATE(CTX));
@@ -347,6 +349,7 @@ void GContextDropClipMasks(GContext *c)
  * (freemac 1.273, Firefox). */
 void CGContextSetCTM(CGContextRef c, CGAffineTransform t)
 {
+    NO_CONTEXT(c);
     cairo_matrix_t m = GMatrix(t), out;
     cairo_matrix_multiply(&out, &m, &CTX->base);
     cairo_set_matrix(CR, &out);
@@ -356,6 +359,7 @@ void CGContextSetCTM(CGContextRef c, CGAffineTransform t)
  * still going to the same place. */
 void CGContextSetBaseCTM(CGContextRef c, CGAffineTransform t)
 {
+    NO_CONTEXT(c);
     CGAffineTransform now = CGContextGetCTM(c);
     cairo_matrix_t old = CTX->base, m = GMatrix(t), b;
     cairo_matrix_multiply(&b, &m, &old);
@@ -365,24 +369,28 @@ void CGContextSetBaseCTM(CGContextRef c, CGAffineTransform t)
 
 void CGContextConcatCTM(CGContextRef c, CGAffineTransform t)
 {
+    NO_CONTEXT(c);
     cairo_matrix_t m = GMatrix(t);
     cairo_transform(CR, &m);
 }
 
 void CGContextScaleCTM(CGContextRef c, CGFloat sx, CGFloat sy)
 {
+    NO_CONTEXT(c);
     CGContextConcatCTM(c, CGAffineTransformMakeScale(sx, sy));
 }
 
 void CGContextTranslateCTM(CGContextRef c, CGFloat tx, CGFloat ty)
 {
+    NO_CONTEXT(c);
     CGContextConcatCTM(c, CGAffineTransformMakeTranslation(tx, ty));
 }
 
-void CGContextRotateCTM(CGContextRef c, CGFloat angle) { CGContextConcatCTM(c, CGAffineTransformMakeRotation(angle)); }
+void CGContextRotateCTM(CGContextRef c, CGFloat angle) { NO_CONTEXT(c); CGContextConcatCTM(c, CGAffineTransformMakeRotation(angle)); }
 
 CGAffineTransform CGContextGetCTM(CGContextRef c)
 {
+    NO_CONTEXT(c, CGAffineTransformIdentity);
     cairo_matrix_t m, inv = CTX->base, out;
     cairo_get_matrix(CR, &m);
     cairo_matrix_invert(&inv);
@@ -390,53 +398,61 @@ CGAffineTransform CGContextGetCTM(CGContextRef c)
     return GTransform(out);
 }
 
-CGAffineTransform CGContextGetUserSpaceToDeviceSpaceTransform(CGContextRef c) { return CGContextGetCTM(c); }
+CGAffineTransform CGContextGetUserSpaceToDeviceSpaceTransform(CGContextRef c) { NO_CONTEXT(c, CGAffineTransformIdentity); return CGContextGetCTM(c); }
 
 CGPoint CGContextConvertPointToDeviceSpace(CGContextRef c, CGPoint p)
 {
+    NO_CONTEXT(c, p);
     return CGPointApplyAffineTransform(p, CGContextGetCTM(c));
 }
 
 CGPoint CGContextConvertPointToUserSpace(CGContextRef c, CGPoint p)
 {
+    NO_CONTEXT(c, p);
     return CGPointApplyAffineTransform(p, CGAffineTransformInvert(CGContextGetCTM(c)));
 }
 
 CGSize CGContextConvertSizeToDeviceSpace(CGContextRef c, CGSize s)
 {
+    NO_CONTEXT(c, s);
     return CGSizeApplyAffineTransform(s, CGContextGetCTM(c));
 }
 
 CGSize CGContextConvertSizeToUserSpace(CGContextRef c, CGSize s)
 {
+    NO_CONTEXT(c, s);
     return CGSizeApplyAffineTransform(s, CGAffineTransformInvert(CGContextGetCTM(c)));
 }
 
 CGRect CGContextConvertRectToDeviceSpace(CGContextRef c, CGRect r)
 {
+    NO_CONTEXT(c, r);
     return CGRectApplyAffineTransform(r, CGContextGetCTM(c));
 }
 
 CGRect CGContextConvertRectToUserSpace(CGContextRef c, CGRect r)
 {
+    NO_CONTEXT(c, r);
     return CGRectApplyAffineTransform(r, CGAffineTransformInvert(CGContextGetCTM(c)));
 }
 
-void CGContextSetLineWidth(CGContextRef c, CGFloat width) { cairo_set_line_width(CR, width); }
-void CGContextSetLineCap(CGContextRef c, CGLineCap cap) { cairo_set_line_cap(CR, cap); }
-void CGContextSetLineJoin(CGContextRef c, CGLineJoin join) { cairo_set_line_join(CR, join); }
-void CGContextSetMiterLimit(CGContextRef c, CGFloat limit) { cairo_set_miter_limit(CR, limit); }
-void CGContextSetFlatness(CGContextRef c, CGFloat flatness) {}
+void CGContextSetLineWidth(CGContextRef c, CGFloat width) { NO_CONTEXT(c); cairo_set_line_width(CR, width); }
+void CGContextSetLineCap(CGContextRef c, CGLineCap cap) { NO_CONTEXT(c); cairo_set_line_cap(CR, cap); }
+void CGContextSetLineJoin(CGContextRef c, CGLineJoin join) { NO_CONTEXT(c); cairo_set_line_join(CR, join); }
+void CGContextSetMiterLimit(CGContextRef c, CGFloat limit) { NO_CONTEXT(c); cairo_set_miter_limit(CR, limit); }
+void CGContextSetFlatness(CGContextRef c, CGFloat flatness) { NO_CONTEXT(c); }
 
 void CGContextSetLineDash(CGContextRef c, CGFloat phase, const CGFloat *lengths, size_t count)
 {
+    NO_CONTEXT(c);
     cairo_set_dash(CR, lengths, lengths ? (int)count : 0, phase);
 }
 
-void CGContextSetAlpha(CGContextRef c, CGFloat alpha) { GSTATE(CTX)->alpha = fmax(0, fmin(1, alpha)); }
+void CGContextSetAlpha(CGContextRef c, CGFloat alpha) { NO_CONTEXT(c); GSTATE(CTX)->alpha = fmax(0, fmin(1, alpha)); }
 
 void CGContextSetBlendMode(CGContextRef c, CGBlendMode mode)
 {
+    NO_CONTEXT(c);
     static const int ops[] = {
         [kCGBlendModeNormal] = CAIRO_OPERATOR_OVER,
         [kCGBlendModeMultiply] = CAIRO_OPERATOR_MULTIPLY,
@@ -482,45 +498,49 @@ static void update_antialias(GContext *c)
 
 void CGContextSetShouldAntialias(CGContextRef c, bool should)
 {
+    NO_CONTEXT(c);
     GSTATE(CTX)->antialias = should;
     update_antialias(CTX);
 }
 
 void CGContextSetAllowsAntialiasing(CGContextRef c, bool allows)
 {
+    NO_CONTEXT(c);
     CTX->allowsAntialias = allows;
     update_antialias(CTX);
 }
 
-void CGContextSetShouldSmoothFonts(CGContextRef c, bool should) {}
+void CGContextSetShouldSmoothFonts(CGContextRef c, bool should) { NO_CONTEXT(c); }
 
 /* Whether the user turned font smoothing off for the whole system: a
  * private call that Chromium declares in its own open source and asks
  * before it draws text (freemac 1.266, Obsidian). freemac smooths fonts. */
 bool CGFontRenderingGetFontSmoothingDisabled(void) { return false; }
-void CGContextSetAllowsFontSmoothing(CGContextRef c, bool allows) {}
+void CGContextSetAllowsFontSmoothing(CGContextRef c, bool allows) { NO_CONTEXT(c); }
 /* A context's font smoothing style, which programs such as MacVim set to a
  * lighter one while they draw text and set back after (freemac 1.NEXT).
  * freemac smooths fonts one way, so the style is kept and changes nothing. */
 static char smoothing_key;
 int CGContextGetFontSmoothingStyle(CGContextRef c)
 {
+    NO_CONTEXT(c, 0);
     return c ? [objc_getAssociatedObject((id)c, &smoothing_key) intValue] : 0;
 }
 void CGContextSetFontSmoothingStyle(CGContextRef c, int style)
 {
+    NO_CONTEXT(c);
     if (c)
         objc_setAssociatedObject((id)c, &smoothing_key, @(style), OBJC_ASSOCIATION_RETAIN);
 }
-void CGContextSetShouldSubpixelPositionFonts(CGContextRef c, bool should) {}
-void CGContextSetAllowsFontSubpixelPositioning(CGContextRef c, bool allows) {}
+void CGContextSetShouldSubpixelPositionFonts(CGContextRef c, bool should) { NO_CONTEXT(c); }
+void CGContextSetAllowsFontSubpixelPositioning(CGContextRef c, bool allows) { NO_CONTEXT(c); }
 /* Whether glyphs are drawn at whole fractions of a pixel only; Cairo places
  * them where they are asked to go (freemac 1.266, Obsidian). */
-void CGContextSetShouldSubpixelQuantizeFonts(CGContextRef c, bool should) {}
-void CGContextSetAllowsFontSubpixelQuantization(CGContextRef c, bool allows) {}
+void CGContextSetShouldSubpixelQuantizeFonts(CGContextRef c, bool should) { NO_CONTEXT(c); }
+void CGContextSetAllowsFontSubpixelQuantization(CGContextRef c, bool allows) { NO_CONTEXT(c); }
 
-void CGContextSetInterpolationQuality(CGContextRef c, CGInterpolationQuality q) { GSTATE(CTX)->interpolation = q; }
-CGInterpolationQuality CGContextGetInterpolationQuality(CGContextRef c) { return GSTATE(CTX)->interpolation; }
+void CGContextSetInterpolationQuality(CGContextRef c, CGInterpolationQuality q) { NO_CONTEXT(c); GSTATE(CTX)->interpolation = q; }
+CGInterpolationQuality CGContextGetInterpolationQuality(CGContextRef c) { NO_CONTEXT(c, kCGInterpolationDefault); return GSTATE(CTX)->interpolation; }
 
 /* ---- shadows ---------------------------------------------------------------------------
  * A shadow is set in base space (its offset isn't changed by the current
@@ -535,6 +555,7 @@ CGInterpolationQuality CGContextGetInterpolationQuality(CGContextRef c) { return
 
 void CGContextSetShadowWithColor(CGContextRef c, CGSize offset, CGFloat blur, CGColorRef color)
 {
+    NO_CONTEXT(c);
     struct gstate *s = GSTATE(CTX);
     s->shadowOffset = offset;
     s->shadowBlur = blur > 0 ? blur : 0;
@@ -547,6 +568,7 @@ void CGContextSetShadowWithColor(CGContextRef c, CGSize offset, CGFloat blur, CG
 /* black at a third, as Apple documents */
 void CGContextSetShadow(CGContextRef c, CGSize offset, CGFloat blur)
 {
+    NO_CONTEXT(c);
     GColor *black = GColorNew(GSpaceRGB(), (CGFloat[]){0, 0, 0, 1.0 / 3});
     CGContextSetShadowWithColor(c, offset, blur, (CGColorRef)black);
     [black release];
@@ -763,6 +785,7 @@ void GContextEndShadow(GContext *c, BOOL began)
  * the alpha starts again at 1. */
 void CGContextBeginTransparencyLayerWithRect(CGContextRef c, CGRect rect, CFDictionaryRef auxiliaryInfo)
 {
+    NO_CONTEXT(c);
     CGContextSaveGState(c);
     GSTATE(CTX)->alpha = 1;
     memset(GSTATE(CTX)->shadowColor, 0, sizeof GSTATE(CTX)->shadowColor);   /* the layer casts it, as a whole */
@@ -771,11 +794,13 @@ void CGContextBeginTransparencyLayerWithRect(CGContextRef c, CGRect rect, CFDict
 
 void CGContextBeginTransparencyLayer(CGContextRef c, CFDictionaryRef auxiliaryInfo)
 {
+    NO_CONTEXT(c);
     CGContextBeginTransparencyLayerWithRect(c, CGRectInfinite, auxiliaryInfo);
 }
 
 void CGContextEndTransparencyLayer(CGContextRef c)
 {
+    NO_CONTEXT(c);
     if (!CTX->depth)
         return;
     const struct gstate *outer = &CTX->states[CTX->depth - 1];
@@ -808,6 +833,7 @@ static void set_color(double out[4], GColor *color)
 
 void CGContextSetFillColorWithColor(CGContextRef c, CGColorRef color)
 {
+    NO_CONTEXT(c);
     set_color(GSTATE(CTX)->fill, (GColor *)color);
     if (color)
         GSTATE(CTX)->fillSpace = ((GColor *)color)->space;
@@ -815,6 +841,7 @@ void CGContextSetFillColorWithColor(CGContextRef c, CGColorRef color)
 
 void CGContextSetStrokeColorWithColor(CGContextRef c, CGColorRef color)
 {
+    NO_CONTEXT(c);
     set_color(GSTATE(CTX)->stroke, (GColor *)color);
     if (color)
         GSTATE(CTX)->strokeSpace = ((GColor *)color)->space;
@@ -829,6 +856,7 @@ static void set_components(double out[4], GColorSpace *space, const CGFloat *k)
 
 void CGContextSetFillColorSpace(CGContextRef c, CGColorSpaceRef space)
 {
+    NO_CONTEXT(c);
     GSTATE(CTX)->fillSpace = (GColorSpace *)space;
     CGFloat k[5] = {0, 0, 0, 0, 0};
     k[((GColorSpace *)space)->ncomp] = 1;
@@ -837,45 +865,53 @@ void CGContextSetFillColorSpace(CGContextRef c, CGColorSpaceRef space)
 
 void CGContextSetStrokeColorSpace(CGContextRef c, CGColorSpaceRef space)
 {
+    NO_CONTEXT(c);
     GSTATE(CTX)->strokeSpace = (GColorSpace *)space;
     CGFloat k[5] = {0, 0, 0, 0, 0};
     k[((GColorSpace *)space)->ncomp] = 1;
     set_components(GSTATE(CTX)->stroke, (GColorSpace *)space, k);
 }
 
-void CGContextSetFillColor(CGContextRef c, const CGFloat *k) { set_components(GSTATE(CTX)->fill, GSTATE(CTX)->fillSpace, k); }
+void CGContextSetFillColor(CGContextRef c, const CGFloat *k) { NO_CONTEXT(c); set_components(GSTATE(CTX)->fill, GSTATE(CTX)->fillSpace, k); }
 void CGContextSetStrokeColor(CGContextRef c, const CGFloat *k)
 {
+    NO_CONTEXT(c);
     set_components(GSTATE(CTX)->stroke, GSTATE(CTX)->strokeSpace, k);
 }
 
 void CGContextSetGrayFillColor(CGContextRef c, CGFloat gray, CGFloat alpha)
 {
+    NO_CONTEXT(c);
     CGContextSetRGBFillColor(c, gray, gray, gray, alpha);
 }
 
 void CGContextSetGrayStrokeColor(CGContextRef c, CGFloat gray, CGFloat alpha)
 {
+    NO_CONTEXT(c);
     CGContextSetRGBStrokeColor(c, gray, gray, gray, alpha);
 }
 
 void CGContextSetRGBFillColor(CGContextRef c, CGFloat r, CGFloat g, CGFloat b, CGFloat a)
 {
+    NO_CONTEXT(c);
     set_components(GSTATE(CTX)->fill, GSpaceRGB(), (CGFloat[]){r, g, b, a});
 }
 
 void CGContextSetRGBStrokeColor(CGContextRef c, CGFloat r, CGFloat g, CGFloat b, CGFloat a)
 {
+    NO_CONTEXT(c);
     set_components(GSTATE(CTX)->stroke, GSpaceRGB(), (CGFloat[]){r, g, b, a});
 }
 
 void CGContextSetCMYKFillColor(CGContextRef c, CGFloat cy, CGFloat m, CGFloat y, CGFloat k, CGFloat a)
 {
+    NO_CONTEXT(c);
     set_components(GSTATE(CTX)->fill, GSpaceCMYK(), (CGFloat[]){cy, m, y, k, a});
 }
 
 void CGContextSetCMYKStrokeColor(CGContextRef c, CGFloat cy, CGFloat m, CGFloat y, CGFloat k, CGFloat a)
 {
+    NO_CONTEXT(c);
     set_components(GSTATE(CTX)->stroke, GSpaceCMYK(), (CGFloat[]){cy, m, y, k, a});
 }
 
@@ -895,42 +931,48 @@ static BOOL cr_current(void *i, CGPoint *p)
 
 #define CR_SINK(name, c) struct gsink name = {cr_move, cr_line, cr_curve, cr_close, cr_current, (c)->cr}
 
-void CGContextBeginPath(CGContextRef c) { cairo_new_path(CR); }
-void CGContextMoveToPoint(CGContextRef c, CGFloat x, CGFloat y) { cairo_move_to(CR, x, y); }
-void CGContextAddLineToPoint(CGContextRef c, CGFloat x, CGFloat y) { cairo_line_to(CR, x, y); }
+void CGContextBeginPath(CGContextRef c) { NO_CONTEXT(c); cairo_new_path(CR); }
+void CGContextMoveToPoint(CGContextRef c, CGFloat x, CGFloat y) { NO_CONTEXT(c); cairo_move_to(CR, x, y); }
+void CGContextAddLineToPoint(CGContextRef c, CGFloat x, CGFloat y) { NO_CONTEXT(c); cairo_line_to(CR, x, y); }
 void CGContextAddCurveToPoint(CGContextRef c, CGFloat c1x, CGFloat c1y, CGFloat c2x, CGFloat c2y, CGFloat x, CGFloat y)
 {
+    NO_CONTEXT(c);
     cairo_curve_to(CR, c1x, c1y, c2x, c2y, x, y);
 }
 
 void CGContextAddQuadCurveToPoint(CGContextRef c, CGFloat cpx, CGFloat cpy, CGFloat x, CGFloat y)
 {
+    NO_CONTEXT(c);
     CR_SINK(s, CTX);
     GSinkQuad(&s, CGPointMake(cpx, cpy), CGPointMake(x, y));
 }
 
-void CGContextClosePath(CGContextRef c) { cairo_close_path(CR); }
+void CGContextClosePath(CGContextRef c) { NO_CONTEXT(c); cairo_close_path(CR); }
 
 void CGContextAddRect(CGContextRef c, CGRect rect)
 {
+    NO_CONTEXT(c);
     CR_SINK(s, CTX);
     GSinkRect(&s, rect);
 }
 
 void CGContextAddRects(CGContextRef c, const CGRect *rects, size_t count)
 {
+    NO_CONTEXT(c);
     for (size_t i = 0; i < count; i++)
         CGContextAddRect(c, rects[i]);
 }
 
 void CGContextAddLines(CGContextRef c, const CGPoint *points, size_t count)
 {
+    NO_CONTEXT(c);
     for (size_t i = 0; i < count; i++)
         (i ? cairo_line_to : cairo_move_to)(CR, points[i].x, points[i].y);
 }
 
 void CGContextAddEllipseInRect(CGContextRef c, CGRect rect)
 {
+    NO_CONTEXT(c);
     CR_SINK(s, CTX);
     GSinkEllipse(&s, rect);
 }
@@ -938,24 +980,28 @@ void CGContextAddEllipseInRect(CGContextRef c, CGRect rect)
 void CGContextAddArc(CGContextRef c, CGFloat x, CGFloat y, CGFloat radius, CGFloat startAngle, CGFloat endAngle,
                      int clockwise)
 {
+    NO_CONTEXT(c);
     CR_SINK(s, CTX);
     GSinkArc(&s, x, y, radius, startAngle, endAngle, clockwise != 0);
 }
 
 void CGContextAddArcToPoint(CGContextRef c, CGFloat x1, CGFloat y1, CGFloat x2, CGFloat y2, CGFloat radius)
 {
+    NO_CONTEXT(c);
     CR_SINK(s, CTX);
     GSinkArcToPoint(&s, x1, y1, x2, y2, radius);
 }
 
 void CGContextAddPath(CGContextRef c, CGPathRef path)
 {
+    NO_CONTEXT(c);
     if (path)
         GPathToCairo((GPath *)path, CR);
 }
 
 bool CGContextIsPathEmpty(CGContextRef c)
 {
+    NO_CONTEXT(c, false);
     cairo_path_t *p = cairo_copy_path(CR);
     bool empty = !p || p->num_data == 0;
     if (p)
@@ -965,6 +1011,7 @@ bool CGContextIsPathEmpty(CGContextRef c)
 
 CGPoint CGContextGetPathCurrentPoint(CGContextRef c)
 {
+    NO_CONTEXT(c, CGPointZero);
     CGPoint p = CGPointZero;
     if (cairo_has_current_point(CR))
         cairo_get_current_point(CR, &p.x, &p.y);
@@ -973,6 +1020,7 @@ CGPoint CGContextGetPathCurrentPoint(CGContextRef c)
 
 CGRect CGContextGetPathBoundingBox(CGContextRef c)
 {
+    NO_CONTEXT(c, CGRectNull);
     if (CGContextIsPathEmpty(c))
         return CGRectNull;
     double x0, y0, x1, y1;
@@ -980,7 +1028,7 @@ CGRect CGContextGetPathBoundingBox(CGContextRef c)
     return CGRectMake(x0, y0, x1 - x0, y1 - y0);
 }
 
-CGPathRef CGContextCopyPath(CGContextRef c) { return (CGPathRef)GPathFromCairo(CR); }
+CGPathRef CGContextCopyPath(CGContextRef c) { NO_CONTEXT(c, NULL); return (CGPathRef)GPathFromCairo(CR); }
 
 /* The outline a stroke of the current path would paint, as a path to fill
  * (freemac 1.NEXT). Cairo can't give a stroke's outline, so the path is
@@ -1009,6 +1057,7 @@ static void add_disc(cairo_t *cr, double x, double y, double half)
 
 void CGContextReplacePathWithStrokedPath(CGContextRef c)
 {
+    NO_CONTEXT(c);
     double half = cairo_get_line_width(CR) / 2;
     cairo_path_t *flat = cairo_copy_path_flat(CR);
     cairo_new_path(CR);
@@ -1058,10 +1107,11 @@ void CGContextReplacePathWithStrokedPath(CGContextRef c)
 
 /* Patterns aren't drawn by Ferry's contexts, so where one starts doesn't matter
  * (freemac 1.NEXT). */
-void CGContextSetPatternPhase(CGContextRef c, CGSize phase) {}
+void CGContextSetPatternPhase(CGContextRef c, CGSize phase) { NO_CONTEXT(c); }
 
 bool CGContextPathContainsPoint(CGContextRef c, CGPoint p, CGPathDrawingMode mode)
 {
+    NO_CONTEXT(c, false);
     if (mode == kCGPathStroke)
         return cairo_in_stroke(CR, p.x, p.y);
     cairo_set_fill_rule(CR, mode == kCGPathEOFill || mode == kCGPathEOFillStroke ? CAIRO_FILL_RULE_EVEN_ODD
@@ -1076,6 +1126,7 @@ bool CGContextPathContainsPoint(CGContextRef c, CGPoint p, CGPathDrawingMode mod
 
 void CGContextDrawPath(CGContextRef c, CGPathDrawingMode mode)
 {
+    NO_CONTEXT(c);
     GContextWillDraw(CTX);
     BOOL shadowed = GContextBeginShadow(CTX);
     BOOL fill = mode != kCGPathStroke, stroke = mode == kCGPathStroke || mode == kCGPathFillStroke ||
@@ -1094,9 +1145,9 @@ void CGContextDrawPath(CGContextRef c, CGPathDrawingMode mode)
     GContextDidDraw(CTX);
 }
 
-void CGContextFillPath(CGContextRef c) { CGContextDrawPath(c, kCGPathFill); }
-void CGContextEOFillPath(CGContextRef c) { CGContextDrawPath(c, kCGPathEOFill); }
-void CGContextStrokePath(CGContextRef c) { CGContextDrawPath(c, kCGPathStroke); }
+void CGContextFillPath(CGContextRef c) { NO_CONTEXT(c); CGContextDrawPath(c, kCGPathFill); }
+void CGContextEOFillPath(CGContextRef c) { NO_CONTEXT(c); CGContextDrawPath(c, kCGPathEOFill); }
+void CGContextStrokePath(CGContextRef c) { NO_CONTEXT(c); CGContextDrawPath(c, kCGPathStroke); }
 
 /* Runs body with an empty path and puts the caller's path back afterwards, for
  * the calls that draw a shape of their own (CGContextFillRect and friends). */
@@ -1114,16 +1165,18 @@ static void with_own_path(GContext *c, void (^body)(void))
 
 void CGContextFillRects(CGContextRef c, const CGRect *rects, size_t count)
 {
+    NO_CONTEXT(c);
     with_own_path(CTX, ^{
         CGContextAddRects(c, rects, count);
         CGContextDrawPath(c, kCGPathFill);
     });
 }
 
-void CGContextFillRect(CGContextRef c, CGRect rect) { CGContextFillRects(c, &rect, 1); }
+void CGContextFillRect(CGContextRef c, CGRect rect) { NO_CONTEXT(c); CGContextFillRects(c, &rect, 1); }
 
 void CGContextStrokeRect(CGContextRef c, CGRect rect)
 {
+    NO_CONTEXT(c);
     with_own_path(CTX, ^{
         CGContextAddRect(c, rect);
         CGContextDrawPath(c, kCGPathStroke);
@@ -1132,6 +1185,7 @@ void CGContextStrokeRect(CGContextRef c, CGRect rect)
 
 void CGContextStrokeRectWithWidth(CGContextRef c, CGRect rect, CGFloat width)
 {
+    NO_CONTEXT(c);
     cairo_save(CR);
     cairo_set_line_width(CR, width);
     CGContextStrokeRect(c, rect);
@@ -1140,6 +1194,7 @@ void CGContextStrokeRectWithWidth(CGContextRef c, CGRect rect, CGFloat width)
 
 void CGContextClearRect(CGContextRef c, CGRect rect)
 {
+    NO_CONTEXT(c);
     with_own_path(CTX, ^{
         GContextWillDraw(CTX);
         cairo_save(CR);
@@ -1153,6 +1208,7 @@ void CGContextClearRect(CGContextRef c, CGRect rect)
 
 void CGContextFillEllipseInRect(CGContextRef c, CGRect rect)
 {
+    NO_CONTEXT(c);
     with_own_path(CTX, ^{
         CGContextAddEllipseInRect(c, rect);
         CGContextDrawPath(c, kCGPathFill);
@@ -1161,6 +1217,7 @@ void CGContextFillEllipseInRect(CGContextRef c, CGRect rect)
 
 void CGContextStrokeEllipseInRect(CGContextRef c, CGRect rect)
 {
+    NO_CONTEXT(c);
     with_own_path(CTX, ^{
         CGContextAddEllipseInRect(c, rect);
         CGContextDrawPath(c, kCGPathStroke);
@@ -1169,6 +1226,7 @@ void CGContextStrokeEllipseInRect(CGContextRef c, CGRect rect)
 
 void CGContextStrokeLineSegments(CGContextRef c, const CGPoint *points, size_t count)
 {
+    NO_CONTEXT(c);
     with_own_path(CTX, ^{
         for (size_t i = 0; i + 1 < count; i += 2) {
             cairo_move_to(CR, points[i].x, points[i].y);
@@ -1182,25 +1240,28 @@ void CGContextStrokeLineSegments(CGContextRef c, const CGPoint *points, size_t c
 
 void CGContextClip(CGContextRef c)
 {
+    NO_CONTEXT(c);
     cairo_set_fill_rule(CR, CAIRO_FILL_RULE_WINDING);
     cairo_clip(CR);
 }
 
 void CGContextEOClip(CGContextRef c)
 {
+    NO_CONTEXT(c);
     cairo_set_fill_rule(CR, CAIRO_FILL_RULE_EVEN_ODD);
     cairo_clip(CR);
 }
 
 void CGContextClipToRects(CGContextRef c, const CGRect *rects, size_t count)
 {
+    NO_CONTEXT(c);
     with_own_path(CTX, ^{
         CGContextAddRects(c, rects, count);
         CGContextClip(c);
     });
 }
 
-void CGContextClipToRect(CGContextRef c, CGRect rect) { CGContextClipToRects(c, &rect, 1); }
+void CGContextClipToRect(CGContextRef c, CGRect rect) { NO_CONTEXT(c); CGContextClipToRects(c, &rect, 1); }
 
 /* A mask image as coverage: an image mask's own (0 paints, unless its
  * decode array swaps them), an image with alpha its alpha, as a Mac uses
@@ -1244,6 +1305,7 @@ static cairo_surface_t *mask_coverage_surface(GImage *im)
  * space with the graphics state, so a later transform doesn't move it. */
 void CGContextClipToMask(CGContextRef c, CGRect rect, CGImageRef mask)
 {
+    NO_CONTEXT(c);
     rect = CGRectStandardize(rect);
     CGContextClipToRect(c, rect);
     GImage *im = (GImage *)mask;
@@ -1279,6 +1341,7 @@ void CGContextClipToMask(CGContextRef c, CGRect rect, CGImageRef mask)
 
 CGRect CGContextGetClipBoundingBox(CGContextRef c)
 {
+    NO_CONTEXT(c, CGRectNull);
     double x0, y0, x1, y1;
     cairo_clip_extents(CR, &x0, &y0, &x1, &y1);
     if (x1 <= x0 || y1 <= y0)
@@ -1298,6 +1361,7 @@ static int filter_for(GContext *c, GImage *im)
 
 void CGContextDrawImage(CGContextRef c, CGRect rect, CGImageRef image)
 {
+    NO_CONTEXT(c);
     GImage *im = (GImage *)image;
     cairo_surface_t *s = im ? GImageSurface(im) : NULL;
     if (!s || CGRectIsEmpty(rect))
@@ -1334,6 +1398,7 @@ void CGContextDrawImage(CGContextRef c, CGRect rect, CGImageRef image)
 
 void CGContextDrawTiledImage(CGContextRef c, CGRect rect, CGImageRef image)
 {
+    NO_CONTEXT(c);
     GImage *im = (GImage *)image;
     cairo_surface_t *s = im ? GImageSurface(im) : NULL;
     if (!s || CGRectIsEmpty(rect))
@@ -1365,6 +1430,7 @@ static void add_stops(cairo_pattern_t *p, GGradient *g)
 void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef gradient, CGPoint start, CGPoint end,
                                  CGGradientDrawingOptions options)
 {
+    NO_CONTEXT(c);
     GGradient *g = (GGradient *)gradient;
     if (!g)
         return;
@@ -1400,6 +1466,7 @@ void CGContextDrawLinearGradient(CGContextRef c, CGGradientRef gradient, CGPoint
 void CGContextDrawRadialGradient(CGContextRef c, CGGradientRef gradient, CGPoint startCenter, CGFloat startRadius,
                                  CGPoint endCenter, CGFloat endRadius, CGGradientDrawingOptions options)
 {
+    NO_CONTEXT(c);
     GGradient *g = (GGradient *)gradient;
     if (!g)
         return;
@@ -1422,23 +1489,25 @@ void CGContextDrawRadialGradient(CGContextRef c, CGGradientRef gradient, CGPoint
 /* ---- text state (Core Text draws with it) ----------------------------------------------- */
 
 /* The text position is the translation part of the text matrix. */
-void CGContextSetTextMatrix(CGContextRef c, CGAffineTransform t) { CTX->textMatrix = t; }
-CGAffineTransform CGContextGetTextMatrix(CGContextRef c) { return CTX->textMatrix; }
+void CGContextSetTextMatrix(CGContextRef c, CGAffineTransform t) { NO_CONTEXT(c); CTX->textMatrix = t; }
+CGAffineTransform CGContextGetTextMatrix(CGContextRef c) { NO_CONTEXT(c, CGAffineTransformIdentity); return CTX->textMatrix; }
 void CGContextSetTextPosition(CGContextRef c, CGFloat x, CGFloat y)
 {
+    NO_CONTEXT(c);
     CTX->textMatrix.tx = x;
     CTX->textMatrix.ty = y;
 }
-CGPoint CGContextGetTextPosition(CGContextRef c) { return CGPointMake(CTX->textMatrix.tx, CTX->textMatrix.ty); }
-void CGContextSetTextDrawingMode(CGContextRef c, CGTextDrawingMode mode) { GSTATE(CTX)->textMode = mode; }
-void CGContextSetCharacterSpacing(CGContextRef c, CGFloat spacing) { GSTATE(CTX)->characterSpacing = spacing; }
-void CGContextSetFontSize(CGContextRef c, CGFloat size) { GSTATE(CTX)->fontSize = size; }
+CGPoint CGContextGetTextPosition(CGContextRef c) { NO_CONTEXT(c, CGPointZero); return CGPointMake(CTX->textMatrix.tx, CTX->textMatrix.ty); }
+void CGContextSetTextDrawingMode(CGContextRef c, CGTextDrawingMode mode) { NO_CONTEXT(c); GSTATE(CTX)->textMode = mode; }
+void CGContextSetCharacterSpacing(CGContextRef c, CGFloat spacing) { NO_CONTEXT(c); GSTATE(CTX)->characterSpacing = spacing; }
+void CGContextSetFontSize(CGContextRef c, CGFloat size) { NO_CONTEXT(c); GSTATE(CTX)->fontSize = size; }
 
 /* The font CGContextShowGlyphsAtPositions draws with, at the font size set
  * (Apple's CGContext documentation). It is kept by the context, not saved
  * and restored with the graphics state (freemac 1.266). */
 void CGContextSetFont(CGContextRef c, CGFontRef font)
 {
+    NO_CONTEXT(c);
     if (!c)
         return;
     id old = CTX->cgFont;
@@ -1448,6 +1517,7 @@ void CGContextSetFont(CGContextRef c, CGFontRef font)
 
 void CGContextShowGlyphsAtPositions(CGContextRef c, const CGGlyph glyphs[], const CGPoint positions[], size_t count)
 {
+    NO_CONTEXT(c);
     if (!c || !CTX->cgFont || !count)
         return;
     CTFontRef f = CTFontCreateWithGraphicsFont((CGFontRef)CTX->cgFont, GSTATE(CTX)->fontSize, NULL, NULL);
@@ -1462,6 +1532,7 @@ void CGContextShowGlyphsAtPositions(CGContextRef c, const CGGlyph glyphs[], cons
  * documentation; Hex Fiend draws its bytes this way, freemac 1.270). */
 void CGContextShowGlyphsWithAdvances(CGContextRef c, const CGGlyph glyphs[], const CGSize advances[], size_t count)
 {
+    NO_CONTEXT(c);
     if (!c || !count)
         return;
     CGPoint *at = malloc(count * sizeof *at);
@@ -1483,6 +1554,7 @@ void CGContextShowGlyphsWithAdvances(CGContextRef c, const CGGlyph glyphs[], con
 /* The same with the font's own advances. */
 void CGContextShowGlyphs(CGContextRef c, const CGGlyph glyphs[], size_t count)
 {
+    NO_CONTEXT(c);
     if (!c || !CTX->cgFont || !count)
         return;
     CTFontRef f = CTFontCreateWithGraphicsFont((CGFontRef)CTX->cgFont, GSTATE(CTX)->fontSize, NULL, NULL);
@@ -1605,6 +1677,7 @@ void CGPDFContextClose(CGContextRef ref)
 /* A page begun on any other context is that context (freemac 1.266). */
 void CGContextBeginPage(CGContextRef c, const CGRect *mediaBox)
 {
+    NO_CONTEXT(c);
     if (!pdf_context(c))
         return;
     if (!mediaBox) {
@@ -1619,7 +1692,7 @@ void CGContextBeginPage(CGContextRef c, const CGRect *mediaBox)
     CFRelease(info);
     CFRelease(box);
 }
-void CGContextEndPage(CGContextRef c) { CGPDFContextEndPage(c); }
+void CGContextEndPage(CGContextRef c) { NO_CONTEXT(c); CGPDFContextEndPage(c); }
 
 void GContextDrawText(GContext *c, CGFloat x, CGFloat y, void (^body)(BOOL path))
 {
@@ -1699,6 +1772,7 @@ CGContextRef CGBitmapContextCreateWithData(void *data, size_t width, size_t heig
 
 void CGContextShowGlyphsAtPoint(CGContextRef c, CGFloat x, CGFloat y, const CGGlyph glyphs[], size_t count)
 {
+    NO_CONTEXT(c);
     CGContextSetTextPosition(c, x, y);
     CGContextShowGlyphs(c, glyphs, count);
 }
@@ -1805,12 +1879,14 @@ static void set_pattern(double out[4], CGPatternRef p, const CGFloat components[
 
 void CGContextSetFillPattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[])
 {
+    NO_CONTEXT(c);
     if (c)
         set_pattern(GSTATE(CTX)->fill, pattern, components, GSTATE(CTX)->fillSpace ? GSTATE(CTX)->fillSpace->ncomp : 0);
 }
 
 void CGContextSetStrokePattern(CGContextRef c, CGPatternRef pattern, const CGFloat components[])
 {
+    NO_CONTEXT(c);
     if (c)
         set_pattern(GSTATE(CTX)->stroke, pattern, components,
                     GSTATE(CTX)->strokeSpace ? GSTATE(CTX)->strokeSpace->ncomp : 0);
@@ -1871,6 +1947,7 @@ CGContextRef CGLayerGetContext(CGLayerRef layer) { return layer ? ((GLayer *)lay
 
 void CGContextDrawLayerInRect(CGContextRef context, CGRect rect, CGLayerRef layer)
 {
+    NO_CONTEXT(context);
     if (!context || !layer)
         return;
     CGImageRef im = CGBitmapContextCreateImage(((GLayer *)layer)->ctx);
@@ -1882,6 +1959,7 @@ void CGContextDrawLayerInRect(CGContextRef context, CGRect rect, CGLayerRef laye
 
 void CGContextDrawLayerAtPoint(CGContextRef context, CGPoint point, CGLayerRef layer)
 {
+    NO_CONTEXT(context);
     if (layer)
         CGContextDrawLayerInRect(context, (CGRect){point, ((GLayer *)layer)->size}, layer);
 }
