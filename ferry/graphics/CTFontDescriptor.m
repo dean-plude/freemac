@@ -1168,6 +1168,71 @@ bool CGFontGetGlyphBBoxes(CGFontRef cgfont, const CGGlyph *glyphs, size_t count,
     return true;
 }
 
+/* Three more calls Cairo's Quartz font backend looks up by name and needs
+ * all of before it makes a font (GTK apps built for the Mac, such as
+ * FontForge, draw their text through it; freemac 1.342): the box every
+ * glyph fits in, from the font's head table; glyphs for UTF-16 text; and a
+ * glyph's outline at a size of one, through the transform given. */
+CGRect CGFontGetFontBBox(CGFontRef cgfont)
+{
+    if (!cgfont)
+        return CGRectZero;
+    hb_blob_t *head = hb_face_reference_table(CGF->face, HB_TAG('h', 'e', 'a', 'd'));
+    unsigned int len = 0;
+    const uint8_t *d = (const uint8_t *)hb_blob_get_data(head, &len);
+    CGRect r = CGRectZero;
+    if (d && len >= 44) {
+        int16_t v[4];
+        for (int i = 0; i < 4; i++)
+            v[i] = (int16_t)((d[36 + 2 * i] << 8) | d[37 + 2 * i]);
+        r = CGRectMake(v[0], v[1], v[2] - v[0], v[3] - v[1]);
+    }
+    hb_blob_destroy(head);
+    return r;
+}
+
+bool CGFontGetGlyphsForUnichars(CGFontRef cgfont, const UniChar *chars, CGGlyph *glyphs, size_t count)
+{
+    if (!cgfont || (count && (!chars || !glyphs)))
+        return false;
+    hb_font_t *f = units_of(cgfont);
+    bool all = true;
+    for (size_t i = 0; i < count; i++) {
+        hb_codepoint_t c = chars[i], g = 0;
+        bool pair = c >= 0xD800 && c < 0xDC00 && i + 1 < count && chars[i + 1] >= 0xDC00 && chars[i + 1] < 0xE000;
+        if (pair)
+            c = 0x10000 + ((c - 0xD800) << 10) + (chars[i + 1] - 0xDC00);
+        if (!hb_font_get_nominal_glyph(f, c, &g)) {
+            g = 0;
+            all = false;
+        }
+        glyphs[i] = (CGGlyph)g;
+        if (pair)
+            glyphs[++i] = 0; /* the second half of a pair has no glyph of its own, as in Core Text */
+    }
+    return all;
+}
+
+CGPathRef CGFontGetGlyphPath(CGFontRef cgfont, CGAffineTransform *transform, int unused, CGGlyph glyph)
+{
+    (void)unused;
+    if (!cgfont)
+        return NULL;
+    CGFloat upem = CGFontGetUnitsPerEm(cgfont);
+    if (upem <= 0)
+        return NULL;
+    /* made at a size of its units per em, so nothing is rounded, then brought to a size of one */
+    CTFontRef font = CTFontCreateWithGraphicsFont(cgfont, upem, NULL, NULL);
+    if (!font)
+        return NULL;
+    CGAffineTransform m = CGAffineTransformMakeScale(1 / upem, 1 / upem);
+    if (transform)
+        m = CGAffineTransformConcat(m, *transform);
+    CGPathRef path = CTFontCreatePathForGlyph(font, glyph, &m);
+    CFRelease(font);
+    return path;
+}
+
 static int ot_metric(CGFontRef cgfont, uint32_t tag, int fallback)
 {
     if (!cgfont)

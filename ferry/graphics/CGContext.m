@@ -517,6 +517,8 @@ void CGContextSetShouldSmoothFonts(CGContextRef c, bool should) { NO_CONTEXT(c);
  * before it draws text (freemac 1.266, Obsidian). freemac smooths fonts. */
 bool CGFontRenderingGetFontSmoothingDisabled(void) { return false; }
 void CGContextSetAllowsFontSmoothing(CGContextRef c, bool allows) { NO_CONTEXT(c); }
+/* Cairo's Quartz backend asks this before it draws text (freemac 1.342) */
+bool CGContextGetAllowsFontSmoothing(CGContextRef c) { return c != NULL; }
 /* A context's font smoothing style, which programs such as MacVim set to a
  * lighter one while they draw text and set back after (freemac 1.NEXT).
  * freemac smooths fonts one way, so the style is kept and changes nothing. */

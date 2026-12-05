@@ -1,0 +1,6 @@
+glyphs for H and i: all found yes, the same as Core Text's yes
+a character the font hasn't: found no, glyph 0
+the font's box: has width yes, reaches below the baseline yes, above the em yes
+H's outline at 20 points: a path yes, as tall as its box yes, on the baseline yes
+a bitmap context smooths text: yes
+exit=0

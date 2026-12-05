@@ -266,6 +266,9 @@ void AEnqueueEvent(NSEvent *event)
 {
     if (!queue)
         queue = [[NSMutableArray alloc] init];
+    NSArray *crossed = ATrackQueuedEvent(event);
+    if (crossed)
+        [queue addObjectsFromArray:crossed];
     [queue addObject:event];
 }
 
