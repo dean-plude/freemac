@@ -18,6 +18,10 @@ font from data drawn 1 at 13 pt
 descriptors from data 1, family from its name table 1
 its own font from data: 1 1, glyphs 4, A B ~ are 1 2 3 (1)
 its own advance 14
+vertical translation x -7, up by the ascent 1
+a cascade list 1
+glyph name, if the font has one: 1
+no Carbon fonts: 1
 registered 1
 family listed after, not before: 1 1
 exit=0

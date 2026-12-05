@@ -21,6 +21,8 @@ static const char *colour_at(NSBitmapImageRep *rep, int x, int y)
         return "clear";
     if (r < 0.1 && g > 0.9 && b < 0.1)
         return "green";
+    if (r < 0.1 && g < 0.1 && b > 0.9)
+        return "blue";
     snprintf(buf, sizeof buf, "%.2f %.2f %.2f", r, g, b);
     return buf;
 }
@@ -28,6 +30,7 @@ static const char *colour_at(NSBitmapImageRep *rep, int x, int y)
 /* Like GTK's GdkQuartzView */
 @interface GdkLike : NSView
 @property int updates;
+@property BOOL split; /* paint the surface's first rows blue */
 @end
 @implementation GdkLike {
     CVPixelBufferRef _pixels;
@@ -48,7 +51,8 @@ static const char *colour_at(NSBitmapImageRep *rep, int x, int y)
     for (size_t y = 0; y < CVPixelBufferGetHeight(_pixels); y++)
         for (size_t x = 0; x < CVPixelBufferGetWidth(_pixels); x++) {
             uint8_t *px = base + y * row + x * 4;   /* B G R A */
-            px[0] = 0, px[1] = 255, px[2] = 0, px[3] = 255;
+            BOOL top = self.split && y < CVPixelBufferGetHeight(_pixels) / 2;
+            px[0] = top ? 255 : 0, px[1] = top ? 0 : 255, px[2] = 0, px[3] = 255;
         }
     CVPixelBufferUnlockBaseAddress(_pixels, 0);
     self.layer.contents = nil;
@@ -68,6 +72,16 @@ int main(void)
         [v cacheDisplayInRect:[v bounds] toBitmapImageRep:rep];
         printf("updateLayer asked when drawn: %s\n", yes(v.updates > 0));
         printf("CVPixelBuffer contents drawn: %s\n", colour_at(rep, 20, 10));
+
+        /* GTK 3.24.51's view isn't flipped, and its surface's first row is
+         * the top of the window (Xournal++, freemac 1.329) */
+        GdkLike *u = [[GdkLike alloc] initWithFrame:NSMakeRect(0, 0, 40, 20)];
+        u.split = YES;
+        [u setNeedsDisplay:YES];
+        NSBitmapImageRep *urep = [u bitmapImageRepForCachingDisplayInRect:[u bounds]];
+        [u cacheDisplayInRect:[u bounds] toBitmapImageRep:urep];
+        printf("an unflipped view's surface upright: top %s, ", colour_at(urep, 20, 2));
+        printf("bottom %s\n", colour_at(urep, 20, 17));
 
         NSView *plain = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 10, 10)];
         printf("a plain view still has no layer: %s\n", yes(plain.layer == nil));

@@ -77,6 +77,8 @@ CFStringRef LSCopyDefaultHandlerForURLScheme(CFStringRef inURLScheme) CF_RETURNS
 CFArrayRef LSCopyAllHandlersForURLScheme(CFStringRef inURLScheme) CF_RETURNS_RETAINED;
 OSStatus LSSetDefaultHandlerForURLScheme(CFStringRef inURLScheme, CFStringRef inHandlerBundleID);
 CFStringRef LSCopyDefaultRoleHandlerForContentType(CFStringRef inContentType, LSRolesMask inRole) CF_RETURNS_RETAINED;
+CFArrayRef LSCopyAllRoleHandlersForContentType(CFStringRef inContentType, LSRolesMask inRole) CF_RETURNS_RETAINED;
+CFURLRef LSCopyDefaultApplicationURLForContentType(CFStringRef inContentType, LSRolesMask inRole, CFErrorRef *outError) CF_RETURNS_RETAINED;
 OSStatus LSSetDefaultRoleHandlerForContentType(CFStringRef inContentType, LSRolesMask inRole,
                                                CFStringRef inHandlerBundleID);
 OSStatus LSRegisterURL(CFURLRef inURL, Boolean inUpdate);

@@ -9,4 +9,5 @@ apple<Banana 1, Banana<cherry 1
 file2<file10 as numbers 1, as text 1
 case: a<A 1, same when ignored 1
 key too small 1, then fits 1
+keys sort as GLib reads them 1, as keys 1
 exit=0

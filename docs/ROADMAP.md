@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.329 "Xournal++" (done)
+
+Xournal++, for handwritten notes and marking up PDFs, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An IOSurface set as a layer's contents shows upright in an unflipped view, as GTK 3.24.51 draws; a layer turned by its own transform still turns its contents | Ferry (Core Animation) | done |
+| 2 | Collation keys in the shape GLib reads (options, byte length, bytes that sort as the text), so GTK's file chooser can sort names; key comparison keeps Qt's order | Ferry (Core Services) | done |
+| 3 | Core Text's vertical glyph offsets, a font's default fallback list, glyph names and Carbon font references for cairo | Ferry (Core Text, Core Graphics) | done |
+| 4 | mkostemp, nftw, the file system table, getservent, random state, lchmod, Mach-O byte swappers and the program's own header | Ferry (libSystem, dyld) | done |
+| 5 | Launch Services' role handlers and default app for a content type, for GTK's app chooser | Ferry (Launch Services) | done |
+| 6 | Xournal++'s compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.328 "UltiMaker Cura" (done)
 
 UltiMaker Cura, the 3D-printer slicer, from its official download (Dean: "improve compatibility").

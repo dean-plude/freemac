@@ -22,6 +22,10 @@ const CFStringRef kCTStrokeWidthAttributeName = (CFStringRef)@"NSStrokeWidth";
 const CFStringRef kCTStrokeColorAttributeName = (CFStringRef)@"CTStrokeColor";
 const CFStringRef kCTParagraphStyleAttributeName = (CFStringRef)@"NSParagraphStyle";
 const CFStringRef kCTLigatureAttributeName = (CFStringRef)@"NSLigature";
+/* keys that are only read, which Pango and HarfBuzz pass along (freemac 1.329) */
+const CFStringRef kCTLanguageAttributeName = (CFStringRef)@"NSLanguage";
+const CFStringRef kCTVerticalFormsAttributeName = (CFStringRef)@"CTVerticalForms";
+const CFStringRef kCTTypesetterOptionForcedEmbeddingLevel = (CFStringRef)@"kCTTypesetterOptionForcedEmbeddingLevel";
 
 /* AppKit's text attributes that Core Text draws too: a shadow (NSShadow,
  * under the run's glyphs) and an attachment (NSTextAttachment, an image in
@@ -470,6 +474,21 @@ double CTFontGetAdvancesForGlyphs(CTFontRef font, CTFontOrientation orientation,
         total += a;
     }
     return total;
+}
+
+/* Where each glyph's vertical origin sits from its horizontal one, for text
+ * set top to bottom: half the advance to the left and the ascent up, as a
+ * Mac gives for a font with no vertical metrics (HarfBuzz's Core Text
+ * functions, Xournal++, freemac 1.329). */
+void CTFontGetVerticalTranslationsForGlyphs(CTFontRef font, const CGGlyph *glyphs, CGSize *translations, CFIndex count)
+{
+    if (!font || !translations)
+        return;
+    CGFloat ascent = CTFontGetAscent(font);
+    for (CFIndex i = 0; i < count; i++) {
+        CGFloat a = units(FONT, hb_font_get_glyph_h_advance(FONT->hb, glyphs ? glyphs[i] : 0));
+        translations[i] = CGSizeMake(-a / 2, -ascent);
+    }
 }
 
 CGRect CTFontGetBoundingRectsForGlyphs(CTFontRef font, CTFontOrientation orientation, const CGGlyph *glyphs,

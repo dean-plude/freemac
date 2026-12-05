@@ -6,6 +6,7 @@
 #include <grp.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,6 +109,32 @@ int main(void)
     UCCollationValue big[32];
     OSStatus s2 = UCGetCollationKey(c, t, 3, 32, &n, big);
     printf("key too small %d, then fits %d\n", s1 == kUCOutputBufferTooSmall, s2 == noErr && n > 3);
+    /* GLib's g_utf8_collate_key reads the byte length at offset 8 and
+     * strcmp's the bytes from offset 16 (GTK's file chooser, Xournal++) */
+    const char *words[] = {"apple", "Banana", "cherry", "file2", "file10"};
+    UCCollationValue keys[5][64];
+    ItemCount kn[5];
+    for (int i = 0; i < 5; i++) {
+        UniChar u[16];
+        size_t l = strlen(words[i]);
+        for (size_t j = 0; j < l; j++)
+            u[j] = (UniChar)words[i][j];
+        UCGetCollationKey(c, u, l, 64, &kn[i], keys[i]);
+    }
+    int glib_ok = 1, keys_ok = 1;
+    for (int i = 0; i + 1 < 3; i++) {
+        uint64_t la, lb;
+        memcpy(&la, (char *)keys[i] + 8, 8);
+        memcpy(&lb, (char *)keys[i + 1] + 8, 8);
+        char a[256] = {0}, b[256] = {0};
+        memcpy(a, (char *)keys[i] + 16, la);
+        memcpy(b, (char *)keys[i + 1] + 16, lb);
+        glib_ok &= strlen(a) == la && strcmp(a, b) < 0;
+        SInt32 ord;
+        UCCompareCollationKeys(keys[i], kn[i], keys[i + 1], kn[i + 1], NULL, &ord);
+        keys_ok &= ord < 0;
+    }
+    printf("keys sort as GLib reads them %d, as keys %d\n", glib_ok, keys_ok);
     UCDisposeCollator(&c);
     return 0;
 }

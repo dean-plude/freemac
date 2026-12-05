@@ -879,6 +879,67 @@ static void mac_swap_fat_header(uint32_t *header, int order)
     }
 }
 
+/* The rest of <mach-o/swap.h>, for reading Mach-O files of the other byte
+ * order, as crash reporters that read their own image do (Xournal++,
+ * freemac 1.329): each word swapped in place, the names left as they are. */
+static void swap_words(void *p, int n)
+{
+    uint32_t *w = p;
+    for (int k = 0; w && k < n; k++)
+        w[k] = __builtin_bswap32(w[k]);
+}
+static void swap_dwords(void *p, int n)
+{
+    uint64_t *w = p;
+    for (int k = 0; w && k < n; k++)
+        w[k] = __builtin_bswap64(w[k]);
+}
+static void mac_swap_mach_header(void *h, int order) { (void)order; swap_words(h, 7); }
+static void mac_swap_mach_header_64(void *h, int order) { (void)order; swap_words(h, 8); }
+static void mac_swap_load_command(void *lc, int order) { (void)order; swap_words(lc, 2); }
+static void mac_swap_symtab_command(void *c, int order) { (void)order; swap_words(c, 6); }
+/* cmd, cmdsize, a 16-byte name, then four addresses and sizes and four words */
+static void mac_swap_segment_command(void *c, int order)
+{
+    (void)order;
+    if (!c)
+        return;
+    swap_words(c, 2);
+    swap_words((char *)c + 24, 8);
+}
+static void mac_swap_segment_command_64(void *c, int order)
+{
+    (void)order;
+    if (!c)
+        return;
+    swap_words(c, 2);
+    swap_dwords((char *)c + 24, 4);
+    swap_words((char *)c + 56, 4);
+}
+/* n_strx, n_type and n_sect (bytes), n_desc, then a 32- or 64-bit value */
+static void mac_swap_nlist(void *syms, uint32_t count, int order)
+{
+    (void)order;
+    for (uint32_t i = 0; syms && i < count; i++) {
+        char *e = (char *)syms + i * 12;
+        swap_words(e, 1);
+        *(uint16_t *)(e + 6) = __builtin_bswap16(*(uint16_t *)(e + 6));
+        swap_words(e + 8, 1);
+    }
+}
+static void mac_swap_nlist_64(void *syms, uint32_t count, int order)
+{
+    (void)order;
+    for (uint32_t i = 0; syms && i < count; i++) {
+        char *e = (char *)syms + i * 16;
+        swap_words(e, 1);
+        *(uint16_t *)(e + 6) = __builtin_bswap16(*(uint16_t *)(e + 6));
+        swap_dwords(e + 8, 1);
+    }
+}
+/* The program's own Mach-O header, the first image's */
+static const void *mac_NSGetMachExecuteHeader(void) { return ferry_image_header(ferry_image_at(0)); }
+
 const struct ferry_symbol ferry_dyld_symbols[] = {
     {"NSCreateObjectFileImageFromMemory", mac_NSCreateObjectFileImageFromMemory},
     {"NSCreateObjectFileImageFromFile", mac_NSCreateObjectFileImageFromFile},
@@ -890,6 +951,15 @@ const struct ferry_symbol ferry_dyld_symbols[] = {
     {"NXFindBestFatArch", mac_NXFindBestFatArch},
     {"swap_fat_arch", mac_swap_fat_arch},
     {"swap_fat_header", mac_swap_fat_header},
+    {"swap_mach_header", mac_swap_mach_header},
+    {"swap_mach_header_64", mac_swap_mach_header_64},
+    {"swap_load_command", mac_swap_load_command},
+    {"swap_symtab_command", mac_swap_symtab_command},
+    {"swap_segment_command", mac_swap_segment_command},
+    {"swap_segment_command_64", mac_swap_segment_command_64},
+    {"swap_nlist", mac_swap_nlist},
+    {"swap_nlist_64", mac_swap_nlist_64},
+    {"_NSGetMachExecuteHeader", mac_NSGetMachExecuteHeader},
     {"NSIsSymbolNameDefined", mac_NSIsSymbolNameDefined},
     {"NSIsSymbolNameDefinedWithHint", mac_NSIsSymbolNameDefinedWithHint},
     {"NSLookupAndBindSymbol", mac_NSLookupAndBindSymbol},
