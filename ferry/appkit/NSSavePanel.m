@@ -371,7 +371,107 @@ static const char **cstrings(NSArray *strings)
 #define FOLDER_RESPONSE 1
 - (BOOL)_choosesFilesAndFolders { return NO; }
 
-- (NSModalResponse)_runChooser
+/* The chooser is shown and left up while the program's run loop turns,
+ * never in a loop of GTK's own (gtk_dialog_run): runModal turns Ferry's
+ * run loop until it closes, and a panel begun with a completion handler
+ * returns at once, its handler called when the chooser closes, as a Mac's
+ * sheet does. So the program's timers, the blocks other threads hand it and
+ * a main loop of its own keep running while the panel is up. GTK on the Mac
+ * (Gaphor, freemac 1.330) began its Save panel from inside its own main
+ * loop's wait for events; a panel that held on there until it closed left
+ * the program's file lookups standing until then, and they finished against
+ * a file chooser already gone. */
+struct panel_run {
+    NSSavePanel *panel;
+    void *chooser;
+    BOOL dialog, finished;
+    NSArray *choices;
+    unsigned long on_response, on_destroy;
+    void (^done)(NSModalResponse);
+};
+static void panel_finish(struct panel_run *run, NSModalResponse answer)
+{
+    if (run->finished)
+        return;
+    run->finished = YES;
+    void *chooser = run->chooser;
+    if (g_signal_handler_is_connected(chooser, run->on_response))
+        g_signal_handler_disconnect(chooser, run->on_response);
+    if (run->on_destroy && g_signal_handler_is_connected(chooser, run->on_destroy))
+        g_signal_handler_disconnect(chooser, run->on_destroy);
+    if (run->dialog) {
+        gtk_widget_hide(chooser);
+        gtk_widget_destroy(chooser);
+    } else {
+        gtk_native_dialog_hide(chooser);
+        g_object_unref(chooser);
+    }
+    void (^done)(NSModalResponse) = run->done;
+    NSSavePanel *panel = run->panel;
+    [run->choices release];
+    free(run);
+    done(answer);
+    [done release];
+    [panel release];
+}
+static void panel_response(void *chooser, int response, struct panel_run *run)
+{
+    if (run->finished)
+        return;
+    @autoreleasepool {
+        if ([run->panel _chooser:chooser answered:response choices:run->choices])
+            panel_finish(run, NSModalResponseOK);
+        else if (response == GTK_RESPONSE_ACCEPT || response == FOLDER_RESPONSE) {
+            NSBeep(); /* the delegate turned it down: ask again */
+            if (!run->dialog)
+                gtk_native_dialog_show(chooser);
+        } else
+            panel_finish(run, NSModalResponseCancel);
+    }
+}
+static void panel_destroyed(void *chooser, struct panel_run *run)
+{
+    panel_finish(run, NSModalResponseCancel);
+}
+
+/* The files chosen, when the chooser's answer was to take them and the
+ * panel (its delegate) takes them too. */
+- (BOOL)_chooser:(void *)chooser answered:(int)response choices:(NSArray *)choices
+{
+    if (response != GTK_RESPONSE_ACCEPT && response != FOLDER_RESPONSE)
+        return NO;
+    [self _takeChoices:choices fromChooser:chooser];
+    NSMutableArray *paths = [NSMutableArray array];
+    GSList *names = gtk_file_chooser_get_filenames(chooser);
+    for (GSList *n = names; n; n = n->next) {
+        [paths addObject:[[NSFileManager defaultManager] stringWithFileSystemRepresentation:n->data
+                                                                                     length:strlen(n->data)]];
+        g_free(n->data);
+    }
+    g_slist_free(names);
+    if (response == FOLDER_RESPONSE) {
+        NSMutableArray *dirs = [NSMutableArray array];
+        for (NSString *p in paths) {
+            BOOL dir = NO;
+            if ([[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&dir] && dir)
+                [dirs addObject:p];
+        }
+        if (![dirs count]) {
+            char *here = gtk_file_chooser_get_current_folder(chooser);
+            if (here) {
+                [dirs addObject:[[NSFileManager defaultManager] stringWithFileSystemRepresentation:here
+                                                                                            length:strlen(here)]];
+                g_free(here);
+            }
+        }
+        paths = dirs;
+    }
+    return [self _accept:paths];
+}
+
+/* Shows the chooser and returns; done is called once, with the answer,
+ * when it closes. NO when there is no chooser to show. */
+- (BOOL)_showChooserThen:(void (^)(NSModalResponse))done
 {
     int action = [self _action];
     NSString *title = [self title];
@@ -393,7 +493,7 @@ static const char **cstrings(NSArray *strings)
                                               [(_prompt ?: [self _defaultTitle]) UTF8String], "Cancel");
     }
     if (!chooser)
-        return NSModalResponseCancel;
+        return NO;
     gtk_file_chooser_set_select_multiple(chooser, [self _multiple]);
     gtk_file_chooser_set_show_hidden(chooser, _showHidden);
     if (action == GTK_FILE_CHOOSER_ACTION_SAVE) {
@@ -431,58 +531,35 @@ static const char **cstrings(NSArray *strings)
     }
     NSArray *choices = [self _choices];
     [self _addChoices:choices toChooser:chooser];
-    NSModalResponse answer = NSModalResponseCancel;
-    for (;;) {
-        int response = both ? gtk_dialog_run(chooser) : gtk_native_dialog_run(chooser);
-        if (response != GTK_RESPONSE_ACCEPT && response != FOLDER_RESPONSE)
-            break;
-        [self _takeChoices:choices fromChooser:chooser];
-        NSMutableArray *paths = [NSMutableArray array];
-        GSList *names = gtk_file_chooser_get_filenames(chooser);
-        for (GSList *n = names; n; n = n->next) {
-            [paths addObject:[[NSFileManager defaultManager] stringWithFileSystemRepresentation:n->data
-                                                                                         length:strlen(n->data)]];
-            g_free(n->data);
-        }
-        g_slist_free(names);
-        if (response == FOLDER_RESPONSE) {
-            NSMutableArray *dirs = [NSMutableArray array];
-            for (NSString *p in paths) {
-                BOOL dir = NO;
-                if ([[NSFileManager defaultManager] fileExistsAtPath:p isDirectory:&dir] && dir)
-                    [dirs addObject:p];
-            }
-            if (![dirs count]) {
-                char *here = gtk_file_chooser_get_current_folder(chooser);
-                if (here) {
-                    [dirs addObject:[[NSFileManager defaultManager] stringWithFileSystemRepresentation:here
-                                                                                                length:strlen(here)]];
-                    g_free(here);
-                }
-            }
-            paths = dirs;
-        }
-        if ([self _accept:paths]) {
-            answer = NSModalResponseOK;
-            break;
-        }
-        NSBeep(); /* the delegate turned it down: ask again */
-    }
+    struct panel_run *run = calloc(1, sizeof *run);
+    run->panel = [self retain];
+    run->chooser = chooser;
+    run->dialog = both;
+    run->choices = [choices retain];
+    run->done = [done copy];
+    run->on_response = g_signal_connect_data(chooser, "response", (GCallback)panel_response, run, NULL, 0);
     if (both)
-        gtk_widget_destroy(chooser);
-    else
-        g_object_unref(chooser);
-    return answer;
+        run->on_destroy = g_signal_connect_data(chooser, "destroy", (GCallback)panel_destroyed, run, NULL, 0);
+    if (both) {
+        gtk_window_set_modal(chooser, 1);
+        gtk_widget_show(chooser);
+    } else {
+        gtk_native_dialog_set_modal(chooser, 1);
+        gtk_native_dialog_show(chooser);
+    }
+    return YES;
 }
 
-- (NSModalResponse)runModal
+- (void)_prepareToRun
 {
     [_chosen removeAllObjects];
     id wasStartTypes = _startTypes;
     _startTypes = [_types copy];
     [wasStartTypes release];
-    if (ADisplayAvailable())
-        return [self _runChooser];
+}
+/* With no display: Cancel, or the scripted answer */
+- (NSModalResponse)_scriptedAnswer
+{
     const char *answer = getenv("FERRY_PANEL_ANSWER");
     if (!answer) {
         AWarnOnce("Open and Save panels with no display (they answer Cancel)");
@@ -495,16 +572,52 @@ static const char **cstrings(NSArray *strings)
     return [self _accept:paths] ? NSModalResponseOK : NSModalResponseCancel;
 }
 
+- (NSModalResponse)runModal
+{
+    [self _prepareToRun];
+    if (!ADisplayAvailable())
+        return [self _scriptedAnswer];
+    __block NSModalResponse answer = NSModalResponseCancel;
+    __block BOOL closed = NO;
+    if (![self _showChooserThen:^(NSModalResponse r) {
+            answer = r;
+            closed = YES;
+            [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
+                                            modifierFlags:0 timestamp:0 windowNumber:0 context:nil
+                                                  subtype:0 data1:0 data2:0]
+                     atStart:NO];
+        }])
+        return NSModalResponseCancel;
+    while (!closed) {
+        @autoreleasepool {
+            [[NSRunLoop currentRunLoop] runMode:NSModalPanelRunLoopMode
+                                     beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.25]];
+        }
+    }
+    /* the event that woke the loop is the panel's own, not the program's */
+    [NSApp discardEventsMatchingMask:NSEventMaskApplicationDefined beforeEvent:nil];
+    return answer;
+}
+
 - (void)_beginWith:(void (^)(NSModalResponse))handler
 {
     [self retain];
     void (^h)(NSModalResponse) = [handler copy];
+    void (^finish)(NSModalResponse) = ^(NSModalResponse r) {
+        /* after the chooser's own signal has run its course */
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (h)
+                h(r);
+            [h release];
+            [self release];
+        });
+    };
     dispatch_async(dispatch_get_main_queue(), ^{
-        NSModalResponse r = [self runModal];
-        if (h)
-            h(r);
-        [h release];
-        [self release];
+        [self _prepareToRun];
+        if (!ADisplayAvailable())
+            finish([self _scriptedAnswer]);
+        else if (![self _showChooserThen:finish])
+            finish(NSModalResponseCancel);
     });
 }
 - (void)beginSheetModalForWindow:(NSWindow *)window completionHandler:(void (^)(NSModalResponse))handler

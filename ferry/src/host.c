@@ -236,6 +236,63 @@ static void *twin_bzWriteOpen(int *err, void *file, int block_size, int verbosit
     return f(err, ferry_host_file(file), block_size, verbosity, work_factor);
 }
 
+/* libffi's closures (Gaphor's GTK callbacks through GObject Introspection,
+ * freemac 1.330, Ferry 0.148.0). A Mac's libffi keeps 24 bytes for the
+ * trampoline at the head of an ffi_closure, so its cif, fun and user_data
+ * sit at 24, 32 and 40 and a closure is 48 bytes; Linux's keeps 32, so they
+ * sit at 32, 40 and 48 and a closure is 56. A program built for the Mac
+ * allocates its closures at the Mac's size, often with its own fields after
+ * them, and reads cif where the Mac keeps it. So each closure a program asks
+ * for is this system's, 8 bytes longer, and the program is handed the
+ * address 8 bytes in: its cif, fun and user_data then land on this system's,
+ * and its own fields start right after this system's closure ends. */
+#define MAC_FFI_CLOSURE_SHIFT 8
+static void *ffi_call_named(const char *name)
+{
+    for (int i = 0; twins[i].mac; i++)
+        if (!strcmp(twins[i].linux_name, "libffi.so.8") && twin_handles[i])
+            return dlsym(twin_handles[i], name);
+    return NULL;
+}
+static void *twin_ffi_closure_alloc(size_t size, void **code)
+{
+    void *(*f)(size_t, void **) = ffi_call_named("ffi_closure_alloc");
+    char *closure = f ? f(size + MAC_FFI_CLOSURE_SHIFT, code) : NULL;
+    return closure ? closure + MAC_FFI_CLOSURE_SHIFT : NULL;
+}
+static void twin_ffi_closure_free(void *closure)
+{
+    void (*f)(void *) = ffi_call_named("ffi_closure_free");
+    if (f && closure)
+        f((char *)closure - MAC_FFI_CLOSURE_SHIFT);
+}
+static int twin_ffi_prep_closure_loc(void *closure, void *cif, void *fun, void *user_data, void *code)
+{
+    int (*f)(void *, void *, void *, void *, void *) = ffi_call_named("ffi_prep_closure_loc");
+    if (!f || !closure)
+        return 1; /* FFI_BAD_TYPEDEF */
+    return f((char *)closure - MAC_FFI_CLOSURE_SHIFT, cif, fun, user_data, code);
+}
+
+/* The twins' calls that Ferry answers itself, the same whether a program
+ * links them or asks dlsym for them: *shimmed is set when name is one. */
+static void *twin_shim(const char *name, int *shimmed)
+{
+    *shimmed = 1;
+    if (!strcmp(name, "BZ2_bzReadOpen"))
+        return bz2_call(name) ? (void *)twin_bzReadOpen : NULL;
+    if (!strcmp(name, "BZ2_bzWriteOpen"))
+        return bz2_call(name) ? (void *)twin_bzWriteOpen : NULL;
+    if (!strcmp(name, "ffi_closure_alloc"))
+        return ffi_call_named(name) ? (void *)twin_ffi_closure_alloc : NULL;
+    if (!strcmp(name, "ffi_closure_free"))
+        return ffi_call_named(name) ? (void *)twin_ffi_closure_free : NULL;
+    if (!strcmp(name, "ffi_prep_closure_loc"))
+        return ffi_call_named(name) ? (void *)twin_ffi_prep_closure_loc : NULL;
+    *shimmed = 0;
+    return NULL;
+}
+
 void *ferry_twin_lookup(const char *name)
 {
     void *pcsc = ferry_pcsc_lookup(name);
@@ -244,10 +301,10 @@ void *ferry_twin_lookup(const char *name)
     void *vmnet = ferry_vmnet_lookup(name);
     if (vmnet || !strncmp(name, "vmnet_", 6))
         return vmnet;
-    if (!strcmp(name, "BZ2_bzReadOpen"))
-        return bz2_call(name) ? (void *)twin_bzReadOpen : NULL;
-    if (!strcmp(name, "BZ2_bzWriteOpen"))
-        return bz2_call(name) ? (void *)twin_bzWriteOpen : NULL;
+    int shimmed;
+    void *shim = twin_shim(name, &shimmed);
+    if (shimmed)
+        return shim;
     for (int i = 0; takes_a_file[i]; i++)
         if (!strcmp(name, takes_a_file[i]))
             return NULL;
@@ -280,6 +337,10 @@ void *ferry_twin_symbol(const char *install_name, const char *name)
     for (int i = 0; takes_a_file[i]; i++)
         if (!strcmp(name, takes_a_file[i]))
             return NULL;
+    int shimmed;
+    void *shim = twin_shim(name, &shimmed);
+    if (shimmed)
+        return shim;
     for (int i = 0; twins[i].mac; i++)
         if (!strcmp(install_name, twins[i].mac)) {
             if (!twin_handles[i])

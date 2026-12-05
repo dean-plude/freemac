@@ -1,0 +1,10 @@
+prep cif: 0
+closure: yes, code: yes
+prep closure: 0
+cif at 24: yes
+function at 32: yes
+user data at 40: yes
+called: 105
+called again: 1042
+freed
+exit=0

@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.330 "Gaphor" (done)
+
+Gaphor, the UML and systems modeling app (Python, GTK 4), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | libffi closures with their cif, function and user data where a Mac's libffi keeps them, by name and through dlsym | Ferry (loader) | done |
+| 2 | A program's own GTK_PATH, GDK_PIXBUF_MODULE_FILE and module settings kept apart from the GTK that draws Ferry's panels | Ferry (libSystem) | done |
+| 3 | Sheet panels that don't block inside GTK's event fetch; runModal turns a modal run loop | Ferry (AppKit) | done |
+| 4 | GTK macOS windows redrawn whole when their tiles change, so they don't go blank | Ferry (AppKit) | done |
+| 5 | __NSCFType and NSCFType, AppleLanguages in the global defaults, Apple Color Emoji | Ferry (Foundation, Core Text) | done |
+| 6 | Gaphor's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.329 "Xournal++" (done)
 
 Xournal++, for handwritten notes and marking up PDFs, from its official download (Dean: "improve compatibility").

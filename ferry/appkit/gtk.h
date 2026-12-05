@@ -181,6 +181,13 @@ char *g_filename_from_uri(const char *uri, char **hostname, void *error);
 GtkFileChooserNative *gtk_file_chooser_native_new(const char *title, GtkWidget *parent, int action,
                                                   const char *accept_label, const char *cancel_label);
 int gtk_native_dialog_run(void *dialog);
+/* the panel run on Ferry's own run loop (NSSavePanel.m, freemac 1.330) */
+enum { GTK_RESPONSE_NONE = -1 };
+void gtk_native_dialog_show(void *dialog);
+void gtk_native_dialog_hide(void *dialog);
+void gtk_native_dialog_set_modal(void *dialog, gboolean modal);
+void g_signal_handler_disconnect(void *instance, unsigned long handler_id);
+gboolean g_signal_handler_is_connected(void *instance, unsigned long handler_id);
 /* the chooser as a dialog of Ferry's own, for an Open panel that chooses
  * files and folders: GTK's native chooser can't add a button for that.
  * The buttons are added after, so the variadic list is only its NULL. */

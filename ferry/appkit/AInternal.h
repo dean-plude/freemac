@@ -170,6 +170,8 @@ void AWindowsDisplayIfNeeded(void);
 void AWindowsNeedUpdate(void);
 void AWindowsUpdate(void);
 void AGlibAttach(void);
+/* GTK 4 on the Mac: its windows' drawing tiles (AppKitGTK.m) */
+void AGTKWindowMade(id window);
 /* the app's main menu in the desktop's menu bar (AMainMenuBar.m) */
 void AMainMenuBarAttach(GdkWindow *window);
 void AMainMenuBarChanged(void);

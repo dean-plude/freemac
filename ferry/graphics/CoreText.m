@@ -134,6 +134,7 @@ static const struct { const char *mac, *family; } families[] = {
     {"couriernew", "monospace"},      {"sfmono", "monospace"},         {"andalemono", "monospace"},
     {"times", "serif"},               {"timesnewroman", "serif"},      {"georgia", "serif"},
     {"palatino", "serif"},            {"newyork", "serif"},
+    {"applecoloremoji", "emoji"},
 };
 
 static const struct { const char *word; int weight; } weights[] = {

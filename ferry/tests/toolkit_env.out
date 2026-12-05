@@ -1,0 +1,16 @@
+set: 0
+read back: /Applications/App.app/Contents/Resources/lib/gtk-4.0
+no overwrite: 0
+kept: /Applications/App.app/Contents/Resources/lib/gtk-4.0
+overwrite: 0
+now: /elsewhere
+unset: 0
+after unset: (unset)
+putenv: 0
+after putenv: /Applications/App.app/loaders.cache
+bad name: -1 EINVAL
+empty name: -1 EINVAL
+other: 0
+other read back: plain
+child sees other: plain
+exit=0
