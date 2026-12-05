@@ -660,8 +660,13 @@ OSStatus UnregisterEventHotKey(EventHotKeyRef ref)
 /* ---- keyboard input sources (freemac 1.221, Ferry 0.45.0) ---------------------------
  * The current input source is the keyboard layout Strata says is selected
  * (English (US) when there is no Strata to ask). An English (US) source
- * carries key layout data of Ferry's own, which only UCKeyTranslate reads:
- * a mark and a version; the keys themselves are in the tables below. */
+ * carries key layout data in the form Apple documents for a 'uchr'
+ * resource, which a program may read itself: Flameshot's QHotkey looks
+ * through its key tables for the key that types a shortcut's letter
+ * (freemac 1.351). It holds four tables of what each key types: plain,
+ * with Shift, with Caps Lock and with Control; UCKeyTranslate knows the
+ * data by Ferry's mark after the header and answers from the rules below,
+ * which also made the tables. */
 
 @interface ATISInputSource : NSObject {
 @public
@@ -678,8 +683,22 @@ OSStatus UnregisterEventHotKey(EventHotKeyRef ref)
 @end
 
 #define LAYOUT_MARK 0x46525553u /* "FRUS" */
+#define LAYOUT_TABLES 4
+#define LAYOUT_MODIFIER_STATES 32   /* Command, Shift, Caps Lock, Option, Control */
 struct ferry_key_layout {
+    UCKeyboardLayout header;
     uint32_t mark, version;
+    struct {
+        UInt16 format, defaultTableNum;
+        UInt32 modifiersCount;
+        UInt8 tableNum[LAYOUT_MODIFIER_STATES];
+    } modifiers;
+    struct {
+        UInt32 format;  /* the format, then the size of a table, as two UInt16s */
+        UInt32 count;
+        UInt32 offsets[LAYOUT_TABLES];
+    } index;
+    UInt16 tables[LAYOUT_TABLES][128];
 };
 
 /* What each key of an English (US) keyboard types without Shift, by Mac key
@@ -738,6 +757,8 @@ static NSString *selected_layout_name(void)
     return [name isKindOfClass:[NSString class]] ? name : @"English (US)";
 }
 
+static NSData *us_layout_data(void);
+
 static ATISInputSource *make_source(NSString *name)
 {
     ATISInputSource *src = [[ATISInputSource alloc] init];
@@ -748,10 +769,8 @@ static ATISInputSource *make_source(NSString *name)
                                                                         invertedSet]] componentsJoinedByString:@""];
     p[@"id"] = us ? @"com.apple.keylayout.US" : [@"org.freemac.keylayout." stringByAppendingString:compact];
     p[@"languages"] = us ? @[ @"en" ] : @[];
-    if (us) {
-        struct ferry_key_layout layout = {LAYOUT_MARK, 1};
-        p[@"layout"] = [NSData dataWithBytes:&layout length:sizeof layout];
-    }
+    if (us)
+        p[@"layout"] = us_layout_data();
     src->properties = [p copy];
     return src;
 }
@@ -866,27 +885,16 @@ void *TISGetInputSourceProperty(TISInputSourceRef ref, CFStringRef key)
  * the same characters as going down, as a Mac's layouts do: Eclipse's SWT
  * asks with the key-up action for the key of a typed character, and its
  * shortcuts (Command-A in DBeaver's editor) go by that key (freemac 1.NEXT). */
-OSStatus UCKeyTranslate(const UCKeyboardLayout *layoutPtr, UInt16 key, UInt16 action, UInt32 modifiers,
-                        UInt32 kbdType, OptionBits options, UInt32 *deadKeyState, UniCharCount max,
-                        UniCharCount *actualLength, UniChar *chars)
+/* What one English (US) key types with these modifiers, or 0. */
+static UniChar us_key(UInt16 key, BOOL shift, BOOL caps, BOOL control, BOOL display)
 {
-    const struct ferry_key_layout *layout = (const struct ferry_key_layout *)layoutPtr;
-    if (actualLength)
-        *actualLength = 0;
-    if (!layout || layout->mark != LAYOUT_MARK || !deadKeyState || !actualLength || (max && !chars) ||
-        action > kUCKeyActionDisplay)
-        return paramErr;
-    *deadKeyState = 0;
     if (key >= 128)
-        return noErr;
-    BOOL shift = (modifiers & ((shiftKey | rightShiftKey) >> 8)) != 0;
-    BOOL caps = (modifiers & (alphaLock >> 8)) != 0;
-    BOOL control = (modifiers & ((controlKey | rightControlKey) >> 8)) != 0;
+        return 0;
     UniChar c = us_plain[key];
     if (!c)
         c = us_special(key);
     else if (c >= 'a' && c <= 'z') {
-        if (control && action != kUCKeyActionDisplay)
+        if (control && !display)
             c = (UniChar)(c - 'a' + 1);
         else if (shift || caps)
             c = (UniChar)(c - 'a' + 'A');
@@ -897,6 +905,58 @@ OSStatus UCKeyTranslate(const UCKeyboardLayout *layoutPtr, UInt16 key, UInt16 ac
         else if (c == 0xa7)
             c = 0xb1; /* the ISO key: section sign, and plus-minus with Shift */
     }
+    return c;
+}
+
+static NSData *us_layout_data(void)
+{
+    struct ferry_key_layout *l = calloc(1, sizeof *l);
+    l->header.keyLayoutHeaderFormat = kUCKeyLayoutHeaderFormat;
+    l->header.keyboardTypeCount = 1;
+    l->header.keyboardTypeList[0].keyboardTypeLast = 0xFF;
+    l->header.keyboardTypeList[0].keyModifiersToTableNumOffset = offsetof(struct ferry_key_layout, modifiers);
+    l->header.keyboardTypeList[0].keyToCharTableIndexOffset = offsetof(struct ferry_key_layout, index);
+    l->mark = LAYOUT_MARK;
+    l->version = 2;
+    l->modifiers.format = kUCKeyModifiersToTableNumFormat;
+    l->modifiers.modifiersCount = LAYOUT_MODIFIER_STATES;
+    for (int m = 0; m < LAYOUT_MODIFIER_STATES; m++)    /* bits: Command 1, Shift 2, Caps Lock 4, Option 8, Control 16 */
+        l->modifiers.tableNum[m] = (m & 16) ? 3 : (m & 2) ? 1 : (m & 4) ? 2 : 0;
+    UInt16 format_and_size[2] = {kUCKeyToCharTableIndexFormat, 128};
+    memcpy(&l->index.format, format_and_size, sizeof format_and_size);
+    l->index.count = LAYOUT_TABLES;
+    for (int t = 0; t < LAYOUT_TABLES; t++) {
+        l->index.offsets[t] = (UInt32)(offsetof(struct ferry_key_layout, tables) + t * sizeof l->tables[0]);
+        for (int k = 0; k < 128; k++) {
+            UniChar c = us_key((UInt16)k, t == 1, t == 2, t == 3, NO);
+            l->tables[t][k] = c ? c : 0xFFFF;   /* types nothing */
+        }
+    }
+    return [NSData dataWithBytesNoCopy:l length:sizeof *l freeWhenDone:YES];
+}
+
+/* The characters a key types, from Ferry's English (US) layout data. The
+ * modifier state is Carbon's modifier bits shifted right by 8. Option types
+ * what the key types without it, and no key is a dead key. Caps Lock makes
+ * letters capitals with or without Shift, as on a Mac. A key going up names
+ * the same characters as going down, as a Mac's layouts do: Eclipse's SWT
+ * asks with the key-up action for the key of a typed character, and its
+ * shortcuts (Command-A in DBeaver's editor) go by that key (freemac 1.NEXT). */
+OSStatus UCKeyTranslate(const UCKeyboardLayout *layoutPtr, UInt16 key, UInt16 action, UInt32 modifiers,
+                        UInt32 kbdType, OptionBits options, UInt32 *deadKeyState, UniCharCount max,
+                        UniCharCount *actualLength, UniChar *chars)
+{
+    const struct ferry_key_layout *layout = (const struct ferry_key_layout *)layoutPtr;
+    if (actualLength)
+        *actualLength = 0;
+    if (!layout || layout->header.keyLayoutHeaderFormat != kUCKeyLayoutHeaderFormat || layout->mark != LAYOUT_MARK ||
+        !deadKeyState || !actualLength || (max && !chars) || action > kUCKeyActionDisplay)
+        return paramErr;
+    *deadKeyState = 0;
+    BOOL shift = (modifiers & ((shiftKey | rightShiftKey) >> 8)) != 0;
+    BOOL caps = (modifiers & (alphaLock >> 8)) != 0;
+    BOOL control = (modifiers & ((controlKey | rightControlKey) >> 8)) != 0;
+    UniChar c = us_key(key, shift, caps, control, action == kUCKeyActionDisplay);
     if (!c || max < 1)
         return noErr;
     chars[0] = c;

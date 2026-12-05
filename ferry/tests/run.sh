@@ -401,6 +401,7 @@ run_one foundation_netservices "$here/foundation/netservices.c" "$here/foundatio
     -framework CoreFoundation -framework CFNetwork
 # A program's own malloc zone, first, serves malloc itself (Firefox), but not PartitionAlloc (1.273).
 run_one malloc_program_zone "$here/malloc_program_zone.c" "$here/malloc_program_zone.out"
+run_one free_static "$here/free_static.c" "$here/free_static.out"
 # Mach ports and messages in one process, with kevent's EVFILT_MACHPORT and
 # dispatch's mach sources, which Chromium carries its messages on (1.265)
 run_one mach_ports "$here/mach_ports.c" "$here/mach_ports.out"
@@ -627,6 +628,24 @@ if pcc -dynamiclib -install_name @rpath/libplugcore.dylib -o "$papp/lib/libplugc
         -Wl,-rpath,@executable_path/plugins_app/lib
 else
     echo "FAIL plugins (a library or plugin did not compile)"; sed 's/^/    /' "$build/plugins_app.cc.log"
+    fail=$((fail + 1))
+fi
+# An @rpath library found through the run path of a library further up the
+# chain that loaded it (freemac 1.351, Ferry 0.169.0): Flameshot's
+# libbrotlidec needs libbrotlicommon and has no run path of its own; QtGui's
+# names the folder both are in.
+chain="$build/rpath_chain_libs"
+rm -rf "$chain" "$build/rpath_chain.cc.log"; mkdir -p "$chain/top" "$chain/mid" "$chain/Frameworks"
+ccc() { "$top/sdk/ferry-cc" -O1 "$@" 2>> "$build/rpath_chain.cc.log"; }
+if ccc -dynamiclib -install_name @rpath/libleaf.dylib -o "$chain/Frameworks/libleaf.dylib" "$here/rpath_chain/leaf.c" &&
+    ccc -dynamiclib -install_name @rpath/libmid.dylib -o "$chain/mid/libmid.dylib" "$here/rpath_chain/mid.c" \
+        -L"$chain/Frameworks" -lleaf -Wl,-rpath,@loader_path/nowhere &&
+    ccc -dynamiclib -install_name @rpath/libtop.dylib -o "$chain/top/libtop.dylib" "$here/rpath_chain/top.c" \
+        -L"$chain/mid" -lmid -Wl,-rpath,@loader_path/../mid -Wl,-rpath,@loader_path/../Frameworks; then
+    run_one rpath_chain "$here/rpath_chain/main.c" "$here/rpath_chain/main.out" -L"$chain/top" -ltop \
+        -Wl,-rpath,@executable_path/rpath_chain_libs/top
+else
+    echo "FAIL rpath_chain (a library did not compile)"; sed 's/^/    /' "$build/rpath_chain.cc.log"
     fail=$((fail + 1))
 fi
 # FFmpeg's libraries and tools as Mac programs (freemac 1.233, Ferry
@@ -2209,6 +2228,41 @@ if [ -n "${xvfb_pid:-}" ] && command -v python3 > /dev/null 2>&1; then
     fi
 else
     echo "skip $name (needs Xvfb and python3)"
+fi
+# What an app copies stays on the clipboard after it quits (freemac 1.351,
+# Ferry 0.169.0): a picture goes on the system clipboard as an image, and
+# what the app still owns as it exits is handed to wl-copy, here a stand-in
+# that writes down its type and the first bytes.
+name=appkit_x11_clipboard_keep
+if [ -n "${xvfb_pid:-}" ]; then
+    d="$build/home_$name"; rm -rf "$d"; mkdir -p "$d/bin"
+    printf '%s\n' '#!/bin/sh' \
+        '{ echo "wl-copy $*"; head -c 4 | tail -c 3; cat > /dev/null; echo; } >> "$FERRY_TEST_DATA/wl-copy.log"' \
+        > "$d/bin/wl-copy"
+    chmod +x "$d/bin/wl-copy"
+    if ! "$top/sdk/ferry-cc" -O1 -o "$build/$name" "$here/appkit/x11_clipboard_keep.m" -fobjc-arc -framework Cocoa \
+            2> "$build/$name.cc.log"; then
+        echo "FAIL $name (did not compile)"; sed 's/^/    /' "$build/$name.cc.log"; fail=$((fail + 1))
+    else
+        : > "$build/$name.got"; : > "$build/$name.err"
+        for what in image text none; do
+            rm -f "$d/wl-copy.log"
+            echo "-- $what" >> "$build/$name.got"
+            env PATH="$d/bin:$PATH" WAYLAND_DISPLAY=stand-in DISPLAY="$webkit_display" GDK_BACKEND=x11 NO_AT_BRIDGE=1 \
+                HOME="$d" XDG_RUNTIME_DIR="$d" XDG_CONFIG_HOME= FERRY_TEST_DATA="$d" \
+                timeout 60 "$top/ferry" "$build/$name" "$what" >> "$build/$name.got" 2>> "$build/$name.err"
+            echo "exit=$?" >> "$build/$name.got"
+            cat "$d/wl-copy.log" >> "$build/$name.got" 2> /dev/null || echo "wl-copy not run" >> "$build/$name.got"
+        done
+        if diff -u "$here/appkit/x11_clipboard_keep.out" "$build/$name.got" > "$build/$name.diff"; then
+            echo "ok   $name"; pass=$((pass + 1))
+        else
+            echo "FAIL $name"; sed 's/^/    /' "$build/$name.diff"; sed 's/^/    stderr: /' "$build/$name.err"
+            fail=$((fail + 1))
+        fi
+    fi
+else
+    echo "skip $name (needs Xvfb)"
 fi
 if [ -n "${xvfb_pid:-}" ]; then
     kill "$xvfb_pid" 2> /dev/null; wait "$xvfb_pid" 2> /dev/null

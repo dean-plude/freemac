@@ -13,9 +13,10 @@
 extern "C" {
 #endif
 
-/* The header of a key layout ('uchr') as Apple documents it. Ferry's own
- * layout data (Carbon's English (US) source) is in a form of its own,
- * which only UCKeyTranslate reads; code only passes the pointer on. */
+/* A key layout ('uchr') as Apple documents it. Ferry's English (US)
+ * source (Carbon's) is in this form from freemac 1.351: its header, a
+ * table number for each modifier state, and tables of what each key types,
+ * which a program may read to find the key that types a character. */
 typedef struct UCKeyboardTypeHeader {
     UInt32 keyboardTypeFirst;
     UInt32 keyboardTypeLast;
@@ -32,6 +33,42 @@ typedef struct UCKeyboardLayout {
     UInt32 keyboardTypeCount;
     UCKeyboardTypeHeader keyboardTypeList[1];
 } UCKeyboardLayout;
+typedef struct UCKeyModifiersToTableNum {
+    UInt16 keyModifiersToTableNumFormat;
+    UInt16 defaultTableNum;
+    UInt32 modifiersCount;
+    UInt8 tableNum[1];
+} UCKeyModifiersToTableNum;
+typedef struct UCKeyToCharTableIndex {
+    UInt16 keyToCharTableIndexFormat;
+    UInt16 keyToCharTableSize;
+    UInt32 keyToCharTableCount;
+    UInt32 keyToCharTableOffsets[1];
+} UCKeyToCharTableIndex;
+typedef struct UCKeyStateRecordsIndex {
+    UInt16 keyStateRecordsIndexFormat;
+    UInt16 keyStateRecordCount;
+    UInt32 keyStateRecordOffsets[1];
+} UCKeyStateRecordsIndex;
+typedef struct UCKeyStateRecord {
+    UInt16 stateZeroCharData;
+    UInt16 stateZeroNextState;
+    UInt16 stateEntryCount;
+    UInt16 stateEntryFormat;
+    UInt32 stateEntryData[1];
+} UCKeyStateRecord;
+typedef UInt16 UCKeyOutput;
+enum {
+    kUCKeyModifiersToTableNumFormat = 0x3001,
+    kUCKeyToCharTableIndexFormat = 0x4001,
+    kUCKeyStateRecordsIndexFormat = 0x5001,
+};
+enum {
+    kUCKeyOutputStateIndexMask = 0x4000,
+    kUCKeyOutputSequenceIndexMask = 0x8000,
+    kUCKeyOutputTestForIndexMask = 0xC000,
+    kUCKeyOutputGetIndexMask = 0x3FFF,
+};
 typedef unsigned long UniCharCount;
 #ifndef _FERRY_OPTIONBITS
 #define _FERRY_OPTIONBITS

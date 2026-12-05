@@ -176,6 +176,11 @@ char *gtk_clipboard_wait_for_text(GtkClipboard *clipboard);
 char **gtk_clipboard_wait_for_uris(GtkClipboard *clipboard);
 GdkPixbuf *gtk_clipboard_wait_for_image(GtkClipboard *clipboard);
 void gtk_clipboard_set_image(GtkClipboard *clipboard, GdkPixbuf *pixbuf);
+/* what the app still owns on the clipboard is handed on as it exits
+ * (NSPasteboard.m, freemac 1.351) */
+gboolean gtk_clipboard_wait_is_image_available(GtkClipboard *clipboard);
+void gtk_clipboard_set_can_store(GtkClipboard *clipboard, const void *targets, int n_targets);
+void gtk_clipboard_store(GtkClipboard *clipboard);
 void g_strfreev(char **strv);
 char *g_filename_from_uri(const char *uri, char **hostname, void *error);
 GtkFileChooserNative *gtk_file_chooser_native_new(const char *title, GtkWidget *parent, int action,
@@ -331,6 +336,9 @@ gboolean g_spawn_sync(const char *working_directory, char **argv, char **envp, i
                       void *user_data, char **standard_output, char **standard_error, int *wait_status,
                       GError **error);
 gboolean g_spawn_check_wait_status(int wait_status, GError **error);
+gboolean g_spawn_async_with_pipes(const char *working_directory, char **argv, char **envp, int flags,
+                                  void *child_setup, void *user_data, int *child_pid, int *standard_input,
+                                  int *standard_output, int *standard_error, GError **error);
 char *g_find_program_in_path(const char *program);
 char *g_filename_to_uri(const char *filename, const char *hostname, GError **error);
 

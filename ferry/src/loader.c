@@ -357,6 +357,7 @@ static void map_segments(struct image *im)
     if (want && base != want)
         die("%s must load at %#lx, which is in use", im->path, (unsigned long)low);
     im->slide = (int64_t)((uint64_t)base - low);
+    ferry_heap_note_image(base, high - low);
     note("loading %s at %p (slide %#lx)", im->path, (void *)base, (unsigned long)im->slide);
     /* code on a disk mounted noexec (a USB stick, say) can't run from the
      * file's pages: it is copied, as before */
@@ -1124,6 +1125,12 @@ static void dir_of(const char *path, char *out, size_t size)
         snprintf(out, size, ".");
 }
 
+/* The images being loaded, each one linking the next: whose run paths an
+ * @rpath name is looked for in, after its own image's. */
+#define MAX_CHAIN 64
+static struct image *chain[MAX_CHAIN];
+static int nchain;
+
 /* @executable_path, @loader_path and @rpath, as in a Mac app bundle.
  * Returns 0 if the name can't be expanded. */
 static int expand_path(struct image *loader, const char *name, char *out, size_t size)
@@ -1145,9 +1152,25 @@ static int expand_path(struct image *loader, const char *name, char *out, size_t
         return 1;
     }
     if (!strncmp(name, "@rpath/", 7)) {
-        struct image *search[2] = {loader, main_image};
-        for (int k = 0; k < 2; k++) {
+        /* The run paths of the image that links the library, then of each
+         * image that caused that one to load, out to the program, as dyld
+         * searches them. Flameshot's libbrotlidec names its run path
+         * @loader_path/../lib, which isn't there; QtGui, which loaded the
+         * FreeType that loaded it, names the app's Frameworks folder
+         * (freemac 1.351). */
+        struct image *search[2 + MAX_CHAIN];
+        int nsearch = 0;
+        search[nsearch++] = loader;
+        for (int i = nchain - 1; i >= 0; i--)
+            search[nsearch++] = chain[i];
+        search[nsearch++] = main_image;
+        for (int k = 0; k < nsearch; k++) {
             if (!search[k])
+                continue;
+            int seen = 0;
+            for (int j = 0; j < k && !seen; j++)
+                seen = search[j] == search[k];
+            if (seen)
                 continue;
             for (int i = 0; i < search[k]->nrpaths; i++) {
                 char base[4096];
@@ -1543,8 +1566,13 @@ static struct image *map_image(const char *path)
     parse_commands(im);
     map_segments(im);
     add_swift_companions(im);
+    int pushed = nchain < MAX_CHAIN;
+    if (pushed)
+        chain[nchain++] = im;
     for (int i = 0; i < im->ndylibs; i++)
         im->deps[i] = load_library(im, im->dylibs[i], im->dep_weak[i]);
+    if (pushed)
+        nchain--;
     add_display_companion(im);
     return im;
 }
@@ -1785,11 +1813,13 @@ int ferry_find_system_framework(const char *install_name, char *out, size_t size
 struct image *ferry_image_load(const char *path, char *err, size_t errsize)
 {
     int before = nimages;
+    int chain_before = nchain;
     jmp_buf jb;
     jmp_buf *outer = load_failed;
     load_failed = &jb;
     if (setjmp(jb)) {
         load_failed = outer;
+        nchain = chain_before;
         snprintf(err, errsize, "%s", load_error);
         /* Forget the images that didn't finish loading (their memory stays
          * mapped); the ones that did are kept, set up when first used. */

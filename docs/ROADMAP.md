@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.351 "Flameshot" (done)
+
+Flameshot 15.0.0, the screenshot tool for capturing part of the screen and marking it up, written in C++ with Qt 6, from its official download (Dean: "improve compatibility"). Its update check is off in its settings file, and it was run here with no network, with screen recording allowed for it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Run paths up the chain. A library named through `@rpath` is now looked for in the run paths of the library that needs it, then of each library up the chain that caused it to load, then of the program, as dyld does. Flameshot's libbrotlidec needs libbrotlicommon and has no run path of its own; QtGui, which loaded it through libfreetype, names the folder both are in, and Flameshot stopped before its first window | Ferry (loader) | done |
+| 2 | A keyboard layout's own tables. The layout data that a keyboard input source gives is now real 'uchr' tables, laid out as UnicodeUtilities.h describes, which UCKeyTranslate still reads. QHotkey, which Flameshot uses for its shortcuts, reads the tables itself to find which key types a character, and found none, so every shortcut failed to set up | Ferry (Carbon) | done |
+| 3 | Freeing static storage. `free` given a block in a program's own static storage, not the heap, now leaves it alone, as a Mac's does when no malloc zone owns it. Qt deletes every clipboard converter it was given as it cleans up, and Flameshot gives it a static one, so Flameshot stopped the moment a capture was copied | Ferry (heap) | done |
+| 4 | A copied picture reaches other apps and stays after the app quits. A picture on the general pasteboard with no text goes on the system clipboard as an image, and whatever an app still owns on the clipboard as it exits, picture or text, is handed to wl-copy, which serves it on, as freemac's own screenshot tool does, or to the X clipboard manager if one runs. Flameshot's capture process copies and quits straight after, as on a Mac, where the pasteboard outlives the app. A copied picture had also put empty text on the clipboard in its place | Ferry (AppKit) | done |
+| 5 | Flameshot's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.350 "Rnote" (done)
 
 Rnote 0.14.2, the handwriting and sketching app written in Rust with GTK 4 on its own Mac backend, from its official download (Dean: "improve compatibility"). It has no update check, and it was run here with no network.

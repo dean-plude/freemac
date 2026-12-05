@@ -1,0 +1,6 @@
+a static buffer freed, still "in the program's data"
+inside a zeroed one, still 0
+a static object freed, kind still 7
+a constant freed, still "a constant string"
+malloc still works
+exit=0

@@ -1,0 +1,16 @@
+-- image
+a picture: made 1, put 1
+types public.png
+exit=0
+wl-copy --type image/png
+PNG
+-- text
+text: put 1
+types public.utf8-plain-text
+exit=0
+wl-copy --type text/plain;charset=utf-8
+ept
+-- none
+types 
+exit=0
+wl-copy not run
