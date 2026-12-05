@@ -194,6 +194,7 @@ extern const struct ferry_symbol ferry_libc_blender_symbols[];
 extern const struct ferry_symbol ferry_libc_firefox_symbols[];
 /* src/heap.c: the process's one heap, served from the program's zone while it is first */
 void ferry_heap_set_program_zone(void *zone);
+void ferry_heap_note_image(const void *base, size_t size);
 void ferry_heap_bind_cxx(void);
 /* src/mach.c: the process whose task port a name is, or 0 */
 int ferry_mach_task_pid(uint32_t name);

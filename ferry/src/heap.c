@@ -116,6 +116,51 @@ void *malloc(size_t n)
     return z ? z->malloc(z, n) : __libc_malloc(n);
 }
 
+/* Where a Mac program's images are loaded: its static storage. A block
+ * there is no zone's, and a Mac's free(3) reports such a block only to a
+ * debugger and leaves it alone. Flameshot registers a static converter
+ * with Qt, which deletes every converter it holds as the application
+ * object goes; this system's free would stop the program on it (freemac
+ * 1.351). Ranges are only added, each one before the count that shows it. */
+#define MAX_IMAGE_RANGES 1024
+static struct {
+    uintptr_t lo, hi;
+} image_ranges[MAX_IMAGE_RANGES];
+static _Atomic int nimage_ranges;
+static _Atomic uintptr_t images_lo = UINTPTR_MAX, images_hi;
+
+void ferry_heap_note_image(const void *base, size_t size)
+{
+    static atomic_flag lock = ATOMIC_FLAG_INIT;
+    while (atomic_flag_test_and_set_explicit(&lock, memory_order_acquire))
+        ;
+    int n = atomic_load_explicit(&nimage_ranges, memory_order_relaxed);
+    if (n < MAX_IMAGE_RANGES && size) {
+        uintptr_t lo = (uintptr_t)base, hi = lo + size;
+        image_ranges[n].lo = lo;
+        image_ranges[n].hi = hi;
+        if (lo < atomic_load_explicit(&images_lo, memory_order_relaxed))
+            atomic_store_explicit(&images_lo, lo, memory_order_relaxed);
+        if (hi > atomic_load_explicit(&images_hi, memory_order_relaxed))
+            atomic_store_explicit(&images_hi, hi, memory_order_relaxed);
+        atomic_store_explicit(&nimage_ranges, n + 1, memory_order_release);
+    }
+    atomic_flag_clear_explicit(&lock, memory_order_release);
+}
+
+static int in_image(const void *p)
+{
+    uintptr_t a = (uintptr_t)p;
+    int n = atomic_load_explicit(&nimage_ranges, memory_order_acquire);
+    if (!n || a < atomic_load_explicit(&images_lo, memory_order_relaxed) ||
+        a >= atomic_load_explicit(&images_hi, memory_order_relaxed))
+        return 0;
+    for (int i = 0; i < n; i++)
+        if (a >= image_ranges[i].lo && a < image_ranges[i].hi)
+            return 1;
+    return 0;
+}
+
 void free(void *p)
 {
     if (!p)
@@ -123,6 +168,11 @@ void free(void *p)
     struct heap_zone *z = owner(p);
     if (z)
         z->free(z, p);
+    else if (in_image(p)) {
+        if (ferry_verbose)
+            fprintf(stderr, "ferry: free(%p): a block in the program's static storage, not the heap; "
+                            "left alone, as on a Mac\n", p);
+    }
     else
         __libc_free(p);
 }

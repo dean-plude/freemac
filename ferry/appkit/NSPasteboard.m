@@ -70,6 +70,13 @@ static BOOL is_text_type(NSString *type)
            [type isEqualToString:NSPasteboardTypeHTML];
 }
 
+/* the picture forms that go on the system clipboard as an image */
+static BOOL is_image_type(NSString *type)
+{
+    return [type isEqualToString:NSPasteboardTypePNG] || [type isEqualToString:NSPasteboardTypeTIFF] ||
+           [type isEqualToString:@"public.jpeg"];
+}
+
 /* ---- NSPasteboardItem ---------------------------------------------------------------- */
 
 @interface NSPasteboardItem ()
@@ -264,6 +271,93 @@ static GtkClipboard *system_clipboard(void)
     return gtk_clipboard_get(gdk_atom_intern("CLIPBOARD", 0));
 }
 
+/* What this app last put on the system clipboard. On a Mac the pasteboard
+ * outlives the app that copied, so a picture copied in Flameshot, whose
+ * capture process quits straight after, can still be pasted. A Linux app
+ * serves its clipboard itself, so as the app exits, whatever it still owns
+ * there is handed on: to wl-copy, which serves it on in the background (as
+ * freemac's own screenshot tool does), or else to the X clipboard manager,
+ * if one runs (freemac 1.351). */
+static char *kept_type; /* "image/png" or "text/plain;charset=utf-8" */
+static char *kept_data;
+static size_t kept_size;
+
+static gboolean still_ours(GtkClipboard *cb)
+{
+    char *text = gtk_clipboard_wait_for_text(cb);
+    gboolean ours;
+    if (!strcmp(kept_type, "image/png"))
+        ours = !text && gtk_clipboard_wait_is_image_available(cb);
+    else
+        ours = text && strlen(text) == kept_size && !memcmp(text, kept_data, kept_size);
+    g_free(text);
+    return ours;
+}
+
+static gboolean hand_to_wl_copy(void)
+{
+    const char *wayland = getenv("WAYLAND_DISPLAY");
+    char *program = g_find_program_in_path("wl-copy");
+    if (!wayland || !*wayland || !program) {
+        g_free(program);
+        return FALSE;
+    }
+    char *argv[] = {program, "--type", kept_type, NULL};
+    int pid = 0, in = -1;
+    gboolean ok = g_spawn_async_with_pipes(NULL, argv, NULL,
+                                           G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_STDOUT_TO_DEV_NULL, NULL, NULL,
+                                           &pid, &in, NULL, NULL, NULL);
+    g_free(program);
+    if (!ok)
+        return FALSE;
+    for (size_t done = 0; done < kept_size;) {
+        ssize_t n = write(in, kept_data + done, kept_size - done);
+        if (n <= 0)
+            break;
+        done += (size_t)n;
+    }
+    close(in);
+    /* wl-copy reads everything, leaves a copy of itself serving it, and
+     * returns */
+    int status;
+    waitpid(pid, &status, 0);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static void hand_on_clipboard(void)
+{
+    if (!kept_type || !ADisplayAvailable())
+        return;
+    GdkDisplay *d = gdk_display_get_default();
+    if (!d || !gdk_display_get_default_seat(d))
+        return;
+    GtkClipboard *cb = gtk_clipboard_get(gdk_atom_intern("CLIPBOARD", 0));
+    if (!still_ours(cb))
+        return;
+    if (hand_to_wl_copy())
+        return;
+    gtk_clipboard_set_can_store(cb, NULL, 0);
+    gtk_clipboard_store(cb);
+}
+
+static void keep_for_exit(const char *type, const void *data, size_t size)
+{
+    static BOOL registered;
+    if (!registered) {
+        atexit(hand_on_clipboard);
+        registered = YES;
+    }
+    free(kept_data);
+    kept_data = malloc(size ? size : 1);
+    if (!kept_data) {
+        kept_type = NULL;
+        return;
+    }
+    memcpy(kept_data, data, size);
+    kept_size = size;
+    kept_type = (char *)type;
+}
+
 /* ---- NSPasteboard ---------------------------------------------------------------------- */
 
 @implementation NSPasteboard {
@@ -380,6 +474,44 @@ static NSMutableDictionary *pasteboards;
         [_items addObject:item];
 }
 
+/* An image with no text (Flameshot's capture, a picture copied in a
+ * drawing app) goes on the system clipboard as an image, so that other
+ * apps can paste it (freemac 1.351). GTK offers it in every image form it
+ * can write. The system clipboard then holds no text, and none is
+ * remembered, so the image isn't taken back as something new. */
+- (BOOL)_putImageOnSystem:(GtkClipboard *)cb
+{
+    NSPasteboardItem *first = [_items firstObject];
+    NSArray *types = [first types];
+    NSData *data = nil;
+    for (NSString *t in @[ NSPasteboardTypePNG, NSPasteboardTypeTIFF, @"public.jpeg" ])
+        if ([types containsObject:t] && (data = [first dataForType:t]) && [data length])
+            break;
+    if (![data length])
+        return NO;
+    GdkPixbufLoader *loader = gdk_pixbuf_loader_new();
+    GdkPixbuf *image = NULL;
+    if (gdk_pixbuf_loader_write(loader, [data bytes], [data length], NULL) && gdk_pixbuf_loader_close(loader, NULL))
+        image = gdk_pixbuf_loader_get_pixbuf(loader);
+    else
+        gdk_pixbuf_loader_close(loader, NULL);
+    if (image) {
+        gtk_clipboard_set_image(cb, image);
+        char *png = NULL;
+        unsigned long size = 0;
+        if (gdk_pixbuf_save_to_bufferv(image, &png, &size, "png", NULL, NULL, NULL)) {
+            keep_for_exit("image/png", png, size);
+            g_free(png);
+        }
+    }
+    g_object_unref(loader);
+    if (!image)
+        return NO;
+    [_lastSystemText release];
+    _lastSystemText = nil;
+    return YES;
+}
+
 /* Writes the text of the first item to the system clipboard. */
 - (void)_syncToSystem
 {
@@ -388,9 +520,14 @@ static NSMutableDictionary *pasteboards;
         return;
     NSString *s = [[_items firstObject] stringForType:NSPasteboardTypeString];
     if (!s) {
-        NSURL *u = [NSURL URLWithString:[[_items firstObject] stringForType:NSPasteboardTypeFileURL] ?: @""];
-        s = [u isFileURL] ? [u path] : nil;
+        /* (an empty address is no file: it once put empty text on the
+         * clipboard in place of a copied picture) */
+        NSString *f = [[_items firstObject] stringForType:NSPasteboardTypeFileURL];
+        NSURL *u = [f length] ? [NSURL URLWithString:f] : nil;
+        s = [u isFileURL] && [[u path] length] ? [u path] : nil;
     }
+    if (!s && [self _putImageOnSystem:cb])
+        return;
     if (!s) {
         /* nothing for the system clipboard: remember what is there, so
          * that it isn't taken for something new */
@@ -401,7 +538,9 @@ static NSMutableDictionary *pasteboards;
             g_free(text);
         return;
     }
-    gtk_clipboard_set_text(cb, [s UTF8String], -1);
+    const char *utf8 = [s UTF8String];
+    gtk_clipboard_set_text(cb, utf8, -1);
+    keep_for_exit("text/plain;charset=utf-8", utf8, strlen(utf8));
     id wasLastSystemText = _lastSystemText;
     _lastSystemText = [s copy];
     [wasLastSystemText release];
@@ -531,7 +670,7 @@ static NSMutableDictionary *pasteboards;
         return YES;
     }
     BOOL ok = [[self _firstItem] _setValue:value forType:type];
-    if (ok && is_text_type(type))
+    if (ok && (is_text_type(type) || is_image_type(type)))
         [self _syncToSystem];
     return ok;
 }
