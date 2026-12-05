@@ -1,12 +1,13 @@
+made by the program: names its area 1, another number names none 1
 shown
-into the rectangle: entered, user data kept; ahead of the move: yes
-  sent on, the owner got: entered, its tag; 
-out of it, still in the window: exited, user data kept; ahead of the move: yes
-  sent on, the owner got: exited, its tag; 
-back in: entered, user data kept; ahead of the move: yes
-  sent on, the owner got: entered, its tag; 
-out of the window from inside it: exited, user data kept; 
-  sent on, the owner got: exited, its tag; 
+into the rectangle: entered, user data kept; area entered, user info kept; ahead of the move: yes
+  sent on, the owner got: entered, its tag; area entered, its area; 
+out of it, still in the window: area exited, user info kept; exited, user data kept; ahead of the move: yes
+  sent on, the owner got: area exited, its area; exited, its tag; 
+back in: entered, user data kept; area entered, user info kept; ahead of the move: yes
+  sent on, the owner got: entered, its tag; area entered, its area; 
+out of the window from inside it: area exited, user info kept; exited, user data kept; 
+  sent on, the owner got: area exited, its area; exited, its tag; 
 in again, the rectangle removed: nothing; 
   sent on, the owner got: nothing
 exit=0

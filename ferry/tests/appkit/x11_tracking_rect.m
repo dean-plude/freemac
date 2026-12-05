@@ -8,14 +8,34 @@
  * sendEvent:, so they never reached GTK, and a click on a drop-down list
  * over a dialog went to the dialog. Now they are queued ahead of the move
  * that crossed the rectangle, with its tag and user data, and sent on
- * they still reach the rectangle's owner. run.sh moves the pointer and
- * tells the program by files. */
+ * they still reach the rectangle's owner. A tracking area that asks for
+ * entered and exited events gets them queued the same way, carrying the
+ * area and its user info (freemac 1.350, Ferry 0.168.0): GTK 4, in
+ * Rnote, takes a click in one of its pop-up menus for a click outside it
+ * unless it heard the pointer come in. An entered event the program makes
+ * itself, naming the area by its tracking number, is that area's event too,
+ * as GTK 4 makes one for a window it shows under the pointer. run.sh moves
+ * the pointer and tells the program by files. */
 #import <Cocoa/Cocoa.h>
 #include <unistd.h>
 
 static NSMutableString *owner_trail;
 static NSTrackingRectTag tag;
 static int datum = 7;
+static NSTrackingArea *area;
+
+@interface AreaOwner : NSObject
+@end
+@implementation AreaOwner
+- (void)mouseEntered:(NSEvent *)e
+{
+    [owner_trail appendFormat:@"area entered, %@; ", [e trackingArea] == area ? @"its area" : @"another area"];
+}
+- (void)mouseExited:(NSEvent *)e
+{
+    [owner_trail appendFormat:@"area exited, %@; ", [e trackingArea] == area ? @"its area" : @"another area"];
+}
+@end
 
 @interface Watched : NSView
 @end
@@ -69,12 +89,17 @@ static void drain(const char *what)
             moved = YES;
         if (t != NSEventTypeMouseEntered && t != NSEventTypeMouseExited)
             continue;
-        if ([e trackingNumber] != tag)
+        BOOL mine = area && [e trackingArea] == area;
+        if ([e trackingNumber] != tag && !mine)
             continue;   /* the window's own exit */
         if (moved)
             before_move = NO;
-        [seen appendFormat:@"%s, user data %s; ", t == NSEventTypeMouseEntered ? "entered" : "exited",
-                           [e userData] == &datum ? "kept" : "lost"];
+        if (mine)
+            [seen appendFormat:@"area %s, user info %s; ", t == NSEventTypeMouseEntered ? "entered" : "exited",
+                               [[[e trackingArea] userInfo][@"name"] isEqual:@"watched"] ? "kept" : "lost"];
+        else
+            [seen appendFormat:@"%s, user data %s; ", t == NSEventTypeMouseEntered ? "entered" : "exited",
+                               [e userData] == &datum ? "kept" : "lost"];
         [crossings addObject:e];
     }
     printf("%s: %s", what, [seen length] ? [seen UTF8String] : "nothing; ");
@@ -107,6 +132,20 @@ int main(void)
         [[w contentView] addSubview:v];
         [w makeKeyAndOrderFront:nil];
         tag = [v addTrackingRect:[v bounds] owner:v userData:&datum assumeInside:NO];
+        AreaOwner *owner = [[AreaOwner alloc] init];
+        area = [[NSTrackingArea alloc] initWithRect:[v bounds]
+                                            options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways
+                                              owner:owner
+                                           userInfo:@{ @"name" : @"watched" }];
+        [v addTrackingArea:area];
+        NSEvent *made = [NSEvent enterExitEventWithType:NSEventTypeMouseEntered location:NSMakePoint(60, 60)
+                                          modifierFlags:0 timestamp:0 windowNumber:[w windowNumber] context:nil
+                                            eventNumber:0 trackingNumber:(NSInteger)(intptr_t)area userData:NULL];
+        NSEvent *other = [NSEvent enterExitEventWithType:NSEventTypeMouseEntered location:NSMakePoint(60, 60)
+                                           modifierFlags:0 timestamp:0 windowNumber:[w windowNumber] context:nil
+                                             eventNumber:0 trackingNumber:12345 userData:NULL];
+        printf("made by the program: names its area %d, another number names none %d\n", [made trackingArea] == area,
+               [other trackingArea] == nil);
         spin(1);
         printf("shown\n");
         fflush(stdout);
@@ -125,6 +164,7 @@ int main(void)
         if (!wait_for(@"in_again"))
             printf("the pointer never came back\n");
         [v removeTrackingRect:tag];
+        [v removeTrackingArea:area];
         drain("in again, the rectangle removed");
     }
     return 0;

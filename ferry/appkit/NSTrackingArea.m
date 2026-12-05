@@ -566,6 +566,14 @@ static void track(NSWindow *w, NSEvent *e, BOOL leaving)
  * kept sending clicks to the window the pointer had been over before: a
  * click on FontForge's drop-down lists over its dialogs went to the dialog
  * (freemac 1.342). */
+/* Tracking areas that ask for entered and exited events are tracked the
+ * same way, and their events, with their areas, are queued too, as GTK 4
+ * reads them from the queue to know which of its windows has the pointer:
+ * with none, a click on an item of Rnote's main menu, a pop-up of its own,
+ * counted as a click outside it, and the menu closed doing nothing (freemac
+ * 1.350). Such an event comes back through sendEvent: to its area's owner,
+ * as before; an area that asks for cursor updates as well gets its
+ * cursor-update event queued after its entered one. */
 NSArray *ATrackQueuedEvent(NSEvent *e)
 {
     NSWindow *w = [e window];
@@ -583,24 +591,40 @@ NSArray *ATrackQueuedEvent(NSEvent *e)
     NSMutableArray *exits = nil, *entries = nil;
     for (NSView *v in views_of(w, NO))
         for (NSTrackingArea *a in areas_of(v, NO)) {
-            if (!a->_legacy)
+            if (!a->_legacy && !(a->_options & NSTrackingMouseEnteredAndExited))
                 continue;
             BOOL now = !leaving && is_live(a, w) && is_in(a, p);
             if (now == a->_inside)
                 continue;
             a->_inside = now;
-            NSEvent *te = ATrackingEvent(now ? NSEventTypeMouseEntered : NSEventTypeMouseExited, p, e, w, a->_tag,
-                                         a->_userData, nil);
-            if (now)
+            NSEventType type = now ? NSEventTypeMouseEntered : NSEventTypeMouseExited;
+            NSEvent *te = a->_legacy ? ATrackingEvent(type, p, e, w, a->_tag, a->_userData, nil)
+                                     : ATrackingEvent(type, p, e, w, (NSInteger)(intptr_t)a, (void *)a->_userInfo, a);
+            if (now) {
                 [entries ?: (entries = [NSMutableArray array]) addObject:te];
-            else
+                if (!a->_legacy && (a->_options & NSTrackingCursorUpdate))
+                    [entries addObject:ATrackingEvent(NSEventTypeCursorUpdate, p, e, w, (NSInteger)(intptr_t)a,
+                                                      (void *)a->_userInfo, a)];
+            } else {
                 [exits ?: (exits = [NSMutableArray array]) insertObject:te atIndex:0];   /* innermost first */
+            }
         }
     if (!exits)
         return entries;
     if (entries)
         [exits addObjectsFromArray:entries];
     return exits;
+}
+
+NSTrackingArea *ATrackingAreaNumbered(NSWindow *w, NSInteger number)
+{
+    if (!w || !number || number == WINDOW_EXIT || !state_of(w, NO))
+        return nil;
+    for (NSView *v in views_of(w, YES))
+        for (NSTrackingArea *a in areas_of(v, NO))
+            if (!a->_legacy && (NSInteger)(intptr_t)a == number)
+                return a;
+    return nil;
 }
 
 NSEvent *ATrackingWindowExitEvent(NSWindow *window, NSPoint location)

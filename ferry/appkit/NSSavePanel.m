@@ -405,6 +405,34 @@ static const char **cstrings(NSArray *strings)
     }
 }
 
+/* A panel the program gives no folder opens where the user last chose a
+ * file in this app, or else in Documents, as on a Mac: not in the folder
+ * the program was started from, which for an app opened from the desktop
+ * is no folder of the user's (Rnote's Export, freemac 1.350). The folder
+ * is kept in the app's own preferences. */
+static NSString *const LastFolderKey = @"NSNavLastRootDirectory";
+static void remember_folder(NSURL *folder)
+{
+    if ([folder isFileURL] && [[folder path] length])
+        [[NSUserDefaults standardUserDefaults] setObject:[[folder path] stringByAbbreviatingWithTildeInPath]
+                                                  forKey:LastFolderKey];
+}
+static NSString *default_folder(void)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    BOOL dir = NO;
+    id last = [[NSUserDefaults standardUserDefaults] objectForKey:LastFolderKey];
+    if ([last isKindOfClass:[NSString class]]) {
+        NSString *p = [last stringByExpandingTildeInPath];
+        if ([fm fileExistsAtPath:p isDirectory:&dir] && dir)
+            return p;
+    }
+    NSString *docs = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+    if ([fm fileExistsAtPath:docs isDirectory:&dir] && dir)
+        return docs;
+    return NSHomeDirectory();
+}
+
 - (BOOL)_accept:(NSArray *)paths
 {
     [_chosen removeAllObjects];
@@ -424,6 +452,7 @@ static const char **cstrings(NSArray *strings)
                 return NO;
             }
     [self setDirectoryURL:[[_chosen firstObject] URLByDeletingLastPathComponent]];
+    remember_folder([self directoryURL]);
     if ([self _action] == GTK_FILE_CHOOSER_ACTION_SAVE)
         [self setNameFieldStringValue:[[_chosen firstObject] lastPathComponent]];
     return YES;
@@ -644,6 +673,8 @@ static gboolean delegate_filter(const GtkFileFilterInfo *info, void *data)
     }
     if ([_directory isFileURL])
         gtk_file_chooser_set_current_folder(chooser, [[_directory path] fileSystemRepresentation]);
+    else
+        gtk_file_chooser_set_current_folder(chooser, [default_folder() fileSystemRepresentation]);
     NSMutableArray *patterns = [NSMutableArray array];
     for (NSString *t in _types)
         for (NSString *e in AExtensionsForType(t) ?: @[])

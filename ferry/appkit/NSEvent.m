@@ -119,7 +119,16 @@ static NSEvent *new_event(NSEventType type, NSPoint location, NSEventModifierFla
 }
 - (NSInteger)trackingNumber { return _trackingNumber; }
 - (void *)userData { return _userData; }
-- (NSTrackingArea *)trackingArea { return _trackingArea; }
+/* An entered or exited event the program made itself names its area by
+ * the area's tracking number, as GTK 4 does for the pointer already inside
+ * a window it shows: it is that area's event (Rnote, freemac 1.350). */
+- (NSTrackingArea *)trackingArea
+{
+    if (!_trackingArea && _trackingNumber &&
+        (_type == NSEventTypeMouseEntered || _type == NSEventTypeMouseExited || _type == NSEventTypeCursorUpdate))
+        return ATrackingAreaNumbered([self window], _trackingNumber);
+    return _trackingArea;
+}
 - (id)copyWithZone:(NSZone *)zone { return [self retain]; }
 
 - (NSEventType)type { return _type; }
