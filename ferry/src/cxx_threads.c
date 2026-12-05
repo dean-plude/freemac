@@ -20,6 +20,8 @@
  *   - std::ctype<char> answers is() from a table of class bits the program
  *     reads directly; a Mac's bits are not this system's, so the facets a
  *     program gets carry a table in the Mac's form.
+ *   - std::ctype<wchar_t> takes and gives class masks through its virtual
+ *     functions; the facets a program gets convert the Mac's masks.
  *   - std::fpos (streampos) holds a Mac mbstate_t, 128 bytes, so the stream
  *     calls that take or return a position convert it. A Mac program gets a
  *     position back in memory where this system's library returns it in
@@ -704,9 +706,147 @@ static uint32_t *mac_table(const unsigned short *t)
 
 static const uint32_t *ctype_classic_table(void) { return mac_table(host_classic_table()); }
 
+/* ---- ctype<wchar_t>: no table, but its virtual functions take and give class
+ * masks, and a Mac program passes the Mac's (<ctype.h>'s _CTYPE_* bits, 32 bits
+ * wide) where this system's library expects its own 16-bit ones. The Mac's
+ * "space" is this system's "printable", so a program reading a word from a wide
+ * stream got nothing. The facets a program gets are copies whose is(), scan_is()
+ * and scan_not() convert. ------------------------------------------------------------ */
+
+static void *wctype_id, *wctype_vtable, *wctype_byname_vtable;
+enum { WCT_SLOTS = 15 };
+/* this system's virtual tables in a Mac program's copies: plain, then byname */
+static void *wct_shadow_vt[2][2 + WCT_SLOTS];
+typedef int (*wct_is_fn)(const void *, unsigned short, wchar_t);
+typedef const wchar_t *(*wct_is_range_fn)(const void *, const wchar_t *, const wchar_t *, unsigned short *);
+typedef const wchar_t *(*wct_scan_fn)(const void *, unsigned short, const wchar_t *, const wchar_t *);
+
+static unsigned short host_mask(uint32_t m)
+{
+    unsigned short h = 0;
+    if (m & 0x100) h |= _ISalpha;
+    if (m & 0x200) h |= _IScntrl;
+    if (m & 0x400) h |= _ISdigit;
+    if (m & 0x800) h |= _ISgraph;
+    if (m & 0x1000) h |= _ISlower;
+    if (m & 0x2000) h |= _ISpunct;
+    if (m & 0x4000) h |= _ISspace;
+    if (m & 0x8000) h |= _ISupper;
+    if (m & 0x10000) h |= _ISxdigit;
+    if (m & 0x20000) h |= _ISblank;
+    if (m & 0x40000) h |= _ISprint;
+    return h;
+}
+
+static uint32_t mac_mask(unsigned short b)
+{
+    uint32_t m = 0;
+    if (b & _ISalpha) m |= 0x100;
+    if (b & _IScntrl) m |= 0x200;
+    if (b & _ISdigit) m |= 0x400;
+    if (b & _ISgraph) m |= 0x800;
+    if (b & _ISlower) m |= 0x1000;
+    if (b & _ISpunct) m |= 0x2000;
+    if (b & _ISspace) m |= 0x4000;
+    if (b & _ISupper) m |= 0x8000;
+    if (b & _ISxdigit) m |= 0x10000;
+    if (b & _ISblank) m |= 0x20000;
+    if (b & _ISprint) m |= 0x40000;
+    return m;
+}
+
+/* this system's own function for slot i of the facet's kind */
+static void *wct_host(const void *self, int i)
+{
+    void **vp = *(void ***)self;
+    void **host = vp == &wct_shadow_vt[1][2] ? (void **)((char *)wctype_byname_vtable + 16)
+                                              : (void **)((char *)wctype_vtable + 16);
+    return host[i];
+}
+
+static int wct_is(const void *self, uint32_t m, wchar_t c)
+{
+    return ((wct_is_fn)wct_host(self, 3))(self, host_mask(m), c);
+}
+
+static const wchar_t *wct_is_range(const void *self, const wchar_t *lo, const wchar_t *hi, uint32_t *v)
+{
+    unsigned short buf[256];
+    const wchar_t *p = lo;
+    while (p < hi) {
+        const wchar_t *e = hi - p > 256 ? p + 256 : hi;
+        ((wct_is_range_fn)wct_host(self, 4))(self, p, e, buf);
+        for (const wchar_t *q = p; q < e; q++)
+            *v++ = mac_mask(buf[q - p]);
+        p = e;
+    }
+    return hi;
+}
+
+static const wchar_t *wct_scan_is(const void *self, uint32_t m, const wchar_t *lo, const wchar_t *hi)
+{
+    return ((wct_scan_fn)wct_host(self, 5))(self, host_mask(m), lo, hi);
+}
+
+static const wchar_t *wct_scan_not(const void *self, uint32_t m, const wchar_t *lo, const wchar_t *hi)
+{
+    return ((wct_scan_fn)wct_host(self, 6))(self, host_mask(m), lo, hi);
+}
+
+static void wct_make_shadow_vtables(void)
+{
+    void *src[2] = {wctype_vtable, wctype_byname_vtable};
+    for (int k = 0; k < 2; k++) {
+        memcpy(wct_shadow_vt[k], src[k], sizeof wct_shadow_vt[k]);
+        wct_shadow_vt[k][2 + 3] = (void *)wct_is;
+        wct_shadow_vt[k][2 + 4] = (void *)wct_is_range;
+        wct_shadow_vt[k][2 + 5] = (void *)wct_scan_is;
+        wct_shadow_vt[k][2 + 6] = (void *)wct_scan_not;
+    }
+}
+
+static void *wide_facet(void *f)
+{
+    void *vptr = *(void **)f;
+    int k;
+    if (vptr == (char *)wctype_vtable + 16)
+        k = 0;
+    else if (vptr == (char *)wctype_byname_vtable + 16)
+        k = 1;
+    else
+        return f;   /* the program's own ctype<wchar_t>, or already a copy */
+    static struct { void *from, *to; } shadows[64];
+    void *to = NULL;
+    pthread_mutex_lock(&facet_lock);
+    for (int i = 0; i < 64 && !to; i++)
+        if (shadows[i].from == f)
+            to = shadows[i].to;
+    if (!to) {
+        /* {vptr; shared count} and, by name, the locale at 16 */
+        size_t size = k ? 24 : 16;
+        to = malloc(size);
+        if (to) {
+            memcpy(to, f, size);
+            *(void **)to = &wct_shadow_vt[k][2];
+            for (int i = 0; i < 64; i++)
+                if (!shadows[i].from) {
+                    shadows[i].from = f;
+                    shadows[i].to = to;
+                    break;
+                }
+        } else {
+            to = f;
+        }
+    }
+    pthread_mutex_unlock(&facet_lock);
+    return to;
+}
+
 static const void *use_facet(const void *loc, void *id)
 {
     void *f = host_use_facet(loc, id);
+    if (f && id == wctype_id)
+        return wide_facet(f);
     if (id != ctype_id || !f)
         return f;
     void *vptr = *(void **)f;
@@ -1275,6 +1415,9 @@ void ferry_cxx_threads_init(void)
     GET(ctype_byname_vtable, "_ZTVNSt3__112ctype_bynameIcEE");
     GET(host_use_facet, "_ZNKSt3__16locale9use_facetERNS0_2idE");
     GET(host_classic_table, "_ZNSt3__15ctypeIcE13classic_tableEv");
+    GET(wctype_id, "_ZNSt3__15ctypeIwE2idE");
+    GET(wctype_vtable, "_ZTVNSt3__15ctypeIwEE");
+    GET(wctype_byname_vtable, "_ZTVNSt3__112ctype_bynameIwEE");
     GET(host_tellg_c, "_ZNSt3__113basic_istreamIcNS_11char_traitsIcEEE5tellgEv");
     GET(host_tellg_w, "_ZNSt3__113basic_istreamIwNS_11char_traitsIwEEE5tellgEv");
     GET(host_tellp_c, "_ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE5tellpEv");
@@ -1290,6 +1433,7 @@ void ferry_cxx_threads_init(void)
         fprintf(stderr, "ferry: this system's libc++ lacks %s, which Ferry needs to run C++ programs\n", missing);
         exit(127);
     }
+    wct_make_shadow_vtables();
     state_vtable[0] = NULL;
     state_vtable[1] = assoc_typeinfo;
     state_vtable[2] = (void *)state_dtor;

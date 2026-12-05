@@ -793,6 +793,8 @@ if [ -s "$top/sdk/lib/libc++.tbd" ] &&
     run_one cxx_threads "$here/cxx/threads.cpp" "$here/cxx/threads.out" -std=c++17 -lc++
     run_one cxx_libstdcxx_loaded "$here/cxx/libstdcxx_loaded.cpp" "$here/cxx/libstdcxx_loaded.out" -std=c++17 -lc++
     run_one cxx_thread_local "$here/cxx/thread_local.cpp" "$here/cxx/thread_local.out" -std=c++17 -lc++
+    # (1.349) wide streams and character classes with the Mac's masks (Sioyek)
+    run_one cxx_wide_locale "$here/cxx/wide_locale.cpp" "$here/cxx/wide_locale.out" -std=c++17 -lc++
     run_one objcxx_mixed "$here/cxx/objcxx_mixed.mm" "$here/cxx/objcxx_mixed.out" -std=c++17 -fobjc-arc \
         -framework Foundation -lc++
     run_one objcxx_cocoa "$here/cxx/objcxx_cocoa.mm" "$here/cxx/objcxx_cocoa.out" -std=c++17 \
@@ -2404,6 +2406,10 @@ run_one appkit_vlc "$here/appkit/vlc.m" "$here/appkit/vlc.out" -framework Cocoa 
 # pasteboard with promises, Icon Services drawing, text input contexts,
 # screen depths and ICC profiles, key repeat, the window list, Handoff.
 run_one appkit_qt_calls "$here/appkit/qt_calls.m" "$here/appkit/qt_calls.out" -fblocks -framework Cocoa \
+    -framework ApplicationServices
+# (1.349) Qt 5's application menu, and its UTF-16 and Mac Roman text on
+# the clipboard (Sioyek)
+run_one appkit_qt_text "$here/appkit/qt_text.m" "$here/appkit/qt_text.out" -fblocks -framework Cocoa \
     -framework ApplicationServices
 # what VLC's core needs (freemac 1.235): condition waits as cancellation
 # points, and CFRunLoopRun on the main thread waiting until it is stopped

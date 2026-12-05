@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.349 "Sioyek" (done)
+
+Sioyek 2.0, the PDF reader for papers and books, written in C++ with Qt 5 and MuPDF, from its official download (Dean: "improve compatibility"). Its update check is off in its settings file, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `std::ctype<wchar_t>` with the Mac's class masks. A Mac program asks this system's libc++ about wide characters with the Mac's masks, which are numbered differently, so a wide stream found no spaces and read a whole line as one word. Ferry now gives programs facets that turn the masks both ways, in the "C" locale and named ones. Sioyek read every line of its settings file as a bad one | Ferry (C++) | done |
+| 2 | A wide stream's `ignore`, `overflow` and `pbackfail` take `wint_t`, an `int` on a Mac and unsigned here, so their names differ by one letter. Ferry finds them under the Mac's names, and the SDK lists them so a program builds against them. Sioyek stopped at start-up on `ignore` | Ferry (C++, SDK) | done |
+| 3 | The application's own menu is its main menu. Qt sets its application menu (About, Hide and Quit with Cmd-Q) with `setMenu:`, so a Qt app with no menu bar of its own had none, and Cmd-Q reached Sioyek as the letter q | Ferry (AppKit) | done |
+| 4 | Text on the clipboard from Qt 5. Qt writes copied text as UTF-16 and Mac Roman, often as promises kept when asked, and never as UTF-8. AppKit's plain string type now reads any of those forms, and a promise that gives nothing still stands. Text copied in Sioyek had reached the clipboard empty | Ferry (AppKit) | done |
+| 5 | Sioyek's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.348 "MacDown" (done)
 
 MacDown 0.7.2, the Markdown editor written in Objective-C with Cocoa and the older WebKit `WebView` for its live preview, from its official download (Dean: "improve compatibility"). Its update checks stay off, and it was run here with no network.
