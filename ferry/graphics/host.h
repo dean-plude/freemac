@@ -452,5 +452,6 @@ PangoAttrList *pango_layout_get_attributes(PangoLayout *layout);
 PangoAttrList *pango_attr_list_copy(PangoAttrList *list);
 PangoAttribute *pango_attr_shape_new(const PangoRectangle *ink, const PangoRectangle *logical);
 PangoAttribute *pango_attr_insert_hyphens_new(int insert_hyphens);
+PangoAttribute *pango_attr_font_features_new(const char *features);
 
 #endif

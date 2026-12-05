@@ -840,6 +840,15 @@ static GLayout *make_layout(NSAttributedString *as, NSRange range, BOOL one_para
                             if ([kern isKindOfClass:[NSNumber class]] && [kern doubleValue] != 0)
                                 add_attr(list, pango_attr_letter_spacing_new((int)lround([kern doubleValue] * PANGO_SCALE)),
                                          s, e);
+                            /* kCTLigatureAttributeName: 0 keeps only the ligatures the
+                               script needs, 1 (the default) the usual ones, 2 adds the
+                               rarer ones. JUCE asks for 0 and then counts on one glyph
+                               per character. */
+                            id lig = attrs[(id)kCTLigatureAttributeName];
+                            if ([lig isKindOfClass:[NSNumber class]] && [lig integerValue] != 1)
+                                add_attr(list, pango_attr_font_features_new([lig integerValue] == 0 ? "liga=0,clig=0,dlig=0"
+                                                                                                     : "dlig=1"),
+                                         s, e);
                             NSInteger underline = [attrs[(id)kCTUnderlineStyleAttributeName] integerValue];
                             if (underline & 0xff) {
                                 add_attr(list, pango_attr_underline_new((underline & 0xff) == kCTUnderlineStyleDouble

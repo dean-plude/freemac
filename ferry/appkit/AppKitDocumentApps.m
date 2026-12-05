@@ -252,16 +252,10 @@ static char sharing_key, restorable_key, restoration_class_key, resize_indicator
 @implementation NSWindow (FerryDocumentApps)
 + (NSArray<NSNumber *> *)windowNumbersWithOptions:(NSWindowNumberListOptions)options
 {
-    /* the key window first, then the main window, then the rest */
+    /* front to back, as the window server stacks them (freemac 1.333) */
     NSMutableArray *out = [NSMutableArray array];
-    NSWindow *key = [NSApp keyWindow], *main = [NSApp mainWindow];
-    if ([key isVisible])
-        [out addObject:@([key windowNumber])];
-    if (main != key && [main isVisible])
-        [out addObject:@([main windowNumber])];
-    for (NSWindow *w in AAllWindows())
-        if (w != key && w != main && [w isVisible])
-            [out addObject:@([w windowNumber])];
+    for (NSWindow *w in AWindowsFrontToBack())
+        [out addObject:@([w windowNumber])];
     return out;
 }
 + (NSInteger)windowNumberAtPoint:(NSPoint)point belowWindowWithWindowNumber:(NSInteger)windowNumber

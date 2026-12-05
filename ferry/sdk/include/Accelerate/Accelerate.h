@@ -126,5 +126,38 @@ void vDSP_zvmul(const DSPSplitComplex *A, vDSP_Stride IA, const DSPSplitComplex 
 FFTSetup vDSP_create_fftsetup(vDSP_Length Log2n, FFTRadix Radix);
 void vDSP_destroy_fftsetup(FFTSetup setup);
 void vDSP_fft_zrip(FFTSetup Setup, const DSPSplitComplex *C, vDSP_Stride IC, vDSP_Length Log2N, FFTDirection Direction);
+/* more of vDSP (freemac 1.333, Ferry 0.151.0; Surge XT's JUCE DSP code) */
+void vDSP_vabs(const float *A, vDSP_Stride IA, float *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vabsD(const double *A, vDSP_Stride IA, double *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vneg(const float *A, vDSP_Stride IA, float *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vnegD(const double *A, vDSP_Stride IA, double *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vclr(float *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vclrD(double *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vfill(const float *A, float *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vfillD(const double *A, double *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vma(const float *A, vDSP_Stride IA, const float *B, vDSP_Stride IB, const float *C, vDSP_Stride IC,
+              float *D, vDSP_Stride ID, vDSP_Length N);
+void vDSP_vmaD(const double *A, vDSP_Stride IA, const double *B, vDSP_Stride IB, const double *C, vDSP_Stride IC,
+               double *D, vDSP_Stride ID, vDSP_Length N);
+void vDSP_vmax(const float *A, vDSP_Stride IA, const float *B, vDSP_Stride IB, float *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vmaxD(const double *A, vDSP_Stride IA, const double *B, vDSP_Stride IB, double *C, vDSP_Stride IC,
+                vDSP_Length N);
+void vDSP_vmin(const float *A, vDSP_Stride IA, const float *B, vDSP_Stride IB, float *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vminD(const double *A, vDSP_Stride IA, const double *B, vDSP_Stride IB, double *C, vDSP_Stride IC,
+                vDSP_Length N);
+void vDSP_vaddD(const double *A, vDSP_Stride IA, const double *B, vDSP_Stride IB, double *C, vDSP_Stride IC,
+                vDSP_Length N);
+void vDSP_vsubD(const double *B, vDSP_Stride IB, const double *A, vDSP_Stride IA, double *C, vDSP_Stride IC,
+                vDSP_Length N);
+void vDSP_vmulD(const double *A, vDSP_Stride IA, const double *B, vDSP_Stride IB, double *C, vDSP_Stride IC,
+                vDSP_Length N);
+void vDSP_vsaddD(const double *A, vDSP_Stride IA, const double *B, double *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vsmulD(const double *A, vDSP_Stride IA, const double *B, double *C, vDSP_Stride IC, vDSP_Length N);
+void vDSP_vsmaD(const double *A, vDSP_Stride IA, const double *B, const double *C, vDSP_Stride IC, double *D,
+                vDSP_Stride ID, vDSP_Length N);
+void vDSP_vclipD(const double *A, vDSP_Stride IA, const double *B, const double *C, double *D, vDSP_Stride ID,
+                 vDSP_Length N);
+void vDSP_fft_zop(FFTSetup Setup, const DSPSplitComplex *A, vDSP_Stride IA, const DSPSplitComplex *C,
+                  vDSP_Stride IC, vDSP_Length Log2N, FFTDirection Direction);
 
 #endif

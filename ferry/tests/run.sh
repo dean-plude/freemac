@@ -2487,6 +2487,14 @@ run_one appkit_kap_calls "$here/appkit/kap_calls.m" "$here/appkit/kap_calls.out"
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa
+# Surge XT 1.3.4, the first JUCE app: windows listed front to back for the
+# window under the pointer, ligatures off giving a glyph per character, and
+# its vDSP, Unicode converter, interval timer, MIDI event list, work group and
+# page size calls (freemac 1.333, Ferry 0.151.0).
+run_one appkit_juce_calls "$here/appkit/juce_calls.m" "$here/appkit/juce_calls.out" -fobjc-arc -framework Cocoa \
+    -framework CoreText
+run_one foundation_surge_calls "$here/foundation/surge_calls.m" "$here/foundation/surge_calls.out" \
+    -framework Foundation -framework Accelerate -framework CoreServices -framework CoreMIDI
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
     -framework Foundation -framework CoreVideo -framework IOSurface
 run_one corevideo_displaylink "$here/corevideo/displaylink.m" "$here/corevideo/displaylink.out" -fblocks \

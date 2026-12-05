@@ -1478,6 +1478,27 @@ NSString *NSUserName(void)
     struct passwd *pw = getpwuid(getuid());
     return [NSString stringWithUTF8String:pw ? pw->pw_name : (getenv("USER") ?: "user")];
 }
+/* The memory page size, as the system gives it, and sizes rounded to whole
+ * pages (freemac 1.333; JUCE asks for it). */
+NSUInteger NSPageSize(void)
+{
+    long n = sysconf(_SC_PAGESIZE);
+    return n > 0 ? (NSUInteger)n : 4096;
+}
+NSUInteger NSLogPageSize(void)
+{
+    NSUInteger n = NSPageSize(), log = 0;
+    while ((n >>= 1))
+        log++;
+    return log;
+}
+NSUInteger NSRoundUpToMultipleOfPageSize(NSUInteger bytes)
+{
+    NSUInteger p = NSPageSize();
+    return (bytes + p - 1) / p * p;
+}
+NSUInteger NSRoundDownToMultipleOfPageSize(NSUInteger bytes) { return bytes / NSPageSize() * NSPageSize(); }
+
 NSString *NSFullUserName(void)
 {
     struct passwd *pw = getpwuid(getuid());

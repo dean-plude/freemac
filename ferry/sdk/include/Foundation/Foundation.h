@@ -3078,6 +3078,11 @@ NSString *NSHomeDirectoryForUser(NSString *userName);
 NSString *NSTemporaryDirectory(void);
 NSString *NSUserName(void);
 NSString *NSFullUserName(void);
+/* the memory page size, and sizes rounded to whole pages (freemac 1.333) */
+NSUInteger NSPageSize(void);
+NSUInteger NSLogPageSize(void);
+NSUInteger NSRoundUpToMultipleOfPageSize(NSUInteger bytes);
+NSUInteger NSRoundDownToMultipleOfPageSize(NSUInteger bytes);
 NSArray<NSString *> *NSSearchPathForDirectoriesInDomains(NSSearchPathDirectory dir, NSSearchPathDomainMask mask,
                                                          BOOL expandTilde);
 #ifdef __cplusplus

@@ -15,6 +15,13 @@ int gettimeofday(struct timeval *, void *);
 int utimes(const char *, const struct timeval[2]);
 int futimes(int, const struct timeval[2]);
 int lutimes(const char *, const struct timeval[2]);
+/* interval timers (freemac 1.333, Surge XT) */
+struct itimerval { struct timeval it_interval, it_value; };
+#define ITIMER_REAL 0
+#define ITIMER_VIRTUAL 1
+#define ITIMER_PROF 2
+int setitimer(int, const struct itimerval *, struct itimerval *);
+int getitimer(int, struct itimerval *);
 __FERRY_END
 /* fd_set and select(), which a Mac's <sys/time.h> gives too (libcurl's
    headers count on it) */

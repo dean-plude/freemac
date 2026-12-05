@@ -1209,6 +1209,7 @@ typedef NS_ENUM(NSInteger, NSWindowAnimationBehavior) {
 - (BOOL)windowShouldClose:(NSWindow *)sender;
 - (void)windowWillClose:(NSNotification *)notification;
 - (void)windowDidResize:(NSNotification *)notification;
+- (void)windowWillMove:(NSNotification *)notification;
 - (void)windowDidMove:(NSNotification *)notification;
 - (void)windowDidBecomeKey:(NSNotification *)notification;
 - (void)windowDidResignKey:(NSNotification *)notification;
@@ -1332,6 +1333,7 @@ typedef NS_ENUM(NSInteger, NSWindowAnimationBehavior) {
 APPKIT_EXTERN NSNotificationName const NSWindowWillCloseNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidResizeNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidMoveNotification;
+APPKIT_EXTERN NSNotificationName const NSWindowWillMoveNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidBecomeKeyNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidResignKeyNotification;
 APPKIT_EXTERN NSNotificationName const NSWindowDidBecomeMainNotification;
