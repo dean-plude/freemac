@@ -397,10 +397,35 @@ static char subtitle_key;
         [_frameView setFrame:f];
     return _frameView;
 }
+/* The controller whose view fills the window, told as the window shows
+ * and hides: the content view controller, or the controller of a view
+ * set as the content view. */
+- (NSViewController *)_appearanceController
+{
+    return _contentViewController ?: [_contentView _viewController];
+}
+
+/* As on a Mac, a view controller's view that goes into a window on screen
+ * is told it appears, and the one it replaces that it disappears:
+ * MASPreferences fills a settings pane's lists in viewWillAppear, counting
+ * on setContentView: to call it, and MacDown's theme list and font field
+ * stayed empty before freemac 1.348. */
 - (void)setContentView:(NSView *)view
 {
     if (view == _contentView)
         return;
+    NSViewController *gone = _visible ? [self _appearanceController] : nil;
+    NSViewController *come = _visible ? (_contentViewController ?: [view _viewController]) : nil;
+    if (gone == come)
+        gone = come = nil;
+    [gone viewWillDisappear];
+    [come viewWillAppear];
+    [self _replaceContentView:view];
+    [gone viewDidDisappear];
+    [come viewDidAppear];
+}
+- (void)_replaceContentView:(NSView *)view
+{
     [view retain];
     [view removeFromSuperview];
     [_contentView _setWindow:nil];
@@ -1608,7 +1633,7 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
     if (!was && (!_gtk || NSMaxY(_frame) > NSMaxY(AScreenFrame(YES))))
         [self _constrainToScreen];
     if (!was)
-        [_contentViewController viewWillAppear];
+        [[self _appearanceController] viewWillAppear];
     _visible = YES;
     _frontSerial = ++front_serial;
     _savedFrame = NO;
@@ -1671,7 +1696,7 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
         }
     }
     if (!was) {
-        [_contentViewController viewDidAppear];
+        [[self _appearanceController] viewDidAppear];
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOnScreenNotification object:self];
     }
 }
@@ -1739,7 +1764,7 @@ static void raise_gtk(NSWindow *w)
     if (!_visible)
         return;
     [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillOrderOffScreenNotification object:self];
-    [_contentViewController viewWillDisappear];
+    [[self _appearanceController] viewWillDisappear];
     _visible = NO;
     if (_gtk)
         gtk_widget_hide(_gtk);
@@ -1754,7 +1779,7 @@ static void raise_gtk(NSWindow *w)
         [self resignKeyWindow];
     if (main_window == self)
         [self resignMainWindow];
-    [_contentViewController viewDidDisappear];
+    [[self _appearanceController] viewDidDisappear];
     [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOffScreenNotification object:self];
 }
 

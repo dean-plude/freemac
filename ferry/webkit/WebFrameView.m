@@ -192,10 +192,10 @@
 }
 - (BOOL)canPrintHeadersAndFooters { return NO; }
 - (BOOL)documentViewShouldHandlePrint { return NO; }
+/* the page as WebKitGTK prints it (WKSupport.m; freemac 1.348) */
 - (NSPrintOperation *)printOperationWithPrintInfo:(NSPrintInfo *)printInfo
 {
-    WKWarnOnce("printing a web view's frame (the frame view is printed, without the page)");
-    return [NSPrintOperation printOperationWithView:_document printInfo:printInfo];
+    return WKPrintOperation([_frame _web], printInfo);
 }
 - (void)printDocumentView { [[self printOperationWithPrintInfo:[NSPrintInfo sharedPrintInfo]] runOperation]; }
 - (BOOL)acceptsFirstResponder { return NO; }

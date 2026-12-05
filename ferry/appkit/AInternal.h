@@ -62,6 +62,11 @@ void ALayoutConstraintsIfNeeded(NSView *view);
 void ALayoutWindowIfNeeded(NSView *contentView);   /* constraints, then views marked as needing layout */
 BOOL AConstraintFittingSize(NSView *view, NSSize *size);
 BOOL AConstraintStretches(NSView *view, BOOL vertical, NSLayoutPriority priority);
+/* Where a view's baseline sits as its size changes (-_baselineRule:offset:). */
+enum { ABaselineAboveBottom, ABaselineBelowTop, ABaselineBelowMiddle };
+@interface NSView (FerryBaselines)
+- (int)_baselineRule:(BOOL)last offset:(CGFloat *)offset;
+@end
 /* Sizes worked out once while a stack view measures (NSLayoutConstraint.m):
  * AMeasureEnd with what AMeasureBegin answered. A kind is 1 or more. */
 typedef struct { BOOL began; double pull; BOOL pullVertical; } AMeasure;

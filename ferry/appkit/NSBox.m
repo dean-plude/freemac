@@ -186,6 +186,8 @@
     CGFloat _borderWidth, _radius;
     NSBorderType _borderType;
     BOOL _vertical;     /* a separator drawn up and down: taller than wide when made */
+    BOOL _byConstraints;    /* its content is placed by constraints to the content view */
+    NSEdgeInsets _contentInsets;
 }
 - (void)_setUp
 {
@@ -228,6 +230,7 @@
         _content = [content retain];
         if (_content && [_content superview] != self)
             [self addSubview:_content];
+        [self _noteConstraintsInContent];
         _fill = [[coder decodeObjectForKey:@"NSFillColor2"] retain];
         _borderColor = [[coder decodeObjectForKey:@"NSBorderColor2"] retain];
         if ([coder containsValueForKey:@"NSBorderWidth2"])
@@ -270,10 +273,57 @@
         b.size.height -= [self titleRect].size.height + 2;
     return b;
 }
+/* A titled box's content view sits under its title, and constraints from
+ * its subviews to its top measure from there. But some nibs measure them from
+ * the top of the box itself, over the title, the first row of settings 25
+ * points down to clear it: the nib's own frames, laid out where the designer
+ * saw them, tell which. When a subview's distance from the box's top fits
+ * the constant better than its distance from the content view's top, the
+ * content view reaches up over the title, and its bottom sits 4 points up,
+ * a point above the nib's frame for it (freemac 1.348, MacDown's Markdown
+ * settings; its Editor settings measure from under the title). */
+- (void)_noteConstraintsInContent
+{
+    if (!_content || ![self _hasTitle])
+        return;
+    NSRect b = [self bounds], f = [_content frame];
+    CGFloat title = NSMaxY(b) - NSMaxY(f);
+    if (title < 4)
+        return;
+    for (NSLayoutConstraint *c in [_content constraints]) {
+        NSView *v = nil;
+        CGFloat k = 0;
+        if ([c firstItem] == _content && [c firstAttribute] == NSLayoutAttributeTop &&
+            [c secondAttribute] == NSLayoutAttributeTop && [c relation] == NSLayoutRelationEqual) {
+            v = [c secondItem];
+            k = -[c constant];
+        } else if ([c secondItem] == _content && [c secondAttribute] == NSLayoutAttributeTop &&
+                   [c firstAttribute] == NSLayoutAttributeTop && [c relation] == NSLayoutRelationEqual) {
+            v = [c firstItem];
+            k = [c constant];
+        }
+        if (![v isKindOfClass:[NSView class]] || [v superview] != _content || [c multiplier] != 1)
+            continue;
+        CGFloat inset = [[v subviews] count] ? 0 : [v alignmentRectInsets].top;
+        CGFloat below = ([_content isFlipped] ? NSMinY([v frame]) : NSHeight(f) - NSMaxY([v frame])) + inset;
+        _byConstraints = fabs(k - (below + title)) < fabs(k - below);
+        break;
+    }
+    if (!_byConstraints)
+        return;
+    _contentInsets = NSEdgeInsetsMake(0, NSMinX(f), NSMinY(f) + 1, NSMaxX(b) - NSMaxX(f));
+    [_content setFrame:[self _contentRect]];
+}
 - (NSRect)_contentRect
 {
     if (_type == NSBoxSeparator)
         return NSZeroRect;
+    if (_byConstraints) {
+        NSRect b = [self bounds];
+        NSEdgeInsets e = _contentInsets;
+        return NSMakeRect(e.left, e.bottom, fmax(0, b.size.width - e.left - e.right),
+                          fmax(0, b.size.height - e.top - e.bottom));
+    }
     return NSInsetRect([self borderRect], _margins.width, _margins.height);
 }
 - (NSBoxType)boxType { return _type; }

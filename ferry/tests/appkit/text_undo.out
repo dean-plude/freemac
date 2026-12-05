@@ -1,0 +1,18 @@
+the window's undo manager is the document's: 1
+text set by the program:     "set by the program" selection 18,0  undo 0 ""  redo 0  edited 0
+typed Hello:                 "Hello" selection 5,0  undo 1 "Typing"  redo 0  edited 1
+two deleted back:            "Hel" selection 3,0  undo 1 "Typing"  redo 0  edited 1
+undo:                        "" selection 0,0  undo 0 ""  redo 1  edited 0
+redo:                        "Hel" selection 0,3  undo 1 "Typing"  redo 0  edited 1
+typed at the start:          "Oh Hel" selection 3,0  undo 1 "Typing"  redo 0  edited 1
+deleted at the end:          "Oh He" selection 5,0  undo 1 "Typing"  redo 0  edited 1
+undo:                        "Oh Hel" selection 5,1  undo 1 "Typing"  redo 1  edited 1
+undo:                        "Hel" selection 0,0  undo 1 "Typing"  redo 1  edited 1
+cut:                         "" selection 0,0  undo 1 "Cut"  redo 0  edited 1
+undo:                        "Hel" selection 0,3  undo 1 "Typing"  redo 1  edited 1
+undo all:                    "" selection 0,0  undo 0 ""  redo 1  edited 0
+nothing left to undo: 1
+undo not allowed:            "no" selection 2,0  undo 0 ""  redo 1  edited 0
+the delegate's undo manager: can undo 1 "Typing"; the document's: can undo 0
+undone there: ""
+exit=0

@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.348 "MacDown" (done)
+
+MacDown 0.7.2, the Markdown editor written in Objective-C with Cocoa and the older WebKit `WebView` for its live preview, from its official download (Dean: "improve compatibility"). Its update checks stay off, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Checkboxes and radio buttons line up by the middle of their 18-point frame under Auto Layout, 14 points for a regular one and 12 for a small one, as on a Mac. Checkboxes 6 apart by their constraints were drawn on top of each other in MacDown's Markdown settings | Ferry (AppKit) | done |
+| 2 | A pop-up button lines up by its bezel: 2 points in from the top of a regular one's 25-point frame and 3 from the bottom, 1 and 3 for a small one, with its frame as its natural size. Pop-ups had taken a push button's insets, and MacDown's Rendering settings came out overlapping | Ferry (AppKit) | done |
+| 3 | A titled box from a nib whose constraints to its content measure from the top of the box has its content view reach up over the title; one whose constraints measure from under the title keeps it there. The nib's own frames show which | Ferry (AppKit) | done |
+| 4 | A label held both by its middle and by its baseline keeps its height; MacDown's Editor settings grew taller with every layout | Ferry (AppKit, Auto Layout) | done |
+| 5 | Setting a window's content view tells the view controllers of the views leaving and coming that they disappear and appear. MacDown's settings panes fill their lists as they appear, and some came up empty | Ferry (AppKit) | done |
+| 6 | Printing a web page: the older `WebView`'s and `WKWebView`'s print operations print through WebKitGTK into pages that AppKit's printing draws, so Export to PDF writes the page as it is shown. It had written an empty PDF | Ferry (WebKit) | done |
+| 7 | Undo in text views. A text view that allows undo gives its changes to the undo manager (the delegate's, else the window's, which is the document's), a run of typing as one step, Cut and Paste as their own; `breakUndoCoalescing` works. A document never knew it was edited, so MacDown lost what was typed when it quit; now it saves it, as a Mac does for an app that autosaves | Ferry (AppKit) | done |
+| 8 | A clip view from a compiled nib draws its background only when its flags say so, as on a Mac, and its scroll view follows it. MacDown draws its editor's dark theme on a layer behind a clip view that doesn't, and the editor had come out white | Ferry (AppKit) | done |
+| 9 | MacDown's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.347 "Processing" (done)
 
 Processing 4.5.8, the creative-coding tool, from its official download: its welcome window (Compose drawn by Skia), its Swing editor, and sketches, each run in a Java virtual machine of its own; the first app tried whose 3D drawing goes through JOGL, Java's OpenGL library (Dean: "improve compatibility"). Processing downloads its list of libraries at every start, with no setting to stop it, so it was run here with no network at all.

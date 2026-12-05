@@ -1321,6 +1321,7 @@ static void sort_terms(pending *r)
 
 /* coefficient * attribute of an item, added to a row's left side; what isn't
  * an unknown goes to the right. */
+static NSEdgeInsets insets_of(id item);
 static void add_attr(problem *p, pending *r, id item, NSLayoutAttribute a, double k, BOOL flipped_x)
 {
     int i = item_index(p, item);
@@ -1358,14 +1359,26 @@ static void add_attr(problem *p, pending *r, id item, NSLayoutAttribute a, doubl
         break;
     case NSLayoutAttributeLastBaseline:
     case NSLayoutAttributeFirstBaseline: {
-        /* from the bottom (or the top for the first baseline) by the view's own offset */
+        /* where the baseline sits as the view's size changes: a set
+         * distance above its bottom, below its top, or below its middle
+         * (text drawn centred, as Ferry's controls draw theirs). It is
+         * never read from the view's present height: a solve that changes
+         * the height would then move the baseline it was solving for, and
+         * a field held both by its centre and its baseline grew with every
+         * pass (MacDown's Editor settings, freemac 1.348). */
         A(r, start) += k;
         if ([item isKindOfClass:[NSView class]]) {
-            if (a == NSLayoutAttributeFirstBaseline) {
-                r->rhs -= k * [(NSView *)item firstBaselineOffsetFromTop];
+            CGFloat off = 0;
+            NSEdgeInsets e = insets_of(item);
+            int rule = [(NSView *)item _baselineRule:a == NSLayoutAttributeLastBaseline offset:&off];
+            if (rule == ABaselineBelowTop) {
+                r->rhs -= k * (off - e.top);
+            } else if (rule == ABaselineBelowMiddle) {
+                A(r, size) += k / 2;
+                r->rhs -= k * (off + (e.bottom - e.top) / 2);
             } else {
                 A(r, size) += k;
-                r->rhs += k * [(NSView *)item lastBaselineOffsetFromBottom];
+                r->rhs += k * (off - e.bottom);
             }
         } else {
             A(r, size) += k;
@@ -2199,6 +2212,25 @@ static NSSize solve_once(NSView *root, BOOL fitting, BOOL *again)
                 nf.origin.y = NSMaxY(f) - nf.size.height;
                 [w setFrame:nf display:NO];
             }
+            /* FERRY_LAYOUT_TRACE=3: every solve, its items' alignment rects
+             * (x, width, y down from the top, height) and its constraints */
+            if (getenv("FERRY_LAYOUT_TRACE") && getenv("FERRY_LAYOUT_TRACE")[0] == '3') {
+                fprintf(stderr, "layout: solve %p\n", (void *)root);
+                for (NSUInteger k = 0; k < n; k++) {
+                    id it = p.items[k];
+                    NSString *t = [it respondsToSelector:@selector(title)]         ? [it title]
+                                  : [it respondsToSelector:@selector(stringValue)] ? [it stringValue]
+                                                                                   : @"";
+                    fprintf(stderr, "  I %s %p x %g w %g y %g h %g mask %lu tr %d '%s'\n", class_getName([it class]),
+                            (void *)it,
+                            hx[2 * k], hx[2 * k + 1], vx[2 * k], vx[2 * k + 1],
+                            [it isKindOfClass:[NSView class]] ? (unsigned long)[(NSView *)it autoresizingMask] : 0UL,
+                            [it isKindOfClass:[NSView class]] ? (int)[(NSView *)it translatesAutoresizingMaskIntoConstraints] : -1,
+                            [[t description] UTF8String]);
+                }
+                for (NSLayoutConstraint *c in usable)
+                    fprintf(stderr, "  C %s\n", [[c description] UTF8String]);
+            }
             /* outermost first, so a view's frame is set after its superview's */
             for (NSUInteger k = 1; k < n; k++) {
                 id item = p.items[k];
@@ -2521,6 +2553,22 @@ ANCHOR(heightAnchor, NSLayoutDimension, NSLayoutAttributeHeight)
 - (CGFloat)baselineOffsetFromBottom { return 0; }
 - (CGFloat)lastBaselineOffsetFromBottom { return [self baselineOffsetFromBottom]; }
 - (CGFloat)firstBaselineOffsetFromTop { return [self frame].size.height - [self baselineOffsetFromBottom]; }
+/* A view's baselines for the solver: a view that says where its first
+ * baseline is below its top keeps it there; any other has both above its
+ * bottom by its offset from the bottom. Controls with text answer for
+ * themselves (NSControl.m). */
+- (int)_baselineRule:(BOOL)last offset:(CGFloat *)offset
+{
+    static IMP base;
+    if (!base)
+        base = class_getMethodImplementation([NSView class], @selector(firstBaselineOffsetFromTop));
+    if (!last && class_getMethodImplementation(object_getClass(self), @selector(firstBaselineOffsetFromTop)) != base) {
+        *offset = [self firstBaselineOffsetFromTop];
+        return ABaselineBelowTop;
+    }
+    *offset = last ? [self lastBaselineOffsetFromBottom] : [self baselineOffsetFromBottom];
+    return ABaselineAboveBottom;
+}
 @end
 
 @implementation NSView (NSConstraintBasedLayoutDebugging)

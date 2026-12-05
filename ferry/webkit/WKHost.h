@@ -181,6 +181,14 @@ void webkit_web_view_evaluate_javascript(WebKitWebView *view, const char *script
                                          const char *source_uri, GCancellable *cancellable,
                                          GAsyncReadyCallback callback, void *data);
 JSCValue *webkit_web_view_evaluate_javascript_finish(WebKitWebView *view, GAsyncResult *result, GError **error);
+/* printing a page, without a dialog, to the printer its settings name
+ * (GTK's Print to File, into a PDF, for Ferry); "finished" or "failed" says
+ * when it is done */
+typedef struct _WebKitPrintOperation WebKitPrintOperation;
+WebKitPrintOperation *webkit_print_operation_new(WebKitWebView *view);
+void webkit_print_operation_set_print_settings(WebKitPrintOperation *op, GtkPrintSettings *settings);
+void webkit_print_operation_set_page_setup(WebKitPrintOperation *op, GtkPageSetup *setup);
+void webkit_print_operation_print(WebKitPrintOperation *op);
 void webkit_web_view_get_snapshot(WebKitWebView *view, int region, int options, GCancellable *cancellable,
                                   GAsyncReadyCallback callback, void *data);
 cairo_surface_t *webkit_web_view_get_snapshot_finish(WebKitWebView *view, GAsyncResult *result, GError **error);

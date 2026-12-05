@@ -203,7 +203,15 @@ static const CGFloat scroller_width = 15;
     if ((self = [super initWithCoder:coder])) {
         _copiesOnScroll = YES;
         [self setAutoresizesSubviews:NO];
-        _drawsBackground = [coder containsValueForKey:@"NSDrawsBackground"] ? [coder decodeBoolForKey:@"NSDrawsBackground"] : YES;
+        /* a compiled nib keeps whether it draws its background in its flags,
+         * the 4 bit (freemac 1.348: MacDown's editor, drawn on a dark layer
+         * behind a clip view that doesn't, had come out white) */
+        if ([coder containsValueForKey:@"NSDrawsBackground"])
+            _drawsBackground = [coder decodeBoolForKey:@"NSDrawsBackground"];
+        else if ([coder containsValueForKey:@"NScvFlags"])
+            _drawsBackground = ([coder decodeIntForKey:@"NScvFlags"] & 4) != 0;
+        else
+            _drawsBackground = YES;
         _background = [[coder decodeObjectForKey:@"NSBGColor"] retain];
         NSView *doc = [coder decodeObjectForKey:@"NSDocView"] ?: [[self subviews] firstObject];
         if (doc)
@@ -481,6 +489,8 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
         }
         if ([coder containsValueForKey:@"NSAutohidesScrollers"])
             _autohides = [coder decodeBoolForKey:@"NSAutohidesScrollers"];
+        if (_clip)   /* a scroll view draws its background as its clip view does */
+            _drawsBackground = [_clip drawsBackground];
         _tiling = NO;
         [self tile];
     }

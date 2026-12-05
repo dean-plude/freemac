@@ -1,0 +1,26 @@
+checkbox insets: top 2 bottom 2; small: top 3 bottom 3; pop-up: 2 3 3 3
+Table: frame y 23 height 18
+Fenced code block: frame y 43 height 18
+Footnote: frame y 63 height 18
+Show line numbers: frame y 87 height 18
+None: frame y 108 height 25
+checkbox frames 20 apart: 1
+label's middle on the bezel's: 1
+label held by middle and baseline: height 16, the same after five layouts: 1
+constraints from the box's top (25): a box, content view 3,4 175x50, checkbox 23 below the box's top
+constraints from under the title (10): a box, content view 3,3 175x36, checkbox 23 below the box's top
+clip view from a nib, flags 2: a clip view 1, draws its background 0; flags 6: 1
+General's view, before the window shows:
+the window shows:
+  General will appear
+  General did appear
+Editor's view in its place:
+  General will disappear
+  Editor will appear
+  General did disappear
+  Editor did appear
+the same view again:
+the window goes:
+  Editor will disappear
+  Editor did disappear
+exit=0
