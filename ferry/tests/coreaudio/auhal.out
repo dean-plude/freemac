@@ -13,4 +13,6 @@ recording from the default input: 1
 device side: 48000 Hz, 2 channels
 half a second recorded: yes, in about 47 calls, bus 1 always: 1, host times: 1, errors: 0
 left: about 1000 Hz, peak 0.50; right: about 2000 Hz, peak 0.25
+disposed: 0; then stop, uninitialize, property and dispose refused: 1 1 1 1
+a new unit afterwards: 1
 exit=0

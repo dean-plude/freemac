@@ -1211,6 +1211,7 @@ The new or extended ones:
 | `toolkit_env` | (freemac 1.330, Ferry 0.148.0) `GTK_PATH` and `GDK_PIXBUF_MODULE_FILE` set, read back, replaced and unset by a program with `setenv`, `putenv` and `unsetenv`, with `EINVAL` for an empty name or one with `=`; and a plain variable set the same way still reaches a child started with `system` |
 | `appkit_window_min_size` | (freemac 1.331, Ferry 0.149.0) With no display, a window with no minimum size takes a 100 by 30 frame; given a minimum content size of 344 by 202, a frame set to 100 by 30, to 500 by 30 or to nothing is raised to that minimum in each direction, keeping its top edge (its origin moves down by what it grew), and a larger frame is taken as set |
 | `appkit_modal_mouse_up` | (freemac 1.332, Ferry 0.150.0) In a modal session, the release of a left or right button for another window reaches that window, and its presses and keys don't; the modal window gets its own press |
+| `coreaudio_auhal` | (freemac 1.335, Ferry 0.153.0, added to) An output unit stopped, uninitialized and disposed of, then, after 40 other units have come and gone, stopped, uninitialized, asked a property and disposed of again: each call fails with an error, and a new unit still works |
 | `cxx_big_frame` | (freemac 1.334, Ferry 0.152.0) A C++ exception thrown through a function with a 64 KB frame that probes the stack with `___chkstk_darwin`, whose compact unwind encoding points one byte past the size; it is caught three times and the callee-saved registers are kept |
 | `appkit_juce_calls` | (freemac 1.333, Ferry 0.151.0) Windows listed front to back, a pop-up menu level above the rest and a window brought forward ahead of the one before it; the window under a point is the menu over it; ligatures off give one glyph per character |
 | `foundation_surge_calls` | (freemac 1.333, Ferry 0.151.0) vDSP element-wise calls and an out-of-place FFT, Unicode to Mac Roman, an interval timer that fires, MIDI 2.0 event lists that share a packet at one time, audio work groups and the page size |
@@ -3518,6 +3519,14 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
+
+## Hydrogen (freemac 1.335, Ferry 0.153.0)
+
+Hydrogen 1.2.4, the drum machine, now works from its official Mac download. A beat programmed in its pattern editor plays at the right tempo, the song saves and opens again, and it exports to a FLAC file that holds the beat.
+
+- **Exporting a song.** To export, Hydrogen stops its Core Audio driver, which stops and disposes of its output unit, and then deletes the driver, whose destructor does the same again. A Mac refuses calls on a unit that is gone, but Ferry read the unit's freed memory and Hydrogen crashed. Ferry now keeps a list of the units that are open and refuses calls on any other with an error. A disposed unit's memory is also kept for a while, so that a new unit can't take its address while the app still holds the old one.
+
+Hydrogen also asks the output device for its input latency when it starts, which a device with no input doesn't have, so it logs "Couldn't get device latency", as it does on a Mac. Not tried: MIDI input from a real keyboard, JACK, the sample editor and LADSPA effects.
 
 ## Cardinal (freemac 1.334, Ferry 0.152.0)
 

@@ -322,9 +322,41 @@ static void record(void)
     AudioComponentInstanceDispose(u);
 }
 
+/* An app's audio driver may stop and dispose of its unit in a method of its
+ * own and then again in its destructor, as Hydrogen's does when it exports a
+ * song (freemac 1.335): the calls on the disposed unit fail instead of
+ * reading its freed memory, and a new unit works. */
+static void disposed_twice(void)
+{
+    AudioUnit u = new_unit(kAudioUnitSubType_DefaultOutput);
+    if (!u || AudioUnitInitialize(u) || AudioOutputUnitStart(u)) {
+        printf("disposed twice: no unit\n");
+        return;
+    }
+    AudioOutputUnitStop(u);
+    AudioUnitUninitialize(u);
+    OSStatus first = AudioComponentInstanceDispose(u);
+    for (int i = 0; i < 40; i++) {
+        AudioUnit v = new_unit(kAudioUnitSubType_DefaultOutput);
+        if (v)
+            AudioComponentInstanceDispose(v);
+    }
+    UInt32 running = 0, size = sizeof running;
+    printf("disposed: %d; then stop, uninitialize, property and dispose refused: %d %d %d %d\n", (int)first,
+           AudioOutputUnitStop(u) != noErr, AudioUnitUninitialize(u) != noErr,
+           AudioUnitGetProperty(u, kAudioOutputUnitProperty_IsRunning, kAudioUnitScope_Global, 0, &running, &size) !=
+               noErr,
+           AudioComponentInstanceDispose(u) != noErr);
+    AudioUnit w = new_unit(kAudioUnitSubType_DefaultOutput);
+    printf("a new unit afterwards: %d\n", w && !AudioUnitInitialize(w) && !AudioUnitUninitialize(w));
+    if (w)
+        AudioComponentInstanceDispose(w);
+}
+
 int main(void)
 {
     play();
     record();
+    disposed_twice();
     return 0;
 }
