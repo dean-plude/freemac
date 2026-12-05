@@ -213,6 +213,15 @@ static void draw_window(NSWindow *w, const char *name)
 @end
 
 /* A view of a set size, as a label or a button has. */
+/* GTK's Mac menus ask their own item class for separators and later call
+ * its methods on them (GnuCash, freemac 1.337) */
+@interface OwnItem : NSMenuItem
+- (int)own;
+@end
+@implementation OwnItem
+- (int)own { return 7; }
+@end
+
 @interface Box : NSView
 @property NSSize size;
 @end
@@ -293,6 +302,11 @@ int main(void)
         [w makeKeyAndOrderFront:nil];
         NSView *content = [w contentView];
         Log *log = [[Log alloc] init];
+
+        NSMenuItem *own = [OwnItem separatorItem];
+        printf("a subclass's separator: its class %d, a separator %d, its own method %d\n",
+               [own isKindOfClass:[OwnItem class]], [own isSeparatorItem],
+               [own isKindOfClass:[OwnItem class]] ? [(OwnItem *)own own] : 0);
 
         /* ---- a pop-up list ---- */
         NSPopUpButton *pop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(20, 200, 140, 25) pullsDown:NO];

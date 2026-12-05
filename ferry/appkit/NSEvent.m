@@ -212,6 +212,30 @@ NSEvent *ATrackingEvent(NSEventType type, NSPoint location, NSEvent *cause, NSWi
     return e;
 }
 
+/* When an event happened, on the uptime clock that -timestamp uses, worked
+ * out from the X server's millisecond stamp. The event is read only when
+ * the app next asks for one, so a mouse-up that waited while the app built
+ * a menu would otherwise look like a long press, and GTK closes a pop-up
+ * list on a long press (GnuCash, freemac 1.337). The smallest gap seen
+ * between the two clocks is the one with no waiting in it. */
+NSTimeInterval AEventTimeFromServer(uint32_t ms)
+{
+    static NSTimeInterval offset;
+    static BOOL have;
+    NSTimeInterval t = now();
+    if (!ms)
+        return t;
+    NSTimeInterval gap = t - ms / 1000.0;
+    if (!have || gap < offset || gap - offset > 30) {   /* first, closer, or the server clock wrapped */
+        offset = gap;
+        have = YES;
+    }
+    NSTimeInterval at = offset + ms / 1000.0;
+    return at > t ? t : at;
+}
+
+void AEventSetTime(NSEvent *event, NSTimeInterval time) { event->_time = time; }
+
 void AEventSetWindow(NSEvent *event, NSWindow *window)
 {
     event->_window = window;

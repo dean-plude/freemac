@@ -387,8 +387,15 @@ void AMainMenuBarAttach(GdkWindow *window)
 {
     if (!window || [NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
         return;
-    if (!g_type_check_instance_is_a(window, gdk_wayland_window_get_type()))
-        return;   /* an X11 session: its desktop has no such note */
+    if (!g_type_check_instance_is_a(window, gdk_wayland_window_get_type())) {
+        /* an X11 session: its desktop has no such note, but FERRY_MENU_BUS=1
+         * still offers the menus on the session bus, for a tool or a test
+         * to read and use (freemac 1.337) */
+        const char *offer = getenv("FERRY_MENU_BUS");
+        if (offer && *offer == '1')
+            export_menus();
+        return;
+    }
     if (!export_menus())
         return;
     NSString *ident = [[NSBundle mainBundle] bundleIdentifier] ?: [[NSProcessInfo processInfo] processName];

@@ -322,9 +322,12 @@ BOOL AValidateItem(id target, id item)
 - (void)setAllowsAutomaticKeyEquivalentLocalization:(BOOL)on { _noAutoLocalize = !on; }
 - (BOOL)allowsAutomaticKeyEquivalentMirroring { return !_noAutoMirror; }
 - (void)setAllowsAutomaticKeyEquivalentMirroring:(BOOL)on { _noAutoMirror = !on; }
+/* of the class it's asked of, as on a Mac: GTK's Mac menus ask their own
+ * subclass for separators and later call its methods on them (GnuCash,
+ * freemac 1.337) */
 + (NSMenuItem *)separatorItem
 {
-    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"" action:NULL keyEquivalent:@""];
+    NSMenuItem *item = [[self alloc] initWithTitle:@"" action:NULL keyEquivalent:@""];
     item->_separator = YES;
     item->_enabled = NO;
     return [item autorelease];

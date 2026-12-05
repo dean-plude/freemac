@@ -127,6 +127,8 @@ NSEvent *AKeyEvent(NSEventType type, NSEventModifierFlags flags, NSWindow *windo
 NSEvent *AScrollEvent(NSPoint location, NSEventModifierFlags flags, NSWindow *window, CGFloat dx, CGFloat dy,
                       BOOL precise);
 void AEventSetWindow(NSEvent *event, NSWindow *window);
+NSTimeInterval AEventTimeFromServer(uint32_t ms);
+void AEventSetTime(NSEvent *event, NSTimeInterval time);
 void AEnqueueEvent(NSEvent *event);
 NSEventModifierFlags AModifiersFromGdk(unsigned state);
 unsigned short AMacKeyCode(uint16_t evdevPlusEight);

@@ -121,6 +121,13 @@ static NSUInteger front_serial;
     NSInteger _flushDisabled;
 }
 
+/* Whether the window is held at its minimum size: any but a borderless one
+ * that cannot be resized, which is how GTK makes its pop-ups. */
+static BOOL keeps_min_size(NSWindow *w)
+{
+    return (w->_style & (NSWindowStyleMaskTitled | NSWindowStyleMaskResizable)) != 0;
+}
+
 /* Drag and drop (NSDragging.m): the window's own types, whose drops go to
  * its delegate, and the GTK drop target, set up once anything in the
  * window takes drops. */
@@ -512,7 +519,11 @@ NSColor *ADarkText(NSColor *c)
     if (getenv("FERRY_WINDOW_TRACE"))
         fprintf(stderr, "window %p setMinSize %gx%g\n", (void *)self, size.width, size.height);
     _minSize = size;
-    if (_area)
+    /* a borderless window's drawing area asks for its frame, not its
+     * minimum (a GTK pop-up list, whose minimum is all of its items, is set
+     * to the height of the screen and scrolls: GnuCash's list of
+     * currencies, freemac 1.337) */
+    if (_area && keeps_min_size(self))
         gtk_widget_set_size_request(_area, (int)size.width, (int)size.height);
 }
 - (NSSize)maxSize { return _maxSize; }
@@ -957,7 +968,8 @@ static BOOL places_own_windows(void)
         for (int i = 0; i < 12 && fp; i++, fp = (void **)fp[0])
             fprintf(stderr, "  pc %p\n", fp[1]);
     }
-    /* never smaller than the window's minimum size: its drawing area asks
+    /* never smaller than the window's minimum size, unless it is a pop-up
+     * (above): its drawing area asks
      * GTK for at least that much, so GTK keeps the window that big however
      * small a frame is set, and a frame taken as set would leave the content
      * smaller than the window (MeshLab's dialogs, set to Qt's 100 by 30
@@ -965,8 +977,9 @@ static BOOL places_own_windows(void)
      * grows down from the top edge that was asked for, where the program
      * means its window to start (Scribus's New Document dialog went off the
      * top of the screen when it grew up from the bottom). */
-    frame.size.width = fmax(frame.size.width, fmax(_minSize.width, 1));
-    CGFloat height = fmax(frame.size.height, fmax(_minSize.height, 1));
+    BOOL keepMin = keeps_min_size(self);
+    frame.size.width = fmax(frame.size.width, fmax(keepMin ? _minSize.width : 1, 1));
+    CGFloat height = fmax(frame.size.height, fmax(keepMin ? _minSize.height : 1, 1));
     frame.origin.y -= height - frame.size.height;
     frame.size.height = height;
     BOOL moved = !NSEqualPoints(frame.origin, _frame.origin);
@@ -2412,6 +2425,16 @@ static NSUInteger buttons_from(unsigned state)
     return b;
 }
 
+/* A button event carries the time it happened, not the time it was read,
+ * so a quick click stays quick however long the app took to read it. Only
+ * buttons: stamping motion and keys as well left GTK ignoring the first
+ * click on a new dialog and clicks on tree expanders (GnuCash, freemac 1.337). */
+static NSEvent *stamped(NSEvent *event, GdkEvent *e)
+{
+    AEventSetTime(event, AEventTimeFromServer(gdk_event_get_time(e)));
+    return event;
+}
+
 static int on_button(GtkWidget *w, GdkEvent *e, void *data)
 {
     @autoreleasepool {
@@ -2452,7 +2475,7 @@ static int on_button(GtkWidget *w, GdkEvent *e, void *data)
          * pugl (Cardinal) goes by the number, not the event type (freemac 1.334). */
         NSInteger number = button == 1 ? 0 : button == 3 ? 1 : button == 2 ? 2 : button >= 8 ? (NSInteger)button - 5
                                                                                           : (NSInteger)button - 1;
-        AEnqueueEvent(AMouseEvent(types[down][b], p, flags, win, win->_clicks, number));
+        AEnqueueEvent(stamped(AMouseEvent(types[down][b], p, flags, win, win->_clicks, number), e));
     }
     return 1;
 }
