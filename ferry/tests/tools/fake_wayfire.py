@@ -4,7 +4,7 @@
 Ferry's hotkey, Accessibility and Quartz services tests (freemac 1.215,
 Ferry 0.41.0; window list and posted keys freemac 1.220, Ferry 0.44.0).
 
-    fake_wayfire.py SOCKET LOG [--no-strata] [--layout NAME] [--scene FILE]
+    fake_wayfire.py SOCKET LOG [--no-strata] [--layout NAME] [--scene FILE] [--unreal-pids]
 
 It listens on SOCKET and answers as Wayfire does (a 4-byte little-endian
 length, then JSON {"method": ..., "data": ...}), from two displays and a
@@ -45,6 +45,10 @@ With --scene, the displays and windows are FILE's instead (screen capture
 on Wayland, freemac 1.240): JSON {"outputs": [as list-outputs answers],
 "views": [{"id", "app-id", "title", "output", "geometry", "focus"}],
 "pids": {"view id": pid}}.
+
+With --unreal-pids, the stand-in windows' processes have pids no process
+can have (above Linux's largest, 4194304), for a test that looks the
+processes up: on a busy machine 4242 or 5151 may be a real process.
 
 Each call that changes something is also written to LOG, one line each.
 With --no-strata, Strata's calls answer "No such method found!", as a
@@ -390,6 +394,9 @@ def main():
     args = sys.argv[3:]
     if "--scene" in args[:-1]:
         load_scene(args[args.index("--scene") + 1])
+    if "--unreal-pids" in args:
+        global PIDS
+        PIDS = {k: v + 4194304 for k, v in PIDS.items()}
     layout = args[args.index("--layout") + 1] if "--layout" in args[:-1] else "English (US)"
     fake = Fake(log_path, "--no-strata" not in args, layout)
     open(log_path, "w").close()

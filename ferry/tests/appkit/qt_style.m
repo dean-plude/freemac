@@ -123,6 +123,28 @@ int main(void)
         ok.keyEquivalent = @"\r";
         NSBitmapImageRep *def = draw_flipped(^(NSRect r) { [ok.cell drawBezelWithFrame:r inView:ok]; });
         printf("push button: %s, default button: %s\n", kind(plain, W / 2, H / 2), kind(def, W / 2, H / 2));
+        /* Qt 5.15.12 draws every push button with one shared NSButton,
+         * marking the default with Return and clearing it for the next */
+        NSButton *shared = [[NSButton alloc] init];
+        shared.buttonType = NSButtonTypeMomentaryPushIn;
+        shared.bezelStyle = NSBezelStyleRounded;
+        const char *seq[4];
+        for (int i = 0; i < 4; i++) {
+            BOOL isDefault = i == 1, pressed = i == 2;
+            [shared highlight:pressed];
+            shared.keyEquivalent = isDefault ? @"\r" : @"";
+            NSBitmapImageRep *rep = draw_flipped(^(NSRect r) { [shared.cell drawBezelWithFrame:r inView:shared]; });
+            [shared highlight:NO];
+            seq[i] = kind(rep, W / 2, H / 2);
+        }
+        printf("one shared button: plain %s, default %s, pressed %s, plain again %s\n", seq[0], seq[1], seq[2], seq[3]);
+        /* a selected tab drawn with it first leaves it push on/off and on */
+        shared.buttonType = NSButtonTypePushOnPushOff;
+        shared.state = NSControlStateValueOn;
+        NSBitmapImageRep *tab = draw_flipped(^(NSRect r) { [shared.cell drawBezelWithFrame:r inView:shared]; });
+        shared.keyEquivalent = @"";
+        NSBitmapImageRep *after = draw_flipped(^(NSRect r) { [shared.cell drawBezelWithFrame:r inView:shared]; });
+        printf("selected tab %s, then a plain push button %s\n", kind(tab, W / 2, H / 2), kind(after, W / 2, H / 2));
 
         /* Qt's menu loader asks the application itself about Hide */
         NSMenuItem *hide = [[NSMenuItem alloc] initWithTitle:@"Hide" action:@selector(hide:) keyEquivalent:@"h"];

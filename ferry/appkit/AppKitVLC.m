@@ -365,9 +365,13 @@ static char border_inside_key;
     /* the default button (Return its key, as Qt 6's Mac style marks its
      * default push button) is filled with the accent colour, its title
      * white, as a Mac's is; so is a push button that is on, which is how
-     * Qt 5.15 marks it (freemac 1.308, LMMS, whose Yes showed no title) */
+     * Qt 5.15.2 marks it (freemac 1.308, LMMS, whose Yes showed no title),
+     * unless its key equivalent was set since: Qt 5.15.12 marks the default
+     * with Return and leaves the state a selected tab left on the button it
+     * shares (freemac 1.332, Scribus, whose dialogs showed every button blue) */
     if ([[self keyEquivalent] isEqualToString:@"\r"] ||
-        ([self state] == NSControlStateValueOn && [self bezelStyle] == NSBezelStyleRounded)) {
+        ([self state] == NSControlStateValueOn && [self bezelStyle] == NSBezelStyleRounded &&
+         !AKeySetAfterState(self))) {
         NSColor *accent = [NSColor controlAccentColor];
         if ([self isHighlighted])
             accent = [accent shadowWithLevel:0.2];

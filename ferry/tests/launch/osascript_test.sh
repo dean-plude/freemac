@@ -92,7 +92,10 @@ sed 's/"app": "[^"]*"/"app": APP/' "$home/calls.log"
 echo "== System Events, with Wayfire"
 run=$(mktemp -d /tmp/ferry-osa.XXXXXX) || exit 1
 sock="$run/wayfire.socket"
-XDG_RUNTIME_DIR="$run" python3 -I "$here/tools/fake_wayfire.py" "$sock" "$home/wayfire.log" 2> "$home/fake.err" &
+# --unreal-pids: the stand-in's own windows' pids must not name a real
+# process here, or System Events lists it among the apps in front
+XDG_RUNTIME_DIR="$run" python3 -I "$here/tools/fake_wayfire.py" "$sock" "$home/wayfire.log" --unreal-pids \
+    2> "$home/fake.err" &
 fake=$!
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -S "$sock" ] && break; sleep 0.1; done
 sleep 30 &
