@@ -48,6 +48,71 @@ static struct OpaqueAudioComponent builtin[] = {
 enum { BUILTIN_COUNT = sizeof builtin / sizeof builtin[0] };
 
 static pthread_mutex_t registry_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* The instances that are open. A call on one that was disposed, as an app's
+ * audio driver makes when it stops its unit both before and in its own
+ * destructor (Hydrogen's song export, freemac 1.335), is refused with an
+ * error as on a Mac instead of reading freed memory. A disposed instance's
+ * memory is kept for a while, so that a new instance does not take its
+ * address while the app may still hold it. */
+static pthread_mutex_t live_lock = PTHREAD_MUTEX_INITIALIZER;
+static AudioUnit *live_units;
+static size_t live_count, live_cap;
+enum { GRAVE_SLOTS = 32 };
+static AudioUnit graves[GRAVE_SLOTS];
+static unsigned grave_next;
+
+static int live_add(AudioUnit u)
+{
+    pthread_mutex_lock(&live_lock);
+    if (live_count == live_cap) {
+        size_t cap = live_cap ? live_cap * 2 : 16;
+        AudioUnit *n = realloc(live_units, cap * sizeof *n);
+        if (!n) {
+            pthread_mutex_unlock(&live_lock);
+            return 0;
+        }
+        live_units = n;
+        live_cap = cap;
+    }
+    live_units[live_count++] = u;
+    pthread_mutex_unlock(&live_lock);
+    return 1;
+}
+
+/* whether u is an open instance; with remove, it is also taken off the list,
+ * so that only one of two disposals of it goes on */
+static int live_find(AudioUnit u, int remove)
+{
+    if (!u)
+        return 0;
+    int found = 0;
+    pthread_mutex_lock(&live_lock);
+    for (size_t i = live_count; i-- > 0;)
+        if (live_units[i] == u) {
+            found = 1;
+            if (remove)
+                live_units[i] = live_units[--live_count];
+            break;
+        }
+    pthread_mutex_unlock(&live_lock);
+    return found;
+}
+
+int ca_unit_live(AudioUnit u)
+{
+    return live_find(u, 0);
+}
+
+static void bury(AudioUnit u)
+{
+    pthread_mutex_lock(&live_lock);
+    AudioUnit old = graves[grave_next];
+    graves[grave_next] = u;
+    grave_next = (grave_next + 1) % GRAVE_SLOTS;
+    pthread_mutex_unlock(&live_lock);
+    free(old);
+}
 static struct OpaqueAudioComponent *registered, **registered_tail = &registered;
 
 /* the selectors of the calls on an audio unit, as plug-ins look them up */
@@ -354,6 +419,7 @@ OSStatus AudioComponentInstanceNew(AudioComponent c, AudioComponentInstance *out
             free(u);
             return kAudioComponentErr_InstanceInvalidated;
         }
+        live_add(u);
         *out = u;
         return noErr;
     }
@@ -370,6 +436,7 @@ OSStatus AudioComponentInstanceNew(AudioComponent c, AudioComponentInstance *out
             AudioObjectAddPropertyListener(kAudioObjectSystemObject, &default_addresses[i], default_changed, u);
         u->watching = 1;
     }
+    live_add(u);
     *out = u;
     return noErr;
 }
@@ -403,7 +470,7 @@ static AudioComponentMethod plugin_method(AudioUnit u, SInt16 selector)
  * Ferry's own output units */
 AudioComponentMethod ca_unit_method(AudioUnit u, SInt16 selector, void **plugin)
 {
-    if (!u || !u->plugin)
+    if (!ca_unit_live(u) || !u->plugin)
         return NULL;
     *plugin = u->plugin;
     return plugin_method(u, selector);
@@ -411,7 +478,7 @@ AudioComponentMethod ca_unit_method(AudioUnit u, SInt16 selector, void **plugin)
 
 Boolean AudioComponentInstanceCanDo(AudioComponentInstance u, SInt16 selector)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return 0;
     if (u->plugin)
         return plugin_method(u, selector) != NULL;
@@ -716,7 +783,7 @@ static void *render_thread(void *arg)
 
 OSStatus AudioUnitInitialize(AudioUnit u)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_INITIALIZE, OSStatus (*)(void *));
@@ -734,7 +801,7 @@ OSStatus AudioUnitInitialize(AudioUnit u)
 
 OSStatus AudioUnitUninitialize(AudioUnit u)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_UNINITIALIZE, OSStatus (*)(void *));
@@ -747,7 +814,7 @@ OSStatus AudioUnitUninitialize(AudioUnit u)
 
 OSStatus AudioOutputUnitStart(AudioUnit u)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, kAudioOutputUnitStartSelect, OSStatus (*)(void *));
@@ -776,10 +843,17 @@ OSStatus AudioOutputUnitStart(AudioUnit u)
     return noErr;
 }
 
+static OSStatus unit_stop(AudioUnit u);
+
 OSStatus AudioOutputUnitStop(AudioUnit u)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
+    return unit_stop(u);
+}
+
+static OSStatus unit_stop(AudioUnit u)
+{
     if (u->plugin)
         PLUGIN_CALL(u, kAudioOutputUnitStopSelect, OSStatus (*)(void *));
     pthread_mutex_lock(&u->lock);
@@ -801,13 +875,13 @@ OSStatus AudioOutputUnitStop(AudioUnit u)
 
 OSStatus AudioComponentInstanceDispose(AudioComponentInstance u)
 {
-    if (!u)
+    if (!live_find(u, 1))
         return kAudio_ParamError;
     if (u->plugin) {
         if (u->plugin->Close)
             u->plugin->Close(u->plugin);
     } else {
-        AudioOutputUnitStop(u);
+        unit_stop(u);
         if (u->watching)
             for (int i = 0; i < 2; i++)
                 AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &default_addresses[i], default_changed, u);
@@ -839,7 +913,7 @@ OSStatus AudioComponentInstanceDispose(AudioComponentInstance u)
         free(u->own[i]);
     free(u->capture);
     pthread_mutex_destroy(&u->lock);
-    free(u);
+    bury(u);
     return noErr;
 }
 
@@ -1137,7 +1211,7 @@ static OSStatus unit_get(AudioUnit u, AudioUnitPropertyID id, AudioUnitScope sco
 OSStatus AudioUnitGetPropertyInfo(AudioUnit u, AudioUnitPropertyID id, AudioUnitScope scope, AudioUnitElement el,
                                   UInt32 *size, Boolean *writable)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_GET_PROPERTY_INFO, OSStatus (*)(void *, UInt32, UInt32, UInt32, UInt32 *, Boolean *), id,
@@ -1155,7 +1229,7 @@ OSStatus AudioUnitGetPropertyInfo(AudioUnit u, AudioUnitPropertyID id, AudioUnit
 OSStatus AudioUnitGetProperty(AudioUnit u, AudioUnitPropertyID id, AudioUnitScope scope, AudioUnitElement el,
                               void *data, UInt32 *size)
 {
-    if (!u || !size)
+    if (!ca_unit_live(u) || !size)
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_GET_PROPERTY, OSStatus (*)(void *, UInt32, UInt32, UInt32, void *, UInt32 *), id, scope,
@@ -1189,7 +1263,7 @@ static OSStatus need(UInt32 size, UInt32 want)
 OSStatus AudioUnitSetProperty(AudioUnit u, AudioUnitPropertyID id, AudioUnitScope scope, AudioUnitElement el,
                               const void *data, UInt32 size)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_SET_PROPERTY, OSStatus (*)(void *, UInt32, UInt32, UInt32, const void *, UInt32), id,
@@ -1392,7 +1466,7 @@ OSStatus AudioUnitSetProperty(AudioUnit u, AudioUnitPropertyID id, AudioUnitScop
 OSStatus AudioUnitAddPropertyListener(AudioUnit u, AudioUnitPropertyID id, AudioUnitPropertyListenerProc proc,
                                       void *ref)
 {
-    if (!u || !proc)
+    if (!ca_unit_live(u) || !proc)
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_ADD_PROPERTY_LISTENER, OSStatus (*)(void *, UInt32, AudioUnitPropertyListenerProc, void *),
@@ -1429,7 +1503,7 @@ static OSStatus remove_listeners(AudioUnit u, AudioUnitPropertyID id, AudioUnitP
 OSStatus AudioUnitRemovePropertyListenerWithUserData(AudioUnit u, AudioUnitPropertyID id,
                                                      AudioUnitPropertyListenerProc proc, void *ref)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_REMOVE_PROPERTY_LISTENER_WITH_USER_DATA,
@@ -1439,7 +1513,7 @@ OSStatus AudioUnitRemovePropertyListenerWithUserData(AudioUnit u, AudioUnitPrope
 
 OSStatus AudioUnitRemovePropertyListener(AudioUnit u, AudioUnitPropertyID id, AudioUnitPropertyListenerProc proc)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_REMOVE_PROPERTY_LISTENER, OSStatus (*)(void *, UInt32, AudioUnitPropertyListenerProc), id,
@@ -1449,7 +1523,7 @@ OSStatus AudioUnitRemovePropertyListener(AudioUnit u, AudioUnitPropertyID id, Au
 
 OSStatus AudioUnitAddRenderNotify(AudioUnit u, AURenderCallback proc, void *ref)
 {
-    if (!u || !proc)
+    if (!ca_unit_live(u) || !proc)
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_ADD_RENDER_NOTIFY, OSStatus (*)(void *, AURenderCallback, void *), proc, ref);
@@ -1467,7 +1541,7 @@ OSStatus AudioUnitAddRenderNotify(AudioUnit u, AURenderCallback proc, void *ref)
 
 OSStatus AudioUnitRemoveRenderNotify(AudioUnit u, AURenderCallback proc, void *ref)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_REMOVE_RENDER_NOTIFY, OSStatus (*)(void *, AURenderCallback, void *), proc, ref);
@@ -1487,7 +1561,7 @@ OSStatus AudioUnitRemoveRenderNotify(AudioUnit u, AURenderCallback proc, void *r
 OSStatus AudioUnitGetParameter(AudioUnit u, AudioUnitParameterID id, AudioUnitScope scope, AudioUnitElement el,
                                AudioUnitParameterValue *out)
 {
-    if (!u || !out)
+    if (!ca_unit_live(u) || !out)
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_GET_PARAMETER, OSStatus (*)(void *, UInt32, UInt32, UInt32, Float32 *), id, scope, el,
@@ -1503,7 +1577,7 @@ OSStatus AudioUnitGetParameter(AudioUnit u, AudioUnitParameterID id, AudioUnitSc
 OSStatus AudioUnitSetParameter(AudioUnit u, AudioUnitParameterID id, AudioUnitScope scope, AudioUnitElement el,
                                AudioUnitParameterValue value, UInt32 offset)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_SET_PARAMETER, OSStatus (*)(void *, UInt32, UInt32, UInt32, Float32, UInt32), id, scope,
@@ -1522,7 +1596,7 @@ OSStatus AudioUnitSetParameter(AudioUnit u, AudioUnitParameterID id, AudioUnitSc
 
 OSStatus AudioUnitScheduleParameters(AudioUnit u, const AudioUnitParameterEvent *events, UInt32 n)
 {
-    if (!u || (n && !events))
+    if (!ca_unit_live(u) || (n && !events))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_SCHEDULE_PARAMETERS, OSStatus (*)(void *, const AudioUnitParameterEvent *, UInt32), events,
@@ -1540,7 +1614,7 @@ OSStatus AudioUnitScheduleParameters(AudioUnit u, const AudioUnitParameterEvent 
 
 OSStatus AudioUnitReset(AudioUnit u, AudioUnitScope scope, AudioUnitElement el)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_RESET, OSStatus (*)(void *, UInt32, UInt32), scope, el);
@@ -1663,7 +1737,7 @@ static OSStatus render_pull(AudioUnit u, AudioUnitRenderActionFlags *flags, cons
 OSStatus AudioUnitRender(AudioUnit u, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *t, UInt32 bus,
                          UInt32 frames, AudioBufferList *l)
 {
-    if (!u || !l || !t)
+    if (!ca_unit_live(u) || !l || !t)
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_RENDER,
@@ -1686,7 +1760,7 @@ OSStatus AudioUnitRender(AudioUnit u, AudioUnitRenderActionFlags *flags, const A
 OSStatus AudioUnitProcess(AudioUnit u, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *t, UInt32 frames,
                           AudioBufferList *l)
 {
-    if (!u)
+    if (!ca_unit_live(u))
         return kAudio_ParamError;
     if (u->plugin)
         PLUGIN_CALL(u, SEL_PROCESS,

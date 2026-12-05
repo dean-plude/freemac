@@ -116,5 +116,7 @@ const char *ca_label_name(UInt32 label);
 
 /* ---- CAAudioUnit.m, for CAMusicDevice.m and CAGraph.m (freemac 1.NEXT) ---- */
 AudioComponentMethod ca_unit_method(AudioUnit u, SInt16 selector, void **plugin);
+/* whether u is an instance that is open (not disposed) */
+int ca_unit_live(AudioUnit u);
 
 #endif

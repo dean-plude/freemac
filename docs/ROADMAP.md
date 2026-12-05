@@ -1183,6 +1183,15 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.335 "Hydrogen" (done)
+
+Hydrogen, the drum machine (C++, Qt 5, Core Audio), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A call on an audio unit that was already disposed of, as Hydrogen makes when it stops its audio driver to export a song, fails with an error instead of reading freed memory | Ferry (Core Audio) | done |
+| 2 | Hydrogen's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.334 "Cardinal" (done)
 
 Cardinal, the modular synthesizer built from VCV Rack (C++, DPF, pugl, OpenGL), from its official download: the first app built with DPF and pugl (Dean: "improve compatibility").
