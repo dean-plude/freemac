@@ -916,6 +916,9 @@ run_one graphics_fonts "$here/graphics/fonts.c" "$here/graphics/fonts.out" \
 # and no stand-in font for control characters
 run_one graphics_glyphadvances "$here/graphics/glyphadvances.c" "$here/graphics/glyphadvances.out" \
     -framework CoreText -framework CoreFoundation -framework CoreGraphics
+# (1.342) the font calls Cairo's Quartz backend looks up, as FontForge's GTK draws its text
+run_one graphics_cgfont_cairo "$here/graphics/cgfont_cairo.c" "$here/graphics/cgfont_cairo.out" \
+    -framework CoreText -framework CoreFoundation -framework CoreGraphics
 # The same, linked under ApplicationServices' Mac name, which CoreGraphics' file also serves.
 run_one graphics_appservices "$here/graphics/geometry.c" "$here/graphics/geometry.out" \
     -framework ApplicationServices -framework CoreFoundation
@@ -2102,6 +2105,44 @@ if [ -n "${xvfb_pid:-}" ] && command -v python3 > /dev/null 2>&1; then
         touch "$d/on_desktop"
         wait "$focus_pid"; echo "exit=$?" >> "$build/$name.got"
         if diff -u "$here/appkit/x11_popup_focus.out" "$build/$name.got" > "$build/$name.diff"; then
+            echo "ok   $name"; pass=$((pass + 1))
+        else
+            echo "FAIL $name"; sed 's/^/    /' "$build/$name.diff"; sed 's/^/    stderr: /' "$build/$name.err"
+            fail=$((fail + 1))
+        fi
+    fi
+else
+    echo "skip $name (needs Xvfb and python3)"
+fi
+# Tracking rectangles for a program that reads its events from the queue
+# itself, as GTK's Mac backend does in FontForge (freemac 1.342, Ferry
+# 0.160.0): their entered and exited events are queued ahead of the move
+# that crossed them. The program runs while this moves the pointer, and
+# says when by files.
+name=appkit_x11_tracking_rect
+if [ -n "${xvfb_pid:-}" ] && command -v python3 > /dev/null 2>&1; then
+    d="$build/home_$name"; rm -rf "$d"; mkdir -p "$d"
+    if ! "$top/sdk/ferry-cc" -O1 -o "$build/$name" "$here/appkit/x11_tracking_rect.m" -fobjc-arc -framework Cocoa \
+            2> "$build/$name.cc.log"; then
+        echo "FAIL $name (did not compile)"; sed 's/^/    /' "$build/$name.cc.log"; fail=$((fail + 1))
+    else
+        DISPLAY="$webkit_display" python3 -I "$here/tools/warp_pointer.py" 1000 900 2>> "$build/$name.err"
+        env -u WAYLAND_DISPLAY DISPLAY="$webkit_display" GDK_BACKEND=x11 NO_AT_BRIDGE=1 HOME="$d" \
+            XDG_RUNTIME_DIR="$d" XDG_CONFIG_HOME= FERRY_TEST_DATA="$d" \
+            timeout 60 "$top/ferry" "$build/$name" > "$build/$name.got" 2> "$build/$name.err" &
+        rect_pid=$!
+        for i in $(seq 1 200); do grep -q "^shown" "$build/$name.got" 2> /dev/null && break; sleep 0.1; done
+        for step in "200 300 in_rect into the rectangle" "450 150 beside_rect out of it" "210 310 back_in back in" \
+                    "1000 900 on_desktop out of the window" "220 320 in_again in again"; do
+            set -- $step
+            DISPLAY="$webkit_display" python3 -I "$here/tools/warp_pointer.py" "$1" "$2" 2>> "$build/$name.err"
+            sleep 0.3
+            touch "$d/$3"
+            shift 3
+            for i in $(seq 1 100); do grep -q "^$*" "$build/$name.got" 2> /dev/null && break; sleep 0.1; done
+        done
+        wait "$rect_pid"; echo "exit=$?" >> "$build/$name.got"
+        if diff -u "$here/appkit/x11_tracking_rect.out" "$build/$name.got" > "$build/$name.diff"; then
             echo "ok   $name"; pass=$((pass + 1))
         else
             echo "FAIL $name"; sed 's/^/    /' "$build/$name.diff"; sed 's/^/    stderr: /' "$build/$name.err"

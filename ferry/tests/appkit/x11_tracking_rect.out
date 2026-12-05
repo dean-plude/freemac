@@ -1,0 +1,12 @@
+shown
+into the rectangle: entered, user data kept; ahead of the move: yes
+  sent on, the owner got: entered, its tag; 
+out of it, still in the window: exited, user data kept; ahead of the move: yes
+  sent on, the owner got: exited, its tag; 
+back in: entered, user data kept; ahead of the move: yes
+  sent on, the owner got: entered, its tag; 
+out of the window from inside it: exited, user data kept; 
+  sent on, the owner got: exited, its tag; 
+in again, the rectangle removed: nothing; 
+  sent on, the owner got: nothing
+exit=0

@@ -490,7 +490,8 @@ static void track(NSWindow *w, NSEvent *e, BOOL leaving)
 
     NSMutableArray *areas = [NSMutableArray array];
     for (NSView *v in views_of(w, NO))
-        [areas addObjectsFromArray:areas_of(v, NO) ?: @[]];
+        [areas addObjectsFromArray:areas_of(v, NO) ?: @[]];   /* a rectangle a queued event already
+                                                               * crossed (ATrackQueuedEvent) shows no change here */
     NSMutableArray *exits = [NSMutableArray array], *entries = [NSMutableArray array];
     BOOL hadCursorArea = NO;
     for (NSTrackingArea *a in s->inside)
@@ -556,6 +557,52 @@ static void track(NSWindow *w, NSEvent *e, BOOL leaving)
  * number, which no tracking area or rectangle has. */
 #define WINDOW_EXIT NSIntegerMin
 
+/* Tracking rectangles (addTrackingRect:owner:userData:assumeInside:) are
+ * tracked as the window system's mouse events are queued, and their entered
+ * and exited events go into the queue ahead of the event that caused them,
+ * as a Mac's window server puts them there. GTK's Mac backend reads every
+ * event from the queue itself and never passes a move on to sendEvent:, so
+ * the pointer crossing into one of its windows was never told to it, and it
+ * kept sending clicks to the window the pointer had been over before: a
+ * click on FontForge's drop-down lists over its dialogs went to the dialog
+ * (freemac 1.342). */
+NSArray *ATrackQueuedEvent(NSEvent *e)
+{
+    NSWindow *w = [e window];
+    NSEventType t = [e type];
+    BOOL leaving = t == NSEventTypeMouseExited && [e trackingNumber] == WINDOW_EXIT;
+    if (!w || is_drag(t) ||
+        !(leaving || t == NSEventTypeMouseMoved || t == NSEventTypeLeftMouseDown || t == NSEventTypeRightMouseDown ||
+          t == NSEventTypeOtherMouseDown || t == NSEventTypeLeftMouseUp || t == NSEventTypeRightMouseUp ||
+          t == NSEventTypeOtherMouseUp))
+        return nil;
+    if (!state_of(w, NO))
+        return nil;
+    flush(w);
+    NSPoint p = [e locationInWindow];
+    NSMutableArray *exits = nil, *entries = nil;
+    for (NSView *v in views_of(w, NO))
+        for (NSTrackingArea *a in areas_of(v, NO)) {
+            if (!a->_legacy)
+                continue;
+            BOOL now = !leaving && is_live(a, w) && is_in(a, p);
+            if (now == a->_inside)
+                continue;
+            a->_inside = now;
+            NSEvent *te = ATrackingEvent(now ? NSEventTypeMouseEntered : NSEventTypeMouseExited, p, e, w, a->_tag,
+                                         a->_userData, nil);
+            if (now)
+                [entries ?: (entries = [NSMutableArray array]) addObject:te];
+            else
+                [exits ?: (exits = [NSMutableArray array]) insertObject:te atIndex:0];   /* innermost first */
+        }
+    if (!exits)
+        return entries;
+    if (entries)
+        [exits addObjectsFromArray:entries];
+    return exits;
+}
+
 NSEvent *ATrackingWindowExitEvent(NSWindow *window, NSPoint location)
 {
     return ATrackingEvent(NSEventTypeMouseExited, location, nil, window, WINDOW_EXIT, NULL, nil);
@@ -571,9 +618,19 @@ BOOL ATrackEvent(NSWindow *w, NSEvent *e)
             track(w, e, YES);
             return YES;
         }
-        /* one made by the app: to its area's owner */
+        /* one made by the app: to its area's owner; one for a tracking
+         * rectangle: to the rectangle's owner */
         NSTrackingArea *a = [e trackingArea];
+        if (!a)
+            for (NSView *v in views_of(w, NO))
+                for (NSTrackingArea *r in areas_of(v, NO))
+                    if (r->_legacy && r->_tag == [e trackingNumber])
+                        a = r;
         id owner = a ? a->_owner : nil;
+        if (owner && ![owner respondsToSelector:[e type] == NSEventTypeMouseEntered  ? @selector(mouseEntered:)
+                                                : [e type] == NSEventTypeMouseExited ? @selector(mouseExited:)
+                                                                                      : @selector(cursorUpdate:)])
+            owner = nil;
         if (!owner)
             return YES;
         if ([e type] == NSEventTypeMouseEntered)

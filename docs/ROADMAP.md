@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.342 "FontForge" (done)
+
+FontForge, the font editor (C, its own toolkit on GTK 3 and Cairo, Python), from its official download, the first app tried that draws with Cairo's Quartz backend and reads its events through GTK's Mac backend (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `CGFontGetGlyphsForUnichars`, `CGFontGetFontBBox`, `CGFontGetGlyphPath` and `CGContextGetAllowsFontSmoothing`, which Cairo's Quartz backend looks up as it starts; without any one of them it made no fonts, and every label in FontForge drew as empty boxes | Ferry (Core Graphics) | done |
+| 2 | Tracking rectangles' entered and exited events go into the event queue ahead of the move that crossed them, as a Mac's window server puts them there; GTK reads every event from the queue and never passes a move to `sendEvent:`, so it kept sending clicks to the window the pointer had left, and a click on a drop-down list over a dialog went to the dialog | Ferry (AppKit) | done |
+| 3 | FontForge's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.341 "DOSBox Staging" (done)
 
 DOSBox Staging, the DOS emulator (C++, SDL 2, OpenGL, Core Audio through SDL), from its official download, the first SDL 2 app tried from a download (Dean: "improve compatibility").

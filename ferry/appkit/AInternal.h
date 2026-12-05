@@ -701,6 +701,9 @@ BOOL ATrackEvent(NSWindow *window, NSEvent *event);
  * leaving the window becomes. */
 BOOL ATrackingWantsMoves(NSWindow *window);
 NSEvent *ATrackingWindowExitEvent(NSWindow *window, NSPoint location);
+/* The entered and exited events of tracking rectangles that a window-system
+ * event crossed, to be queued ahead of it (NSTrackingArea.m). */
+NSArray *ATrackQueuedEvent(NSEvent *event);
 /* A view's geometry changed, or it moves between windows: its tracking
  * areas are updated and its window's cursor rectangles built again. */
 void ATrackingGeometryChanged(NSView *view);

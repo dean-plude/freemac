@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # warp_pointer.py X Y: moves the X pointer to X,Y on $DISPLAY's root window
-# (for appkit_x11_popup_focus).
+# (for appkit_x11_popup_focus and appkit_x11_tracking_rect).
 import ctypes, sys
 x11 = ctypes.CDLL('libX11.so.6')
 x11.XOpenDisplay.restype = ctypes.c_void_p

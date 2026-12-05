@@ -216,6 +216,7 @@ CFDataRef CGFontCopyTableForTag(CGFontRef font, uint32_t tag);
 CFTypeID CGFontGetTypeID(void);
 bool CGFontGetGlyphAdvances(CGFontRef font, const uint16_t *glyphs /* CGGlyph */, size_t count, int *advances);
 bool CGFontGetGlyphBBoxes(CGFontRef font, const uint16_t *glyphs /* CGGlyph */, size_t count, CGRect *bboxes);
+CGRect CGFontGetFontBBox(CGFontRef font);
 int CGFontGetXHeight(CGFontRef font);
 /* the font's ascender, descender (below zero) and line gap, in font units (freemac 1.NEXT) */
 int CGFontGetAscent(CGFontRef font);
