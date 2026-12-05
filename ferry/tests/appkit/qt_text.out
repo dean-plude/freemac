@@ -1,0 +1,11 @@
+setMenu: is the main menu 1, menu reads it back 1
+UTF-16:                string "little-endian", data "little-endian"
+  types public.utf16-plain-text
+UTF-16 with a BOM:     string "BOM", data "BOM"
+UTF-16 external:       string "big", data "big"
+Mac Roman:             string "café", data "café"
+both:                  string "the string itself", data "the string itself"
+no text:               string "(none)", data "(none)"
+promised: lists the string type 1, can read it 1, kept 0
+read "kept text", kept 1
+exit=0

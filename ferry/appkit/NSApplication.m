@@ -905,6 +905,12 @@ static void register_bundle_fonts(NSDictionary *info)
     _mainMenu = menu;
     AMainMenuBarChanged();
 }
+/* The application's menu, as a responder, is its main menu: Qt puts its
+ * application menu (About, Hide, Quit with Command-Q) there with setMenu:,
+ * so an app with no menu bar of its own still quits with Command-Q
+ * (Sioyek, freemac 1.349). */
+- (NSMenu *)menu { return _mainMenu; }
+- (void)setMenu:(NSMenu *)menu { [self setMainMenu:menu]; }
 - (NSMenu *)windowsMenu { return _windowsMenu; }
 - (void)setWindowsMenu:(NSMenu *)m { _windowsMenu = m; }
 /* The application menu, which older programs (wxWidgets among them) name
