@@ -138,6 +138,29 @@ kern_return_t IORegistryEntryGetName(io_registry_entry_t entry, io_name_t name)
         name[0] = 0;
     return kIOReturnBadArgument;
 }
+/* An entry's path in a plane: the platform device is the service plane's
+ * root (pyserial's macOS port lister asks, freemac 1.328) */
+kern_return_t IORegistryEntryGetPath(io_registry_entry_t entry, const char *plane, io_string_t path)
+{
+    if (!path)
+        return kIOReturnBadArgument;
+    if (entry == PLATFORM && (!plane || !strcmp(plane, "IOService"))) {
+        strcpy(path, "IOService:/");
+        return kIOReturnSuccess;
+    }
+    path[0] = 0;
+    return kIOReturnBadArgument;
+}
+kern_return_t IORegistryEntryGetNameInPlane(io_registry_entry_t entry, const char *plane, io_name_t name)
+{
+    return IORegistryEntryGetName(entry, name);
+}
+kern_return_t IORegistryEntryGetLocationInPlane(io_registry_entry_t entry, const char *plane, io_name_t location)
+{
+    if (location)
+        location[0] = 0;
+    return kIOReturnNotFound;
+}
 /* Walking the registry finds nothing: an empty iterator, and no parent. */
 kern_return_t IORegistryEntryCreateIterator(io_registry_entry_t entry, const char *plane, uint32_t options,
                                             io_iterator_t *iterator)

@@ -2,9 +2,16 @@
  *
  * stdio. A Mac program's FILE is a 152-byte structure whose first fields its
  * headers may read directly (the buffer pointer and counts, the flags). Ferry
- * hands the program such a structure for every stream, with both counts at
- * zero so inline code always falls back to __srget/__swbuf, and keeps this
+ * hands the program such a structure for every stream and keeps this
  * system's own FILE in its _cookie field. Every stdio call goes through here.
+ *
+ * Reading: the read count stays at zero, so inline getc always falls back to
+ * __srget. Writing: as on a Mac, the first character a stream is given
+ * through __swbuf makes it a buffer, and inline putc and libraries that write
+ * into that buffer themselves (the fmt library does, freemac 1.328,
+ * UltiMaker Cura's CuraEngine) add to it. Its bytes go on to this system's
+ * FILE at a newline, when it fills, before any other stdio call on the
+ * stream, before printf and puts, and at exit.
  */
 #define _GNU_SOURCE
 #include <limits.h>
@@ -18,6 +25,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <wchar.h>
+#include <pthread.h>
 
 #include "ferry.h"
 
@@ -50,16 +58,43 @@ _Static_assert(__builtin_offsetof(struct mac_FILE, cookie) == 48, "cookie offset
 #define MAC_SEOF 0x0020
 #define MAC_SERR 0x0040
 
+#define MAC_BUFSIZ 4096
+
 static struct mac_FILE mac_stdin_file, mac_stdout_file, mac_stderr_file;
 static struct mac_FILE *mac_stdinp = &mac_stdin_file;
 static struct mac_FILE *mac_stdoutp = &mac_stdout_file;
 static struct mac_FILE *mac_stderrp = &mac_stderr_file;
+
+static void drain_all(void);
+struct mac_FILE;
+static int mac_fgetc(struct mac_FILE *f);
+static int mac_vfscanf(struct mac_FILE *f, const char *fmt, va_list ap);
 
 __attribute__((constructor)) static void setup_std(void)
 {
     mac_stdin_file = (struct mac_FILE){.flags = MAC_SRD, .file = 0, .cookie = stdin};
     mac_stdout_file = (struct mac_FILE){.flags = MAC_SWR, .file = 1, .cookie = stdout};
     mac_stderr_file = (struct mac_FILE){.flags = MAC_SWR | MAC_SNBF, .file = 2, .cookie = stderr};
+    atexit(drain_all);
+}
+
+/* Streams that have a buffer, so their bytes can be written out at exit. */
+static struct mac_FILE **buffered;
+static size_t nbuffered, capbuffered;
+static pthread_mutex_t buffered_lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* Writes out what the program put in the stream's buffer, and empties it.
+ * A line-buffered stream (every buffered one here) keeps its write count at
+ * zero, so inline putc stores into the buffer until a newline (the Mac's
+ * __sputc). */
+static void drain(struct mac_FILE *f)
+{
+    if (f->bf.base && f->p && f->p > f->bf.base && f->p <= f->bf.base + f->bf.size && f->cookie) {
+        fwrite(f->bf.base, 1, (size_t)(f->p - f->bf.base), f->cookie);
+    }
+    if (f->bf.base)
+        f->p = f->bf.base;
+    f->w = 0;
 }
 
 static FILE *real(struct mac_FILE *f)
@@ -68,9 +103,42 @@ static FILE *real(struct mac_FILE *f)
         fputs("ferry: the program used a missing (NULL) file\n", stderr);
         abort();
     }
+    drain(f);
+    /* reading stdin writes out what the program put in stdout's buffer
+     * first, as a Mac's stdio does for its line-buffered streams (a prompt
+     * shows before the program waits for its answer) */
+    if (f == &mac_stdin_file)
+        drain(&mac_stdout_file);
     f->r = 0;
-    f->w = 0;
     return f->cookie;
+}
+
+static void forget_buffer(struct mac_FILE *f)
+{
+    if (!f->bf.base)
+        return;
+    pthread_mutex_lock(&buffered_lock);
+    for (size_t i = 0; i < nbuffered; i++)
+        if (buffered[i] == f) {
+            buffered[i] = buffered[--nbuffered];
+            break;
+        }
+    pthread_mutex_unlock(&buffered_lock);
+    free(f->bf.base);
+    f->bf.base = NULL;
+    f->bf.size = 0;
+    f->p = NULL;
+    f->w = 0;
+    f->lbfsize = 0;
+    f->flags &= ~MAC_SLBF;
+}
+
+static void drain_all(void)
+{
+    pthread_mutex_lock(&buffered_lock);
+    for (size_t i = 0; i < nbuffered; i++)
+        drain(buffered[i]);
+    pthread_mutex_unlock(&buffered_lock);
 }
 
 /* For the twin libraries' calls that take a FILE (host.c): this system's
@@ -163,6 +231,7 @@ static struct mac_FILE *mac_freopen(const char *path, const char *mode, struct m
 static int mac_fclose(struct mac_FILE *f)
 {
     int rc = fclose(real(f));
+    forget_buffer(f);
     free(f->lb.base);
     f->lb.base = NULL;
     if (!is_std(f))
@@ -175,6 +244,7 @@ static int mac_fclose(struct mac_FILE *f)
 static int mac_pclose(struct mac_FILE *f)
 {
     int rc = pclose(real(f));
+    forget_buffer(f);
     if (!is_std(f))
         free(f);
     return rc;
@@ -284,9 +354,93 @@ static size_t mac_fwrite(const void *p, size_t size, size_t n, struct mac_FILE *
     return rc;
 }
 
-static int mac_swbuf(int c, struct mac_FILE *f) { return mac_fputc(c, f); }
+/* What inline putc calls when the stream's buffer can't take the character
+ * (the Mac's __swbuf): it gives the stream a buffer the first time, as a
+ * Mac's stdio does, and keeps the character in it, so a library that puts
+ * one character to make the buffer and then writes into it finds one there.
+ * An unbuffered stream (stderr) writes the character at once. */
+static int mac_swbuf(int c, struct mac_FILE *f)
+{
+    if (!f) {
+        fputs("ferry: the program used a missing (NULL) file\n", stderr);
+        abort();
+    }
+    if (f->flags & MAC_SNBF)
+        return mac_fputc(c, f);
+    if (!f->bf.base) {
+        unsigned char *b = malloc(MAC_BUFSIZ);
+        if (!b)
+            return mac_fputc(c, f);
+        pthread_mutex_lock(&buffered_lock);
+        if (nbuffered == capbuffered) {
+            size_t cap = capbuffered ? capbuffered * 2 : 16;
+            struct mac_FILE **n = realloc(buffered, cap * sizeof *n);
+            if (!n) {
+                pthread_mutex_unlock(&buffered_lock);
+                free(b);
+                return mac_fputc(c, f);
+            }
+            buffered = n;
+            capbuffered = cap;
+        }
+        buffered[nbuffered++] = f;
+        pthread_mutex_unlock(&buffered_lock);
+        f->bf.base = b;
+        f->bf.size = MAC_BUFSIZ;
+        f->p = b;
+        f->flags |= MAC_SLBF;
+        f->lbfsize = -MAC_BUFSIZ;
+    } else if (!f->p || f->p < f->bf.base || f->p >= f->bf.base + f->bf.size) {
+        drain(f);
+    }
+    *f->p++ = (unsigned char)c;
+    f->w = -(int)(f->p - f->bf.base); /* line-buffered: minus what it holds */
+    if (c == '\n' || f->p == f->bf.base + f->bf.size) {
+        drain(f);
+        if (ferror(f->cookie)) {
+            sync_flags(f);
+            return EOF;
+        }
+    }
+    return (unsigned char)c;
+}
 
-static int mac_fflush(struct mac_FILE *f) { return fflush(f ? real(f) : NULL); }
+static int mac_fflush(struct mac_FILE *f)
+{
+    if (!f) {
+        drain_all();
+        return fflush(NULL);
+    }
+    return fflush(real(f));
+}
+
+/* printf and puts write to this system's stdout: the program's own stdout
+ * buffer goes first, so what it wrote stays in order. */
+static int mac_vprintf(const char *fmt, va_list ap) { return vfprintf(real(mac_stdoutp), fmt, ap); }
+static int mac_printf(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int rc = mac_vprintf(fmt, ap);
+    va_end(ap);
+    return rc;
+}
+static int mac_puts(const char *str)
+{
+    FILE *out = real(mac_stdoutp);
+    return fputs(str, out) < 0 || fputc('\n', out) < 0 ? EOF : 1;
+}
+static int mac_putchar(int c) { return mac_swbuf(c, mac_stdoutp); }
+static int mac_getchar(void) { return mac_fgetc(mac_stdinp); }
+static int mac_vscanf(const char *fmt, va_list ap) { return mac_vfscanf(mac_stdinp, fmt, ap); }
+static int mac_scanf(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int rc = mac_vscanf(fmt, ap);
+    va_end(ap);
+    return rc;
+}
 
 /* ---- reading --------------------------------------------------------------- */
 
@@ -365,9 +519,19 @@ static void mac_funlockfile(struct mac_FILE *f) { funlockfile(real(f)); }
 static int mac_ftrylockfile(struct mac_FILE *f) { return ftrylockfile(real(f)); }
 
 /* The buffering modes have the same numbers on both systems. */
-static int mac_setvbuf(struct mac_FILE *f, char *buf, int mode, size_t size) { return setvbuf(real(f), buf, mode, size); }
-static void mac_setbuf(struct mac_FILE *f, char *buf) { setbuf(real(f), buf); }
-static void mac_setbuffer(struct mac_FILE *f, char *buf, int size) { setbuffer(real(f), buf, size); }
+static int mac_setvbuf(struct mac_FILE *f, char *buf, int mode, size_t size)
+{
+    FILE *fp = real(f);
+    if (mode == _IONBF) {
+        forget_buffer(f);
+        f->flags |= MAC_SNBF;
+    } else {
+        f->flags &= ~MAC_SNBF;
+    }
+    return setvbuf(fp, buf, mode, size);
+}
+static void mac_setbuf(struct mac_FILE *f, char *buf) { mac_setvbuf(f, buf, buf ? _IOFBF : _IONBF, BUFSIZ); }
+static void mac_setbuffer(struct mac_FILE *f, char *buf, int size) { mac_setvbuf(f, buf, buf ? _IOFBF : _IONBF, (size_t)size); }
 static int mac_setlinebuf(struct mac_FILE *f) { setlinebuf(real(f)); return 0; }
 
 const struct ferry_symbol ferry_stdio_symbols[] = {
@@ -385,9 +549,9 @@ const struct ferry_symbol ferry_stdio_symbols[] = {
     {"pclose", mac_pclose},
     {"fprintf", mac_fprintf},
     {"vfprintf", mac_vfprintf},
-    {"fputc", mac_fputc},
-    {"putc", mac_fputc},
-    {"putc_unlocked", mac_fputc},
+    {"fputc", mac_swbuf},
+    {"putc", mac_swbuf},
+    {"putc_unlocked", mac_swbuf},
     {"fputs", mac_fputs},
     {"fwprintf", mac_fwprintf},
     {"vfwprintf", mac_vfwprintf},
@@ -399,6 +563,15 @@ const struct ferry_symbol ferry_stdio_symbols[] = {
     {"fwrite", mac_fwrite},
     {"__swbuf", mac_swbuf},
     {"fflush", mac_fflush},
+    {"printf", mac_printf},
+    {"vprintf", mac_vprintf},
+    {"puts", mac_puts},
+    {"putchar", mac_putchar},
+    {"putchar_unlocked", mac_putchar},
+    {"getchar", mac_getchar},
+    {"getchar_unlocked", mac_getchar},
+    {"scanf", mac_scanf},
+    {"vscanf", mac_vscanf},
     {"fgetc", mac_fgetc},
     {"getc", mac_fgetc},
     {"getc_unlocked", mac_fgetc},

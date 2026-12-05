@@ -236,6 +236,14 @@ int main(void)
                yesno(model && CFGetTypeID(model) == CFDataGetTypeID()),
                uuid ? (unsigned long)CFStringGetLength((CFStringRef)uuid) : 0UL, cls, yesno(root == svc),
                yesno(IORegistryEntryCreateCFProperty(svc, CFSTR("nothing"), NULL, 0) == NULL));
+        /* its path in the service plane (pyserial's port lister, UltiMaker
+         * Cura's USB printing, freemac 1.328) */
+        io_string_t path = "unset";
+        kern_return_t pr = IORegistryEntryGetPath(svc, kIOServicePlane, path);
+        io_string_t none = "unset";
+        kern_return_t nr = IORegistryEntryGetPath(IO_OBJECT_NULL, kIOServicePlane, none);
+        printf("platform path: %s (%s), a missing entry's: \"%s\" (%s)\n", path, pr == KERN_SUCCESS ? "ok" : "failed",
+               none, nr == KERN_SUCCESS ? "ok" : "refused");
         if (model)
             CFRelease(model);
         if (uuid)

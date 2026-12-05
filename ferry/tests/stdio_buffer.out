@@ -1,0 +1,10 @@
+first, written into the buffer
+buffer: yes, line-buffered: yes, unbuffered: no
+second, then printf, then the buffer again
+abc from putc, fputc and putc_unlocked
+fputs and the buffer share a line
+stderr unbuffered: yes
+ftell after 10 bytes: 10
+the file holds: in a file!
+unbuffered: yes
+the last line has no newline.exit=0

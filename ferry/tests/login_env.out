@@ -1,0 +1,4 @@
+USER set: yes
+LOGNAME is USER: yes
+USER is the signed-in name: yes
+exit=0
