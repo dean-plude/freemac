@@ -369,6 +369,35 @@ static const char **cstrings(NSArray *strings)
 }
 
 #define FOLDER_RESPONSE 1
+enum { CONFIRM_ASK = 0, CONFIRM_ACCEPT = 1, CONFIRM_SELECT_AGAIN = 2 };
+/* With a format chosen that gives the file another extension: the new
+ * name, if no file has it, is taken without asking; if one has, it goes
+ * into the chooser, for GTK to ask about that file when Save is pressed
+ * again. (MeshLab's Export Mesh As, freemac 1.331, asked whether to
+ * replace vase.stl and then wrote vase.ply.) */
+- (int)_confirmOverwriteIn:(void *)chooser choices:(NSArray *)choices
+{
+    if (![choices count])
+        return CONFIRM_ASK;
+    [self _takeChoices:choices fromChooser:chooser];
+    GSList *names = gtk_file_chooser_get_filenames(chooser);
+    NSString *path = nil;
+    for (GSList *n = names; n; n = n->next) {
+        if (!path)
+            path = [[NSFileManager defaultManager] stringWithFileSystemRepresentation:n->data length:strlen(n->data)];
+        g_free(n->data);
+    }
+    g_slist_free(names);
+    if (!path)
+        return CONFIRM_ASK;
+    NSURL *url = [NSURL fileURLWithPath:path], *fixed = [self _fixedURL:url];
+    if ([[fixed path] isEqualToString:[url path]])
+        return CONFIRM_ASK;
+    if (![[NSFileManager defaultManager] fileExistsAtPath:[fixed path]])
+        return CONFIRM_ACCEPT;
+    gtk_file_chooser_set_current_name(chooser, [[fixed lastPathComponent] UTF8String]);
+    return CONFIRM_SELECT_AGAIN;
+}
 - (BOOL)_choosesFilesAndFolders { return NO; }
 
 /* The chooser is shown and left up while the program's run loop turns,
@@ -386,7 +415,7 @@ struct panel_run {
     void *chooser;
     BOOL dialog, finished;
     NSArray *choices;
-    unsigned long on_response, on_destroy;
+    unsigned long on_response, on_destroy, on_confirm;
     void (^done)(NSModalResponse);
 };
 static void panel_finish(struct panel_run *run, NSModalResponse answer)
@@ -399,6 +428,8 @@ static void panel_finish(struct panel_run *run, NSModalResponse answer)
         g_signal_handler_disconnect(chooser, run->on_response);
     if (run->on_destroy && g_signal_handler_is_connected(chooser, run->on_destroy))
         g_signal_handler_disconnect(chooser, run->on_destroy);
+    if (run->on_confirm && g_signal_handler_is_connected(chooser, run->on_confirm))
+        g_signal_handler_disconnect(chooser, run->on_confirm);
     if (run->dialog) {
         gtk_widget_hide(chooser);
         gtk_widget_destroy(chooser);
@@ -432,6 +463,15 @@ static void panel_response(void *chooser, int response, struct panel_run *run)
 static void panel_destroyed(void *chooser, struct panel_run *run)
 {
     panel_finish(run, NSModalResponseCancel);
+}
+/* GTK asks before a Save replaces a file, of the name in the chooser. A
+ * format chosen under it changes that name's extension when the chooser
+ * closes, so the panel answers for the name the file will really get. */
+static int panel_confirm_overwrite(void *chooser, struct panel_run *run)
+{
+    @autoreleasepool {
+        return [run->panel _confirmOverwriteIn:chooser choices:run->choices];
+    }
 }
 
 /* The files chosen, when the chooser's answer was to take them and the
@@ -480,12 +520,18 @@ static void panel_destroyed(void *chooser, struct panel_run *run)
     /* an Open panel for files and folders: a dialog with a button that
      * chooses the folder that's selected, or the one being shown */
     BOOL both = [self _choosesFilesAndFolders];
+    /* a Save panel with choices under it, a dialog too: GTK's native
+     * chooser doesn't pass on its question before a file is replaced, and
+     * the panel answers that for a name a format choice will change */
+    NSArray *choices = [self _choices];
+    BOOL dialog = both || (action == GTK_FILE_CHOOSER_ACTION_SAVE && [choices count]);
     void *chooser;
-    if (both) {
+    if (dialog) {
         chooser = gtk_file_chooser_dialog_new([title UTF8String], NULL, action, NULL, NULL);
         if (chooser) {
             gtk_dialog_add_button(chooser, "Cancel", GTK_RESPONSE_CANCEL);
-            gtk_dialog_add_button(chooser, "Choose Folder", FOLDER_RESPONSE);
+            if (both)
+                gtk_dialog_add_button(chooser, "Choose Folder", FOLDER_RESPONSE);
             gtk_dialog_add_button(chooser, [(_prompt ?: [self _defaultTitle]) UTF8String], GTK_RESPONSE_ACCEPT);
         }
     } else {
@@ -529,18 +575,19 @@ static void panel_destroyed(void *chooser, struct panel_run *run)
             gtk_file_chooser_add_filter(chooser, all);
         }
     }
-    NSArray *choices = [self _choices];
     [self _addChoices:choices toChooser:chooser];
     struct panel_run *run = calloc(1, sizeof *run);
     run->panel = [self retain];
     run->chooser = chooser;
-    run->dialog = both;
+    run->dialog = dialog;
     run->choices = [choices retain];
     run->done = [done copy];
     run->on_response = g_signal_connect_data(chooser, "response", (GCallback)panel_response, run, NULL, 0);
-    if (both)
+    if (dialog)
         run->on_destroy = g_signal_connect_data(chooser, "destroy", (GCallback)panel_destroyed, run, NULL, 0);
-    if (both) {
+    if (dialog && action == GTK_FILE_CHOOSER_ACTION_SAVE)
+        run->on_confirm = g_signal_connect_data(chooser, "confirm-overwrite", (GCallback)panel_confirm_overwrite, run, NULL, 0);
+    if (dialog) {
         gtk_window_set_modal(chooser, 1);
         gtk_widget_show(chooser);
     } else {

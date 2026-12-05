@@ -502,6 +502,8 @@ NSColor *ADarkText(NSColor *c)
 - (NSSize)minSize { return _minSize; }
 - (void)setMinSize:(NSSize)size
 {
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p setMinSize %gx%g\n", (void *)self, size.width, size.height);
     _minSize = size;
     if (_area)
         gtk_widget_set_size_request(_area, (int)size.width, (int)size.height);
@@ -813,6 +815,9 @@ static char default_cell_key;
 {
     if (NSEqualSizes(size, _frame.size))
         return;
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "window %p resized to %gx%g from %gx%g\n", (void *)self, size.width, size.height,
+                _frame.size.width, _frame.size.height);
     _frameUnsettled = NO;
     _frame.size = size;
     [_contentView setFrameSize:NSMakeSize(size.width, fmax(size.height - _toolbarHeight, 0))];
@@ -944,8 +949,13 @@ static BOOL places_own_windows(void)
         for (int i = 0; i < 12 && fp; i++, fp = (void **)fp[0])
             fprintf(stderr, "  pc %p\n", fp[1]);
     }
-    frame.size.width = fmax(frame.size.width, 1);
-    frame.size.height = fmax(frame.size.height, 1);
+    /* never smaller than the window's minimum size: its drawing area asks
+     * GTK for at least that much, so GTK keeps the window that big however
+     * small a frame is set, and a frame taken as set would leave the content
+     * smaller than the window (MeshLab's dialogs, set to Qt's 100 by 30
+     * after their minimum, showed only a corner of their controls) */
+    frame.size.width = fmax(frame.size.width, fmax(_minSize.width, 1));
+    frame.size.height = fmax(frame.size.height, fmax(_minSize.height, 1));
     BOOL moved = !NSEqualPoints(frame.origin, _frame.origin);
     CGFloat dx = frame.origin.x - _frame.origin.x, dy = frame.origin.y - _frame.origin.y;
     _frame.origin = frame.origin;
