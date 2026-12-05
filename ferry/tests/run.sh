@@ -44,6 +44,23 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= TZ=Europe/Paris TZDIR= LANG=en_US.UTF-8 LC_ALL= LC_MESSAGES= \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        electron_args)
+            # an app bundle with an Electron framework, started with a file and with "--"
+            app="$build/ElectronArgs.app"
+            rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks/Electron Framework.framework"
+            cp "$exe" "$app/Contents/MacOS/ElectronArgs"
+            { "$top/ferry" "$app" /tmp/a.mp4 && echo "-" &&
+                "$top/ferry" "$app" --inspect /tmp/b.mp4 -- --not-a-switch &&
+                echo "-" && "$top/ferry" "$app" --disable-gpu; } > "$build/$name.got" 2> "$build/$name.err" ;;
+        launch_env)
+            # an app whose Info.plist lists variables under LSEnvironment, started
+            # with one of them set by hand and then without it
+            app="$build/LaunchEnv.app"
+            rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
+            cp "$exe" "$app/Contents/MacOS/LaunchEnv"
+            cp "$here/launch/env.plist" "$app/Contents/Info.plist"
+            { FERRY_TEST_KEPT="set by hand" "$top/ferry" "$app" && echo "-" &&
+                env -u FERRY_TEST_KEPT "$top/ferry" "$app" | grep KEPT; } > "$build/$name.got" 2> "$build/$name.err" ;;
         media_blas_noavx2)
             # the loops a PC without AVX2 and FMA runs
             FERRY_ACCELERATE_NO_AVX2=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
@@ -352,6 +369,9 @@ run_one mach_task "$here/mach_task.c" "$here/mach_task.out"
 # Core Foundation heaps and tokenizers, the dynamic store, Security's
 # identities and trust settings, vDSP and symlink paths, which Electron's
 # Chromium calls at start (1.265)
+run_one electron_args "$here/electron/args.c" "$here/electron/args.out"
+# the variables an app's Info.plist lists under LSEnvironment (Espanso, 1.324)
+run_one launch_env "$here/launch/env.c" "$here/launch/env.out"
 run_one electron_calls "$here/electron/calls.m" "$here/electron/calls.out" -fobjc-arc -framework Foundation \
     -framework Security -framework Accelerate -framework SystemConfiguration
 # fts, statfs, asl, os_log, O_SYMLINK and the wait macros, for Sparkle and

@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.324 "LosslessCut" (done)
+
+LosslessCut, the lossless video cutter, from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Ferry's own switches for an Electron app (no sandbox, drawing in software) come after the app's own arguments; LosslessCut took the file it was given for the value of `--disable-gpu` and opened nothing | Ferry | done |
+| 2 | An app's Info.plist variables (LSEnvironment) are set when Ferry starts it, as Launch Services does on a Mac; Espanso's program tells from one of them that it was started as an app | Ferry | done |
+| 3 | LosslessCut's row in the compatibility table, tests and screenshots | Docs, tests | done |
+
 ## 1.323 "Ollama" (done)
 
 Ollama, the app for running AI models on your own computer, from its official download (Dean: "improve compatibility").
