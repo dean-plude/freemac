@@ -1402,6 +1402,28 @@ static int focus_depth;
     return content ? [@[ content ] arrayByAddingObjectsFromArray:own] : own;
 }
 - (void)drawRect:(NSRect)rect {}
+/* The title bar's controller (freemac 1.327, OrcaSlicer). Apps reach it from
+ * the frame view to restyle the title: they look through its view's subviews
+ * for the text field that holds it. The title bar itself is the desktop's, so
+ * this view is never drawn; what the app sets on it is kept. */
+- (NSViewController *)titlebarViewController
+{
+    static char key;
+    NSViewController *c = objc_getAssociatedObject(self, &key);
+    if (!c) {
+        NSWindow *w = [self window];
+        NSRect frame = NSMakeRect(0, 0, [w frame].size.width, 28);
+        NSView *bar = [[[NSView alloc] initWithFrame:frame] autorelease];
+        NSTextField *title = [NSTextField labelWithString:[w title] ?: @""];
+        [title setAlignment:NSTextAlignmentCenter];
+        [title setFrame:NSInsetRect(frame, 70, 6)];
+        [bar addSubview:title];
+        c = [[[NSViewController alloc] init] autorelease];
+        [c setView:bar];
+        objc_setAssociatedObject(self, &key, c, OBJC_ASSOCIATION_RETAIN);
+    }
+    return c;
+}
 @end
 
 NSView *AMakeWindowFrameView(NSWindow *window)

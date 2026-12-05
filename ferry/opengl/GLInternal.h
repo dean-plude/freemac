@@ -57,6 +57,7 @@ struct FerryEGL {
     EGLDisplay (*GetPlatformDisplayEXT)(EGLenum, void *, const EGLint *);
     EGLDisplay (*GetDisplay)(void *);
     EGLBoolean (*QueryDevicesEXT)(EGLint, EGLDeviceEXT *, EGLint *);
+    const char *(*QueryDeviceStringEXT)(EGLDeviceEXT, EGLint);
     EGLBoolean (*Initialize)(EGLDisplay, EGLint *, EGLint *);
     EGLBoolean (*BindAPI)(EGLenum);
     EGLBoolean (*GetConfigs)(EGLDisplay, EGLConfig *, EGLint, EGLint *);

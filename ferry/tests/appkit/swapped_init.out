@@ -1,0 +1,6 @@
++load of a class with no instance methods ran
+text field: made, swapped method ran 1 time(s), draws background 0
+secure field: made, swapped method ran 2 time(s)
+button 1, table 1, outline 1, slider 1; swapped method ran 2 time(s)
+frame kept: 200 x 100
+exit=0

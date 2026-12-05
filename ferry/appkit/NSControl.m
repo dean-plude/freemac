@@ -434,6 +434,46 @@ static char tightening_key;
 
 /* ---- NSButton ------------------------------------------------------------------------ */
 
+/* Each of Apple's control classes has its own -initWithFrame:. Apps that swap
+ * one class's -initWithFrame: for their own (wxWidgets does this to NSTextField
+ * at start-up) expect the swap to stay on that class. Where Ferry's class has
+ * none of its own, the swap would land on NSControl's, which every control and
+ * table shares, and the app's method would then run for all of them. So each
+ * of these classes gets one that just calls its superclass's. */
+@interface AOwnInitializers : NSObject
+@end
+
+@implementation AOwnInitializers
++ (void)load
+{
+    static const char *const names[] = {
+        "NSButton", "NSTextField", "NSSecureTextField", "NSImageView", "NSSegmentedControl", "NSSlider",
+        "NSStepper", "NSSwitch", "NSDatePicker", "NSColorWell", "NSLevelIndicator", "NSPathControl",
+        "NSComboBox", "NSSearchField", "NSTokenField", "NSStatusBarButton", "NSScroller", "NSMatrix",
+        "NSPopUpButton", "NSTableView", "NSOutlineView"};
+    SEL sel = @selector(initWithFrame:);
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        Class cls = objc_getClass(names[i]);
+        if (!cls)
+            continue;
+        unsigned int n = 0;
+        BOOL own = NO;
+        Method *ms = class_copyMethodList(cls, &n);
+        for (unsigned int k = 0; k < n && !own; k++)
+            own = sel_isEqual(method_getName(ms[k]), sel);
+        free(ms);
+        if (own)
+            continue;
+        Class up = class_getSuperclass(cls);
+        IMP imp = imp_implementationWithBlock(^id(id me, NSRect frame) {
+            IMP sup = class_getMethodImplementation(up, sel);
+            return ((id (*)(id, SEL, NSRect))sup)(me, sel, frame);
+        });
+        class_addMethod(cls, sel, imp, method_getTypeEncoding(class_getInstanceMethod(cls, sel)));
+    }
+}
+@end
+
 @implementation NSButton {
     NSString *_title, *_alternateTitle, *_key;
     NSAttributedString *_attributedTitle;

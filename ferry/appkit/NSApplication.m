@@ -788,6 +788,29 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     BOOL _modalStopped, _waitingToTerminate;
 }
 
+/* The fonts an app brings in its bundle, in the folder that its
+ * ATSApplicationFontsPath names inside its Resources: a Mac makes them the
+ * app's own when it starts, without the app asking (freemac 1.327:
+ * OrcaSlicer draws its interface with the fonts it brings that way). */
+static void register_bundle_fonts(NSDictionary *info)
+{
+    NSString *sub = info[@"ATSApplicationFontsPath"];
+    NSString *res = [[NSBundle mainBundle] resourcePath];
+    if (![sub isKindOfClass:[NSString class]] || !sub.length || !res)
+        return;
+    NSString *dir = [[res stringByAppendingPathComponent:sub] stringByStandardizingPath];
+    if (![dir hasPrefix:[res stringByStandardizingPath]])
+        return;
+    NSSet *kinds = [NSSet setWithObjects:@"ttf", @"otf", @"ttc", @"otc", @"dfont", nil];
+    NSMutableArray *urls = [NSMutableArray array];
+    NSDirectoryEnumerator *e = [[NSFileManager defaultManager] enumeratorAtPath:dir];
+    for (NSString *name in e)
+        if ([kinds containsObject:[[name pathExtension] lowercaseString]])
+            [urls addObject:[NSURL fileURLWithPath:[dir stringByAppendingPathComponent:name]]];
+    if (urls.count)
+        CTFontManagerRegisterFontsForURLs((CFArrayRef)urls, kCTFontManagerScopeProcess, NULL);
+}
+
 + (NSApplication *)sharedApplication
 {
     if (!NSApp) {
@@ -816,6 +839,7 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
             _policy = NSApplicationActivationPolicyRegular;
         /* light or dark, as freemac is (AppKitMore.m, freemac 1.245) */
         AAppearanceFollow();
+        register_bundle_fonts(info);
     }
     return self;
 }
