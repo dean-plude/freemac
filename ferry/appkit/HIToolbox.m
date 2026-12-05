@@ -713,6 +713,19 @@ HIOSStatus HIThemeDrawBackground(const CGRect *bounds, const void *info, CGConte
     return kHINoErr;
 }
 
+/* a menu's background, under the items Qt draws itself (Qt 5's Mac style
+ * asks for it on every menu it shows; OpenShot, freemac 1.336) */
+HIOSStatus HIThemeDrawMenuBackground(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!bounds || !c)
+        return kHIParamErr;
+    CGContextSaveGState(c);
+    CGContextSetFillColorWithColor(c, [[NSColor windowBackgroundColor] CGColor]);
+    CGContextFillRect(c, CGRectStandardize(*bounds));
+    CGContextRestoreGState(c);
+    return kHINoErr;
+}
+
 /* a splitter between panes: a hairline, or a small grip in a thick one */
 HIOSStatus HIThemeDrawPaneSplitter(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
 {

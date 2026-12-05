@@ -34,4 +34,6 @@ unmap: 0 0 0
 entries released: 0 0
 mig reply port kept: yes
 deallocate a task port: 0
+task port send right, one more and one less: 0 0
+receive right of the task port refused: yes
 exit=0

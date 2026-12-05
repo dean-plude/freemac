@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.130.0"
+#define FERRY_VERSION "0.154.0"
 
 static void usage(FILE *out)
 {
@@ -227,6 +227,21 @@ static int find_installer(char *out, size_t size)
  * on for it (freemac 1.NEXT). The helpers inherit all three.
  * FERRY_ELECTRON_GPU=1 keeps the graphics card for the pages, FERRY_METAL=0
  * keeps Metal off. */
+/* Qt WebEngine's framework, as its path in Contents/Frameworks is given;
+ * or, in a bundle laid out flat as cx_Freeze lays out OpenShot's, its
+ * helper next to the program in Contents/MacOS (freemac 1.336) */
+static int qt_webengine_bundle(const char *framework)
+{
+    if (is_dir(framework))
+        return 1;
+    char helper[PATH_MAX + 64];
+    const char *cut = strstr(framework, "/Contents/Frameworks/");
+    if (!cut)
+        return 0;
+    snprintf(helper, sizeof helper, "%.*s/Contents/MacOS/QtWebEngineProcess", (int)(cut - framework), framework);
+    return is_file(helper);
+}
+
 static void qt_webengine_env(void)
 {
     setenv("QTWEBENGINE_DISABLE_SANDBOX", "1", 0);
@@ -279,6 +294,110 @@ static int enclosing_app(const char *program, char *out, size_t size)
     macos[4] = 0;
     snprintf(out, size, "%s", full);
     return 1;
+}
+
+/* Whether this system runs Mac programs itself (freemac registers Ferry with
+ * the kernel's binfmt_misc), so a shell script that starts one works. */
+static int binfmt_runs_mac_programs(void)
+{
+    DIR *d = opendir("/proc/sys/fs/binfmt_misc");
+    if (!d)
+        return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        if (e->d_name[0] == '.' || !strcmp(e->d_name, "status") || !strcmp(e->d_name, "register"))
+            continue;
+        char path[PATH_MAX], text[1024];
+        snprintf(path, sizeof path, "/proc/sys/fs/binfmt_misc/%s", e->d_name);
+        FILE *f = fopen(path, "r");
+        if (!f)
+            continue;
+        size_t n = fread(text, 1, sizeof text - 1, f);
+        fclose(f);
+        text[n] = 0;
+        found = !strncmp(text, "enabled", 7) && strstr(text, "ferry") && strstr(text, "cffaedfe");
+    }
+    closedir(d);
+    return found;
+}
+
+/* An app whose program is a script, as OpenShot's is (a shell script that
+ * sets up its libraries and then starts the real program): it runs with this
+ * system's interpreter, a Mac's /bin/sh being bash (OpenShot finds its own
+ * folder with BASH_SOURCE). Where the kernel doesn't hand Mac programs to
+ * Ferry, the script's exec of one is sent through Ferry by a shell function
+ * (freemac 1.336). Returns only if the script can't be run. */
+static int run_bundle_script(const char *script, int argc, char **argv)
+{
+    char line[PATH_MAX];
+    FILE *f = fopen(script, "r");
+    if (!f)
+        return 0;
+    if (!fgets(line, sizeof line, f) || strncmp(line, "#!", 2)) {
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    line[strcspn(line, "\r\n")] = 0;
+    char *p = line + 2;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    char *interp = p;
+    while (*p && *p != ' ' && *p != '\t')
+        p++;
+    char *arg = NULL;
+    if (*p) {
+        *p++ = 0;
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (*p)
+            arg = p;
+    }
+    const char *run = interp;
+    int bash = 0;
+    if (!strcmp(interp, "/bin/sh") || !strcmp(interp, "/bin/bash") || !strcmp(interp, "/bin/zsh") ||
+        !strcmp(interp, "/bin/ksh") ||
+        (!strcmp(interp, "/usr/bin/env") && arg && (!strcmp(arg, "sh") || !strcmp(arg, "bash") || !strcmp(arg, "zsh")))) {
+        int zsh = !strcmp(interp, "/bin/zsh") || (arg && !strcmp(arg, "zsh"));
+        if (zsh && access("/bin/zsh", X_OK) == 0) {
+            run = "/bin/zsh";
+        } else if (access("/bin/bash", X_OK) == 0) {
+            run = "/bin/bash";
+            bash = 1;
+        } else {
+            run = "/bin/sh";
+        }
+        arg = NULL;
+    }
+    if (bash && !binfmt_runs_mac_programs()) {
+        char self[PATH_MAX];
+        ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+        if (n > 0 && !strchr((self[n] = 0, self), '\'')) {
+            static char body[PATH_MAX + 512];
+            snprintf(body, sizeof body,
+                     "() { if [ $# -gt 0 ] && [ \"${1#-}\" = \"$1\" ] && [ -f \"$1\" ]; then local m; "
+                     "LC_ALL=C read -r -N 4 m < \"$1\" 2>/dev/null; case \"$m\" in $'\\xcf\\xfa\\xed\\xfe'|"
+                     "$'\\xca\\xfe\\xba\\xbe') builtin exec '%s' -- \"$@\";; esac; fi; builtin exec \"$@\"; }",
+                     self);
+            setenv("BASH_FUNC_exec%%", body, 1);
+        }
+    }
+    char **args = calloc((size_t)argc + 3, sizeof *args);
+    if (!args)
+        return 126;
+    int k = 0;
+    args[k++] = (char *)run;
+    if (arg)
+        args[k++] = arg;
+    args[k++] = (char *)script;
+    for (int j = 1; j < argc; j++)
+        args[k++] = argv[j];
+    if (ferry_verbose)
+        fprintf(stderr, "ferry: the app's program is a script; running it with %s\n", run);
+    execv(run, args);
+    fprintf(stderr, "ferry: can't run %s with %s\n", script, run);
+    return 126;
 }
 
 int main(int argc, char **argv, char **envp)
@@ -446,8 +565,13 @@ int main(int argc, char **argv, char **envp)
                             gpu ? "" : ", and draws it in software");
             }
         }
-        if (is_dir(webengine))
+        if (qt_webengine_bundle(webengine))
             qt_webengine_env();
+        /* a bundle whose program is a shell script (OpenShot's launch-mac),
+         * run with the environment above, which its programs inherit */
+        int script_rc = run_bundle_script(program, argc - i, argv + i);
+        if (script_rc)
+            return script_rc;
     } else if (is_installable(argv[i])) {
         if (!find_installer(program, sizeof program)) {
             fprintf(stderr, "ferry: %s is a Mac installer or disk image, but Ferry's Installer isn't here\n", argv[i]);
@@ -465,7 +589,7 @@ int main(int argc, char **argv, char **envp)
         char app[PATH_MAX], webengine[PATH_MAX + 64];
         if (enclosing_app(argv[i], app, sizeof app)) {
             snprintf(webengine, sizeof webengine, "%s/Contents/Frameworks/QtWebEngineCore.framework", app);
-            if (is_dir(webengine))
+            if (qt_webengine_bundle(webengine))
                 qt_webengine_env();
         }
     }

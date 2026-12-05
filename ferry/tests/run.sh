@@ -298,8 +298,17 @@ run_one() {
             rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks/QtWebEngineCore.framework"
             cp "$exe" "$app/Contents/MacOS/QtWebApp"
             set -- env -u QTWEBENGINE_DISABLE_SANDBOX -u QTWEBENGINE_CHROMIUM_FLAGS "$top/ferry"
+            # laid out flat as cx_Freeze lays out OpenShot, its program started by a shell script
+            flat="$build/QtWebFlat.app"
+            rm -rf "$flat"; mkdir -p "$flat/Contents/MacOS"
+            cp "$exe" "$flat/Contents/MacOS/QtWebApp"; : > "$flat/Contents/MacOS/QtWebEngineProcess"
+            printf '#!/bin/bash\ncd "$(dirname "$0")"\nexec ./QtWebApp "$@"\n' > "$flat/Contents/MacOS/launch"
+            chmod +x "$flat/Contents/MacOS/launch"
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleExecutable</key><string>launch</string></dict></plist>\n' \
+                > "$flat/Contents/Info.plist"
             { "$@" "$app" "as the app" && "$@" "$app/Contents/MacOS/QtWebApp" "by its program" &&
-                "$@" "$exe" "a program in no app"; } > "$build/$name.got" 2> "$build/$name.err" ;;
+                "$@" "$exe" "a program in no app" && "$@" "$flat" "flat, through a script"; } \
+                > "$build/$name.got" 2> "$build/$name.err" ;;
         vmnet)
             # a stand-in for freemac-vmnet on a socket of its own; a hang is a failure
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -1220,6 +1229,10 @@ fi
 # filters made with keys and values, and a sound found by name
 run_one appkit_keka_bits "$here/appkit/keka_bits.m" "$here/appkit/keka_bits.out" -fobjc-arc \
     -framework Cocoa -framework CoreImage
+# A pixel's raw samples read and written in the rep's own layout, as
+# Qt 5 reads colours (OpenShot, freemac 1.336)
+run_one appkit_bitmap_pixels "$here/appkit/bitmap_pixels.m" "$here/appkit/bitmap_pixels.out" -fobjc-arc \
+    -framework Cocoa
 # What the seven apps' windows needed in freemac's polish round: windows
 # sized by their content's constraints, stack and split views, buttons a
 # Mac draws its own way, toolbar items, -update once after each event and

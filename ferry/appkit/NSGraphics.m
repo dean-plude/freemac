@@ -2321,6 +2321,63 @@ static unsigned bitmap_sample(const unsigned char *row, NSInteger bit, NSInteger
     return [NSColor colorWithRed:p[0] / 255.0 / a green:p[1] / 255.0 / a blue:p[2] / 255.0 / a alpha:a];
 }
 
+/* raw samples, in the layout the program gave (freemac 1.336: Qt reads
+ * colours this way); 16-bit samples are big-endian, as NSBitmapImageRep keeps them */
+static unsigned raw_sample(const unsigned char *row, NSInteger bit, NSInteger bps)
+{
+    if (bps == 16)
+        return (unsigned)(row[bit / 8] << 8 | row[bit / 8 + 1]);
+    if (bps == 8)
+        return row[bit / 8];
+    return (row[bit / 8] >> (8 - bps - bit % 8)) & ((1u << bps) - 1);
+}
+
+static void raw_put(unsigned char *row, NSInteger bit, NSInteger bps, unsigned v)
+{
+    if (bps == 16) {
+        row[bit / 8] = (unsigned char)(v >> 8);
+        row[bit / 8 + 1] = (unsigned char)v;
+    } else if (bps == 8) {
+        row[bit / 8] = (unsigned char)v;
+    } else {
+        unsigned shift = (unsigned)(8 - bps - bit % 8), mask = ((1u << bps) - 1) << shift;
+        row[bit / 8] = (unsigned char)((row[bit / 8] & ~mask) | ((v << shift) & mask));
+    }
+}
+
+- (void)getPixel:(NSUInteger *)pixel atX:(NSInteger)x y:(NSInteger)y
+{
+    if (!pixel || x < 0 || y < 0 || x >= _wide || y >= _high)
+        return;
+    for (NSInteger s = 0; s < _spp; s++) {
+        if (_foreign) {
+            const unsigned char *row = _planes[_rplanar ? s : 0] + y * _rbpr;
+            pixel[s] = raw_sample(row, _rplanar ? x * _rbps : x * _rbpp + s * _rbps, _rbps);
+        } else {
+            pixel[s] = _data[y * _bpr + x * 4 + s];
+        }
+    }
+}
+
+- (void)setPixel:(NSUInteger *)pixel atX:(NSInteger)x y:(NSInteger)y
+{
+    if (!pixel || x < 0 || y < 0 || x >= _wide || y >= _high)
+        return;
+    for (NSInteger s = 0; s < _spp; s++) {
+        if (_foreign) {
+            unsigned char *row = _planes[_rplanar ? s : 0] + y * _rbpr;
+            raw_put(row, _rplanar ? x * _rbps : x * _rbpp + s * _rbps, _rbps, (unsigned)pixel[s]);
+        } else {
+            _data[y * _bpr + x * 4 + s] = (unsigned char)pixel[s];
+        }
+    }
+    if (_foreign)
+        _rdirty = YES;
+    else if (_spp == 3)
+        _data[y * _bpr + x * 4 + 3] = 255;
+    _stale = YES;
+}
+
 - (void)setColor:(NSColor *)color atX:(NSInteger)x y:(NSInteger)y
 {
     if (x < 0 || y < 0 || x >= _wide || y >= _high)

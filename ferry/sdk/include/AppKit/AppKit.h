@@ -623,6 +623,8 @@ APPKIT_EXTERN NSString *const NSDeviceRGBColorSpace;
 @property (readonly) CGImageRef CGImage;
 - (NSColor *)colorAtX:(NSInteger)x y:(NSInteger)y;
 - (void)setColor:(NSColor *)color atX:(NSInteger)x y:(NSInteger)y;
+- (void)getPixel:(NSUInteger *)pixel atX:(NSInteger)x y:(NSInteger)y;
+- (void)setPixel:(NSUInteger *)pixel atX:(NSInteger)x y:(NSInteger)y;
 - (NSData *)representationUsingType:(NSBitmapImageFileType)type properties:(NSDictionary *)properties;
 @end
 

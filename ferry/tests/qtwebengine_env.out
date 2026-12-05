@@ -1,4 +1,5 @@
 as the app: sandbox off yes, pages in software yes
 by its program: sandbox off yes, pages in software yes
 a program in no app: sandbox off no, pages in software no
+flat, through a script: sandbox off yes, pages in software yes
 exit=0
