@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * A window's frame is never set smaller than its minimum size, without a
+ * display. Qt sets a dialog's minimum size first and then a small frame
+ * (MeshLab's dialogs, 100 by 30); the window's drawing area is held at the
+ * minimum, so a frame taken as set left the content smaller than the
+ * window, and only a corner of the controls showed (freemac 1.331). The
+ * window grows down from the top edge asked for: its origin, at the
+ * bottom, moves down by what it grew. */
+#import <Cocoa/Cocoa.h>
+
+static void show(const char *what, NSWindow *w)
+{
+    NSRect f = [w frame];
+    printf("%s: %gx%g at %g,%g\n", what, f.size.width, f.size.height, f.origin.x, f.origin.y);
+}
+
+int main(void)
+{
+    @autoreleasepool {
+        [NSApplication sharedApplication];
+        NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 400, 300)
+                                                  styleMask:NSWindowStyleMaskTitled
+                                                    backing:NSBackingStoreBuffered
+                                                      defer:YES];
+        [w setFrame:NSMakeRect(100, 100, 100, 30) display:NO];
+        show("no minimum, set to 100x30", w);
+        [w setContentMinSize:NSMakeSize(344, 202)];
+        printf("minimum: %gx%g\n", [w minSize].width, [w minSize].height);
+        [w setFrame:NSMakeRect(120, 140, 100, 30) display:NO];
+        show("set to 100x30", w);
+        [w setFrame:NSMakeRect(120, 140, 500, 30) display:NO];
+        show("set to 500x30", w);
+        [w setFrame:NSMakeRect(120, 140, 600, 400) display:NO];
+        show("set to 600x400", w);
+        [w setFrame:NSMakeRect(0, 0, 0, 0) display:NO];
+        show("set to 0x0", w);
+    }
+    return 0;
+}

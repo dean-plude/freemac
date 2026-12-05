@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.331 "MeshLab" (done)
+
+MeshLab, the 3D mesh and scan editor (C++, Qt 5.15, OpenGL), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A frame set smaller than a window's minimum size raised to it, so Qt's dialogs lay out on the whole window | Ferry (AppKit) | done |
+| 2 | A Save panel with a Format menu asks about replacing the file it will really write | Ferry (AppKit) | done |
+| 3 | MeshLab's compatibility row, docs, test and screenshots | Docs, tests | done |
+
 ## 1.330 "Gaphor" (done)
 
 Gaphor, the UML and systems modeling app (Python, GTK 4), from its official download (Dean: "improve compatibility").
