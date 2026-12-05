@@ -1,0 +1,13 @@
+8-bit RGBA, written through bitmapData: 10 20 30 255
+8-bit RGBA, set to red: 255 0 0 255
+its colour: 1.00 0.00 0.00 1.00
+its bytes: 255 0 0 255
+outside the rep, left alone: 9 9 9 9
+16-bit gray, set to white: 65535
+16-bit gray, set to half: 32768
+16-bit gray, untouched: 0
+the white pixel's colour: 1.00 1.00 1.00 1.00
+1-bit gray bytes: 0x80 0x40
+1-bit gray, pixel 9: 1
+1-bit gray, pixel 5: 0
+exit=0

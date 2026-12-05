@@ -175,12 +175,20 @@ static void end_drag(void)
             entered_op = [target draggingEntered:current];
         else
             entered_op = NSDragOperationNone;
+        if (getenv("FERRY_DRAG_TRACE"))
+            fprintf(stderr, "ferry-drag: over %s at %.0f,%.0f: entered, %#lx\n",
+                    target ? class_getName([target class]) : "nothing", point.x, point.y, (unsigned long)entered_op);
         return entered_op & mask;
     }
     if (!target)
         return NSDragOperationNone;
     NSDragOperation op = [target respondsToSelector:@selector(draggingUpdated:)] ? [target draggingUpdated:current]
                                                                                   : entered_op;
+    static NSDragOperation traced = NSUIntegerMax;
+    if (op != traced && getenv("FERRY_DRAG_TRACE"))   /* only when the answer changes */
+        fprintf(stderr, "ferry-drag: over %s at %.0f,%.0f: now %#lx\n", class_getName([target class]), point.x, point.y,
+                (unsigned long)op);
+    traced = op;
     return op & mask;
 }
 
@@ -300,6 +308,7 @@ static void end_drag(void)
 @end
 
 static NSDraggingSession *session; /* the drag within the app now under way */
+static void drag_until_dropped(NSDraggingSession *s);
 
 /* What the source allows, narrowed by the modifier keys held. */
 static NSDragOperation session_mask(NSDraggingSession *s, NSEventModifierFlags flags)
@@ -392,6 +401,9 @@ static void session_move(NSDraggingSession *s, NSEvent *e, BOOL drop)
     if (drop) {
         BOOL done = [w _dragDropAt:at pasteboard:s->_pasteboard operations:mask];
         s->_op = done ? one_operation(last_op) : NSDragOperationNone;
+        if (getenv("FERRY_DRAG_TRACE"))
+            fprintf(stderr, "ferry-drag: drop at %.0f,%.0f, mask %#lx: %s\n", at.x, at.y, (unsigned long)mask,
+                    done ? "taken" : "refused");
         [s->_over release];
         s->_over = nil;
     } else {
@@ -454,6 +466,9 @@ static NSDraggingSession *start_session(NSPasteboard *pb, NSArray *items, id sou
     s->_animates = YES;
     s->_location = screen_point(e);
     session = s;   /* released as it ends */
+    if (getenv("FERRY_DRAG_TRACE"))
+        fprintf(stderr, "ferry-drag: a drag begins (%s), types %s\n", old ? "older kind" : "session",
+                [[[pb types] description] UTF8String]);
     if (old) {
         if ([source respondsToSelector:@selector(draggedImage:beganAt:)])
             [source draggedImage:image beganAt:s->_location];
@@ -463,6 +478,27 @@ static NSDraggingSession *start_session(NSPasteboard *pb, NSArray *items, id sou
     if (session == s && ([e type] == NSEventTypeLeftMouseDragged || [e type] == NSEventTypeLeftMouseDown))
         A_REPORTING(session_move(s, e, NO);)
     return s;
+}
+
+/* The older drag, dragImage:at:offset:event:pasteboard:source:slideBack:,
+ * returns only once the drag is over, as on a Mac: it follows the mouse in
+ * a loop of its own until the button goes up. Qt 5 counts on that: once it
+ * returns, Qt lets go of what is dragged, so a drop after it found nothing
+ * to take (OpenShot's clips onto its timeline, freemac 1.336). */
+static void drag_until_dropped(NSDraggingSession *s)
+{
+    if (session != s)
+        return;
+    [s retain];
+    while (session == s) {
+        NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+        NSEvent *e = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate distantFuture]
+                                           inMode:NSEventTrackingRunLoopMode dequeue:YES];
+        if (e && !ADragSessionTakes(e))
+            [NSApp sendEvent:e];
+        [pool drain];
+    }
+    [s release];
 }
 
 NSDraggingSession *ABeginDragSession(NSPasteboard *pb, NSArray *items, id<NSDraggingSource> source, NSEvent *e)
@@ -485,8 +521,8 @@ NSDraggingSession *ABeginDragSession(NSPasteboard *pb, NSArray *items, id<NSDrag
 - (void)dragImage:(NSImage *)image at:(NSPoint)location offset:(NSSize)offset event:(NSEvent *)event
        pasteboard:(NSPasteboard *)pasteboard source:(id)source slideBack:(BOOL)slideBack
 {
-    start_session(pasteboard ?: [NSPasteboard pasteboardWithName:NSPasteboardNameDrag], @[], source, YES, image,
-                  event);
+    drag_until_dropped(start_session(pasteboard ?: [NSPasteboard pasteboardWithName:NSPasteboardNameDrag], @[],
+                                     source, YES, image, event));
 }
 @end
 
@@ -496,8 +532,8 @@ NSDraggingSession *ABeginDragSession(NSPasteboard *pb, NSArray *items, id<NSDrag
 - (void)dragImage:(NSImage *)image at:(NSPoint)location offset:(NSSize)offset event:(NSEvent *)event
        pasteboard:(NSPasteboard *)pasteboard source:(id)source slideBack:(BOOL)slideBack
 {
-    start_session(pasteboard ?: [NSPasteboard pasteboardWithName:NSPasteboardNameDrag], @[], source, YES, image,
-                  event);
+    drag_until_dropped(start_session(pasteboard ?: [NSPasteboard pasteboardWithName:NSPasteboardNameDrag], @[],
+                                     source, YES, image, event));
 }
 @end
 

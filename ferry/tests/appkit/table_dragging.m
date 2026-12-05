@@ -235,6 +235,14 @@ static void send(NSEventType type, NSWindow *w, NSPoint p, NSEventModifierFlags 
                                      pressure:type == NSEventTypeLeftMouseUp ? 0 : 1]];
 }
 
+static void post(NSEventType type, NSWindow *w, NSPoint p)
+{
+    [NSApp postEvent:[NSEvent mouseEventWithType:type location:p modifierFlags:0 timestamp:0
+                                    windowNumber:[w windowNumber] context:nil eventNumber:0 clickCount:1
+                                        pressure:type == NSEventTypeLeftMouseUp ? 0 : 1]
+             atStart:NO];
+}
+
 /* A point in the window: a fraction of the way down a row of the table. */
 static NSPoint at_row(NSTableView *t, NSInteger row, CGFloat down)
 {
@@ -430,9 +438,13 @@ int main(void)
         NSPasteboard *pb = [NSPasteboard pasteboardWithName:NSPasteboardNameDrag];
         [pb clearContents];
         [pb setString:@"old text" forType:NSPasteboardTypeString];
+        /* the older way doesn't come back until the drop, as on a Mac (freemac
+         * 1.336: Qt 5 counts on it), so the moves wait in the queue for it */
+        post(NSEventTypeLeftMouseDragged, win_a, P(t2_from_a.x, 50).pointValue);
+        post(NSEventTypeLeftMouseUp, win_a, P(t2_from_a.x, 50).pointValue);
         [[win_a contentView] dragImage:nil at:start offset:NSZeroSize event:e pasteboard:pb source:old slideBack:YES];
-        send(NSEventTypeLeftMouseDragged, win_a, P(t2_from_a.x, 50).pointValue, 0);
-        send(NSEventTypeLeftMouseUp, win_a, P(t2_from_a.x, 50).pointValue, 0);
+        printf("dragImage: came back after the drop: %s\n", [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:nil
+                                                                   inMode:NSDefaultRunLoopMode dequeue:NO] ? "no" : "yes");
         printf("the table's clicks: %ld\n", (long)clicks.count);
     }
     return 0;

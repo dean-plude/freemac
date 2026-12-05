@@ -840,11 +840,11 @@ static void *const seekpos_fns[NSEEK] = {seekpos_0, seekpos_1, NULL, seekpos_3, 
  * one), so those slots get calls that tell the two ways apart too and
  * then call the library's copy the Mac's way (freemac Blender work:
  * OpenColorIO reads its files so). */
-enum { NMACSEEK = 96 };
-/* slot k's calls are numbered (k / 8 + 1) * 10 + k % 8, 10 to 127 */
+enum { NMACSEEK = 256 }; /* 96 until freemac 1.336: OpenShot's libraries hold more */
+/* slot k's calls are numbered (k / 8 + 1) * 10 + k % 8, 10 to 327 */
 #define SLOT_NUMBER(k) (((k) / 8 + 1) * 10 + (k) % 8)
-static struct mac_fpos (*mac_seekoff_fn[128])(void *, long long, int, unsigned);
-static struct mac_fpos (*mac_seekpos_fn[128])(void *, struct mac_fpos, unsigned);
+static struct mac_fpos (*mac_seekoff_fn[328])(void *, long long, int, unsigned);
+static struct mac_fpos (*mac_seekpos_fn[328])(void *, struct mac_fpos, unsigned);
 static int nmac_seekoff, nmac_seekpos;
 static pthread_mutex_t mac_seek_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -880,20 +880,27 @@ static struct host_fpos mac_seekpos_any(int i, long a, long b, long c, long d, c
     }
 #define MAC_SEEKERS8(i) MAC_SEEKERS(i##0) MAC_SEEKERS(i##1) MAC_SEEKERS(i##2) MAC_SEEKERS(i##3) \
                         MAC_SEEKERS(i##4) MAC_SEEKERS(i##5) MAC_SEEKERS(i##6) MAC_SEEKERS(i##7)
-MAC_SEEKERS8(1) MAC_SEEKERS8(2) MAC_SEEKERS8(3) MAC_SEEKERS8(4) MAC_SEEKERS8(5) MAC_SEEKERS8(6)
-MAC_SEEKERS8(7) MAC_SEEKERS8(8) MAC_SEEKERS8(9) MAC_SEEKERS8(10) MAC_SEEKERS8(11) MAC_SEEKERS8(12)
+MAC_SEEKERS8(1) MAC_SEEKERS8(2) MAC_SEEKERS8(3) MAC_SEEKERS8(4) MAC_SEEKERS8(5) MAC_SEEKERS8(6) MAC_SEEKERS8(7) MAC_SEEKERS8(8) MAC_SEEKERS8(9) MAC_SEEKERS8(10) MAC_SEEKERS8(11) MAC_SEEKERS8(12) MAC_SEEKERS8(13) MAC_SEEKERS8(14) MAC_SEEKERS8(15) MAC_SEEKERS8(16) MAC_SEEKERS8(17) MAC_SEEKERS8(18) MAC_SEEKERS8(19) MAC_SEEKERS8(20) MAC_SEEKERS8(21) MAC_SEEKERS8(22) MAC_SEEKERS8(23) MAC_SEEKERS8(24) MAC_SEEKERS8(25) MAC_SEEKERS8(26) MAC_SEEKERS8(27) MAC_SEEKERS8(28) MAC_SEEKERS8(29) MAC_SEEKERS8(30) MAC_SEEKERS8(31) MAC_SEEKERS8(32)
 #define MAC_SLOTS8(f, i) f##i##0, f##i##1, f##i##2, f##i##3, f##i##4, f##i##5, f##i##6, f##i##7
 static void *const mac_seekoff_slots[NMACSEEK] = {
-    MAC_SLOTS8(mac_seekoff_, 1), MAC_SLOTS8(mac_seekoff_, 2),  MAC_SLOTS8(mac_seekoff_, 3),
-    MAC_SLOTS8(mac_seekoff_, 4), MAC_SLOTS8(mac_seekoff_, 5),  MAC_SLOTS8(mac_seekoff_, 6),
-    MAC_SLOTS8(mac_seekoff_, 7), MAC_SLOTS8(mac_seekoff_, 8),  MAC_SLOTS8(mac_seekoff_, 9),
-    MAC_SLOTS8(mac_seekoff_, 10), MAC_SLOTS8(mac_seekoff_, 11), MAC_SLOTS8(mac_seekoff_, 12),
+    MAC_SLOTS8(mac_seekoff_, 1), MAC_SLOTS8(mac_seekoff_, 2), MAC_SLOTS8(mac_seekoff_, 3), MAC_SLOTS8(mac_seekoff_, 4),
+    MAC_SLOTS8(mac_seekoff_, 5), MAC_SLOTS8(mac_seekoff_, 6), MAC_SLOTS8(mac_seekoff_, 7), MAC_SLOTS8(mac_seekoff_, 8),
+    MAC_SLOTS8(mac_seekoff_, 9), MAC_SLOTS8(mac_seekoff_, 10), MAC_SLOTS8(mac_seekoff_, 11), MAC_SLOTS8(mac_seekoff_, 12),
+    MAC_SLOTS8(mac_seekoff_, 13), MAC_SLOTS8(mac_seekoff_, 14), MAC_SLOTS8(mac_seekoff_, 15), MAC_SLOTS8(mac_seekoff_, 16),
+    MAC_SLOTS8(mac_seekoff_, 17), MAC_SLOTS8(mac_seekoff_, 18), MAC_SLOTS8(mac_seekoff_, 19), MAC_SLOTS8(mac_seekoff_, 20),
+    MAC_SLOTS8(mac_seekoff_, 21), MAC_SLOTS8(mac_seekoff_, 22), MAC_SLOTS8(mac_seekoff_, 23), MAC_SLOTS8(mac_seekoff_, 24),
+    MAC_SLOTS8(mac_seekoff_, 25), MAC_SLOTS8(mac_seekoff_, 26), MAC_SLOTS8(mac_seekoff_, 27), MAC_SLOTS8(mac_seekoff_, 28),
+    MAC_SLOTS8(mac_seekoff_, 29), MAC_SLOTS8(mac_seekoff_, 30), MAC_SLOTS8(mac_seekoff_, 31), MAC_SLOTS8(mac_seekoff_, 32),
 };
 static void *const mac_seekpos_slots[NMACSEEK] = {
-    MAC_SLOTS8(mac_seekpos_, 1), MAC_SLOTS8(mac_seekpos_, 2),  MAC_SLOTS8(mac_seekpos_, 3),
-    MAC_SLOTS8(mac_seekpos_, 4), MAC_SLOTS8(mac_seekpos_, 5),  MAC_SLOTS8(mac_seekpos_, 6),
-    MAC_SLOTS8(mac_seekpos_, 7), MAC_SLOTS8(mac_seekpos_, 8),  MAC_SLOTS8(mac_seekpos_, 9),
-    MAC_SLOTS8(mac_seekpos_, 10), MAC_SLOTS8(mac_seekpos_, 11), MAC_SLOTS8(mac_seekpos_, 12),
+    MAC_SLOTS8(mac_seekpos_, 1), MAC_SLOTS8(mac_seekpos_, 2), MAC_SLOTS8(mac_seekpos_, 3), MAC_SLOTS8(mac_seekpos_, 4),
+    MAC_SLOTS8(mac_seekpos_, 5), MAC_SLOTS8(mac_seekpos_, 6), MAC_SLOTS8(mac_seekpos_, 7), MAC_SLOTS8(mac_seekpos_, 8),
+    MAC_SLOTS8(mac_seekpos_, 9), MAC_SLOTS8(mac_seekpos_, 10), MAC_SLOTS8(mac_seekpos_, 11), MAC_SLOTS8(mac_seekpos_, 12),
+    MAC_SLOTS8(mac_seekpos_, 13), MAC_SLOTS8(mac_seekpos_, 14), MAC_SLOTS8(mac_seekpos_, 15), MAC_SLOTS8(mac_seekpos_, 16),
+    MAC_SLOTS8(mac_seekpos_, 17), MAC_SLOTS8(mac_seekpos_, 18), MAC_SLOTS8(mac_seekpos_, 19), MAC_SLOTS8(mac_seekpos_, 20),
+    MAC_SLOTS8(mac_seekpos_, 21), MAC_SLOTS8(mac_seekpos_, 22), MAC_SLOTS8(mac_seekpos_, 23), MAC_SLOTS8(mac_seekpos_, 24),
+    MAC_SLOTS8(mac_seekpos_, 25), MAC_SLOTS8(mac_seekpos_, 26), MAC_SLOTS8(mac_seekpos_, 27), MAC_SLOTS8(mac_seekpos_, 28),
+    MAC_SLOTS8(mac_seekpos_, 29), MAC_SLOTS8(mac_seekpos_, 30), MAC_SLOTS8(mac_seekpos_, 31), MAC_SLOTS8(mac_seekpos_, 32),
 };
 
 static int ends_with(const char *s, const char *tail)

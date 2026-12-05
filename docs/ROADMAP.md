@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.336 "OpenShot" (done)
+
+OpenShot, the video editor (Python 3, PyQt 5, Qt WebEngine, FFmpeg), from its official download (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A bundle whose program is a shell script (OpenShot's launcher) gets the Qt WebEngine settings when its web engine process sits next to its program, and the script runs with them | Ferry | done |
+| 2 | Adding to the task port's send right, as Chromium 87 does before it hands the port to its browser process, succeeds, so web pages are no longer shut down | Ferry (Mach) | done |
+| 3 | `NSBitmapImageRep`'s `getPixel:atX:y:` and `setPixel:atX:y:`, which Qt reads colours with | Ferry (AppKit) | done |
+| 4 | `dragImage:at:offset:event:pasteboard:source:slideBack:` waits until the drop, as Qt 5 expects, so a clip dragged onto OpenShot's timeline lands | Ferry (AppKit) | done |
+| 5 | `HIThemeDrawMenuBackground`, room for C++ file streams in more of an app's libraries, and `ferry --version` showing Ferry's real version | Ferry | done |
+| 6 | OpenShot's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.335 "Hydrogen" (done)
 
 Hydrogen, the drum machine (C++, Qt 5, Core Audio), from its official download (Dean: "improve compatibility").

@@ -1422,8 +1422,12 @@ static void destroy_set(struct entry *e)
 static kern_return_t mod_refs_locked(mac_port_t name, int right, int delta)
 {
     struct entry *e = entry_of(name);
+    /* The task's own name and the threads' are send rights that never run
+     * out, so a reference more or less is fine, as it is for deallocate.
+     * Chromium 87 (Qt 5's web views) adds one to the task's before it
+     * hands it to the browser (freemac 1.336, OpenShot). */
     if (!e)
-        return KERN_INVALID_NAME;
+        return is_ours(name) || right != MACH_PORT_RIGHT_SEND || name < 2 ? KERN_INVALID_NAME : KERN_SUCCESS;
     struct port *p = e->p;
     switch (right) {
     case MACH_PORT_RIGHT_SEND:

@@ -318,5 +318,11 @@ int main(void)
     /* MIG's reply port stays the thread's */
     printf("mig reply port kept: %s\n", mig_get_reply_port() == mig_get_reply_port() ? "yes" : "no");
     printf("deallocate a task port: %d\n", mach_port_deallocate(self, self));
+    /* a reference more on the task's own send right, as Chromium 87 adds
+     * one before it hands the task port over (OpenShot, freemac 1.336) */
+    printf("task port send right, one more and one less: %d %d\n",
+           mach_port_mod_refs(self, self, MACH_PORT_RIGHT_SEND, 1), mach_port_mod_refs(self, self, MACH_PORT_RIGHT_SEND, -1));
+    printf("receive right of the task port refused: %s\n",
+           mach_port_mod_refs(self, self, MACH_PORT_RIGHT_RECEIVE, 1) != KERN_SUCCESS ? "yes" : "no");
     return 0;
 }

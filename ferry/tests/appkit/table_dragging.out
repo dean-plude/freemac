@@ -132,5 +132,6 @@ the older way, onto the well:
   the well: entered from OldSource, mask copy+generic
   the well: dropped "old text"
   old source: ended copy
+dragImage: came back after the drop: yes
 the table's clicks: 2
 exit=0
