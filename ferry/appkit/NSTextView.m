@@ -665,6 +665,22 @@ typedef struct {
 }
 @end
 
+/* One change to the text, as its undo keeps it: the range the new text
+ * has, and the text it took the place of. Typing adds to the last one. */
+@interface ATextChange : NSObject {
+@public
+    NSRange range;
+    NSAttributedString *old;
+}
+@end
+@implementation ATextChange
+- (void)dealloc
+{
+    [old release];
+    [super dealloc];
+}
+@end
+
 @implementation NSTextView {
     NSSelectionGranularity _granularity;
     NSTextStorage *_storage;
@@ -677,6 +693,9 @@ typedef struct {
     CGFloat _wantX;          /* the column up and down keep to, or -1 */
     BOOL _editable, _selectable, _rich, _graphics, _fieldEditor, _fontPanel, _drawsBackground;
     BOOL _horizontal, _vertical, _undo, _began, _dragging;
+    ATextChange *_undoRec;    /* the typing being added to, for its undo */
+    NSUndoManager *_undoMgr;  /* the undo manager it was given to */
+    NSString *_changeName;    /* what the change being made is called in Edit > Undo */
     CGFloat _lineWidth; /* the widest laid-out line, for a horizontally resizable view */
     NSColor *_background, *_insertionColor;
     NSDictionary *_typing, *_selectedAttrs, *_linkAttrs, *_markedAttrs;
@@ -791,6 +810,9 @@ typedef struct {
 }
 - (void)dealloc
 {
+    [_undoMgr removeAllActionsWithTarget:self];
+    [_undoMgr release];
+    [_undoRec release];
     [self _freeLines];
     [_storage removeLayoutManager:_manager];
     [_container setTextView:nil];
@@ -844,6 +866,7 @@ typedef struct {
                   withAttributedString:[[[NSAttributedString alloc] initWithString:s ?: @"" attributes:_typing] autorelease]];
     _selection = NSMakeRange([s length], 0);
     _anchor = _selection.location;
+    [self breakUndoCoalescing];
 }
 - (BOOL)isEditable { return _editable; }
 - (void)setEditable:(BOOL)f
@@ -987,7 +1010,7 @@ ATTRS(markedTextAttributes, setMarkedTextAttributes, _markedAttrs)
 - (NSSize)maxSize { return _maxSize; }
 - (void)setMaxSize:(NSSize)s { _maxSize = s; }
 - (BOOL)allowsUndo { return _undo; }
-- (void)setAllowsUndo:(BOOL)f { _undo = f; } /* kept: edits aren't undoable yet */
+- (void)setAllowsUndo:(BOOL)f { _undo = f; }
 #define SWITCH(get, set, ivar)                                                                                   \
     -(BOOL)get { return ivar; }                                                                                  \
     -(void)set:(BOOL)f { ivar = f; }
@@ -1464,6 +1487,8 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
     r.length = MIN(r.length, n - r.location);
     BOOL changed = !NSEqualRanges(r, _selection);
     NSRange old = _selection;
+    if (_undoRec && (r.length || r.location != NSMaxRange(_undoRec->range)))
+        [self breakUndoCoalescing];
     if (r.location != _typingAt || r.length)
         _typingAt = NSNotFound; /* typing attributes set for another place */
     _selection = r;
@@ -1614,8 +1639,97 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
         _began = YES;
         [self _post:NSTextDidBeginEditingNotification selector:@selector(textDidBeginEditing:)];
     }
+    [self _noteChange:r to:s];
     return YES;
 }
+/* Undo, as on a Mac: a change the text view is told of here is given to
+ * the undo manager (the delegate's for this view, else the window's,
+ * which is the document's), once the text allows undo. Typing at the end
+ * of what was just typed, and deleting back over it, add to the same
+ * change, so one Undo takes back a run of typing; moving the insertion
+ * point, Cut, Paste or an undo starts a new one. A document counts the
+ * change as an edit, so it is saved, or asked about, when it closes
+ * (freemac 1.348, MacDown lost what was typed when it quit). */
+- (NSUndoManager *)_textUndoManager
+{
+    if ([_delegate respondsToSelector:@selector(undoManagerForTextView:)])
+        return [_delegate undoManagerForTextView:self];
+    return [self undoManager];
+}
+- (void)_noteChange:(NSRange)r to:(NSString *)s
+{
+    if (!_undo || _fieldEditor || NSMaxRange(r) > [_storage length])
+        return;
+    NSUndoManager *um = [self _textUndoManager];
+    if (!um || [um isUndoing] || [um isRedoing] || ![um isUndoRegistrationEnabled])
+        return;
+    NSUInteger added = s ? [s length] : r.length;
+    BOOL typing = !_changeName || [_changeName isEqualToString:@"Typing"];
+    ATextChange *t = _undoRec;
+    if (t && typing && um == _undoMgr && ![um canRedo] && NSMaxRange(t->range) <= [_storage length]) {
+        NSUInteger end = NSMaxRange(t->range);
+        if (!r.length && r.location == end) {
+            /* more typing at the end */
+            t->range.length += added;
+            return;
+        }
+        if (!added && NSMaxRange(r) == end) {
+            /* deleting back: over what was typed, then before it */
+            NSUInteger over = MIN(r.length, t->range.length);
+            t->range.length -= over;
+            if (r.length > over) {
+                NSRange before = NSMakeRange(r.location, r.length - over);
+                NSMutableAttributedString *m = [[_storage attributedSubstringFromRange:before] mutableCopy];
+                [m appendAttributedString:t->old];
+                [t->old release];
+                t->old = m;
+                t->range.location = r.location;
+            }
+            return;
+        }
+    }
+    t = [[[ATextChange alloc] init] autorelease];
+    t->range = NSMakeRange(r.location, added);
+    t->old = [[_storage attributedSubstringFromRange:r] copy];
+    [um registerUndoWithTarget:self selector:@selector(_undoTextChange:) object:t];
+    [um setActionName:_changeName ?: @"Typing"];
+    [_undoRec release];
+    _undoRec = typing ? [t retain] : nil;
+    if (um != _undoMgr) {
+        [_undoMgr removeAllActionsWithTarget:self];
+        [_undoMgr release];
+        _undoMgr = [um retain];
+    }
+}
+/* Puts the text a change took the place of back, and keeps what it takes
+ * out for redo. */
+- (void)_undoTextChange:(ATextChange *)t
+{
+    NSUInteger n = [_storage length];
+    if (t->range.location > n)
+        return;
+    NSRange r = NSMakeRange(t->range.location, MIN(t->range.length, n - t->range.location));
+    NSUndoManager *um = [self _textUndoManager];
+    ATextChange *back = [[[ATextChange alloc] init] autorelease];
+    back->range = NSMakeRange(r.location, [t->old length]);
+    back->old = [[_storage attributedSubstringFromRange:r] copy];
+    NSString *name = [um isUndoing] ? [um undoActionName] : [um redoActionName];
+    [um registerUndoWithTarget:self selector:@selector(_undoTextChange:) object:back];
+    if ([name length])
+        [um setActionName:name];
+    [_undoRec release];
+    _undoRec = nil;
+    [_storage replaceCharactersInRange:r withAttributedString:t->old];
+    [self setSelectedRange:back->range];
+    [self didChangeText];
+    [self scrollRangeToVisible:_selection];
+}
+- (void)breakUndoCoalescing
+{
+    [_undoRec release];
+    _undoRec = nil;
+}
+- (BOOL)isCoalescingUndo { return _undoRec != nil; }
 /* Several ranges at once: each in turn, the way one range is asked. The
  * text view asks itself this way, so a subclass that answers here is
  * asked as it is on a Mac. */
@@ -1682,6 +1796,8 @@ SWITCH(isAutomaticTextCompletionEnabled, setAutomaticTextCompletionEnabled, _com
 {
     NSAttributedString *a = [[[NSAttributedString alloc] initWithString:s ?: @"" attributes:_typing] autorelease];
     [_storage replaceCharactersInRange:r withAttributedString:a];
+    if (_undoRec && r.location < NSMaxRange(_undoRec->range))
+        [self breakUndoCoalescing];
 }
 - (void)_typeIn:(NSString *)s
 {
@@ -1910,7 +2026,9 @@ MOVE(pageDownAndModifySelection, [self _vertical:[self _linesPerPage] from:head]
         return;
     }
     [self copy:sender];
+    _changeName = @"Cut";
     [self _typeIn:@""];
+    _changeName = nil;
 }
 - (void)paste:(id)sender
 {
@@ -1919,7 +2037,9 @@ MOVE(pageDownAndModifySelection, [self _vertical:[self _linesPerPage] from:head]
         NSBeep();
         return;
     }
+    _changeName = @"Paste";
     [self insertText:s];
+    _changeName = nil;
 }
 - (void)pasteAsPlainText:(id)sender { [self paste:sender]; }
 - (void)delete:(id)sender { [self deleteBackward:sender]; }

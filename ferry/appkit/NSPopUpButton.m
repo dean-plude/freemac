@@ -1499,6 +1499,32 @@ NSString *AMenuShortcut(NSMenuItem *item)
         [super keyDown:event];
 }
 
+/* A bordered pop-up's intrinsic size is the frame it is drawn in, and Auto
+ * Layout lines up the bezel within it: 20 of a regular one's 25 points, 2
+ * from the top and 3 from the bottom, and 18 of a small one's 22, so that a
+ * label's middle meets the bezel's and a nib's spacing above and below is
+ * kept (freemac 1.348, MacDown's Rendering settings). It used to take a push
+ * button's 5 and 6 all round, beyond the frame it wants. */
+- (NSEdgeInsets)alignmentRectInsets
+{
+    if (![self isBordered])
+        return NSEdgeInsetsMake(0, 0, 0, 0);
+    switch ([self controlSize]) {
+    case NSControlSizeRegular:
+        return NSEdgeInsetsMake(2, 3, 3, 3);
+    case NSControlSizeSmall:
+        return NSEdgeInsetsMake(1, 3, 3, 3);
+    default:
+        return NSEdgeInsetsMake(0, 0, 0, 0);
+    }
+}
+- (BOOL)_intrinsicSizeIsFrameSize
+{
+    static IMP mine;
+    if (!mine)
+        mine = class_getMethodImplementation([NSPopUpButton class], @selector(intrinsicContentSize));
+    return class_getMethodImplementation(object_getClass(self), @selector(intrinsicContentSize)) == mine;
+}
 - (NSSize)intrinsicContentSize
 {
     NSFont *font = [self font];

@@ -972,8 +972,20 @@ static BOOL keeps_state(NSButtonType t)
     return _bordered && _bezel == NSBezelStyleRounded && _type != NSButtonTypeSwitch && _type != NSButtonTypeRadio &&
            !([[self title] length] == 0 && drawable(_image) && [drawable(_image) size].height > 16);
 }
+/* A checkbox or radio button is drawn in an 18-point frame, and Auto Layout
+ * lines up the middle of it: 14 points for a regular one, 2 in from the top
+ * and bottom, so that a nib's checkboxes 20 points apart are 6 apart by
+ * their constraints; 12 for a small one (freemac 1.348, MacDown's Markdown
+ * and Rendering settings). */
 - (NSEdgeInsets)alignmentRectInsets
 {
+    if ((_type == NSButtonTypeSwitch || _type == NSButtonTypeRadio) && [self imagePosition] != NSImageOnly) {
+        NSControlSize size = [self controlSize];
+        if (size == NSControlSizeRegular)
+            return NSEdgeInsetsMake(2, 0, 2, 0);
+        if (size == NSControlSizeSmall)
+            return NSEdgeInsetsMake(3, 0, 3, 0);
+    }
     if (![self _isRegularPushButton])
         return [super alignmentRectInsets];
     return NSEdgeInsetsMake(5, 6, 5, 6);   /* a 32-point frame round a 22-point bezel */
@@ -1039,6 +1051,36 @@ static BOOL keeps_state(NSButtonType t)
         _alignment = saved;
     }
 }
+
+/* A button with a title draws it centred up and down, so its baseline
+ * moves with its middle (the solver's rule, NSLayoutConstraint.m). One
+ * with only a picture keeps the view's own rule. */
+- (int)_baselineRule:(BOOL)last offset:(CGFloat *)offset
+{
+    NSCellImagePosition pos = _image ? [self imagePosition] : NSNoImage;
+    if (![[self title] length] || pos == NSImageOnly || pos == NSImageAbove || pos == NSImageBelow) {
+        *offset = 0;
+        return ABaselineAboveBottom;
+    }
+    NSFont *f = [self font];
+    *offset = ([f ascender] + [f descender]) / 2;
+    return ABaselineBelowMiddle;
+}
+- (CGFloat)firstBaselineOffsetFromTop
+{
+    CGFloat o;
+    if ([self _baselineRule:NO offset:&o] != ABaselineBelowMiddle)
+        return [self frame].size.height;
+    return [self frame].size.height / 2 + o;
+}
+- (CGFloat)lastBaselineOffsetFromBottom
+{
+    CGFloat o;
+    if ([self _baselineRule:YES offset:&o] != ABaselineBelowMiddle)
+        return 0;
+    return [self frame].size.height / 2 - o;
+}
+- (CGFloat)baselineOffsetFromBottom { return [self lastBaselineOffsetFromBottom]; }
 
 - (void)_drawTitleIn:(NSRect)rect color:(NSColor *)color
 {
@@ -1597,6 +1639,38 @@ static BOOL keeps_state(NSButtonType t)
         s.width = -1;
     return s;
 }
+/* Its baselines as it draws its text (-_baseline): a wrapping label's
+ * first line hangs from its top and its last sits on its bottom; any
+ * other field centres its line, so the baseline moves with its middle.
+ * What a field reports is the same, from its present frame. */
+- (BOOL)_wrapsFromTop
+{
+    return !(_bezeled || _bordered) && _lineBreak == NSLineBreakByWordWrapping && _maxLines != 1;
+}
+- (int)_baselineRule:(BOOL)last offset:(CGFloat *)offset
+{
+    NSFont *f = [self font];
+    CGFloat a = [f ascender], d = -[f descender];
+    if ([self _wrapsFromTop]) {
+        *offset = last ? d : a;
+        return last ? ABaselineAboveBottom : ABaselineBelowTop;
+    }
+    *offset = (a - d) / 2;
+    return ABaselineBelowMiddle;
+}
+- (CGFloat)firstBaselineOffsetFromTop
+{
+    CGFloat o;
+    int rule = [self _baselineRule:NO offset:&o];
+    return rule == ABaselineBelowTop ? o : [self frame].size.height / 2 + o;
+}
+- (CGFloat)lastBaselineOffsetFromBottom
+{
+    CGFloat o;
+    int rule = [self _baselineRule:YES offset:&o];
+    return rule == ABaselineAboveBottom ? o : [self frame].size.height / 2 - o;
+}
+- (CGFloat)baselineOffsetFromBottom { return [self lastBaselineOffsetFromBottom]; }
 /* sizing to fit is to what it shows, editable or not */
 /* A wrapping field sized to fit takes the width of its text on one line
  * (or its preferred width), not the width it had, as on a Mac: wxWidgets

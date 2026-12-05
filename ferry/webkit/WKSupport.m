@@ -483,3 +483,143 @@ static void on_window_destroy(GtkWidget *window, void *data)
     [super dealloc];
 }
 @end
+
+/* ---- printing ------------------------------------------------------------------------ */
+
+/* WebKitGTK lays a page out for paper itself, so a web page is printed by
+ * having it print the page, with no dialog, to GTK's Print to File in a
+ * PDF of the print info's paper, margins and scale, and then paging
+ * through that PDF: each of its pages is one page of the print operation,
+ * the whole paper, placed at its corner. Asked when the operation pages
+ * the view, so a choice made in the print panel is taken (freemac 1.348,
+ * MacDown's Export to PDF). */
+@interface WKPrintedPages : NSView {
+    GtkWidget *_web;
+    NSPrintInfo *_info;
+    CGPDFDocumentRef _pdf;
+    NSSize _page;      /* a page, in the view, the paper over the scale */
+    size_t _count;
+    BOOL _printed;
+}
+- (instancetype)initWithWeb:(GtkWidget *)web printInfo:(NSPrintInfo *)info;
+@end
+
+typedef struct {
+    int done;          /* 1 finished, 2 failed */
+    char why[200];
+} print_state;
+
+static void print_finished(void *op, void *data) { ((print_state *)data)->done = 1; }
+static void print_failed(void *op, GError *error, void *data)
+{
+    print_state *st = data;
+    snprintf(st->why, sizeof st->why, "%s", error && error->message ? error->message : "no reason given");
+    st->done = 2;
+}
+
+@implementation WKPrintedPages
+- (instancetype)initWithWeb:(GtkWidget *)web printInfo:(NSPrintInfo *)info
+{
+    if ((self = [super initWithFrame:NSMakeRect(0, 0, [info paperSize].width, [info paperSize].height)])) {
+        _web = web ? g_object_ref(web) : NULL;
+        _info = [info retain];
+    }
+    return self;
+}
+- (void)dealloc
+{
+    if (_web)
+        g_object_unref(_web);
+    [_info release];
+    CGPDFDocumentRelease(_pdf);
+    [super dealloc];
+}
+- (BOOL)isFlipped { return YES; }
+
+- (void)_print
+{
+    if (_printed)
+        return;
+    _printed = YES;
+    NSPrintInfo *info = [[NSPrintOperation currentOperation] printInfo] ?: _info;
+    CGFloat scale = [info scalingFactor] > 0 ? [info scalingFactor] : 1;
+    NSSize paper = [info paperSize];
+    _page = NSMakeSize(paper.width / scale, paper.height / scale);
+    if (!_web || !WKAvailable())
+        return;
+    NSString *path = [NSTemporaryDirectory()
+        stringByAppendingPathComponent:[NSString stringWithFormat:@"ferry-web-print-%d-%u.pdf", getpid(), arc4random()]];
+    GtkPrintSettings *settings = [info _gtkPrintSettings];
+    gtk_print_settings_set_printer(settings, "Print to File");
+    gtk_print_settings_set(settings, "output-uri", [[[NSURL fileURLWithPath:path] absoluteString] UTF8String]);
+    gtk_print_settings_set(settings, "output-file-format", "pdf");
+    gtk_print_settings_set_n_copies(settings, 1);
+    gtk_print_settings_set_reverse(settings, FALSE);
+    GtkPageSetup *setup = [info _gtkPageSetup];
+    WebKitPrintOperation *op = WK(webkit_print_operation_new)((WebKitWebView *)_web);
+    WK(webkit_print_operation_set_print_settings)(op, settings);
+    WK(webkit_print_operation_set_page_setup)(op, setup);
+    print_state st = {0};
+    g_signal_connect_data(op, "finished", (GCallback)print_finished, &st, NULL, 0);
+    g_signal_connect_data(op, "failed", (GCallback)print_failed, &st, NULL, 0);
+    WK(webkit_print_operation_print)(op);
+    /* the page is printed by WebKit's own processes, which answer through
+     * GLib's main loop; a print operation is done when it returns */
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:60];
+    while (!st.done && [limit timeIntervalSinceNow] > 0)
+        if (!g_main_context_iteration(NULL, FALSE))
+            usleep(5000);
+    g_signal_handlers_disconnect_matched(op, G_SIGNAL_MATCH_DATA, 0, 0, NULL, NULL, &st);
+    g_object_unref(op);
+    g_object_unref(settings);
+    g_object_unref(setup);
+    NSData *data = st.done == 1 ? [NSData dataWithContentsOfFile:path] : nil;
+    [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
+    if (![data length]) {
+        fprintf(stderr, "WebKit (Ferry): printing a web page failed: %s\n",
+                st.done == 2 ? st.why : st.done ? "nothing was printed" : "WebKit took too long");
+        return;
+    }
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData((CFDataRef)data);
+    _pdf = CGPDFDocumentCreateWithProvider(provider);
+    CGDataProviderRelease(provider);
+    _count = _pdf ? CGPDFDocumentGetNumberOfPages(_pdf) : 0;
+    [self setFrame:NSMakeRect(0, 0, _page.width, _page.height * (_count ? _count : 1))];
+}
+- (BOOL)knowsPageRange:(NSRangePointer)range
+{
+    [self _print];
+    *range = NSMakeRange(1, _count ? _count : 1);
+    return YES;
+}
+- (NSRect)rectForPage:(NSInteger)page
+{
+    return NSMakeRect(0, (page - 1) * _page.height, _page.width, _page.height);
+}
+- (NSPoint)locationOfPrintRect:(NSRect)rect { return NSZeroPoint; }
+- (void)drawRect:(NSRect)dirty
+{
+    if (!_pdf || _page.height <= 0)
+        return;
+    CGContextRef c = [[NSGraphicsContext currentContext] CGContext];
+    NSPrintInfo *info = [[NSPrintOperation currentOperation] printInfo] ?: _info;
+    CGFloat scale = [info scalingFactor] > 0 ? [info scalingFactor] : 1;
+    for (size_t i = 0; i < _count; i++) {
+        NSRect r = [self rectForPage:(NSInteger)i + 1];
+        if (!NSIntersectsRect(r, dirty))
+            continue;
+        CGContextSaveGState(c);
+        CGContextTranslateCTM(c, 0, NSMaxY(r));
+        CGContextScaleCTM(c, 1 / scale, -1 / scale);
+        CGContextDrawPDFPage(c, CGPDFDocumentGetPage(_pdf, i + 1));
+        CGContextRestoreGState(c);
+    }
+}
+@end
+
+NSPrintOperation *WKPrintOperation(GtkWidget *web, NSPrintInfo *info)
+{
+    info = info ?: [NSPrintInfo sharedPrintInfo];
+    WKPrintedPages *pages = [[[WKPrintedPages alloc] initWithWeb:web printInfo:info] autorelease];
+    return [NSPrintOperation printOperationWithView:pages printInfo:info];
+}

@@ -1328,6 +1328,16 @@ run_one appkit_qt_popups "$here/appkit/qt_popups.m" "$here/appkit/qt_popups.out"
 # Auto Layout: constraints, anchors, the visual format and the solver
 run_one appkit_constraints "$here/appkit/constraints.m" "$here/appkit/constraints.out" -fobjc-arc -framework Cocoa
 run_one appkit_alignment_rects "$here/appkit/alignment_rects.m" "$here/appkit/alignment_rects.out" -fobjc-arc -framework Cocoa
+# A settings window's panes laid out as MacDown's are: checkboxes and
+# pop-ups lined up by their middles, a label held by its middle and its
+# baseline, a titled box from a nib whose constraints measure from the box's
+# top or from under its title, and panes told they appear and disappear
+# (freemac 1.348, Ferry 0.166.0)
+run_one appkit_settings_panes "$here/appkit/settings_panes.m" "$here/appkit/settings_panes.out" -fobjc-arc -framework Cocoa
+# Undo in a text view: typing given to the document's undo manager, a run of
+# it one step, Cut, redo, and the document edited until it is all undone
+# (freemac 1.348, Ferry 0.166.0)
+run_one appkit_text_undo "$here/appkit/text_undo.m" "$here/appkit/text_undo.out" -fobjc-arc -framework Cocoa
 run_one appkit_equal_priority "$here/appkit/equal_priority.m" "$here/appkit/equal_priority.out" -fobjc-arc -framework Cocoa
 run_one appkit_layout_bench "$here/appkit/layout_bench.m" "$here/appkit/layout_bench.out" -fobjc-arc -framework Cocoa
 # a layout manager laying text out with no text view, as VLC wraps text

@@ -35,6 +35,10 @@ BOOL WKAvailable(void);
 /* Says once, on stderr, that a part of WebKit isn't supported yet. */
 void WKWarnOnce(const char *what);
 
+/* A print operation for a web page: WebKitGTK prints the page into a PDF
+ * with the print info's paper, margins and scale, and the operation pages
+ * through what it printed (WKSupport.m). */
+NSPrintOperation *WKPrintOperation(GtkWidget *web, NSPrintInfo *info);
 /* Connects a GTK signal; the handler's data is the object given (not retained). */
 unsigned long WKConnect(void *instance, const char *signal, void *handler, id data);
 /* Drops every handler of an instance whose data is the object given. */

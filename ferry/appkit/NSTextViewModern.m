@@ -134,10 +134,7 @@ static char kFlags;
                       movement:0 isFinal:YES];
 }
 
-/* ---- undo coalescing: typing isn't grouped into undo steps here, so
- * there is nothing to break (an editor calls this as it saves) */
-- (void)breakUndoCoalescing {}
-- (BOOL)isCoalescingUndo { return NO; }
+/* (undo coalescing is in NSTextView.m, with the undo it belongs to) */
 
 /* ---- the find bar's incremental search: kept */
 - (BOOL)isIncrementalSearchingEnabled { return [self _ferryFlag:@"incremental"] != 0; }

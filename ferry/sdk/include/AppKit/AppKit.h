@@ -2592,6 +2592,8 @@ APPKIT_EXTERN NSNotificationName const NSTextViewDidChangeSelectionNotification;
 - (BOOL)textView:(NSTextView *)tv doCommandBySelector:(SEL)sel;
 /* the menu a right click shows, for the character at charIndex (freemac 1.225, Ferry 0.49.0) */
 - (NSMenu *)textView:(NSTextView *)tv menu:(NSMenu *)menu forEvent:(NSEvent *)event atIndex:(NSUInteger)charIndex;
+/* the undo manager the text view's changes go to (freemac 1.348, Ferry 0.166.0) */
+- (NSUndoManager *)undoManagerForTextView:(NSTextView *)tv;
 @end
 
 typedef NS_ENUM(NSUInteger, NSProgressIndicatorStyle) {

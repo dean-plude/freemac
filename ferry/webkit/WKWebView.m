@@ -748,6 +748,12 @@ static void snapped(void *source, GAsyncResult *result, void *data)
     }
 }
 
+/* the page as WebKitGTK prints it (WKSupport.m; freemac 1.348) */
+- (NSPrintOperation *)printOperationWithPrintInfo:(NSPrintInfo *)printInfo
+{
+    return WKPrintOperation(_web, printInfo);
+}
+
 - (void)takeSnapshotWithConfiguration:(WKSnapshotConfiguration *)configuration
                     completionHandler:(void (^)(NSImage *, NSError *))handler
 {
