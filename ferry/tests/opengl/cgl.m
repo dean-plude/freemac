@@ -105,8 +105,15 @@ int main(void)
     const char *version = (const char *)glGetString(GL_VERSION);
     int major = 0, minor = 0;
     sscanf(version ? version : "", "%d.%d", &major, &minor);
-    check("legacy profile has OpenGL 2.1 or later", major * 10 + minor >= 21);
+    check("legacy profile reports OpenGL 2.1, as a Mac's does", major == 2 && minor == 1);
     check("legacy profile isn't core", version && !strstr(version, "Core"));
+    const char *glsl = (const char *)glGetString(GL_SHADING_LANGUAGE_VERSION);
+    check("and its shading language 1.20", glsl && !strcmp(glsl, "1.20"));
+    while (glGetError() != GL_NO_ERROR) {
+    }
+    GLint asked = -7;
+    glGetIntegerv(0x821B /* GL_MAJOR_VERSION, which 2.1 hasn't */, &asked);
+    check("no version as numbers in 2.1", asked == -7 && glGetError() == GL_INVALID_ENUM);
     glMatrixMode(GL_PROJECTION); /* a fixed-function call */
     glLoadIdentity();
     check("fixed function calls work", glGetError() == GL_NO_ERROR);

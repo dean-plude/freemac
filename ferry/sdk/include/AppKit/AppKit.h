@@ -861,6 +861,7 @@ typedef NS_ENUM(NSInteger, NSViewLayerContentsRedrawPolicy) {
 @end
 
 APPKIT_EXTERN NSNotificationName const NSViewFrameDidChangeNotification;
+APPKIT_EXTERN NSNotificationName const NSViewGlobalFrameDidChangeNotification;
 APPKIT_EXTERN NSNotificationName const NSViewBoundsDidChangeNotification;
 
 /* ---- controls -------------------------------------------------------------------- */

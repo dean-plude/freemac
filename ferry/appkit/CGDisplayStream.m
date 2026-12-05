@@ -77,6 +77,89 @@ CGError CGDisplaySetDisplayMode(CGDirectDisplayID display, CGDisplayModeRef mode
         CFRelease(now);
     return same ? kCGErrorSuccess : kCGErrorIllegalArgument;
 }
+/* The older display-mode calls (macOS 10.0 to 10.5, deprecated but still in
+ * macOS), which describe a mode as a dictionary under the keys
+ * CGDirectDisplay.h names (Width, Height, RefreshRate and so on). JOGL reads
+ * the screen's refresh rate so (freemac 1.347). A display's dictionary is
+ * kept, as the system keeps it on a Mac: the caller doesn't release it. */
+static CFDictionaryRef mode_dictionary(CGDisplayModeRef m)
+{
+    if (!is_mode(m))
+        return NULL;
+    FerryCGDisplayMode *d = MODE(m);
+    NSDictionary *dict = @{
+        @"Width" : @(d->width),
+        @"Height" : @(d->height),
+        @"BitsPerPixel" : @32,
+        @"BitsPerSample" : @8,
+        @"SamplesPerPixel" : @3,
+        @"BytesPerRow" : @(d->width * 4),
+        @"RefreshRate" : @(d->refreshRate),
+        @"Mode" : @0,
+        @"IODisplayModeID" : @1,
+        @"IOFlags" : @(CGDisplayModeGetIOFlags(m)),
+        @"UsableForDesktopGUI" : @YES,
+    };
+    return (CFDictionaryRef)[dict retain];
+}
+CFDictionaryRef CGDisplayCurrentMode(CGDirectDisplayID display)
+{
+    static struct {
+        CGDirectDisplayID display;
+        CFDictionaryRef mode;
+    } kept[16];
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    CGDisplayModeRef m = CGDisplayCopyDisplayMode(display);
+    if (!m)
+        return NULL;
+    CFDictionaryRef now = mode_dictionary(m);
+    CFRelease(m);
+    pthread_mutex_lock(&lock);
+    CFDictionaryRef answer = now;
+    int i = 0;
+    while (i < 16 && kept[i].mode && kept[i].display != display)
+        i++;
+    if (i < 16 && kept[i].mode && [(NSDictionary *)kept[i].mode isEqual:(NSDictionary *)now]) {
+        answer = kept[i].mode; /* unchanged: the same dictionary as before */
+        CFRelease(now);
+    } else if (i < 16) {
+        /* a new or changed mode; an earlier dictionary stays valid, as its caller may hold it */
+        kept[i].display = display;
+        kept[i].mode = now;
+    } else
+        [(id)now autorelease];
+    pthread_mutex_unlock(&lock);
+    return answer;
+}
+CFArrayRef CGDisplayAvailableModes(CGDirectDisplayID display)
+{
+    CFDictionaryRef m = CGDisplayCurrentMode(display);
+    return m ? (CFArrayRef)[[[NSArray alloc] initWithObjects:(id)m, nil] autorelease] : NULL;
+}
+CFDictionaryRef CGDisplayBestModeForParameters(CGDirectDisplayID display, size_t bitsPerPixel, size_t width,
+                                               size_t height, boolean_t *exactMatch)
+{
+    CFDictionaryRef m = CGDisplayCurrentMode(display);
+    if (exactMatch) {
+        NSDictionary *d = (NSDictionary *)m;
+        *exactMatch = d && [d[@"Width"] unsignedLongValue] == width && [d[@"Height"] unsignedLongValue] == height &&
+                      bitsPerPixel == 32;
+    }
+    return m;
+}
+CFDictionaryRef CGDisplayBestModeForParametersAndRefreshRate(CGDirectDisplayID display, size_t bitsPerPixel,
+                                                             size_t width, size_t height, double refreshRate,
+                                                             boolean_t *exactMatch)
+{
+    return CGDisplayBestModeForParameters(display, bitsPerPixel, width, height, exactMatch);
+}
+CGError CGDisplaySwitchToMode(CGDirectDisplayID display, CFDictionaryRef mode)
+{
+    /* the one mode a display has is all it can be switched to */
+    NSDictionary *now = (NSDictionary *)CGDisplayCurrentMode(display), *asked = (NSDictionary *)mode;
+    BOOL same = now && asked && [now[@"Width"] isEqual:asked[@"Width"]] && [now[@"Height"] isEqual:asked[@"Height"]];
+    return same ? kCGErrorSuccess : kCGErrorIllegalArgument;
+}
 CGDisplayModeRef CGDisplayModeRetain(CGDisplayModeRef m) { return m ? (CGDisplayModeRef)[(id)m retain] : NULL; }
 void CGDisplayModeRelease(CGDisplayModeRef m)
 {

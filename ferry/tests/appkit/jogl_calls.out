@@ -1,0 +1,17 @@
+the main display has a current mode: yes
+its width and height: yes
+its width is the display's: yes
+a refresh rate read as a whole number: yes
+32 bits a pixel: yes
+the same dictionary when asked again: yes
+one mode available, the current one: yes
+the best mode for its own size is it, exactly: yes
+switching to it works: yes
+switching to another size doesn't: yes
+NSAddImage loads OpenGL: yes
+glGetString is in it: yes
+and looked up there: yes
+a name it hasn't isn't: yes
+a library that isn't there gives none: yes
+a view that moves says so to OpenGL: yes
+exit=0

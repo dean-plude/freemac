@@ -145,7 +145,7 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" XDG_CONFIG_HOME= TMPDIR="$build/home_$name" \
                 FERRY_CAMERA_TEST=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        appkit_bindings|appkit_archiver|appkit_kap_calls|display_companion)
+        appkit_bindings|appkit_archiver|appkit_kap_calls|display_companion|appkit_jogl_calls|appkit_java_menu)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" XDG_CONFIG_HOME= TMPDIR="$build/home_$name" \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
@@ -1319,6 +1319,9 @@ run_one appkit_modal_mouse_up "$here/appkit/modal_mouse_up.m" "$here/appkit/moda
 run_one appkit_modal_popup "$here/appkit/modal_popup.m" "$here/appkit/modal_popup.out" -fobjc-arc -framework Cocoa
 # a picture of a display, blank without the say to record the screen (freemac 1.338)
 run_one appkit_display_image "$here/appkit/display_image.m" "$here/appkit/display_image.out" -fobjc-arc -framework Cocoa
+# The older display-mode, image and symbol calls JOGL makes, for Processing (freemac 1.347)
+run_one appkit_jogl_calls "$here/appkit/jogl_calls.m" "$here/appkit/jogl_calls.out" -fobjc-arc -framework Cocoa
+run_one appkit_java_menu "$here/appkit/java_menu.m" "$here/appkit/java_menu.out" -fobjc-arc -framework Cocoa
 # Qt's lists: a cell's click tracks its menu until it closes, keyless pop-up
 # windows, a number read as a pointer (freemac 1.246, Ferry 0.69.0).
 run_one appkit_qt_popups "$here/appkit/qt_popups.m" "$here/appkit/qt_popups.out" -fobjc-arc -framework Cocoa
@@ -2123,6 +2126,31 @@ if [ -n "${xvfb_pid:-}" ] && command -v python3 > /dev/null 2>&1; then
         touch "$d/on_desktop"
         wait "$focus_pid"; echo "exit=$?" >> "$build/$name.got"
         if diff -u "$here/appkit/x11_popup_focus.out" "$build/$name.got" > "$build/$name.diff"; then
+            echo "ok   $name"; pass=$((pass + 1))
+        else
+            echo "FAIL $name"; sed 's/^/    /' "$build/$name.diff"; sed 's/^/    stderr: /' "$build/$name.err"
+            fail=$((fail + 1))
+        fi
+    fi
+else
+    echo "skip $name (needs Xvfb and python3)"
+fi
+# -orderFront: brings a window forward without making it key, as on a Mac
+# (freemac 1.347, Ferry 0.165.0): Java's dialog and its owner, each
+# bringing the other forward, no longer take the keys from each other.
+name=appkit_x11_order_front
+if [ -n "${xvfb_pid:-}" ] && command -v python3 > /dev/null 2>&1; then
+    d="$build/home_$name"; rm -rf "$d"; mkdir -p "$d"
+    if ! "$top/sdk/ferry-cc" -O1 -o "$build/$name" "$here/appkit/x11_order_front.m" -fobjc-arc -framework Cocoa \
+            2> "$build/$name.cc.log"; then
+        echo "FAIL $name (did not compile)"; sed 's/^/    /' "$build/$name.cc.log"; fail=$((fail + 1))
+    else
+        DISPLAY="$webkit_display" python3 -I "$here/tools/warp_pointer.py" 1000 900 2>> "$build/$name.err"
+        env -u WAYLAND_DISPLAY DISPLAY="$webkit_display" GDK_BACKEND=x11 NO_AT_BRIDGE=1 HOME="$d" \
+            XDG_RUNTIME_DIR="$d" XDG_CONFIG_HOME= \
+            timeout 60 "$top/ferry" "$build/$name" > "$build/$name.got" 2> "$build/$name.err"
+        echo "exit=$?" >> "$build/$name.got"
+        if diff -u "$here/appkit/x11_order_front.out" "$build/$name.got" > "$build/$name.diff"; then
             echo "ok   $name"; pass=$((pass + 1))
         else
             echo "FAIL $name"; sed 's/^/    /' "$build/$name.diff"; sed 's/^/    stderr: /' "$build/$name.err"

@@ -2,8 +2,10 @@ no context current at first: yes
 colour size 32 with alpha 8: yes
 legacy context: yes
 current: yes
-legacy profile has OpenGL 2.1 or later: yes
+legacy profile reports OpenGL 2.1, as a Mac's does: yes
 legacy profile isn't core: yes
+and its shading language 1.20: yes
+no version as numbers in 2.1: yes
 fixed function calls work: yes
 cleared to red and read back: yes
 a drawable of 64 by 32: yes

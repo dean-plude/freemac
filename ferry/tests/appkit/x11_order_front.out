@@ -1,0 +1,5 @@
+dialog shown: dialog key 1, owner key 0
+owner brought forward: dialog key 1, owner key 0, owner shown 1
+as Java orders them: dialog key 1, owner key 0, owner became key at most once
+owner made key: owner key 1, dialog key 0
+exit=0

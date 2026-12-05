@@ -1530,6 +1530,9 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
  * ordering: Flutter's window_manager hides the window there while the app
  * starts (freemac 1.277, LocalSend). The window being ordered that way now. */
 static NSWindow *ordering_window;
+/* set while -makeKeyAndOrderFront: orders its window, which is to take the keys */
+static NSWindow *ordering_key_window;
+static void raise_gtk(NSWindow *w);
 static BOOL overrides_ordering(NSWindow *w)
 {
     static IMP mine;
@@ -1624,7 +1627,19 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
     }
     BOOL had = _gtk != NULL;
     [self _makeGtk];
-    if (_gtk && _alpha > 0) {
+    /* On a Mac, -orderFront: brings a window forward without making it
+     * key. A window already shown, while another of the app's windows has
+     * the keys, is only raised here: presenting it would focus it. Java
+     * brings a dialog's owner forward when the dialog becomes main, and
+     * the dialog forward again when its owner becomes key, so the two
+     * took the focus from each other without end and the dialog was never
+     * drawn (freemac 1.347, Processing's "save changes?" box). */
+    BOOL raiseOnly = was && had && key_window && key_window != self && ordering_key_window != self &&
+                     key_window->_visible;
+    if (_gtk && _alpha > 0 && raiseOnly) {
+        raise_gtk(self);
+        [self _raiseWhatStaysAbove];
+    } else if (_gtk && _alpha > 0) {
         gtk_window_present(_gtk);
         /* a window shown again goes where its frame now says: X11 keeps a
          * hidden window where it was, and GTK forgets a move made while it
@@ -1993,7 +2008,10 @@ static void raise_gtk(NSWindow *w)
 
 - (void)makeKeyAndOrderFront:(id)sender
 {
+    NSWindow *outer = ordering_key_window;
+    ordering_key_window = self;
     [self orderFront:sender];
+    ordering_key_window = outer;
     [self makeKeyWindow];
     if ([self canBecomeMainWindow])
         [self makeMainWindow];

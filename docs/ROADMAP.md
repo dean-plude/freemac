@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.347 "Processing" (done)
+
+Processing 4.5.8, the creative-coding tool, from its official download: its welcome window (Compose drawn by Skia), its Swing editor, and sketches, each run in a Java virtual machine of its own; the first app tried whose 3D drawing goes through JOGL, Java's OpenGL library (Dean: "improve compatibility"). Processing downloads its list of libraries at every start, with no setting to stop it, so it was run here with no network at all.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `CGDisplayCurrentMode`, `CGDisplayAvailableModes`, `CGDisplayBestModeForParameters` and `CGDisplaySwitchToMode`: the older display-mode calls, which describe a mode as a dictionary. JOGL reads the screen's refresh rate with the first, and a 3D sketch crashed on it | Ferry (Core Graphics, SDK) | done |
+| 2 | `NSAddImage` and `NSIsSymbolNameDefinedInImage`, the older calls JOGL finds its OpenGL calls with; and the SDK now declares the whole set | Ferry (libSystem, SDK) | done |
+| 3 | A legacy OpenGL context reports OpenGL 2.1 and shading language 1.20, as on a Mac, whatever newer version Mesa gives. JOGL won't make a legacy context it is told is newer, so every 3D sketch stopped with "profiles not available" | Ferry (OpenGL) | done |
+| 4 | `NSViewGlobalFrameDidChangeNotification`, posted when a view moves or changes size, which JOGL listens for | Ferry (AppKit) | done |
+| 5 | A Java app's application menu. Java's AWT loads its default menu from the system's Java framework, which isn't here, so Processing had no menu bar and Cmd-Q and its other shortcuts did nothing. Ferry now gives a Java app the usual application menu, About, Settings, Services, the hide items and Quit, and AWT puts the app's own menus after it | Ferry (AppKit) | done |
+| 6 | `-orderFront:` brings an already shown window forward without making it key while another of the app's windows has the keys, as on a Mac. Java brings a dialog's owner forward when the dialog becomes main, and the dialog forward when its owner becomes key, so the two took the focus from each other without end and Processing's "save changes?" box opened blank | Ferry (AppKit) | done |
+| 7 | Processing's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.346 "Wings 3D" (done)
 
 Wings 3D 2.3, the 3D modeller written in Erlang with a wxWidgets interface and OpenGL, from its official download, the first app tried that runs on the Erlang virtual machine and the first that uses OpenCL (Dean: "improve compatibility").

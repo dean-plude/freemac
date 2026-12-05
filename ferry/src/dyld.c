@@ -781,11 +781,39 @@ static void *mac_NSLookupAndBindSymbolWithHint(const char *name, const char *hin
     (void)hint;
     return mac_NSLookupAndBindSymbol(name);
 }
+/* NSAddImage: loads a library as dlopen does and answers its header, or for
+ * a library Ferry serves from its own (OpenGL, say) the dlopen handle, which
+ * the calls below take as the image. JOGL finds its OpenGL calls so, through
+ * NSIsSymbolNameDefinedInImage and NSLookupSymbolInImage (freemac 1.347). */
+static void *mac_NSAddImage(const char *path, unsigned options)
+{
+    /* NSADDIMAGE_OPTION_RETURN_ONLY_IF_LOADED: dlopen's RTLD_NOLOAD */
+    void *h = mac_dlopen(path, MAC_RTLD_NOW | MAC_RTLD_GLOBAL | (options & 0x4 ? MAC_RTLD_NOLOAD : 0));
+    if (!h)
+        return NULL;
+    pthread_mutex_lock(&lock);
+    struct handle *p = valid_handle(h);
+    void *image = p && p->kind == H_IMAGE ? ferry_image_header(p->im) : h;
+    pthread_mutex_unlock(&lock);
+    return image;
+}
+/* A symbol in the image NSAddImage gave, or in any loaded library. */
+static void *in_added_image(const void *image, const char *name)
+{
+    pthread_mutex_lock(&lock);
+    struct handle *p = valid_handle((void *)image);
+    pthread_mutex_unlock(&lock);
+    void *addr = p ? mac_dlsym(p, c_name(name)) : NULL;
+    return addr ? addr : mac_NSLookupAndBindSymbol(name);
+}
+static int mac_NSIsSymbolNameDefinedInImage(const void *image, const char *name)
+{
+    return in_added_image(image, name) != NULL;
+}
 static void *mac_NSLookupSymbolInImage(const void *image, const char *name, unsigned options)
 {
-    (void)image;
     (void)options;
-    return mac_NSLookupAndBindSymbol(name);
+    return in_added_image(image, name);
 }
 static void *mac_NSAddressOfSymbol(void *symbol)
 {
@@ -1081,6 +1109,8 @@ const struct ferry_symbol ferry_dyld_symbols[] = {
     {"NSLookupAndBindSymbol", mac_NSLookupAndBindSymbol},
     {"NSLookupAndBindSymbolWithHint", mac_NSLookupAndBindSymbolWithHint},
     {"NSLookupSymbolInImage", mac_NSLookupSymbolInImage},
+    {"NSAddImage", mac_NSAddImage},
+    {"NSIsSymbolNameDefinedInImage", mac_NSIsSymbolNameDefinedInImage},
     {"NSAddressOfSymbol", mac_NSAddressOfSymbol},
     {"NSModuleForSymbol", mac_NSModuleForSymbol},
     {"NSNameOfModule", mac_NSNameOfModule},

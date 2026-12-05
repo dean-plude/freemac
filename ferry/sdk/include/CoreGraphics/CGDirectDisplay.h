@@ -146,6 +146,25 @@ double CGDisplayModeGetRefreshRate(CGDisplayModeRef mode);
 uint32_t CGDisplayModeGetIOFlags(CGDisplayModeRef mode);
 int32_t CGDisplayModeGetIODisplayModeID(CGDisplayModeRef mode);
 bool CGDisplayModeIsUsableForDesktopGUI(CGDisplayModeRef mode);
+/* the older calls (freemac 1.347): a mode as a dictionary under these keys */
+#define kCGDisplayWidth CFSTR("Width")
+#define kCGDisplayHeight CFSTR("Height")
+#define kCGDisplayMode CFSTR("Mode")
+#define kCGDisplayBitsPerPixel CFSTR("BitsPerPixel")
+#define kCGDisplayBitsPerSample CFSTR("BitsPerSample")
+#define kCGDisplaySamplesPerPixel CFSTR("SamplesPerPixel")
+#define kCGDisplayBytesPerRow CFSTR("BytesPerRow")
+#define kCGDisplayRefreshRate CFSTR("RefreshRate")
+#define kCGDisplayIOFlags CFSTR("IOFlags")
+#define kCGDisplayModeUsableForDesktopGUI CFSTR("UsableForDesktopGUI")
+CFDictionaryRef CGDisplayCurrentMode(CGDirectDisplayID display);
+CFArrayRef CGDisplayAvailableModes(CGDirectDisplayID display);
+CFDictionaryRef CGDisplayBestModeForParameters(CGDirectDisplayID display, size_t bitsPerPixel, size_t width,
+                                               size_t height, boolean_t *exactMatch);
+CFDictionaryRef CGDisplayBestModeForParametersAndRefreshRate(CGDirectDisplayID display, size_t bitsPerPixel,
+                                                             size_t width, size_t height, double refreshRate,
+                                                             boolean_t *exactMatch);
+CGError CGDisplaySwitchToMode(CGDirectDisplayID display, CFDictionaryRef mode);
 /* the display's size in millimetres, and its rotation in degrees */
 CGSize CGDisplayScreenSize(CGDirectDisplayID display);
 double CGDisplayRotation(CGDirectDisplayID display);
