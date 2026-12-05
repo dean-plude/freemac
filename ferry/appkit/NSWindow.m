@@ -2447,7 +2447,12 @@ static int on_button(GtkWidget *w, GdkEvent *e, void *data)
         pressed = down ? pressed | bit : pressed & ~bit;
         ASetMouseLocation([win convertPointToScreen:p], pressed);
         ASetCurrentModifiers(flags);
-        AEnqueueEvent(AMouseEvent(types[down][b], p, flags, win, win->_clicks, button - 1));
+        /* A Mac numbers the right button 1 and the middle one 2, the other
+         * way round from X11; back and forward (X11's 8 and 9) are 3 and 4.
+         * pugl (Cardinal) goes by the number, not the event type (freemac 1.334). */
+        NSInteger number = button == 1 ? 0 : button == 3 ? 1 : button == 2 ? 2 : button >= 8 ? (NSInteger)button - 5
+                                                                                          : (NSInteger)button - 1;
+        AEnqueueEvent(AMouseEvent(types[down][b], p, flags, win, win->_clicks, number));
     }
     return 1;
 }

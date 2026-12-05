@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.334 "Cardinal" (done)
+
+Cardinal, the modular synthesizer built from VCV Rack (C++, DPF, pugl, OpenGL), from its official download: the first app built with DPF and pugl (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An audio device answers its first stream's format questions (physical format, available formats), so RtAudio opens it | Ferry (Core Audio) | done |
+| 2 | A right-click is button 1 and a middle click button 2, so pugl apps see right-clicks and open their menus | Ferry (AppKit) | done |
+| 3 | An error raised inside a function with a large, stack-probed frame is caught instead of crashing: the frame size is read from the function's prologue | Ferry (C++ unwinding) | done |
+| 4 | `copyfile`'s check for metadata takes no second name, so libarchive can pack files and Cardinal saves patches | Ferry (copyfile) | done |
+| 5 | Cardinal's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.333 "Surge XT" (done)
 
 Surge XT, the software synthesizer (C++, JUCE 7), from its official download: the first app built with JUCE (Dean: "improve compatibility").

@@ -21,6 +21,10 @@ input channel 2: Right
 stream format: 48000 Hz, 2 channels, 32 bits, float 1, interleaved 1
 stream direction: 0, terminal speaker: 1, owner is the device: 1
 available physical formats: 11
+device physical format: 0, 48000 Hz 2 channels, as the stream's 1
+device physical format settable: 0 1
+device physical format set: 0
+device available physical formats: 1
 available rates: 11
 device for UID: 0 1
 translate UID: 0 1

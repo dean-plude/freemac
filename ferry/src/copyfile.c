@@ -314,9 +314,39 @@ static int path_copy(const char *from, const char *to, uint32_t flags)
     return r;
 }
 
+/* COPYFILE_CHECK: which of the asked-for kinds of metadata the file has,
+ * so 0 when there is nothing to copy. No second name is needed for it:
+ * libarchive asks copyfile(name, NULL, 0, CHECK | ACL | XATTR) for each
+ * file it packs on a Mac, and took the old EINVAL as "Could not check
+ * extended attributes", failing every archive (Cardinal's patches,
+ * freemac 1.334). The extended attributes counted are the user. ones,
+ * where Ferry keeps a Mac's; access control lists aren't kept. */
+static int check_source(const char *from, uint32_t flags)
+{
+    struct stat st;
+    int nofollow = (flags & CF_NOFOLLOW_SRC) != 0;
+    if ((nofollow ? lstat(from, &st) : stat(from, &st)) < 0)
+        return -1;
+    int have = (int)(flags & (CF_STAT | CF_DATA));
+    if (flags & CF_XATTR) {
+        char names[4096];
+        ssize_t n = nofollow ? llistxattr(from, names, sizeof names) : listxattr(from, names, sizeof names);
+        if (n < 0 && errno == ERANGE)
+            have |= CF_XATTR;
+        for (ssize_t i = 0; i < n; i += (ssize_t)strlen(names + i) + 1)
+            if (!strncmp(names + i, "user.", 5)) {
+                have |= CF_XATTR;
+                break;
+            }
+    }
+    return have;
+}
+
 static int mac_copyfile(const char *from, const char *to, void *state, uint32_t flags)
 {
     struct copyfile_state *s = state;
+    if (from && (flags & CF_CHECK))
+        return check_source(from, flags);
     if (!from || !to) {
         errno = EINVAL;
         return -1;
@@ -325,8 +355,6 @@ static int mac_copyfile(const char *from, const char *to, void *state, uint32_t 
         set_name(&s->src_name, from);
         set_name(&s->dst_name, to);
     }
-    if (flags & CF_CHECK)
-        return (int)(flags & (CF_STAT | CF_XATTR | CF_DATA));
     if (flags & CF_MOVE) {
         if (!(flags & CF_EXCL) || access(to, F_OK) < 0) {
             if (rename(from, to) == 0)
