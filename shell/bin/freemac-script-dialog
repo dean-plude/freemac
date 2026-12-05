@@ -1,0 +1,10 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The dialogs a Mac app's AppleScript asks for (Ferry's osascript): a JSON
+# request on the input, the answer as JSON on the output; see
+# freemac_shell/script_dialog.py.
+import sys
+
+from freemac_shell.script_dialog import main
+
+sys.exit(main())

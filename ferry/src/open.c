@@ -324,3 +324,10 @@ int ferry_open(int argc, char **argv)
     free(targets);
     return rc;
 }
+
+/* The app NAME (a name or a path) or, without one, the app whose bundle
+ * identifier is ID, for osascript's "application" (osascript.c). */
+int ferry_find_app(const char *name, const char *id, char *out, size_t size)
+{
+    return name ? find_app_named(name, out, size) : id ? find_app_with_id(id, out, size) : 0;
+}

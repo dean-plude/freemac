@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.326 "AppleScript" (done)
+
+AppleScript for Mac apps that run it, so Espanso's "Add to PATH" step works (Dean: "improve compatibility").
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Ferry's own `osascript`, for Mac programs that run it by name or path: the AppleScript language, its errors and results in osascript's form, `do shell script` (with administrator privileges through freemac's password prompt), notifications, the clipboard, the volume, `say`, apps and their state | Ferry | done |
+| 2 | AppleScript's dialogs (`display dialog`, `display alert`, `choose from list`, `choose file`, `choose folder`) shown by freemac's own `freemac-script-dialog` | **freemac-script-dialog** | done |
+| 3 | System Events: the frontmost process, every process and their bundle identifiers, and keystrokes, only for an app the user has allowed to control the computer | Ferry, Strata | done |
+| 4 | `NSAppleScript` runs its scripts through it, and `NSTask` starts `/usr/bin/osascript` | Ferry (Foundation) | done |
+| 5 | Espanso's compatibility row, docs and tests | Docs, tests | done |
+
 ## 1.325 "Espanso" (done)
 
 Espanso, the text expander, from its official download (Dean: "improve compatibility").

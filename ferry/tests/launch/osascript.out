@@ -1,0 +1,80 @@
+== a Mac program runs it
+osascript: 0 hello from AppleScript
+/usr/bin/osascript: 0 one 2
+do shell script: 0 a|b
+0:21: execution error: nope (7)
+error: 1
+== the language
+10: a-b
+  (exit 0)
+2
+  (exit 0)
+broke 4
+  (exit 0)
+{1, "two", 3.5, true, missing value}
+  (exit 0)
+frec
+  (exit 0)
+12:12: syntax error: Expected expression but found end of line. (-2741)
+  (exit 1)
+osascript: JavaScript is not supported here; only AppleScript is.
+  (exit 1)
+== administrator privileges
+made
+  (exit 0)
+== notifications, the clipboard and the volume
+  (exit 0)
+copied
+  (exit 0)
+40
+  (exit 0)
+== dialogs
+Dean
+  (exit 0)
+Later
+  (exit 0)
+0:22: execution error: User canceled. (-128)
+  (exit 1)
+Two
+  (exit 0)
+/tmp/picked.txt
+  (exit 0)
+pkexec /bin/sh -c mkdir -p "$HOME/usr-local-bin" && echo made
+[--app-name=osascript] [Espanso] [Ready
+Your text was expanded] 
+wpctl set-volume @DEFAULT_AUDIO_SINK@ 75%
+wpctl get-volume @DEFAULT_AUDIO_SINK@
+dialog {"kind": "dialog", "app": APP, "text": "Your name?", "buttons": ["Cancel", "OK"], "default": "OK", "cancel": "Cancel", "answer": ""}
+dialog {"kind": "dialog", "app": APP, "text": "Update now?", "buttons": ["Later", "Now"], "icon": "caution"}
+dialog {"kind": "dialog", "app": APP, "text": "Quit?", "buttons": ["Cancel", "OK"], "default": "OK", "cancel": "Cancel"}
+dialog {"kind": "list", "app": APP, "items": ["One", "Two", "Three"], "multiple": false, "empty": false, "prompt": "Pick one"}
+dialog {"kind": "file", "app": APP, "multiple": false, "prompt": "A file"}
+== System Events, with Wayfire
+sleep
+  (exit 0)
+missing value
+  (exit 0)
+sleep
+  (exit 0)
+0
+  (exit 0)
+36:84: execution error: System Events got an error: Typist is not allowed to send keystrokes. (1002)
+  (exit 1)
+asked --app-id APP --name Typist
+  (exit 0)
+  (exit 0)
+focus-view 30
+press-key 125 press
+press-key 29 press
+press-key 16 tap
+press-key 29 release
+press-key 125 release
+press-key 42 press
+press-key 35 tap
+press-key 42 release
+press-key 23 tap
+press-key 42 press
+press-key 2 tap
+press-key 42 release
+press-key 28 tap
+exit=0

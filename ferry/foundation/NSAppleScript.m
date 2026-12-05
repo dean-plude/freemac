@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * Ferry's Foundation: NSAppleScript. There is no AppleScript here, and no
- * Mac applications to send its Apple events to, so a script keeps its
- * source and is never compiled or run: compiling answers NO and running
- * answers nil, each with the error dictionary Apple documents, and the
- * first time a program tries, Ferry says so once on standard error. A
- * program that checks for the error carries on without the script's
- * result.
+ * Ferry's Foundation: NSAppleScript. Ferry has its own AppleScript, the
+ * stand-in for the Mac's osascript (src/osascript.c, freemac 1.326), and a
+ * script runs there: compiling reads the script without running it, and
+ * running answers what the script came to, as text, or nil with the error
+ * dictionary Apple documents (the message, the number and where in the
+ * source it happened). Before 1.326 a script never ran (freemac 1.213).
  *
  * Written from Apple's public documentation of NSAppleScript; no Apple code
  * was used. */
 #import "FInternal.h"
 #import <Foundation/NSAppleScript.h>
+#include <unistd.h>
 
 NSString *const NSAppleScriptErrorMessage = @"NSAppleScriptErrorMessage";
 NSString *const NSAppleScriptErrorNumber = @"NSAppleScriptErrorNumber";
@@ -21,16 +21,95 @@ NSString *const NSAppleScriptErrorRange = @"NSAppleScriptErrorRange";
 /* errOSASystemError, the Open Scripting Architecture's general failure */
 enum { F_OSA_SYSTEM_ERROR = -1750 };
 
-static void say_once(void)
+static NSDictionary *script_error(NSString *message, NSInteger number, NSRange range)
 {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        fprintf(stderr, "ferry: AppleScript isn't supported; NSAppleScript runs no scripts and answers an error\n");
-    });
+    return @{
+        NSAppleScriptErrorMessage : message,
+        NSAppleScriptErrorBriefMessage : message,
+        NSAppleScriptErrorNumber : @(number),
+        NSAppleScriptErrorAppName : [[NSProcessInfo processInfo] processName] ?: @"",
+        NSAppleScriptErrorRange : [NSValue valueWithRange:range],
+    };
+}
+
+/* Runs the source through osascript (or only reads it, with check). On
+ * success answers YES and what it printed; otherwise the error, read from
+ * osascript's last line: "START:END: execution error: MESSAGE (NUMBER)". */
+static BOOL run_osascript(NSString *source, BOOL check, NSString **output, NSDictionary **error)
+{
+    NSString *dir = NSTemporaryDirectory();
+    NSString *base = [NSString stringWithFormat:@"ferry-applescript-%d-%u", getpid(), arc4random()];
+    NSString *scriptPath = [dir stringByAppendingPathComponent:[base stringByAppendingString:@".applescript"]];
+    NSString *errPath = [dir stringByAppendingPathComponent:[base stringByAppendingString:@".err"]];
+    NSRange whole = NSMakeRange(0, [source length]);
+    if (![source ?: @"" writeToFile:scriptPath atomically:NO encoding:NSUTF8StringEncoding error:NULL] ||
+        ![[NSFileManager defaultManager] createFileAtPath:errPath contents:nil attributes:nil]) {
+        *error = script_error(@"The script couldn't be handed to AppleScript.", F_OSA_SYSTEM_ERROR, whole);
+        return NO;
+    }
+    NSTask *task = [[[NSTask alloc] init] autorelease];
+    [task setLaunchPath:@"/usr/bin/osascript"];
+    [task setArguments:check ? @[ @"--check", scriptPath ] : @[ scriptPath ]];
+    NSPipe *out = [NSPipe pipe];
+    [task setStandardOutput:out];
+    [task setStandardError:[NSFileHandle fileHandleForWritingAtPath:errPath]];
+    [task setStandardInput:[NSFileHandle fileHandleWithNullDevice]];
+    NSError *launchError = nil;
+    BOOL ok = NO;
+    if ([task launchAndReturnError:&launchError]) {
+        NSData *data = [[out fileHandleForReading] readDataToEndOfFile];
+        [task waitUntilExit];
+        NSString *text = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] autorelease] ?: @"";
+        if ([text hasSuffix:@"\n"])
+            text = [text substringToIndex:[text length] - 1];
+        if ([task terminationStatus] == 0) {
+            *output = text;
+            ok = YES;
+        } else {
+            NSString *errs = [NSString stringWithContentsOfFile:errPath encoding:NSUTF8StringEncoding error:NULL] ?: @"";
+            /* what the script logged comes first; the error is the last line */
+            NSArray *lines = [[errs stringByTrimmingCharactersInSet:[NSCharacterSet newlineCharacterSet]]
+                componentsSeparatedByString:@"\n"];
+            NSString *last = [lines lastObject] ?: @"";
+            NSString *message = last;
+            NSInteger number = F_OSA_SYSTEM_ERROR;
+            NSRange range = whole;
+            unsigned long from = 0, to = 0;
+            int used = 0;
+            const char *c = [last UTF8String];
+            if (c && sscanf(c, "%lu:%lu: %n", &from, &to, &used) == 2 && used > 0) {
+                NSString *rest = [last substringFromIndex:[[NSString stringWithUTF8String:c] length] -
+                                                          [[NSString stringWithUTF8String:c + used] length]];
+                for (NSString *kind in @[ @"execution error: ", @"syntax error: " ])
+                    if ([rest hasPrefix:kind]) {
+                        rest = [rest substringFromIndex:[kind length]];
+                        break;
+                    }
+                NSRange open = [rest rangeOfString:@" (" options:NSBackwardsSearch];
+                if (open.location != NSNotFound && [rest hasSuffix:@")"]) {
+                    number = [[rest substringWithRange:NSMakeRange(NSMaxRange(open), [rest length] - NSMaxRange(open) - 1)]
+                        integerValue];
+                    rest = [rest substringToIndex:open.location];
+                }
+                message = rest;
+                if (from <= to && to <= [source length])
+                    range = NSMakeRange(from, to - from);
+            }
+            if (![message length])
+                message = @"The script couldn't be run.";
+            *error = script_error(message, number, range);
+        }
+    } else {
+        *error = script_error(@"AppleScript couldn't be started.", F_OSA_SYSTEM_ERROR, whole);
+    }
+    [[NSFileManager defaultManager] removeItemAtPath:scriptPath error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:errPath error:NULL];
+    return ok;
 }
 
 @implementation NSAppleScript {
     NSString *_source;
+    BOOL _compiled;
 }
 
 - (instancetype)initWithSource:(NSString *)source
@@ -45,7 +124,7 @@ static void say_once(void)
     NSString *s = [url isFileURL] ? [NSString stringWithContentsOfFile:[url path] encoding:NSUTF8StringEncoding
                                                                   error:NULL]
                                   : nil;
-    if (!s) {
+    if (!s || [s hasPrefix:@"FasdUAS"]) {
         /* a compiled script (.scpt) or a file that can't be read */
         if (errorInfo)
             *errorInfo = @{
@@ -67,33 +146,32 @@ static void say_once(void)
 - (id)copyWithZone:(NSZone *)zone { return [[NSAppleScript allocWithZone:zone] initWithSource:_source]; }
 
 - (NSString *)source { return _source; }
-- (BOOL)isCompiled { return NO; }
+- (BOOL)isCompiled { return _compiled; }
 
-- (NSDictionary *)_ferryError
-{
-    say_once();
-    NSString *message = @"AppleScript isn't available in Ferry, so the script can't be compiled or run.";
-    return @{
-        NSAppleScriptErrorMessage : message,
-        NSAppleScriptErrorBriefMessage : @"AppleScript isn't available.",
-        NSAppleScriptErrorNumber : @(F_OSA_SYSTEM_ERROR),
-        NSAppleScriptErrorAppName : [[NSProcessInfo processInfo] processName] ?: @"",
-        NSAppleScriptErrorRange : [NSValue valueWithRange:NSMakeRange(0, [_source length])],
-    };
-}
 - (BOOL)compileAndReturnError:(NSDictionary<NSString *, id> **)errorInfo
 {
-    NSDictionary *e = [self _ferryError];
-    if (errorInfo)
+    if (_compiled)
+        return YES;
+    NSString *output = nil;
+    NSDictionary *e = nil;
+    _compiled = run_osascript(_source, YES, &output, &e);
+    if (!_compiled && errorInfo)
         *errorInfo = e;
-    return NO;
+    return _compiled;
 }
 - (NSAppleEventDescriptor *)executeAndReturnError:(NSDictionary<NSString *, id> **)errorInfo
 {
-    NSDictionary *e = [self _ferryError];
-    if (errorInfo)
-        *errorInfo = e;
-    return nil;
+    NSString *output = nil;
+    NSDictionary *e = nil;
+    if (!run_osascript(_source, NO, &output, &e)) {
+        if (errorInfo)
+            *errorInfo = e;
+        return nil;
+    }
+    _compiled = YES;
+    /* a script that comes to nothing answers the null descriptor */
+    return [output length] ? [NSAppleEventDescriptor descriptorWithString:output]
+                           : [NSAppleEventDescriptor nullDescriptor];
 }
 - (NSAppleEventDescriptor *)executeAppleEvent:(NSAppleEventDescriptor *)event error:(NSDictionary<NSString *, id> **)errorInfo
 {
@@ -101,8 +179,8 @@ static void say_once(void)
 }
 - (NSString *)description
 {
-    return [NSString stringWithFormat:@"<NSAppleScript %p, %lu characters of source, not compiled>", self,
-                                      (unsigned long)[_source length]];
+    return [NSString stringWithFormat:@"<NSAppleScript %p, %lu characters of source, %@>", self,
+                                      (unsigned long)[_source length], _compiled ? @"compiled" : @"not compiled"];
 }
 @end
 
