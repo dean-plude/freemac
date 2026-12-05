@@ -1111,8 +1111,50 @@ id ANibCopyItemPrototype(id item)
         [o retain];
     return ok;
 }
+/* The application menu a Java app gets on a Mac. Java's AWT looks for its
+ * default menu in the system's Java framework, which isn't here, so a Java
+ * app (Processing, freemac 1.347) was left with no menu bar and Cmd-Q did
+ * nothing. Ferry gives it the usual one instead: About first (AWT takes
+ * item 0 for About), Settings with tag 42 (the tag AWT looks for), Services,
+ * the hide items and Quit. AWT puts the app's own menus after it. */
+static NSMenu *java_default_menu(void)
+{
+    NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
+    if (![name length])
+        name = [[NSProcessInfo processInfo] processName];
+    NSMenu *bar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
+    NSMenu *app = [[NSMenu alloc] initWithTitle:name];
+    [app addItemWithTitle:[NSString stringWithFormat:@"About %@", name]
+                   action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [app addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *prefs = [app addItemWithTitle:@"Settings\u2026" action:NULL keyEquivalent:@","];
+    [prefs setTag:42];
+    [app addItem:[NSMenuItem separatorItem]];
+    NSMenu *services = [[NSMenu alloc] initWithTitle:@"Services"];
+    [[app addItemWithTitle:@"Services" action:NULL keyEquivalent:@""] setSubmenu:services];
+    [NSApp setServicesMenu:services];
+    [services release];
+    [app addItem:[NSMenuItem separatorItem]];
+    [app addItemWithTitle:[NSString stringWithFormat:@"Hide %@", name] action:@selector(hide:) keyEquivalent:@"h"];
+    NSMenuItem *others = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:)
+                                 keyEquivalent:@"h"];
+    [others setKeyEquivalentModifierMask:NSEventModifierFlagCommand | NSEventModifierFlagOption];
+    [app addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+    [app addItem:[NSMenuItem separatorItem]];
+    [app addItemWithTitle:[NSString stringWithFormat:@"Quit %@", name] action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenuItem *top = [bar addItemWithTitle:name action:NULL keyEquivalent:@""];
+    [top setSubmenu:app];
+    [app release];
+    return [bar autorelease];
+}
+
 + (BOOL)loadNibFile:(NSString *)path externalNameTable:(NSDictionary *)context withZone:(NSZone *)zone
 {
+    if (!path && [context objectForKey:@"NSOwner"] == NSApp && ![NSApp mainMenu] &&
+        [NSApp respondsToSelector:@selector(usingDefaultNib)]) {
+        [NSApp setMainMenu:java_default_menu()];
+        return YES;
+    }
     NSNib *nib = [[NSNib alloc] initWithNibData:read_nib(path) bundle:nil];
     NSArray *top = nil;
     BOOL ok = [nib instantiateWithOwner:[context objectForKey:@"NSOwner"] topLevelObjects:&top];

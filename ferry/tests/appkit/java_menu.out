@@ -1,0 +1,9 @@
+a plain app gets no menu from no nib: yes
+a Java app gets one: yes
+its first item is About: yes
+Settings has tag 42: yes
+Services is the app's services menu: yes
+Quit is last, on Cmd-Q: yes
+Cmd-Q matches Quit: yes
+a second ask leaves the menu as it is: yes
+exit=0

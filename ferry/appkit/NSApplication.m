@@ -1779,7 +1779,19 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
     if ([e type] == NSEventTypeKeyDown && ([e modifierFlags] & NSEventModifierFlagCommand)) {
         /* key equivalents: the key window's views, then the menus */
         NSWindow *key = AKeyWindow() ?: w;
-        if (![key performKeyEquivalent:e] && ![_mainMenu performKeyEquivalent:e])
+        BOOL byWindow = [key performKeyEquivalent:e];
+        BOOL byMenu = !byWindow && [_mainMenu performKeyEquivalent:e];
+        if (getenv("FERRY_KEY_TRACE"))
+            fprintf(stderr, "ferry: key equivalent '%s': %s\n", [[e charactersIgnoringModifiers] UTF8String] ?: "",
+                    byWindow ? "the key window took it" : byMenu ? "a menu took it" : "nothing took it");
+        if (getenv("FERRY_KEY_TRACE") && !byWindow && !byMenu)
+            for (NSMenuItem *top in [_mainMenu itemArray])
+                for (NSMenuItem *it in [[top submenu] itemArray])
+                    if ([[it keyEquivalent] length])
+                        fprintf(stderr, "ferry:   menu %s > %s: '%s' mask %lx enabled %d\n", [[top title] UTF8String],
+                                [[it title] UTF8String], [[it keyEquivalent] UTF8String],
+                                (unsigned long)[it keyEquivalentModifierMask], (int)[it isEnabled]);
+        if (!byWindow && !byMenu)
             [key ?: w sendEvent:e];
     } else if ([e type] == NSEventTypeKeyDown || [e type] == NSEventTypeKeyUp ||
                [e type] == NSEventTypeFlagsChanged) {

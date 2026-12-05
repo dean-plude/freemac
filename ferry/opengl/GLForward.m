@@ -115,10 +115,61 @@ static void apple_FlushRender(void) { gl_flush(); }
 static void apple_FinishRender(void) { gl_finish(); }
 static void apple_Swap(void) { CGLFlushDrawable(CGLGetCurrentContext()); }
 
+/* The legacy profile is OpenGL 2.1 on a Mac, whatever the hardware does, and
+ * programs written for a Mac count on it: JOGL (Processing's 3D) won't make
+ * a legacy context it is told is newer, and asks for 2.1 before any other.
+ * Mesa's compatibility profile is newer (4.5 or so), so a legacy context
+ * reports 2.1, as a Mac does, its shading language 1.20, and has no answer
+ * for the version as numbers, which OpenGL 2.1 doesn't have (freemac 1.347).
+ * The calls themselves are Mesa's, so whatever 2.1 has works. */
+#define FGL_SHADING_LANGUAGE_VERSION 0x8B8C
+#define FGL_MAJOR_VERSION 0x821B
+#define FGL_MINOR_VERSION 0x821C
+typedef const GLubyte *(*fn_getstring)(GLenum);
+typedef void (*fn_getintegerv)(GLenum, GLint *);
+static int legacy_current(void)
+{
+    CGLContextObj c = CGLGetCurrentContext();
+    return c && !c->core;
+}
+static const GLubyte *gl_GetString(GLenum name)
+{
+    const GLubyte *s = HOST(fn_getstring, "glGetString")(name);
+    if (!s || !legacy_current())
+        return s;
+    if (name == FGL_SHADING_LANGUAGE_VERSION)
+        return (const GLubyte *)"1.20";
+    if (name != FGL_VERSION)
+        return s;
+    /* "2.1" and what names the driver, as "2.1 Mesa 25.2.8"; kept for the program's whole run */
+    static char *version;
+    char *v = __atomic_load_n(&version, __ATOMIC_ACQUIRE);
+    if (!v) {
+        const char *driver = strstr((const char *)s, "Mesa");
+        if (asprintf(&v, "2.1 %s", driver ? driver : (const char *)s) < 0)
+            return s;
+        char *expected = NULL;
+        if (!__atomic_compare_exchange_n(&version, &expected, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            free(v);
+            v = expected;
+        }
+    }
+    return (const GLubyte *)v;
+}
+static void gl_GetIntegerv(GLenum name, GLint *value)
+{
+    fn_getintegerv get = HOST(fn_getintegerv, "glGetIntegerv");
+    if ((name == FGL_MAJOR_VERSION || name == FGL_MINOR_VERSION) && legacy_current())
+        name = 0; /* an enum OpenGL doesn't know: GL_INVALID_ENUM, and nothing written */
+    get(name, value);
+}
+
 static const struct {
     const char *name;
     void *function;
 } apple_calls[] = {
+    {"glGetString", (void *)gl_GetString},
+    {"glGetIntegerv", (void *)gl_GetIntegerv},
     {"glGenVertexArraysAPPLE", (void *)apple_GenVertexArrays},
     {"glDeleteVertexArraysAPPLE", (void *)apple_DeleteVertexArrays},
     {"glBindVertexArrayAPPLE", (void *)apple_BindVertexArray},

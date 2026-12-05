@@ -8,6 +8,8 @@
 #import "AInternal.h"
 
 NSNotificationName const NSViewFrameDidChangeNotification = @"NSViewFrameDidChangeNotification";
+/* posted with the one above by OpenGL views on a Mac; JOGL listens for it (freemac 1.347) */
+NSNotificationName const NSViewGlobalFrameDidChangeNotification = @"NSViewGlobalFrameDidChangeNotification";
 NSNotificationName const NSViewBoundsDidChangeNotification = @"NSViewBoundsDidChangeNotification";
 
 @interface NSWindow (FerryFocus)
@@ -287,11 +289,15 @@ void AViewDecode(NSView *v, NSCoder *c)
 - (NSPoint)frameOrigin { return _frame.origin; }
 - (NSSize)frameSize { return _frame.size; }
 
+static __thread int setting_frame; /* inside setFrame:, which posts once at its end */
 - (void)_postFrameChanged
 {
     ATrackingGeometryChanged(self);
     if (_postsFrame)
         [[NSNotificationCenter defaultCenter] postNotificationName:NSViewFrameDidChangeNotification object:self];
+    /* whatever postsFrameChangedNotifications says, as OpenGL views are told on a Mac; once for setFrame: */
+    if (!setting_frame)
+        [[NSNotificationCenter defaultCenter] postNotificationName:NSViewGlobalFrameDidChangeNotification object:self];
 }
 
 - (void)setFrameOrigin:(NSPoint)origin
@@ -333,8 +339,10 @@ void AViewDecode(NSView *v, NSCoder *c)
         return;
     BOOL posts = _postsFrame;
     _postsFrame = NO;
+    setting_frame++;
     [self setFrameOrigin:frame.origin];
     [self setFrameSize:frame.size];
+    setting_frame--;
     _postsFrame = posts;
     [self _postFrameChanged];
 }
