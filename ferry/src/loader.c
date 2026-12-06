@@ -1064,6 +1064,9 @@ static const struct { const char *name, *served_by; } framework_aliases[] = {
     {"Carbon", "AppKit"},
     {"UserNotifications", "AppKit"}, /* appkit/UNUserNotificationCenter.m, beside the Dock and D-Bus */
     {"AVFoundation", "AppKit"},      /* AVAudioPlayer over NSSound, appkit/AVAudioPlayer.m (1.230) */
+    /* AVFoundation's audio half, its own framework since macOS 11, which
+       PyObjC's AVFoundation and MediaPlayer wrappers load first (1.373, Picard) */
+    {"AVFAudio", "AppKit"},
     {"Quartz", "AppKit"},            /* Quick Look's panel and QCView, appkit/QuickLook.m */
     {"QuickLook", "AppKit"},         /* the generator calls and thumbnails, appkit/QuickLook.m */
     {"QuickLookUI", "AppKit"},       /* the same panel and view, under their newer framework (1.280) */

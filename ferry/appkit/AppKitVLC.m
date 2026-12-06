@@ -359,9 +359,29 @@ static char border_inside_key;
 }
 - (void)drawBezelWithFrame:(NSRect)frame inView:(NSView *)controlView
 {
-    if ([self isTransparent] || ![self isBordered])
+    if ([self isTransparent])
         return;
     CGFloat dim = [self isEnabled] ? 1 : 0.5;
+    /* a disclosure triangle, drawn through its cell: Qt 6's Mac style draws
+     * a tree's branch arrows this way, with a cell whose state says whether
+     * the row is open (freemac 1.373, MusicBrainz Picard, whose trees showed
+     * white rounded buttons where the arrows go) */
+    NSBezelStyle bezel = [self bezelStyle];
+    if (bezel == NSBezelStyleDisclosure || bezel == NSBezelStyleRoundedDisclosure) {
+        BOOL flipped = controlView ? [controlView isFlipped] : [[NSGraphicsContext currentContext] isFlipped];
+        BOOL open = [self state] == NSControlStateValueOn;
+        NSColor *c = bezel == NSBezelStyleDisclosure ? [NSColor secondaryLabelColor] : [NSColor labelColor];
+        c = [c colorWithAlphaComponent:[c alphaComponent] * dim * ([self isHighlighted] ? 0.6 : 1)];
+        CGFloat side = fmin(13, fmin(frame.size.width, frame.size.height));
+        NSRect r = NSMakeRect(round(NSMidX(frame) - side / 2), round(NSMidY(frame) - side / 2), side, side);
+        if (bezel == NSBezelStyleDisclosure)
+            ATableDrawChevron(r, open, c, flipped);
+        else
+            ATableDrawChevron(r, YES, c, open ? !flipped : flipped);
+        return;
+    }
+    if (![self isBordered])
+        return;
     /* the default button (Return its key, as Qt 6's Mac style marks its
      * default push button) is filled with the accent colour, its title
      * white, as a Mac's is; so is a push button that is on, which is how

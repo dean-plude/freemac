@@ -1,0 +1,16 @@
+closed disclosure cell: painted, a small mark, no bigger than 13 points yes, none of it white, broad end at the left
+open disclosure cell: painted, a small mark, no bigger than 13 points yes, none of it white, broad end at the top
+open and closed differ: yes
+a transparent cell paints nothing: yes
+AVFAudio by its path: loads
+AVFAudio as a bundle: loads
+MediaPlayer by its path: loads
+MPMediaItemPropertyComposer = composer
+MPMediaItemPropertyDiscNumber = discNumber
+MPMediaItemPropertyReleaseDate = releaseDate
+MPMediaItemPropertyAssetURL = assetURL
+MPMediaItemPropertyAlbumArtistPersistentID = albumArtistPID
+MPNowPlayingInfoPropertyChapterNumber = MPNowPlayingInfoPropertyChapterNumber
+MPNowPlayingInfoPropertyAssetURL = MPNowPlayingInfoPropertyAssetURL
+MPNowPlayingInfoCollectionIdentifier = MPNowPlayingInfoCollectionIdentifier
+exit=0
