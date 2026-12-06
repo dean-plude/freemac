@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.373 "Picard" (done)
+
+MusicBrainz Picard 3.0.6, the music tagger, from its official Mac download (Dean: "improve compatibility"). It is a Python app built on PyQt 6, so it runs Qt 6's Mac platform plugin and Mac style, and it reaches Mac frameworks through PyObjC for the Now Playing panel. It was run with no network and with its update and plugin checks turned off, so nothing was looked up on MusicBrainz.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A button cell with the disclosure bezel draws a small triangle, pointing right when closed and down when open. Qt 6's Mac style draws every tree's branch arrows through such a cell, and Picard's file and album trees showed white push buttons in their place | AppKit | done |
+| 2 | AVFAudio, the audio half of AVFoundation that has been its own framework since macOS 11, loads by its path; PyObjC's AVFoundation and MediaPlayer wrappers load it first, and Picard's player stopped at "Framework AVFAudio could not be found" | Ferry | done |
+| 3 | The rest of MediaPlayer's item and Now Playing names (composer, disc number, release date, asset URL, persistent IDs, chapter numbers and more), which PyObjC's wrapper reads when it loads | MediaPlayer | done |
+| 4 | Picard installed from its disk image and used: a folder of MP3 and FLAC files read with their tags, clustered, a title edited and saved (checked with ffprobe), the files played in its player, an AcoustID fingerprint made by its own fpcalc, and its Options window | Ferry | done |
+| 5 | A test for the disclosure cell, AVFAudio and the MediaPlayer names; guide, compatibility row and screenshots | Tests, Docs | done |
+
 ## 1.372 "Install scripts" (done)
 
 Ferry's Installer now runs a package's own install scripts, so Spyder's official .pkg installs with one command or a few clicks, where 1.371 needed its conda installer run by hand (Dean: "improve compatibility"). Each part of a package can carry a preinstall script, run before its files are copied, and a postinstall, run after. The scripts run as the person, never as root, and the Installer's Destination page has a switch to skip them.

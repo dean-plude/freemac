@@ -2766,6 +2766,10 @@ run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_call
 # page size calls (freemac 1.333, Ferry 0.151.0).
 run_one appkit_juce_calls "$here/appkit/juce_calls.m" "$here/appkit/juce_calls.out" -fobjc-arc -framework Cocoa \
     -framework CoreText
+# MusicBrainz Picard 3.0.6, a PyQt 6 app: the disclosure cell Qt 6 draws a
+# tree's arrows with, AVFAudio loaded by its path, and the MediaPlayer names
+# PyObjC's wrapper reads (freemac 1.373, Ferry 0.189.0)
+run_one appkit_picard_calls "$here/appkit/picard_calls.m" "$here/appkit/picard_calls.out" -fobjc-arc -framework Cocoa
 run_one foundation_surge_calls "$here/foundation/surge_calls.m" "$here/foundation/surge_calls.out" \
     -framework Foundation -framework Accelerate -framework CoreServices -framework CoreMIDI
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
