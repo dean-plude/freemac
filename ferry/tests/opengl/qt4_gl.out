@@ -1,0 +1,7 @@
+depth 24: found
+depth 32, closest: found, as deep as depth 24's 1
+depth 32 at the least: none or at least 32 1
+depth 64, closest: found
+OpenGL bundle: made, loads 1
+glGetString 1, glUseProgram 1, glCreateShader 1, glNoSuchCall 0
+exit=0

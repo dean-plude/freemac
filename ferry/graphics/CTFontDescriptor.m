@@ -1448,3 +1448,94 @@ const CFStringRef kCGFontVariationAxisName = (CFStringRef)@"kCGFontVariationAxis
 const CFStringRef kCGFontVariationAxisMinValue = (CFStringRef)@"kCGFontVariationAxisMinValue";
 const CFStringRef kCGFontVariationAxisMaxValue = (CFStringRef)@"kCGFontVariationAxisMaxValue";
 const CFStringRef kCGFontVariationAxisDefaultValue = (CFStringRef)@"kCGFontVariationAxisDefaultValue";
+
+/* ---- ATS font activation (freemac 1.361, Natron's Qt 4) ------------------------------------
+ * The Apple Type Services calls that came before CTFontManager: a font
+ * made active from memory or a file becomes a "container" holding one
+ * graphics font, and its one font reference is the container's number.
+ * Written from Apple's ATS documentation. */
+
+#define ATS_MAX_CONTAINERS 256
+static CGFontRef ats_fonts[ATS_MAX_CONTAINERS];
+
+static uint32_t ats_keep(CGFontRef font)
+{
+    if (!font)
+        return 0;
+    @synchronized([GCGFont class]) {
+        for (uint32_t i = 1; i < ATS_MAX_CONTAINERS; i++)
+            if (!ats_fonts[i]) {
+                ats_fonts[i] = font;
+                return i;
+            }
+    }
+    CGFontRelease(font);
+    return 0;
+}
+
+static CGFontRef ats_font(uintptr_t container)
+{
+    return container > 0 && container < ATS_MAX_CONTAINERS ? ats_fonts[container] : NULL;
+}
+
+static int32_t ats_activate(CGDataProviderRef provider, uintptr_t *outContainer)
+{
+    CGFontRef font = provider ? CGFontCreateWithDataProvider(provider) : NULL;
+    if (provider)
+        CGDataProviderRelease(provider);
+    uint32_t id = font && CTFontManagerRegisterGraphicsFont(font, NULL) ? ats_keep(font) : 0;
+    if (!id && font)
+        CGFontRelease(font);
+    if (outContainer)
+        *outContainer = id;
+    return id ? 0 : -50; /* paramErr */
+}
+
+int32_t ATSFontActivateFromMemory(const void *data, size_t length, uint32_t context, uint32_t format, void *reserved,
+                                  uint32_t options, uintptr_t *outContainer)
+{
+    return ats_activate(data && length ? CGDataProviderCreateWithData(NULL, data, length, NULL) : NULL, outContainer);
+}
+
+
+int32_t ATSFontActivateFromFileReference(const void *fileRef, uint32_t context, uint32_t format, void *reserved,
+                                         uint32_t options, uintptr_t *outContainer)
+{
+    UInt8 path[4096];
+    if (!fileRef || FSRefMakePath((const FSRef *)fileRef, path, sizeof path) != 0)
+        return -43; /* fnfErr */
+    return ats_activate(CGDataProviderCreateWithFilename((const char *)path), outContainer);
+}
+
+int32_t ATSFontDeactivate(uintptr_t container, void *reserved, uint32_t options)
+{
+    CGFontRef font = ats_font(container);
+    if (!font)
+        return -50;
+    CTFontManagerUnregisterGraphicsFont(font, NULL);
+    ats_fonts[container] = NULL;
+    CGFontRelease(font);
+    return 0;
+}
+
+/* the fonts a container holds: one, its reference the container's number */
+int32_t ATSFontFindFromContainer(uintptr_t container, uint32_t options, size_t count, uint32_t *ioArray,
+                                 size_t *outCount)
+{
+    if (!ats_font(container))
+        return -50;
+    if (outCount)
+        *outCount = 1;
+    if (ioArray && count >= 1)
+        ioArray[0] = (uint32_t)container;
+    return 0;
+}
+
+int32_t ATSFontGetPostScriptName(uint32_t font, uint32_t options, CFStringRef *outName)
+{
+    CGFontRef f = ats_font(font);
+    if (!f || !outName)
+        return -50;
+    *outName = CGFontCopyPostScriptName(f);
+    return *outName ? 0 : -50;
+}

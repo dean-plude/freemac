@@ -964,3 +964,57 @@ CFRunLoopSourceRef CFNetworkExecuteProxyAutoConfigurationURL(CFURLRef proxyAutoC
         CFRunLoopSourceSignal(s);
     return s;
 }
+
+/* ---- older calls Qt 4 still makes (freemac 1.361, Natron) ---------------------------------- */
+
+/* The XML forms that came before CFPropertyListCreateWithData and
+ * CFPropertyListCreateData: an error comes back as a string. */
+CFPropertyListRef CFPropertyListCreateFromXMLData(CFAllocatorRef allocator, CFDataRef xmlData, CFOptionFlags options,
+                                                  CFStringRef *errorString)
+{
+    CFErrorRef err = NULL;
+    CFPropertyListRef plist = CFPropertyListCreateWithData(allocator, xmlData, options, NULL, &err);
+    if (errorString)
+        *errorString = (!plist && err) ? (CFStringRef)[[OBJ(err) localizedDescription] copy] : NULL;
+    if (err)
+        CFRelease(err);
+    return plist;
+}
+
+CFDataRef CFPropertyListCreateXMLData(CFAllocatorRef allocator, CFPropertyListRef propertyList)
+{
+    return CFPropertyListCreateData(allocator, propertyList, kCFPropertyListXMLFormat_v1_0, 0, NULL);
+}
+
+/* A Pascal string: a length byte, then up to 255 bytes. */
+CFStringRef CFStringCreateWithPascalString(CFAllocatorRef alloc, ConstStr255Param pStr, CFStringEncoding encoding)
+{
+    if (!pStr)
+        return NULL;
+    return CFStringCreateWithBytes(alloc, pStr + 1, pStr[0], encoding, false);
+}
+
+Boolean CFStringGetPascalString(CFStringRef theString, StringPtr buffer, CFIndex bufferSize, CFStringEncoding encoding)
+{
+    if (!theString || !buffer || bufferSize < 1)
+        return false;
+    CFIndex room = bufferSize - 1 > 255 ? 255 : bufferSize - 1, used = 0;
+    CFIndex length = CFStringGetLength(theString);
+    CFIndex done = CFStringGetBytes(theString, CFRangeMake(0, length), encoding, 0, false, buffer + 1, room, &used);
+    if (done != length)
+        return false;
+    buffer[0] = (unsigned char)used;
+    return true;
+}
+
+/* The applications that keep preferences for this user: the domains of
+ * the files in ~/Library/Preferences. */
+CFArrayRef CFPreferencesCopyApplicationList(CFStringRef userName, CFStringRef hostName)
+{
+    NSMutableArray *apps = [NSMutableArray array];
+    NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Preferences"];
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL])
+        if ([f.pathExtension isEqualToString:@"plist"] && ![f hasPrefix:@"."])
+            [apps addObject:f.stringByDeletingPathExtension];
+    return (CFArrayRef)[apps copy];
+}

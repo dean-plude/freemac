@@ -503,6 +503,7 @@ CGLError CGLChoosePixelFormat(const CGLPixelFormatAttribute *attribs, CGLPixelFo
     if (npix)
         *npix = 0;
     struct _CGLPixelFormatObject f = {.refs = 1, .profile = kCGLOGLPVersion_Legacy, .colorSize = 24};
+    int minimum = 0;
     for (const CGLPixelFormatAttribute *a = attribs; a && *a; a++) {
         GLint v = attr_has_value(*a) ? (GLint)a[1] : 1;
         switch ((int)*a) {
@@ -525,6 +526,7 @@ CGLError CGLChoosePixelFormat(const CGLPixelFormatAttribute *attribs, CGLPixelFo
         case kCGLPFAAccelerated: f.accelerated = 1; break;
         case kCGLPFAColorFloat: f.colorFloat = 1; break;
         case kCGLPFABackingStore: f.backingStore = 1; break;
+        case kCGLPFAMinimumPolicy: minimum = 1; break;
         case kCGLPFAFullScreen:
             return kCGLBadAttribute;
         default: break; /* the policies, renderer choices and the like change nothing here */
@@ -544,6 +546,19 @@ CGLError CGLChoosePixelFormat(const CGLPixelFormatAttribute *attribs, CGLPixelFo
         return kCGLBadDisplay;
     }
     f.config = choose_config(&f);
+    /* Without the minimum policy a Mac gives the closest format there is,
+     * so a 32-bit depth buffer asked for comes back as 24 bits: Qt 4 asks
+     * for 32 and gave up on its OpenGL views (Natron, freemac 1.361) */
+    if (!f.config && !minimum) {
+        f.depthSize = f.depthSize > 24 ? 24 : f.depthSize;
+        f.stencilSize = f.stencilSize > 8 ? 8 : f.stencilSize;
+        f.alphaSize = f.alphaSize > 8 ? 8 : f.alphaSize;
+        f.config = choose_config(&f);
+        if (!f.config && (f.samples || f.sampleBuffers)) {
+            f.samples = f.sampleBuffers = 0;
+            f.config = choose_config(&f);
+        }
+    }
     if (!f.config)
         return kCGLNoError; /* nothing matches: no pixel format, as on a Mac */
     CGLPixelFormatObj p = malloc(sizeof *p);

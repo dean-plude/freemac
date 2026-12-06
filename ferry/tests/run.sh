@@ -425,6 +425,8 @@ run_one libsystem_brave "$here/libsystem_brave.c" "$here/libsystem_brave.out"
 # sysconf(_SC_IOV_MAX), posix2time, a program that ignores SIGCHLD (its own
 # children reaped, a library's still waited for) and OpenCL, for Wings 3D (1.346)
 run_one libsystem_wings "$here/libsystem_wings.c" "$here/libsystem_wings.out"
+# (1.361) links from a directory's descriptor, lockf, ctermid_r and compiler helpers (Natron)
+run_one libsystem_natron "$here/libsystem_natron.c" "$here/libsystem_natron.out"
 # Core Foundation heaps and tokenizers, the dynamic store, Security's
 # identities and trust settings, vDSP and symlink paths, which Electron's
 # Chromium calls at start (1.265)
@@ -821,6 +823,7 @@ if [ -s "$top/sdk/lib/libc++.tbd" ] &&
     run_one cxx_thread_local "$here/cxx/thread_local.cpp" "$here/cxx/thread_local.out" -std=c++17 -lc++
     # (1.349) wide streams and character classes with the Mac's masks (Sioyek)
     run_one cxx_wide_locale "$here/cxx/wide_locale.cpp" "$here/cxx/wide_locale.out" -std=c++17 -lc++
+    run_one cxx_narrow_locale "$here/cxx/narrow_locale.cpp" "$here/cxx/narrow_locale.out" -std=c++17 -lc++
     run_one objcxx_mixed "$here/cxx/objcxx_mixed.mm" "$here/cxx/objcxx_mixed.out" -std=c++17 -fobjc-arc \
         -framework Foundation -lc++
     run_one objcxx_cocoa "$here/cxx/objcxx_cocoa.mm" "$here/cxx/objcxx_cocoa.out" -std=c++17 \
@@ -2708,6 +2711,10 @@ run_one appkit_avalonia "$here/appkit/avalonia.m" "$here/appkit/avalonia.out" -f
 run_one appkit_tk "$here/appkit/tk.m" "$here/appkit/tk.out" -fobjc-arc -framework Cocoa
 run_one appkit_qt_cells "$here/appkit/qt_cells.m" "$here/appkit/qt_cells.out" -fobjc-arc -fblocks -framework Cocoa
 run_one appkit_qt_style "$here/appkit/qt_style.m" "$here/appkit/qt_style.out" -fobjc-arc -fblocks -framework Cocoa
+# what Qt 4 asks of Carbon and AppKit besides: key and mouse events' Carbon
+# forms, HITheme's tracks, text and menu items, older CF calls (freemac 1.361, Natron)
+run_one appkit_qt4_natron "$here/appkit/qt4_natron.m" "$here/appkit/qt4_natron.out" -fobjc-arc -framework Cocoa \
+    -framework CoreText
 # a frame set smaller than the window's minimum size (MeshLab's dialogs, freemac 1.331)
 run_one appkit_window_min_size "$here/appkit/window_min_size.m" "$here/appkit/window_min_size.out" -framework Cocoa
 # (1.277) a window as Flutter's window_manager orders it, the app's occlusion state, a text view's content type
@@ -2751,10 +2758,12 @@ if [ -n "$gl_found" ]; then
         -framework CoreVideo -framework IOSurface -framework OpenGL
     run_one opengl_view "$here/opengl/view.m" "$here/opengl/view.out" -framework Cocoa -framework OpenGL
     run_one opengl_kicad_gl "$here/opengl/kicad_gl.m" "$here/opengl/kicad_gl.out" -framework Cocoa -framework OpenGL
+    # (1.361) a 32-bit depth buffer asked for, and OpenGL found through its bundle (Natron)
+    run_one opengl_qt4_gl "$here/opengl/qt4_gl.m" "$here/opengl/qt4_gl.out" -framework Foundation -framework OpenGL
     run_one opengl_layer "$here/opengl/layer.m" "$here/opengl/layer.out" -framework Cocoa -framework QuartzCore \
         -framework OpenGL
 else
-    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_kicad_gl, opengl_layer (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
+    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_kicad_gl, opengl_qt4_gl, opengl_layer (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
 fi
 run_one opengl_missing "$here/opengl/missing.m" "$here/opengl/missing.out" -framework Cocoa -framework QuartzCore \
     -framework CoreVideo -framework OpenGL

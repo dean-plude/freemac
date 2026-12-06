@@ -862,9 +862,12 @@ static const void *use_facet(const void *loc, void *id)
         /* a copy whose table is the Mac's: the program reads the table
          * itself and calls the rest through the same virtual functions */
         const unsigned short *tab = *(const unsigned short **)((char *)f + 16);
-        to = malloc(32);
+        /* ctype_byname<char> keeps its locale_t after those, at 32, which
+         * its tolower and toupper read (Natron, freemac 1.361) */
+        size_t size = vptr == (char *)ctype_byname_vtable + 16 ? 40 : 32;
+        to = malloc(size);
         if (to && tab) {
-            memcpy(to, f, 32);
+            memcpy(to, f, size);
             *(uint32_t **)((char *)to + 16) = mac_table(tab);
             *(_Bool *)((char *)to + 24) = 0;
             for (int i = 0; i < 64; i++)
