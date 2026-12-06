@@ -53,6 +53,7 @@ int ferry_image_dependencies(struct image *im, struct image **out, int max, int 
 const char *ferry_image_nearest(struct image *im, const void *addr, void **symbol_addr);
 void ferry_image_each_symbol(struct image *im, void (*fn)(const char *name, void *addr, void *ctx), void *ctx);
 int ferry_image_replace_pointers(struct image *im, uintptr_t (*pairs)[2], int n); /* sorts pairs by [0] */
+void ferry_image_each_data_range(struct image *im, void (*fn)(uintptr_t start, uintptr_t end, void *ctx), void *ctx);
 void *ferry_image_first_class(struct image *im); /* its first Objective-C class Ferry kept */
 /* Loads a library or bundle while the program runs (path already expanded
  * by ferry_image_resolve); NULL with the reason in err if it can't be. */

@@ -1057,13 +1057,11 @@ struct seek_scan {
     int n;
 };
 
-static void find_mac_seek(const char *name, void *addr, void *ctx)
+/* Gives the library's own seekoff (off) or seekpos at addr a slot that takes
+ * calls both ways, unless it has one; name is only for the message. */
+static void add_mac_seek(struct seek_scan *scan, int off, void *addr, const char *name)
 {
-    struct seek_scan *scan = ctx;
-    int off = ends_with(name, "7seekoffExNS_8ios_base7seekdirEj");
-    if (!off && !ends_with(name, "7seekposENS_4fposI11__mbstate_tEEj"))
-        return;
-    if (strncmp(name, "__ZN", 4) || scan->n >= 2 * NMACSEEK)
+    if (scan->n >= 2 * NMACSEEK)
         return;
     for (int i = 0; i < scan->n; i++)
         if (scan->pairs[i][0] == (uintptr_t)addr)
@@ -1100,12 +1098,154 @@ found:
     scan->n++;
 }
 
+static void find_mac_seek(const char *name, void *addr, void *ctx)
+{
+    int off = ends_with(name, "7seekoffExNS_8ios_base7seekdirEj");
+    if (!off && !ends_with(name, "7seekposENS_4fposI11__mbstate_tEEj"))
+        return;
+    if (strncmp(name, "__ZN", 4))
+        return;
+    add_mac_seek(ctx, off, addr, name);
+}
+
+/* A program without its symbols (picotool, which Arduino IDE runs to make a
+ * board's .uf2 file) still holds its stream buffers' seekoff and seekpos,
+ * only without names. They are found the way the C++ ABI lays classes out:
+ * each class's type_info names its base's (a __si_class_type_info: its
+ * table, its name, its base's type_info; a __vmi_class_type_info: its table,
+ * its name, flags and a count, then each base's type_info with an offset),
+ * so the classes descending from basic_streambuf are those whose chain of
+ * bases reaches the type_info this system's libc++ has for it. A class's
+ * virtual table starts with the offset to the object's top (0 for the
+ * primary table) and the class's type_info, and its functions follow in the
+ * order basic_streambuf declares them: the two destructors, imbue, setbuf,
+ * seekoff, seekpos (freemac 1.369). */
+enum { NTYPEINFO = 512 };
+struct typeinfo_scan {
+    uintptr_t si_table, vmi_table;   /* the two type_info classes' tables, as a type_info points at them */
+    uintptr_t (*info)[2];   /* each type_info in the image, and a base it names */
+    int ninfo, info_cap;
+    uintptr_t streambuf[NTYPEINFO];   /* the type_infos found to descend from basic_streambuf, sorted */
+    int nstreambuf;
+    struct image *im;
+    struct seek_scan *seeks;
+};
+
+static void collect_typeinfo(uintptr_t start, uintptr_t end, void *ctx)
+{
+    struct typeinfo_scan *t = ctx;
+    for (uintptr_t *w = (uintptr_t *)((start + 7) & ~(uintptr_t)7); (uintptr_t)(w + 3) <= end; w++) {
+        uint32_t count;
+        if (*w == t->si_table)
+            count = 1;
+        else if (t->vmi_table && *w == t->vmi_table) {
+            count = (uint32_t)(w[2] >> 32);
+            if (count == 0 || count > 16 || (uintptr_t)(w + 3 + 2 * count) > end)
+                continue;
+        } else
+            continue;
+        for (uint32_t b = 0; b < count; b++) {
+            if (t->ninfo == t->info_cap) {
+                int cap = t->info_cap ? 2 * t->info_cap : 256;
+                void *more = realloc(t->info, (size_t)cap * sizeof *t->info);
+                if (!more)
+                    return;
+                t->info = more;
+                t->info_cap = cap;
+            }
+            t->info[t->ninfo][0] = (uintptr_t)w;
+            t->info[t->ninfo++][1] = *w == t->si_table ? w[2] : w[3 + 2 * b];
+        }
+    }
+}
+
+static int known_streambuf(const struct typeinfo_scan *t, uintptr_t info)
+{
+    for (int i = 0; i < t->nstreambuf; i++)
+        if (t->streambuf[i] == info)
+            return 1;
+    return 0;
+}
+
+static int word_order(const void *a, const void *b)
+{
+    uintptr_t x = *(const uintptr_t *)a, y = *(const uintptr_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void find_streambuf_tables(uintptr_t start, uintptr_t end, void *ctx)
+{
+    struct typeinfo_scan *t = ctx;
+    for (uintptr_t *w = (uintptr_t *)((start + 15) & ~(uintptr_t)7); (uintptr_t)(w + 7) <= end; w++) {
+        if (w[-1] != 0 || !bsearch(w, t->streambuf, (size_t)t->nstreambuf, sizeof *t->streambuf, word_order))
+            continue;
+        /* the table's functions start after the type_info: [5] seekoff, [6] seekpos */
+        void *seekoff = (void *)w[5], *seekpos = (void *)w[6];
+        if (ferry_image_containing(seekoff) == t->im)
+            add_mac_seek(t->seeks, 1, seekoff, "a stream buffer's seekoff");
+        if (ferry_image_containing(seekpos) == t->im)
+            add_mac_seek(t->seeks, 0, seekpos, "a stream buffer's seekpos");
+    }
+}
+
+static void find_unnamed_seeks(struct image *im, struct seek_scan *seeks)
+{
+    static struct typeinfo_scan t;
+    /* basic_streambuf and the stream buffers this system's libc++ defines,
+     * whose type_infos stand in for the image's own copies of them (as weak
+     * definitions do on a Mac when the library has them) */
+    static const char *const host_buffers[] = {
+        "_ZTINSt3__115basic_streambufIcNS_11char_traitsIcEEEE",
+        "_ZTINSt3__115basic_streambufIwNS_11char_traitsIwEEEE",
+        "_ZTINSt3__113basic_filebufIcNS_11char_traitsIcEEEE",
+        "_ZTINSt3__113basic_filebufIwNS_11char_traitsIwEEEE",
+        "_ZTINSt3__115basic_stringbufIcNS_11char_traitsIcEENS_9allocatorIcEEEE",
+        "_ZTINSt3__115basic_stringbufIwNS_11char_traitsIwEENS_9allocatorIwEEEE",
+        "_ZTINSt3__112strstreambufE",
+    };
+    enum { NHOST = sizeof host_buffers / sizeof *host_buffers };
+    static uintptr_t si_table, vmi_table, host_info[NHOST];
+    static int looked, nhost;
+    if (!looked) {
+        looked = 1;
+        uintptr_t si = (uintptr_t)ferry_cxx_symbol("_ZTVN10__cxxabiv120__si_class_type_infoE");
+        uintptr_t vmi = (uintptr_t)ferry_cxx_symbol("_ZTVN10__cxxabiv121__vmi_class_type_infoE");
+        si_table = si ? si + 16 : 0;
+        vmi_table = vmi ? vmi + 16 : 0;
+        for (int i = 0; i < NHOST; i++)
+            if ((host_info[nhost] = (uintptr_t)ferry_cxx_symbol(host_buffers[i])))
+                nhost++;
+    }
+    if (!si_table || !nhost)
+        return;
+    t.ninfo = t.nstreambuf = 0;   /* the list of type_infos is kept for the next image */
+    t.si_table = si_table;
+    t.vmi_table = vmi_table;
+    t.im = im;
+    t.seeks = seeks;
+    ferry_image_each_data_range(im, collect_typeinfo, &t);
+    for (int i = 0; i < nhost; i++)
+        t.streambuf[t.nstreambuf++] = host_info[i];
+    for (int grew = 1; grew;) {   /* the descendants, generation by generation */
+        grew = 0;
+        for (int i = 0; i < t.ninfo && t.nstreambuf < NTYPEINFO; i++)
+            if (!known_streambuf(&t, t.info[i][0]) && known_streambuf(&t, t.info[i][1])) {
+                t.streambuf[t.nstreambuf++] = t.info[i][0];
+                grew = 1;
+            }
+    }
+    /* a table naming one of these whose seekoff or seekpos is the image's own code */
+    qsort(t.streambuf, (size_t)t.nstreambuf, sizeof *t.streambuf, word_order);
+    ferry_image_each_data_range(im, find_streambuf_tables, &t);
+}
+
 void ferry_cxx_wrap_image_seeks(struct image *im)
 {
     static struct seek_scan scan;
     pthread_mutex_lock(&mac_seek_lock);
     scan.n = 0;
     ferry_image_each_symbol(im, find_mac_seek, &scan);
+    find_unnamed_seeks(im, &scan);
     int replaced = scan.n ? ferry_image_replace_pointers(im, scan.pairs, scan.n) : 0;
     pthread_mutex_unlock(&mac_seek_lock);
     if (ferry_verbose && scan.n)
@@ -1463,3 +1603,4 @@ void ferry_cxx_threads_init(void)
                             "std::ifstream and std::ofstream may not work\n");
     }
 }
+

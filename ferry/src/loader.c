@@ -1770,6 +1770,22 @@ int ferry_image_replace_pointers(struct image *im, uintptr_t (*pairs)[2], int n)
     return replaced;
 }
 
+/* Each of the image's data sections that replace_pointers looks in, as a
+ * range of addresses, for scans of what its data points at. */
+void ferry_image_each_data_range(struct image *im, void (*fn)(uintptr_t start, uintptr_t end, void *ctx), void *ctx)
+{
+    if (!im)
+        return;
+    for (int i = 0; i < im->nsect; i++) {
+        struct section *sec = &im->sect[i];
+        uint8_t type = sec->flags & 0xff;
+        if (!strcmp(sec->segname, "__TEXT") || !strcmp(sec->segname, "__LINKEDIT") || type == 0x1 ||
+            type == 0xc || type == 0x12 || sec->size < 8)
+            continue;
+        fn(sec->addr + im->slide, sec->addr + im->slide + sec->size, ctx);
+    }
+}
+
 /* NSBundle's principal class when Info.plist names none: the first class
  * the bundle defines that the runtime kept. */
 void *ferry_image_first_class(struct image *im)
