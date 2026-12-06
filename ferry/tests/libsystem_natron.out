@@ -1,0 +1,13 @@
+symlinkat: 0
+readlinkat: 10 "plugin.ofx"
+linkat, following: 0
+  the same file: 1, not a link: 1
+readlinkat from the current directory: 10
+fchownat to myself: 0
+lockf lock and unlock: 0 0
+getpgid of me is my group: 1
+ctermid_r: /dev/tty
+thread id system call: 1
+2^10 1024, 2^-2 0.25, 3^0 1
+2^100+7 over 2^20: 2^80, remainder 7
+exit=0

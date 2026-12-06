@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.361 "Natron" (done)
+
+Natron 2.5.0, the node-based video compositor, from its official download (Dean: "improve compatibility"). It is built with Qt 4.8, the first Qt 4 app here, and loads OpenFX plug-ins. It was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | About 40 older calls Qt 4 makes: ATS font activation, Pascal strings, XML property lists, alias and Launch Services calls, printing destinations, composite operations, Multiprocessing Services' processor counts, and libSystem's `*at` link calls, `lockf`, `ctermid_r` and compiler helpers | Ferry | done |
+| 2 | A named locale's `ctype<char>` keeps its locale for `tolower`, which crashed loading its plug-ins | Ferry libc++ | done |
+| 3 | A pixel format asked for with a 32-bit depth buffer gets the closest there is unless the minimum policy is set; OpenGL's bundle loads, so its calls are found by name | Ferry OpenGL, CFBundle | done |
+| 4 | HITheme draws Qt 4's sliders and scroll bars (with their parts and hit tests), menus and menu items, pop-up arrows, text boxes and window frames | Ferry HIToolbox | done |
+| 5 | Key and mouse events have Carbon forms: key code, characters and modifiers, and the buttons held | Ferry Carbon | done |
+| 6 | The menu bar doesn't tell an app a menu opened while one of its own pop-ups shows | Ferry AppKit | done |
+| 7 | Read a picture, blur it, render to PNG, save the project and reopen it, Cmd-Q | Ferry | done |
+| 8 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 9 | Tests, compatibility row, guide section, README rows and screenshots | Docs | done |
+
 ## 1.360 "AppFlowy" (done)
 
 AppFlowy 0.15.1, the notes and docs workspace built with Flutter, from its official download (Dean: "improve compatibility"). It was run here with no network and in its local mode, with no account.

@@ -844,3 +844,40 @@ OSStatus PMPrintSettingsSetJobName(PMPrintSettings settings, CFStringRef name)
         [[SETTINGS(settings)->_info printSettings] removeObjectForKey:@"FerryPMJobName"];
     return noErr;
 }
+
+/* Where a print job goes: always to a printer here, with no file
+ * (Qt 4's printing set-up asks: Natron, freemac 1.361). */
+OSStatus PMSessionGetDestinationType(PMPrintSession session, PMPrintSettings settings, uint16_t *type)
+{
+    if (!type)
+        return kPMInvalidParameter;
+    *type = 1; /* kPMDestinationPrinter */
+    return noErr;
+}
+OSStatus PMSessionSetDestination(PMPrintSession session, PMPrintSettings settings, uint16_t type, CFStringRef format,
+                                 CFURLRef location)
+{
+    return noErr;
+}
+OSStatus PMSessionCopyDestinationLocation(PMPrintSession session, PMPrintSettings settings, CFURLRef *location)
+{
+    if (!location)
+        return kPMInvalidParameter;
+    *location = NULL;
+    return noErr;
+}
+/* the paper sizes a printer offers: the default page format's alone */
+OSStatus PMSessionCreatePageFormatList(PMPrintSession session, PMPrinter printer, CFArrayRef *list)
+{
+    if (!list)
+        return kPMInvalidParameter;
+    PMPageFormat format = NULL;
+    if (PMCreatePageFormat(&format) != noErr || !format) {
+        *list = CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks);
+        return noErr;
+    }
+    const void *one = format;
+    *list = CFArrayCreate(NULL, &one, 1, &kCFTypeArrayCallBacks);
+    PMRelease(format);
+    return noErr;
+}

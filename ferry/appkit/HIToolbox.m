@@ -745,7 +745,10 @@ HIOSStatus HIThemeDrawPaneSplitter(const CGRect *bounds, const void *info, CGCon
 }
 
 /* A track (slider, progress bar or scroll bar), described as HITheme
- * documents it: its kind, bounds, range and value come first. */
+ * documents it: its kind, bounds, range and value come first. HITheme's
+ * structures are packed to two bytes, as Carbon's are, so the bounds
+ * start at 6 (Qt 4's sliders and scroll bars: Natron, freemac 1.361). */
+#pragma pack(push, 2)
 typedef struct {
     uint32_t version;
     uint16_t kind; /* ThemeTrackKind: kThemeMediumScrollBar 0, SmallScrollBar 1, MediumSlider 2,
@@ -758,7 +761,46 @@ typedef struct {
     uint16_t attributes; /* kThemeTrackHorizontal 1 */
     uint8_t enableState;
     uint8_t filler1;
+    union {
+        struct { uint8_t thumbDir, pressState; } slider;
+        struct { int32_t viewsize; uint8_t pressState; } scrollbar;
+    } trackInfo;
 } FerryThemeTrackDrawInfo;
+#pragma pack(pop)
+
+enum { kPartNone = 0, kPartPageUp = 22, kPartPageDown = 23, kPartIndicator = 129 };
+
+static BOOL track_is_scroll_bar(const FerryThemeTrackDrawInfo *d) { return d->kind == 0 || d->kind == 1 || d->kind == 9; }
+static BOOL track_is_slider(const FerryThemeTrackDrawInfo *d) { return d->kind == 2 || d->kind == 6 || d->kind == 10; }
+
+/* where the value sits, from 0 to 1 */
+static double track_fraction(const FerryThemeTrackDrawInfo *d)
+{
+    double span = (double)d->max - d->min, frac = span > 0 ? ((double)d->value - d->min) / span : 0;
+    return frac < 0 ? 0 : frac > 1 ? 1 : frac;
+}
+
+/* A slider's knob or a scroll bar's thumb, in the track's own coordinates
+ * (y running down, as HITheme's callers draw); a scroll bar's thumb is as
+ * long as the part of the content in view. */
+static CGRect track_thumb(const FerryThemeTrackDrawInfo *d)
+{
+    CGRect r = CGRectStandardize(d->bounds);
+    BOOL horizontal = (d->attributes & 1) != 0;
+    double frac = track_fraction(d);
+    CGFloat length = horizontal ? r.size.width : r.size.height;
+    if (track_is_slider(d)) {
+        CGFloat k = 14;
+        return horizontal ? CGRectMake(r.origin.x + frac * (r.size.width - k), CGRectGetMidY(r) - k / 2, k, k)
+                          : CGRectMake(CGRectGetMidX(r) - k / 2, r.origin.y + frac * (r.size.height - k), k, k);
+    }
+    double span = (double)d->max - d->min, view = d->trackInfo.scrollbar.viewsize;
+    CGFloat len = span + view > 0 && view > 0 ? length * view / (span + view) : length * 0.25;
+    len = MIN(MAX(len, 18), length);
+    CGFloat pos = frac * (length - len);
+    return horizontal ? CGRectMake(r.origin.x + pos, r.origin.y, len, r.size.height)
+                      : CGRectMake(r.origin.x, r.origin.y + pos, r.size.width, len);
+}
 
 HIOSStatus HIThemeDrawTrack(const void *info, const CGRect *ghost, CGContextRef c, uint32_t orientation)
 {
@@ -767,12 +809,10 @@ HIOSStatus HIThemeDrawTrack(const void *info, const CGRect *ghost, CGContextRef 
     const FerryThemeTrackDrawInfo *d = info;
     CGRect r = CGRectStandardize(d->bounds);
     BOOL horizontal = (d->attributes & 1) != 0;
-    double span = (double)d->max - d->min, frac = span > 0 ? ((double)d->value - d->min) / span : 0;
-    frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
-    BOOL progress = d->kind == 3 || d->kind == 7 || d->kind == 11 || d->kind == 4 || d->kind == 8 || d->kind == 12;
-    BOOL slider = d->kind == 2 || d->kind == 6 || d->kind == 10;
+    double frac = track_fraction(d);
+    BOOL slider = track_is_slider(d);
     CGContextSaveGState(c);
-    if (progress || slider) {
+    if (!track_is_scroll_bar(d)) {
         CGFloat thick = slider ? 4 : MIN(horizontal ? r.size.height : r.size.width, 6);
         CGRect groove = horizontal ? CGRectMake(r.origin.x, CGRectGetMidY(r) - thick / 2, r.size.width, thick)
                                    : CGRectMake(CGRectGetMidX(r) - thick / 2, r.origin.y, thick, r.size.height);
@@ -786,24 +826,120 @@ HIOSStatus HIThemeDrawTrack(const void *info, const CGRect *ghost, CGContextRef 
                 done.origin.y = CGRectGetMaxY(groove) - done.size.height;
         }
         filled_box(c, done, thick / 2, accent(), NULL);
-        if (slider) {
-            CGFloat k = 14;
-            CGPoint at = horizontal ? CGPointMake(r.origin.x + frac * (r.size.width - k) + k / 2, CGRectGetMidY(r))
-                                    : CGPointMake(CGRectGetMidX(r), r.origin.y + (1 - frac) * (r.size.height - k) + k / 2);
-            filled_box(c, CGRectMake(at.x - k / 2, at.y - k / 2, k, k), k / 2, face(NO), edge());
-        }
+        if (slider)
+            filled_box(c, track_thumb(d), 7, face(d->trackInfo.slider.pressState != 0), edge());
     } else {
-        /* a scroll bar: its knob, sized by the visible part when it was given */
         CGContextSetFillColorWithColor(c, dark_look() ? rgb(0.2, 0.2, 0.2, 1) : rgb(0.97, 0.97, 0.97, 1));
         CGContextFillRect(c, r);
-        CGFloat len = (horizontal ? r.size.width : r.size.height) * 0.25;
-        CGFloat pos = frac * ((horizontal ? r.size.width : r.size.height) - len);
-        CGRect knob = horizontal ? CGRectMake(r.origin.x + pos, r.origin.y + 3, len, r.size.height - 6)
-                                 : CGRectMake(r.origin.x + 3, r.origin.y + pos, r.size.width - 6, len);
+        CGRect knob = CGRectInset(track_thumb(d), horizontal ? 0 : 3, horizontal ? 3 : 0);
         filled_box(c, knob, 3, rgb(0.5, 0.5, 0.5, 0.6), NULL);
     }
     CGContextRestoreGState(c);
     return kHINoErr;
+}
+
+/* ticks under (or beside) a slider, evenly spaced along it */
+HIOSStatus HIThemeDrawTrackTickMarks(const void *info, unsigned long count, CGContextRef c, uint32_t orientation)
+{
+    if (!info || !c)
+        return kHIParamErr;
+    const FerryThemeTrackDrawInfo *d = info;
+    CGRect r = CGRectStandardize(d->bounds);
+    BOOL horizontal = (d->attributes & 1) != 0;
+    if (count < 2)
+        return kHINoErr;
+    CGContextSaveGState(c);
+    CGContextSetFillColorWithColor(c, edge());
+    for (unsigned long i = 0; i < count; i++) {
+        CGFloat t = (CGFloat)i / (CGFloat)(count - 1);
+        if (horizontal)
+            CGContextFillRect(c, CGRectMake(r.origin.x + 7 + t * (r.size.width - 14) - 0.5, CGRectGetMaxY(r) - 5, 1, 4));
+        else
+            CGContextFillRect(c, CGRectMake(CGRectGetMaxX(r) - 5, r.origin.y + 7 + t * (r.size.height - 14) - 0.5, 4, 1));
+    }
+    CGContextRestoreGState(c);
+    return kHINoErr;
+}
+
+/* The bounds of a part: the thumb, the page areas on either side of it,
+ * or (any other part) the whole track. */
+static CGRect track_part(const FerryThemeTrackDrawInfo *d, int16_t part)
+{
+    CGRect r = CGRectStandardize(d->bounds), t = track_thumb(d);
+    BOOL horizontal = (d->attributes & 1) != 0;
+    switch (part) {
+    case kPartIndicator: return t;
+    case kPartPageUp:
+        return horizontal ? CGRectMake(r.origin.x, r.origin.y, t.origin.x - r.origin.x, r.size.height)
+                          : CGRectMake(r.origin.x, r.origin.y, r.size.width, t.origin.y - r.origin.y);
+    case kPartPageDown:
+        return horizontal ? CGRectMake(CGRectGetMaxX(t), r.origin.y, CGRectGetMaxX(r) - CGRectGetMaxX(t), r.size.height)
+                          : CGRectMake(r.origin.x, CGRectGetMaxY(t), r.size.width, CGRectGetMaxY(r) - CGRectGetMaxY(t));
+    default: return r;
+    }
+}
+
+HIOSStatus HIThemeGetTrackBounds(const void *info, int16_t part, CGRect *out)
+{
+    if (!info || !out)
+        return kHIParamErr;
+    *out = CGRectStandardize(((const FerryThemeTrackDrawInfo *)info)->bounds);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeGetTrackPartBounds(const void *info, int16_t part, CGRect *out)
+{
+    if (!info || !out)
+        return kHIParamErr;
+    *out = track_part(info, part);
+    return kHINoErr;
+}
+
+/* the span the thumb's centre can be dragged along */
+HIOSStatus HIThemeGetTrackDragRect(const void *info, CGRect *out)
+{
+    if (!info || !out)
+        return kHIParamErr;
+    const FerryThemeTrackDrawInfo *d = info;
+    CGRect r = CGRectStandardize(d->bounds), t = track_thumb(d);
+    BOOL horizontal = (d->attributes & 1) != 0;
+    *out = horizontal ? CGRectInset(r, t.size.width / 2, 0) : CGRectInset(r, 0, t.size.height / 2);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeGetTrackThumbShape(const void *info, const void **out)
+{
+    if (!info || !out)
+        return kHIParamErr;
+    CGRect t = track_thumb(info);
+    *out = HIShapeCreateWithRect(&t);
+    return kHINoErr;
+}
+
+/* which part a point is over: the thumb, a page area, or none */
+Boolean HIThemeHitTestTrack(const void *info, const CGPoint *point, int16_t *part)
+{
+    if (!info || !point)
+        return false;
+    int16_t hit = kPartNone;
+    const int16_t parts[] = {kPartIndicator, kPartPageUp, kPartPageDown};
+    for (int i = 0; i < 3 && hit == kPartNone; i++)
+        if (CGRectContainsPoint(track_part(info, parts[i]), *point))
+            hit = parts[i];
+    if (part)
+        *part = hit;
+    return hit != kPartNone;
+}
+
+/* scroll bars here have no arrows: the whole bar is track */
+Boolean HIThemeHitTestScrollBarArrows(const CGRect *bounds, const void *trackInfo, Boolean horizontal,
+                                      const CGPoint *point, CGRect *trackBounds, int16_t *part)
+{
+    if (trackBounds && bounds)
+        *trackBounds = CGRectStandardize(*bounds);
+    if (part)
+        *part = kPartNone;
+    return false;
 }
 
 /* ThemeBrush colors: the documented brushes that wxWidgets asks for */
@@ -1147,3 +1283,360 @@ HIOSStatus GetSystemUIMode(uint32_t *mode, OptionBits *options)
 
 /* the pasteboard's paste location (for promised files): kept, never used */
 HIOSStatus PasteboardSetPasteLocation(void *pasteboard, CFURLRef location) { return kHINoErr; }
+HIOSStatus PasteboardCopyPasteLocation(void *pasteboard, CFURLRef *location)
+{
+    if (location)
+        *location = NULL;
+    return kHINoErr;
+}
+
+/* ---- menus, arrows, text and window frames, as Qt 4's Mac style draws them -------- */
+/* (Natron, freemac 1.361.) HITheme's structures are packed to two bytes. */
+
+#pragma pack(push, 2)
+typedef struct {
+    uint32_t version;
+    uint16_t itemType; /* ThemeMenuItemType */
+    uint16_t state;    /* ThemeMenuState: kThemeMenuActive 0, Selected 1, Disabled 3 */
+} FerryThemeMenuItemDrawInfo;
+
+typedef struct {
+    uint32_t version;
+    uint32_t state;       /* ThemeDrawState: inactive 0, active 1, pressed 2 */
+    uint16_t orientation; /* ThemeArrowOrientation: up 0, down 1, left 2, right 3 */
+    uint16_t size;
+} FerryThemePopupArrowDrawInfo;
+
+typedef struct {
+    uint32_t version;
+    uint32_t state;
+    uint16_t fontID;
+    uint32_t horizontalFlushness; /* left 0, centre 1, right 2, default 3 */
+    uint32_t verticalFlushness;   /* top 0, centre 1, bottom 2, default 3 */
+    uint32_t options;
+    uint32_t truncationPosition; /* none 0, start 1, middle 2, end 3, default 4 */
+    uint32_t truncationMaxLines;
+    uint8_t truncationHappened;
+    uint8_t filler1;
+    CTFontRef font; /* version 1 */
+} FerryThemeTextInfo;
+
+typedef struct {
+    uint32_t version;
+    uint32_t state;
+    uint16_t windowType;
+    uint32_t attributes;
+    CGFloat titleHeight;
+    CGFloat titleWidth;
+} FerryThemeWindowDrawInfo;
+
+typedef struct {
+    uint32_t version;
+    uint32_t widgetState;
+    uint16_t widgetType; /* close 0, collapse 1, zoom 2, toolbar 3 */
+    uint32_t windowState;
+    uint16_t windowType;
+    uint32_t attributes;
+    CGFloat titleHeight;
+    CGFloat titleWidth;
+} FerryThemeWindowWidgetDrawInfo;
+#pragma pack(pop)
+
+HIOSStatus HIThemeGetMenuBackgroundShape(const CGRect *bounds, const void *info, const void **out)
+{
+    if (!bounds || !out)
+        return kHIParamErr;
+    *out = HIShapeCreateWithRect(bounds);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeDrawMenuBarBackground(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
+{
+    return HIThemeDrawMenuBackground(bounds, info, c, orientation);
+}
+
+/* an item's background: the accent colour when it is the chosen one; the
+ * item's text and icon are the caller's, inside the content rect */
+HIOSStatus HIThemeDrawMenuItem(const CGRect *menuBounds, const CGRect *itemBounds, const void *info, CGContextRef c,
+                               uint32_t orientation, CGRect *content)
+{
+    if (!itemBounds || !c)
+        return kHIParamErr;
+    const FerryThemeMenuItemDrawInfo *d = info;
+    CGRect r = CGRectStandardize(*itemBounds);
+    CGContextSaveGState(c);
+    CGContextSetFillColorWithColor(c, [[NSColor windowBackgroundColor] CGColor]);
+    CGContextFillRect(c, r);
+    if (d && d->state == 1)
+        filled_box(c, CGRectInset(r, 4, 0), 4, accent(), NULL);
+    CGContextRestoreGState(c);
+    if (content)
+        *content = r;
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeDrawMenuSeparator(const CGRect *menuBounds, const CGRect *itemBounds, const void *info,
+                                    CGContextRef c, uint32_t orientation)
+{
+    if (!itemBounds || !c)
+        return kHIParamErr;
+    CGRect r = CGRectStandardize(*itemBounds);
+    CGContextSaveGState(c);
+    CGContextSetFillColorWithColor(c, [[NSColor windowBackgroundColor] CGColor]);
+    CGContextFillRect(c, r);
+    CGContextSetFillColorWithColor(c, edge());
+    CGContextFillRect(c, CGRectMake(r.origin.x + 10, floor(CGRectGetMidY(r)), MAX(r.size.width - 20, 0), 1));
+    CGContextRestoreGState(c);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeDrawPopupArrow(const CGRect *bounds, const void *info, CGContextRef c, uint32_t orientation)
+{
+    if (!bounds || !info || !c)
+        return kHIParamErr;
+    const FerryThemePopupArrowDrawInfo *d = info;
+    static const int way[] = {3, 1, 2, 0}; /* up, down, left, right as triangle() takes them */
+    int w = way[d->orientation & 3];
+    if (flipped(c) && (w == 1 || w == 3))
+        w = w == 1 ? 3 : 1;
+    triangle(c, CGRectStandardize(*bounds), w, ink(d->state != 0));
+    return kHINoErr;
+}
+
+/* the font a text box is set in: its own (version 1) or the theme font's */
+static CTFontRef text_font(const FerryThemeTextInfo *d)
+{
+    if (d->version >= 1 && d->font)
+        return (CTFontRef)CFRetain(d->font);
+    int32_t type = HIThemeGetUIFontType(d->fontID);
+    return CTFontCreateUIFontForLanguage(type >= 0 ? type : 2, 0, NULL);
+}
+
+static CFAttributedStringRef text_string(CFTypeRef string, CTFontRef font)
+{
+    if (!string)
+        return NULL;
+    if (CFGetTypeID(string) == CFAttributedStringGetTypeID())
+        return CFRetain(string);
+    NSDictionary *attrs = @{(id)kCTFontAttributeName : (id)font, (id)kCTForegroundColorFromContextAttributeName : @YES};
+    return (CFAttributedStringRef)[[NSAttributedString alloc] initWithString:(NSString *)string attributes:attrs];
+}
+
+/* The lines a text box holds at a width (0 for no limit), up to max (0 for
+ * any number); the last kept line is cut short with an ellipsis when
+ * truncation was asked for and the text runs on. */
+static CFArrayRef text_lines(CFAttributedStringRef s, CGFloat width, uint32_t max, BOOL truncate, BOOL *cut)
+{
+    CFMutableArrayRef lines = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    CTTypesetterRef ts = CTTypesetterCreateWithAttributedString(s);
+    CFIndex length = CFAttributedStringGetLength(s), at = 0;
+    if (cut)
+        *cut = NO;
+    while (ts && at < length) {
+        CFIndex n = width > 0 ? CTTypesetterSuggestLineBreak(ts, at, width) : length - at;
+        if (n <= 0)
+            n = length - at;
+        CTLineRef line = CTTypesetterCreateLine(ts, CFRangeMake(at, n));
+        at += n;
+        if (max && (uint32_t)CFArrayGetCount(lines) + 1 == max && at < length) {
+            CTLineRef rest = CTTypesetterCreateLine(ts, CFRangeMake(at - n, length - (at - n)));
+            if (truncate && width > 0) {
+                NSAttributedString *dots = [[[NSAttributedString alloc]
+                    initWithString:@"…"
+                        attributes:(NSDictionary *)CFAttributedStringGetAttributes(s, 0, NULL)] autorelease];
+                CTLineRef ellipsis = CTLineCreateWithAttributedString((CFAttributedStringRef)dots);
+                CTLineRef shorter = CTLineCreateTruncatedLine(rest, width, kCTLineTruncationEnd, ellipsis);
+                if (ellipsis)
+                    CFRelease(ellipsis);
+                if (shorter) {
+                    CFRelease(line);
+                    line = shorter;
+                }
+            }
+            CFRelease(rest);
+            if (cut)
+                *cut = YES;
+            at = length;
+        }
+        CFArrayAppendValue(lines, line);
+        CFRelease(line);
+    }
+    if (ts)
+        CFRelease(ts);
+    return lines;
+}
+
+static CGFloat line_height(CTLineRef line, CGFloat *ascent, CGFloat *descent)
+{
+    CGFloat a = 0, d = 0, l = 0;
+    CTLineGetTypographicBounds(line, &a, &d, &l);
+    if (ascent)
+        *ascent = a;
+    if (descent)
+        *descent = d;
+    return ceil(a + d + l);
+}
+
+HIOSStatus HIThemeGetTextDimensions(CFTypeRef string, CGFloat width, void *info, CGFloat *outWidth,
+                                    CGFloat *outHeight, CGFloat *outBaseline)
+{
+    if (!string || !info)
+        return kHIParamErr;
+    FerryThemeTextInfo *d = info;
+    CTFontRef font = text_font(d);
+    CFAttributedStringRef s = text_string(string, font);
+    BOOL cut = NO;
+    CFArrayRef lines = text_lines(s, width, d->truncationMaxLines, d->truncationPosition != 0, &cut);
+    CGFloat w = 0, h = 0, descent = 0;
+    for (CFIndex i = 0; i < CFArrayGetCount(lines); i++) {
+        CTLineRef line = CFArrayGetValueAtIndex(lines, i);
+        w = MAX(w, ceil(CTLineGetTypographicBounds(line, NULL, NULL, NULL) - CTLineGetTrailingWhitespaceWidth(line)));
+        h += line_height(line, NULL, &descent);
+    }
+    if (!CFArrayGetCount(lines))
+        h = ceil(CTFontGetAscent(font) + CTFontGetDescent(font));
+    d->truncationHappened = cut;
+    if (outWidth)
+        *outWidth = w;
+    if (outHeight)
+        *outHeight = h;
+    if (outBaseline)
+        *outBaseline = -ceil(descent ? descent : CTFontGetDescent(font));
+    CFRelease(lines);
+    if (s)
+        CFRelease(s);
+    CFRelease(font);
+    return kHINoErr;
+}
+
+/* Text set in a box, flush as asked, in the context's fill colour: the
+ * caller's context runs down the page (an HIView's), so each line is
+ * turned upright as it is drawn. */
+HIOSStatus HIThemeDrawTextBox(CFTypeRef string, const CGRect *bounds, void *info, CGContextRef c,
+                              uint32_t orientation)
+{
+    if (!string || !bounds || !info || !c)
+        return kHIParamErr;
+    FerryThemeTextInfo *d = info;
+    CGRect r = CGRectStandardize(*bounds);
+    CTFontRef font = text_font(d);
+    CFAttributedStringRef s = text_string(string, font);
+    BOOL cut = NO;
+    CFArrayRef lines = text_lines(s, r.size.width, d->truncationMaxLines, d->truncationPosition != 0, &cut);
+    d->truncationHappened = cut;
+    CGFloat total = 0;
+    for (CFIndex i = 0; i < CFArrayGetCount(lines); i++)
+        total += line_height(CFArrayGetValueAtIndex(lines, i), NULL, NULL);
+    BOOL down = flipped(c);
+    CGFloat top = d->verticalFlushness == 1 ? (r.size.height - total) / 2
+                : d->verticalFlushness == 2 ? r.size.height - total : 0;
+    CGContextSaveGState(c);
+    CGContextSetTextMatrix(c, CGAffineTransformIdentity);
+    CGFloat y = top;
+    for (CFIndex i = 0; i < CFArrayGetCount(lines); i++) {
+        CTLineRef line = CFArrayGetValueAtIndex(lines, i);
+        CGFloat ascent, descent, lh = line_height(line, &ascent, &descent);
+        CGFloat lw = CTLineGetTypographicBounds(line, NULL, NULL, NULL) - CTLineGetTrailingWhitespaceWidth(line);
+        CGFloat x = d->horizontalFlushness == 1 ? (r.size.width - lw) / 2
+                  : d->horizontalFlushness == 2 ? r.size.width - lw : 0;
+        CGContextSaveGState(c);
+        if (down) {
+            CGContextTranslateCTM(c, r.origin.x + x, r.origin.y + y + ascent);
+            CGContextScaleCTM(c, 1, -1);
+        } else
+            CGContextTranslateCTM(c, r.origin.x + x, CGRectGetMaxY(r) - y - ascent);
+        CGContextSetTextPosition(c, 0, 0);
+        CTLineDraw(line, c);
+        CGContextRestoreGState(c);
+        y += lh;
+    }
+    CGContextRestoreGState(c);
+    CFRelease(lines);
+    if (s)
+        CFRelease(s);
+    CFRelease(font);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeGetButtonShape(const CGRect *bounds, const void *info, const void **out)
+{
+    if (!bounds || !out)
+        return kHIParamErr;
+    *out = HIShapeCreateWithRect(bounds);
+    return kHINoErr;
+}
+
+/* A window frame around a content rect (an MDI child's, in Qt): a title
+ * bar above it, with the three buttons at its left end. */
+static const CGFloat title_height = 22;
+
+static CGRect title_bar(CGRect content) { return CGRectMake(content.origin.x, content.origin.y - title_height, content.size.width, title_height); }
+
+static CGRect title_button(CGRect content, int which)
+{
+    CGRect bar = title_bar(content);
+    return CGRectMake(bar.origin.x + 8 + which * 20, CGRectGetMidY(bar) - 6, 12, 12);
+}
+
+HIOSStatus HIThemeGetWindowShape(const CGRect *contentBounds, const void *info, uint16_t region, const void **out)
+{
+    if (!contentBounds || !out)
+        return kHIParamErr;
+    CGRect content = CGRectStandardize(*contentBounds), r;
+    switch (region) {
+    case 0: /* kWindowTitleBarRgn */
+    case 5: /* kWindowDragRgn */
+        r = title_bar(content);
+        break;
+    case 1: r = CGRectInset(title_bar(content), 70, 0); break; /* kWindowTitleTextRgn */
+    case 2: r = title_button(content, 0); break;               /* kWindowCloseBoxRgn */
+    case 7: r = title_button(content, 1); break;               /* kWindowCollapseBoxRgn */
+    case 3: r = title_button(content, 2); break;               /* kWindowZoomBoxRgn */
+    case 33: r = content; break;                               /* kWindowContentRgn */
+    case 32:                                                   /* kWindowStructureRgn */
+    case 35:                                                   /* kWindowOpaqueRgn */
+        r = CGRectUnion(title_bar(content), content);
+        break;
+    default: r = CGRectZero; break;
+    }
+    *out = HIShapeCreateWithRect(&r);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeDrawWindowFrame(const CGRect *contentBounds, const void *info, CGContextRef c, uint32_t orientation,
+                                  CGRect *titleRect)
+{
+    if (!contentBounds || !c)
+        return kHIParamErr;
+    CGRect content = CGRectStandardize(*contentBounds), bar = title_bar(content);
+    CGContextSaveGState(c);
+    CGContextSetFillColorWithColor(c, dark_look() ? rgb(0.24, 0.24, 0.25, 1) : rgb(0.91, 0.91, 0.92, 1));
+    CGContextFillRect(c, bar);
+    CGContextSetFillColorWithColor(c, edge());
+    CGContextFillRect(c, CGRectMake(bar.origin.x, CGRectGetMaxY(bar) - 1, bar.size.width, 1));
+    CGContextStrokeRectWithWidth(c, CGRectInset(CGRectUnion(bar, content), 0.5, 0.5), 1);
+    CGContextRestoreGState(c);
+    if (titleRect)
+        *titleRect = CGRectInset(bar, 70, 0);
+    return kHINoErr;
+}
+
+HIOSStatus HIThemeDrawTitleBarWidget(const CGRect *contentBounds, const void *info, CGContextRef c,
+                                     uint32_t orientation)
+{
+    if (!contentBounds || !info || !c)
+        return kHIParamErr;
+    const FerryThemeWindowWidgetDrawInfo *d = info;
+    static const int slot[] = {0, 1, 2};
+    if (d->widgetType > 2)
+        return kHINoErr;
+    CGRect b = title_button(CGRectStandardize(*contentBounds), slot[d->widgetType]);
+    BOOL active = d->windowState != 0;
+    CGColorRef color = !active ? rgb(0.6, 0.6, 0.62, 1)
+                     : d->widgetType == 0 ? rgb(0.93, 0.36, 0.33, 1)
+                     : d->widgetType == 1 ? rgb(0.96, 0.75, 0.30, 1) : rgb(0.38, 0.77, 0.35, 1);
+    filled_box(c, b, 6, color, NULL);
+    if (d->widgetState == 2)
+        filled_box(c, b, 6, rgb(0, 0, 0, 0.25), NULL);
+    return kHINoErr;
+}

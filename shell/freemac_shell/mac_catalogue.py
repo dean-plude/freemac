@@ -292,6 +292,11 @@ APPS = [
          "and print or export the score.",
          ["Audio", "AudioVideoEditing", "Education"], "https://musescore.org", "GPL-3.0",
          bundle_match=r"^MuseScore( Studio)?( \d+)?\.app$"),
+    _app("natron", "Natron", "Natron.app", "NatronGitHub/Natron", r"^Natron-[\d.]+-macOS12-x86_64\.dmg$",
+         "Composite video with nodes",
+         "Natron builds visual effects by joining nodes: read images or video, key, blur, colour-correct "
+         "and merge them, look at the result in its viewer and render it to files.",
+         ["Graphics", "Video", "AudioVideoEditing"], "https://natrongithub.github.io", "GPL-2.0-or-later"),
     _app("netnewswire", "NetNewsWire", "NetNewsWire.app", "Ranchero-Software/NetNewsWire", r"^NetNewsWire[\d.]+\.zip$",
          "Read news from websites' feeds",
          "NetNewsWire follows the RSS and Atom feeds of sites and blogs you choose and shows new articles in "

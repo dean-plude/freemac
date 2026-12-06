@@ -2632,7 +2632,111 @@ static char carbon_ref_key;
     }
     return nil;
 }
-- (const void *)eventRef { return objc_getAssociatedObject(self, &carbon_ref_key); }
+/* A key event's Carbon form, made the first time it is asked for: Qt 4
+ * reads the key's code, characters and modifiers from it, and typed only
+ * the letter a without it (Natron, freemac 1.361). */
+/* A mouse event's Carbon form holds the buttons held once it happened
+ * (its chord), the button, the click count and where it was on the screen:
+ * Qt 4 takes the buttons from it, and without them its pop-up lists saw a
+ * press with no button held and never opened (Natron, freemac 1.361). */
+static void mouse_event_ref(NSEvent *self, ACarbonEvent *e, NSEventType type)
+{
+    UInt32 bit = 1u << ([self buttonNumber] & 31), chord = (UInt32)[NSEvent pressedMouseButtons];
+    switch (type) {
+    case NSEventTypeLeftMouseDown: case NSEventTypeRightMouseDown: case NSEventTypeOtherMouseDown:
+        e->kind = 1 /* kEventMouseDown */;
+        chord |= bit;
+        break;
+    case NSEventTypeLeftMouseUp: case NSEventTypeRightMouseUp: case NSEventTypeOtherMouseUp:
+        e->kind = 2 /* kEventMouseUp */;
+        chord &= ~bit;
+        break;
+    case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged:
+        e->kind = 6 /* kEventMouseDragged */;
+        chord |= bit;
+        break;
+    default:
+        e->kind = 5 /* kEventMouseMoved */;
+        break;
+    }
+    UInt16 button = (UInt16)([self buttonNumber] + 1);
+    UInt32 clicks = type == NSEventTypeMouseMoved ? 0 : (UInt32)[self clickCount];
+    NSPoint at = [self locationInWindow], local = at;
+    NSWindow *w = [self window];
+    if (w) {
+        at = [w convertRectToScreen:NSMakeRect(at.x, at.y, 0, 0)].origin;
+        local.y = NSHeight([[w contentView] frame]) - local.y;
+    }
+    CGFloat top = NSMaxY([[[NSScreen screens] firstObject] frame]);
+    CGPoint global = CGPointMake(at.x, top - at.y), inwin = CGPointMake(local.x, local.y);
+    SetEventParameter((EventRef)e, 'chor' /* kEventParamMouseChord */, 'magn', sizeof chord, &chord);
+    SetEventParameter((EventRef)e, 'mbtn' /* kEventParamMouseButton */, 'mbtn', sizeof button, &button);
+    SetEventParameter((EventRef)e, 'ccnt' /* kEventParamClickCount */, 'magn', sizeof clicks, &clicks);
+    SetEventParameter((EventRef)e, 'mloc' /* kEventParamMouseLocation */, 'hipt', sizeof global, &global);
+    SetEventParameter((EventRef)e, 'wmou' /* kEventParamWindowMouseLocation */, 'hipt', sizeof inwin, &inwin);
+}
+
+static BOOL is_mouse_type(NSEventType type)
+{
+    switch (type) {
+    case NSEventTypeLeftMouseDown: case NSEventTypeLeftMouseUp: case NSEventTypeRightMouseDown:
+    case NSEventTypeRightMouseUp: case NSEventTypeOtherMouseDown: case NSEventTypeOtherMouseUp:
+    case NSEventTypeLeftMouseDragged: case NSEventTypeRightMouseDragged: case NSEventTypeOtherMouseDragged:
+    case NSEventTypeMouseMoved:
+        return YES;
+    default:
+        return NO;
+    }
+}
+
+- (const void *)eventRef
+{
+    const void *ref = objc_getAssociatedObject(self, &carbon_ref_key);
+    NSEventType type = [self type];
+    BOOL mouse = is_mouse_type(type);
+    if (ref || (!mouse && type != NSEventTypeKeyDown && type != NSEventTypeKeyUp && type != NSEventTypeFlagsChanged))
+        return ref;
+    ACarbonEvent *e = [[ACarbonEvent alloc] init];
+    e->time = [self timestamp];
+    if (mouse) {
+        e->cls = 'mous' /* kEventClassMouse */;
+        mouse_event_ref(self, e, type);
+    } else {
+        e->cls = kEventClassKeyboard;
+        e->kind = type == NSEventTypeFlagsChanged ? kEventRawKeyModifiersChanged
+                : type == NSEventTypeKeyUp       ? kEventRawKeyUp
+                : [self isARepeat]               ? kEventRawKeyRepeat
+                                                 : kEventRawKeyDown;
+    }
+    NSEventModifierFlags f = [self modifierFlags];
+    UInt32 mods = 0;
+    if (f & NSEventModifierFlagCommand)
+        mods |= cmdKey;
+    if (f & NSEventModifierFlagShift)
+        mods |= shiftKey;
+    if (f & NSEventModifierFlagCapsLock)
+        mods |= alphaLock;
+    if (f & NSEventModifierFlagOption)
+        mods |= optionKey;
+    if (f & NSEventModifierFlagControl)
+        mods |= controlKey;
+    SetEventParameter((EventRef)e, kEventParamKeyModifiers, 'magn' /* typeUInt32 */, sizeof mods, &mods);
+    if (!mouse && type != NSEventTypeFlagsChanged) {
+        UInt32 code = [self keyCode], kbd = LMGetKbdType();
+        NSString *chars = [self characters] ?: @"";
+        unichar u[16];
+        NSUInteger n = MIN([chars length], (NSUInteger)16);
+        [chars getCharacters:u range:NSMakeRange(0, n)];
+        char c = n && u[0] < 128 ? (char)u[0] : 0;
+        SetEventParameter((EventRef)e, kEventParamKeyCode, 'magn', sizeof code, &code);
+        SetEventParameter((EventRef)e, kEventParamKeyboardType, 'magn', sizeof kbd, &kbd);
+        SetEventParameter((EventRef)e, kEventParamKeyMacCharCodes, 'TEXT' /* typeChar */, n ? 1 : 0, &c);
+        SetEventParameter((EventRef)e, kEventParamKeyUnicodes, 'utxt' /* typeUnicodeText */, n * sizeof(unichar), u);
+    }
+    objc_setAssociatedObject(self, &carbon_ref_key, e, OBJC_ASSOCIATION_RETAIN);
+    [e release];
+    return e;
+}
 @end
 
 /* ---- text markers (freemac 1.274) ----------------------------------------------------
@@ -2711,3 +2815,119 @@ CFTypeRef AXTextMarkerRangeCopyEndMarker(CFTypeRef range)
 {
     return [(id)range isKindOfClass:[AAXTextMarkerRange class]] ? [((AAXTextMarkerRange *)range)->end retain] : NULL;
 }
+
+/* ---- more of Carbon, for Qt 4 (freemac 1.361, Natron) ----------------------------------
+ * Qt 4's Cocoa port still looks into the event queue, keeps timers on the
+ * event loop, asks which Aqua variant is in use and walks the window list. */
+
+/* Events posted to the queue are handed straight to the main run loop (see
+ * PostEventToQueue), so the queue never holds one to count, find or take. */
+UInt32 GetNumEventsInQueue(EventQueueRef queue) { return 0; }
+EventRef FindSpecificEventInQueue(EventQueueRef queue, void *comparator, void *data) { return NULL; }
+OSStatus RemoveEventFromQueue(EventQueueRef queue, EventRef ref) { return -9880; /* eventNotInQueueErr */ }
+
+/* An event loop timer: a run loop timer on that loop, in the common modes,
+ * calling the handler with the timer and its data. */
+typedef void (*AEventLoopTimerProc)(void *timer, void *data);
+@interface ACarbonTimer : NSObject {
+@public
+    CFRunLoopTimerRef timer;
+    AEventLoopTimerProc handler;
+    void *data;
+}
+@end
+@implementation ACarbonTimer
+@end
+
+static void carbon_timer_fired(CFRunLoopTimerRef t, void *info)
+{
+    ACarbonTimer *ct = info;
+    if (ct->handler)
+        ct->handler(ct, ct->data);
+}
+
+OSStatus InstallEventLoopTimer(void *loop, double delay, double interval, AEventLoopTimerProc handler, void *data,
+                               void **out)
+{
+    if (!handler)
+        return paramErr;
+    ACarbonTimer *ct = [[ACarbonTimer alloc] init];
+    ct->handler = handler;
+    ct->data = data;
+    CFRunLoopTimerContext ctx = {0, ct, NULL, NULL, NULL};
+    ct->timer = CFRunLoopTimerCreate(NULL, CFAbsoluteTimeGetCurrent() + delay, interval > 0 ? interval : 0, 0, 0,
+                                     carbon_timer_fired, &ctx);
+    CFRunLoopAddTimer(loop ? (CFRunLoopRef)loop : CFRunLoopGetCurrent(), ct->timer, kCFRunLoopCommonModes);
+    if (out)
+        *out = ct;
+    return noErr;
+}
+
+OSStatus RemoveEventLoopTimer(void *ref)
+{
+    ACarbonTimer *ct = (ACarbonTimer *)ref;
+    if (!ct)
+        return paramErr;
+    if (ct->timer) {
+        CFRunLoopTimerInvalidate(ct->timer);
+        CFRelease(ct->timer);
+        ct->timer = NULL;
+    }
+    [ct release];
+    return noErr;
+}
+
+OSStatus SetEventLoopTimerNextFireTime(void *ref, double next)
+{
+    ACarbonTimer *ct = (ACarbonTimer *)ref;
+    if (!ct || !ct->timer)
+        return paramErr;
+    CFRunLoopTimerSetNextFireDate(ct->timer, CFAbsoluteTimeGetCurrent() + next);
+    return noErr;
+}
+
+/* The Aqua variant in use: freemac's own look stands where Aqua is. */
+OSStatus CopyThemeIdentifier(CFStringRef *outIdentifier)
+{
+    if (!outIdentifier)
+        return paramErr;
+    *outIdentifier = CFSTR("com.apple.theme.appearance.aqua");
+    return noErr;
+}
+
+/* The window list, front to back, as window numbers. */
+void NSCountWindows(NSInteger *count)
+{
+    if (count)
+        *count = (NSInteger)[[NSApp orderedWindows] count];
+}
+
+void NSWindowList(NSInteger size, NSInteger list[])
+{
+    NSInteger i = 0;
+    for (NSWindow *w in [NSApp orderedWindows]) {
+        if (i >= size)
+            break;
+        list[i++] = w.windowNumber;
+    }
+}
+
+/* Component Manager: no components (QuickTime codecs, Script Editor's
+ * scripting components) are installed. */
+void *OpenDefaultComponent(OSType componentType, OSType componentSubType) { return NULL; }
+OSErr CloseComponent(void *instance) { return instance ? noErr : -2002; /* badComponentInstance */ }
+
+/* Open Scripting Architecture: no scripting component, so nothing compiles
+ * or runs through it (Ferry's osascript program runs scripts itself). */
+#define A_OSA_NO_COMPONENT (-1750) /* errOSASystemError */
+OSStatus OSACompile(void *component, const void *source, SInt32 modeFlags, UInt32 *scriptID) { return A_OSA_NO_COMPONENT; }
+OSStatus OSAExecute(void *component, UInt32 scriptID, UInt32 contextID, SInt32 modeFlags, UInt32 *resultID)
+{
+    return A_OSA_NO_COMPONENT;
+}
+OSStatus OSADisplay(void *component, UInt32 valueID, OSType desiredType, SInt32 modeFlags, void *resultText)
+{
+    return A_OSA_NO_COMPONENT;
+}
+OSStatus OSADispose(void *component, UInt32 scriptID) { return A_OSA_NO_COMPONENT; }
+OSStatus OSAScriptError(void *component, OSType selector, OSType desiredType, void *result) { return A_OSA_NO_COMPONENT; }

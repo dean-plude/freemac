@@ -1,0 +1,5 @@
+C: lower "natron.ofx-bundle 2.5", upper "NATRON.OFX-BUNDLE 2.5", is alpha 1 0
+  std::tolower 'Q' q, std::toupper 'x' X
+C.UTF-8: lower "natron.ofx-bundle 2.5", upper "NATRON.OFX-BUNDLE 2.5", is alpha 1 0
+  std::tolower 'Q' q, std::toupper 'x' X
+exit=0

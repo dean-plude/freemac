@@ -490,6 +490,21 @@ void CGContextSetBlendMode(CGContextRef c, CGBlendMode mode)
     cairo_set_operator(CR, ops[mode]);
 }
 
+/* The compositing operations of NSCompositingOperation, which Qt 4 sets on
+ * a context directly (freemac 1.361, Natron): each is the blend mode of the
+ * same name (Highlight is drawn as SourceOver, as on a Mac now). */
+void CGContextSetCompositeOperation(CGContextRef c, int op)
+{
+    static const CGBlendMode modes[] = {
+        kCGBlendModeClear, kCGBlendModeCopy, kCGBlendModeNormal, kCGBlendModeSourceIn, kCGBlendModeSourceOut,
+        kCGBlendModeSourceAtop, kCGBlendModeDestinationOver, kCGBlendModeDestinationIn, kCGBlendModeDestinationOut,
+        kCGBlendModeDestinationAtop, kCGBlendModeXOR, kCGBlendModePlusDarker, kCGBlendModeNormal,
+        kCGBlendModePlusLighter,
+    };
+    if (op >= 0 && (size_t)op < sizeof modes / sizeof modes[0])
+        CGContextSetBlendMode(c, modes[op]);
+}
+
 static void update_antialias(GContext *c)
 {
     cairo_set_antialias(c->cr, GSTATE(c)->antialias && c->allowsAntialias ? CAIRO_ANTIALIAS_DEFAULT

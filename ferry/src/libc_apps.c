@@ -1629,6 +1629,91 @@ static int mac_pthread_atfork(void (*prepare)(void), void (*parent)(void), void 
 }
 static int mac_mb_cur_max_variable = 6;
 
+
+/* ---- older and lower-level calls (freemac 1.361, Natron) -------------------------
+ * Natron's Python, its OpenMP runtime and its own code call these. */
+
+#define MAC_AT_FDCWD (-2)
+#define MAC_AT_SYMLINK_NOFOLLOW 0x20
+#define MAC_AT_SYMLINK_FOLLOW 0x40
+
+static int at_dir(int fd) { return fd == MAC_AT_FDCWD ? AT_FDCWD : fd; }
+
+static ssize_t mac_readlinkat(int fd, const char *path, char *buf, size_t size)
+{
+    return readlinkat(at_dir(fd), path, buf, size);
+}
+
+static int mac_symlinkat(const char *target, int fd, const char *path) { return symlinkat(target, at_dir(fd), path); }
+
+static int mac_linkat(int fd1, const char *from, int fd2, const char *to, int flags)
+{
+    return linkat(at_dir(fd1), from, at_dir(fd2), to, (flags & MAC_AT_SYMLINK_FOLLOW) ? AT_SYMLINK_FOLLOW : 0);
+}
+
+static int mac_fchownat(int fd, const char *path, uid_t owner, gid_t group, int flags)
+{
+    return fchownat(at_dir(fd), path, owner, group, (flags & MAC_AT_SYMLINK_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0);
+}
+
+static pid_t mac_getpgid(pid_t pid) { return getpgid(pid); }
+/* A Mac's setpgrp takes the BSD form's two arguments and does what setpgid does. */
+static int mac_setpgrp(pid_t pid, pid_t pgrp) { return setpgid(pid, pgrp); }
+static int mac_setreuid(uid_t r, uid_t e) { return setreuid(r, e); }
+static int mac_setregid(gid_t r, gid_t e) { return setregid(r, e); }
+/* F_ULOCK 0, F_LOCK 1, F_TLOCK 2 and F_TEST 3 on both systems */
+static int mac_lockf(int fd, int cmd, off_t len) { return lockf(fd, cmd, len); }
+
+static char *mac_ctermid_r(char *buf)
+{
+    if (buf)
+        strcpy(buf, "/dev/tty");
+    return buf;
+}
+
+/* CLOCK_REALTIME is 0 on both systems; the others can't be set */
+static int mac_clock_settime(int clock, const struct timespec *ts)
+{
+    if (clock != 0) {
+        errno = EINVAL;
+        return -1;
+    }
+    return clock_settime(CLOCK_REALTIME, ts);
+}
+
+/* syscall(): only the Mac call numbers that portable code reaches for;
+ * thread_selfid (372) answers the kernel's id of this thread, as
+ * pthread_threadid_np does. */
+static long mac_syscall(long number, ...)
+{
+    if (number == 372)
+        return (long)gettid();
+    errno = ENOSYS;
+    return -1;
+}
+
+/* The compiler's helpers for a number raised to a whole power and for
+ * 128-bit division with its remainder. */
+static double mac_powidf2(double a, int b)
+{
+    int neg = b < 0;
+    unsigned n = neg ? -(unsigned)b : (unsigned)b;
+    double r = 1;
+    for (; n; n >>= 1, a *= a)
+        if (n & 1)
+            r *= a;
+    return neg ? 1 / r : r;
+}
+
+static float mac_powisf2(float a, int b) { return (float)mac_powidf2(a, b); }
+
+static unsigned __int128 mac_udivmodti4(unsigned __int128 a, unsigned __int128 b, unsigned __int128 *rem)
+{
+    if (rem)
+        *rem = a % b;
+    return a / b;
+}
+
 const struct ferry_symbol ferry_libc_apps_symbols[] = {
     {"uuid_clear", mac_uuid_clear},
     {"uuid_compare", mac_uuid_compare},
@@ -1698,6 +1783,21 @@ const struct ferry_symbol ferry_libc_apps_symbols[] = {
     {"fnmatch", mac_fnmatch},
     {"issetugid", mac_issetugid},
     {"pthread_atfork", mac_pthread_atfork},
+    {"readlinkat", mac_readlinkat},
+    {"symlinkat", mac_symlinkat},
+    {"linkat", mac_linkat},
+    {"fchownat", mac_fchownat},
+    {"getpgid", mac_getpgid},
+    {"setpgrp", mac_setpgrp},
+    {"setreuid", mac_setreuid},
+    {"setregid", mac_setregid},
+    {"lockf", mac_lockf},
+    {"ctermid_r", mac_ctermid_r},
+    {"clock_settime", mac_clock_settime},
+    {"syscall", mac_syscall},
+    {"__powidf2", mac_powidf2},
+    {"__powisf2", mac_powisf2},
+    {"__udivmodti4", mac_udivmodti4},
     {"__mb_cur_max", &mac_mb_cur_max_variable},
     {NULL, NULL},
 };

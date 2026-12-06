@@ -194,6 +194,18 @@ F_EXPORT OSErr Gestalt(OSType selector, SInt32 *response)
     return 0;
 }
 
+/* ---- Multiprocessing Services ---------------------------------------------------------------
+ * The two counts of processors that Carbon-era code asks for (Qt 4's
+ * QThread::idealThreadCount, Natron): how many there are, and how many the
+ * system will run threads on. Both are the online processors here. */
+F_EXPORT unsigned long MPProcessors(void)
+{
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? (unsigned long)n : 1;
+}
+
+F_EXPORT unsigned long MPProcessorsScheduled(void) { return MPProcessors(); }
+
 /* ---- NSBundle ---------------------------------------------------------------------------- */
 
 static NSArray *preferred_languages(void)
@@ -627,7 +639,11 @@ static NSBundle *system_framework_bundle(NSString *identifier)
     @synchronized(self) {
         if (_main || _handle)
             return YES;
-        if (!_executable || ![[NSFileManager defaultManager] fileExistsAtPath:_executable]) {
+        /* a Mac system framework's program isn't on disk at its Mac path, but
+         * dlopen serves it there (Qt 4 finds OpenGL's calls through its bundle:
+         * Natron, freemac 1.361) */
+        if (!_executable || (![[NSFileManager defaultManager] fileExistsAtPath:_executable] &&
+                             !dlopen_preflight([_executable fileSystemRepresentation]))) {
             if (error)
                 *error = [NSError errorWithDomain:NSCocoaErrorDomain code:4 /* NSFileNoSuchFileError */
                                          userInfo:[NSDictionary dictionaryWithObject:@"The bundle's program couldn't be found."

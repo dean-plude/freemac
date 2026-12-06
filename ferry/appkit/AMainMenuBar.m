@@ -358,12 +358,25 @@ static void activated(GSimpleAction *action, GVariant *parameter, void *data)
 @interface AMainMenuTicker : NSObject
 @end
 @implementation AMainMenuTicker
+/* Whether one of the app's own pop-ups (a menu or list it draws itself in a
+ * borderless window above the others) is showing: a Mac opens no menu of
+ * the menu bar while one is, and Qt 4 closes its pop-ups when it is told a
+ * menu opened, so the delegates aren't told then (Natron's tool-bar menus,
+ * freemac 1.361). */
+static BOOL app_popup_showing(void)
+{
+    for (NSWindow *w in [NSApp windows])
+        if ([w isVisible] && [w level] > NSNormalWindowLevel && !([w styleMask] & NSWindowStyleMaskTitled))
+            return YES;
+    return NO;
+}
+
 - (void)tick:(NSTimer *)timer
 {
     static unsigned ticks;
     BOOL active = [NSApp isActive] || [NSApp keyWindow] != nil;
     if (active || !shape)
-        refresh(active && (!was_active || ++ticks % 4 == 0));
+        refresh(active && (!was_active || ++ticks % 4 == 0) && !app_popup_showing());
     was_active = active;
 }
 @end

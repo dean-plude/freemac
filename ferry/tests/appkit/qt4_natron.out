@@ -1,0 +1,16 @@
+key: class keyb 1, kind 1, code 12, shift 1, char Q, unicode Q (2 bytes), same ref 1
+press: class mous 1, kind 1, chord 1 (read), button 1, clicks 1
+drag: class mous 1, kind 6, chord 1 (read), button 1, clicks 1
+release: class mous 1, kind 2, chord 0 (read), button 1, clicks 1
+right press: class mous 1, kind 1, chord 2 (read), button 2, clicks 1
+slider knob at 50, 14 wide; drag span 7 to 107
+  over the knob: part 129; left of it: 22; right of it: 23
+scroll bar thumb: y 0, 100 long
+text: some width 1, longer text wider 1, line height 1, baseline below 1
+menu item content: {{0, 10}, {100, 20}}; selected item drawn 1
+copy composite clears: 1
+pascal: "Natron", back 1 length 6, in 4 bytes 0
+xml plist round trip: 24, error 0
+junk: plist 0, error given 1
+print destination 1, paste location none
+exit=0

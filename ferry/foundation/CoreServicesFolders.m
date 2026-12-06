@@ -411,3 +411,84 @@ SInt32 CFUserNotificationDisplayAlert(CFTimeInterval timeout, CFOptionFlags flag
         *responseFlags = 0; /* kCFUserNotificationDefaultResponse */
     return 0;
 }
+
+/* ---- more of Carbon's file calls, for Qt 4 (freemac 1.361, Natron) ------------------- */
+
+/* An alias file is a symbolic link here (see FSResolveAliasFile). */
+OSErr FSIsAliasFile(const FSRef *ref, Boolean *aliasFileFlag, Boolean *folderFlag)
+{
+    UInt8 path[PATH_MAX];
+    OSStatus e = FSRefMakePath(ref, path, sizeof path);
+    if (e != noErr)
+        return (OSErr)e;
+    struct stat st;
+    if (lstat((const char *)path, &st) != 0)
+        return fnfErr;
+    if (aliasFileFlag)
+        *aliasFileFlag = S_ISLNK(st.st_mode);
+    if (folderFlag)
+        *folderFlag = S_ISDIR(st.st_mode);
+    return noErr;
+}
+
+/* Alias records: none are made here, so an alias is never read either. */
+OSErr FSNewAlias(const FSRef *fromFile, const FSRef *target, void **inAlias)
+{
+    if (inAlias)
+        *inAlias = NULL;
+    return paramErr;
+}
+
+OSStatus FSCopyAliasInfo(void *inAlias, HFSUniStr255 *targetName, HFSUniStr255 *volumeName, CFStringRef *pathString,
+                         UInt32 *whichInfo, void *info)
+{
+    if (pathString)
+        *pathString = NULL;
+    if (whichInfo)
+        *whichInfo = 0;
+    return paramErr;
+}
+
+/* No app is registered with Launch Services here (as LSGetApplicationForInfo). */
+OSStatus LSGetApplicationForURL(CFURLRef inURL, LSRolesMask inRoleMask, FSRef *outAppRef, CFURLRef *outAppURL)
+{
+    if (outAppURL)
+        *outAppURL = NULL;
+    return kLSApplicationNotFoundErr;
+}
+
+/* The name a file shows: its last path component. */
+OSStatus LSCopyDisplayNameForRef(const FSRef *inRef, CFStringRef *outDisplayName)
+{
+    if (!outDisplayName)
+        return paramErr;
+    *outDisplayName = NULL;
+    UInt8 path[PATH_MAX];
+    OSStatus e = FSRefMakePath(inRef, path, sizeof path);
+    if (e != noErr)
+        return e;
+    NSString *p = [[NSFileManager defaultManager] stringWithFileSystemRepresentation:(const char *)path
+                                                                               length:strlen((const char *)path)];
+    *outDisplayName = (CFStringRef)[[p lastPathComponent] copy];
+    return noErr;
+}
+
+/* Writing a file URL's data, the way before CFURL's resource properties. */
+Boolean CFURLWriteDataAndPropertiesToResource(CFURLRef url, CFDataRef dataToWrite, CFDictionaryRef propertiesToWrite,
+                                              SInt32 *errorCode)
+{
+    NSURL *u = (NSURL *)url;
+    BOOL ok = u.isFileURL && (!dataToWrite || [(NSData *)dataToWrite writeToURL:u atomically:YES]);
+    if (errorCode)
+        *errorCode = ok ? 0 : -10; /* kCFURLUnknownError */
+    return ok;
+}
+
+/* A proxy auto-configuration script isn't run here: no proxies come of it. */
+CFArrayRef CFNetworkCopyProxiesForAutoConfigurationScript(CFStringRef proxyAutoConfigurationScript, CFURLRef targetURL,
+                                                          CFErrorRef *error)
+{
+    if (error)
+        *error = NULL;
+    return (CFArrayRef)[@[ @{(id)kCFProxyTypeKey : (id)kCFProxyTypeNone} ] retain];
+}
