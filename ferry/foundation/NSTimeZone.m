@@ -793,6 +793,23 @@ static NSString *gmt_offset(NSInteger secs)
     return s;
 }
 
+/* A language rather than a locale (freemac 1.354, which Zettlr's settings
+ * ask of a Mac through Chromium's spelling languages): the same parts,
+ * language, script and region, joined with hyphens as a language tag is,
+ * "en_us" becoming "en-US"; a variant has no place in it. */
++ (NSString *)canonicalLanguageIdentifierFromString:(NSString *)string
+{
+    NSDictionary *d = [self componentsFromLocaleIdentifier:string];
+    NSMutableString *s = [NSMutableString stringWithString:[d objectForKey:NSLocaleLanguageCode] ?: @""];
+    for (NSString *k in @[ NSLocaleScriptCode, NSLocaleCountryCode ]) {
+        if ([d objectForKey:k]) {
+            [s appendString:@"-"];
+            [s appendString:[d objectForKey:k]];
+        }
+    }
+    return s;
+}
+
 + (instancetype)localeWithLocaleIdentifier:(NSString *)ident
 {
     return [[[self alloc] initWithLocaleIdentifier:ident] autorelease];

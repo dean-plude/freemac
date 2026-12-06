@@ -1994,6 +1994,10 @@ run_one foundation_framework_calls "$here/foundation/framework_calls.m" "$here/f
 run_one foundation_keycastr_calls "$here/foundation/keycastr_calls.m" "$here/foundation/keycastr_calls.out" \
     -fobjc-arc -fblocks -framework Foundation -framework ServiceManagement -framework Security \
     -framework SystemConfiguration
+# What Zettlr and its pandoc ask of a Mac (freemac 1.354): a canonical
+# language identifier and a terabyte of address space reserved at once.
+run_one foundation_zettlr_calls "$here/foundation/zettlr_calls.m" "$here/foundation/zettlr_calls.out" \
+    -fobjc-arc -framework Foundation
 # What the Godot engine's Mac build calls besides (freemac Godot work): a HID
 # manager and Force Feedback that find no devices, registry IDs, the
 # program's segments, whole-vector math, colour spaces and volume keys.

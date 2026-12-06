@@ -1407,6 +1407,7 @@ FOUNDATION_EXPORT NSString *const NSCurrentLocaleDidChangeNotification;
 + (NSArray *)preferredLanguages;
 + (NSDictionary *)componentsFromLocaleIdentifier:(NSString *)string;
 + (NSString *)canonicalLocaleIdentifierFromString:(NSString *)string;
++ (NSString *)canonicalLanguageIdentifierFromString:(NSString *)string;
 - (instancetype)initWithLocaleIdentifier:(NSString *)string;
 - (id)objectForKey:(NSLocaleKey)key;
 - (NSString *)displayNameForKey:(NSLocaleKey)key value:(id)value;

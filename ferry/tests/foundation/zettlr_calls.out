@@ -1,0 +1,9 @@
+en_US -> en-US
+en-us -> en-US
+zh_hans_CN -> zh-Hans-CN
+de -> de
+pt_BR_POSIX -> pt-BR
+vm_allocate 1 TB: reserved, ends usable: yes
+mach_vm_allocate 1 TB: reserved, ends usable: yes
+mach_vm_map 1 TB: reserved, ends usable: yes
+exit=0
