@@ -828,6 +828,10 @@ if [ -s "$top/sdk/lib/libc++.tbd" ] &&
     # (1.349) wide streams and character classes with the Mac's masks (Sioyek)
     run_one cxx_wide_locale "$here/cxx/wide_locale.cpp" "$here/cxx/wide_locale.out" -std=c++17 -lc++
     run_one cxx_narrow_locale "$here/cxx/narrow_locale.cpp" "$here/cxx/narrow_locale.out" -std=c++17 -lc++
+    # (1.369) stream buffers of a program without symbol names, found through
+    # their type_info (picotool, which Arduino IDE runs to make a .uf2 file)
+    run_one cxx_unnamed_streambuf "$here/cxx/unnamed_streambuf.cpp" "$here/cxx/unnamed_streambuf.out" -std=c++17 \
+        -fvisibility=hidden -fvisibility-inlines-hidden -Wl,-x -lc++
     run_one objcxx_mixed "$here/cxx/objcxx_mixed.mm" "$here/cxx/objcxx_mixed.out" -std=c++17 -fobjc-arc \
         -framework Foundation -lc++
     run_one objcxx_cocoa "$here/cxx/objcxx_cocoa.mm" "$here/cxx/objcxx_cocoa.out" -std=c++17 \

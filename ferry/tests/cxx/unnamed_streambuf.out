@@ -1,0 +1,7 @@
+own buffer: size 23
+own buffer: word at 7 'stream', 5 seeks
+own buffer: from the end 'positions', back at the mark 'positions'
+file: written to 6
+file: size 16, at 2 '23XY67', now at 8
+string buffer: last three 'fgh'
+exit=0

@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.369 "Arduino IDE" (done)
+
+Arduino IDE 2.3.6, from its official Mac download (Dean: "improve compatibility"). It is an Electron app around a Go program, arduino-cli, that installs board packages and runs each board's own Mac compilers and tools. It was run with no network and with its update checks turned off. The test machine can't reach Arduino's download site, so the files it fetches on first start (its lists of boards and libraries and its small helper tools) were put in place beforehand from Arduino's GitHub releases, and the Raspberry Pi Pico package from its maker's GitHub releases. One of those tools, ctags, is published there only as an old 32-bit build that no current Mac runs, so a 64-bit one was built from Arduino's own source with Ferry's SDK.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The stream buffers of a C++ program that keeps no symbol names are found through their classes' type information and virtual tables, so this system's libc++ can call their seekoff and seekpos with a Mac stream position; picotool, which makes a board's .uf2 file, crashed seeking to the end of a file | Ferry C++ | done |
+| 2 | The editor, typing with auto-indent, syntax colours, Preferences, Save As through the save panel, and notifications | Ferry | done |
+| 3 | The Boards Manager installs the Raspberry Pi Pico package (rp2040 6.4.0) and the board picker selects the Pico | Ferry | done |
+| 4 | Verify builds Blink for the Pico with the package's own Mac tools: the Arm compiler, its Python and picotool | Ferry | done |
+| 5 | The Serial Monitor opens and says no board is connected | Ferry | done |
+| 6 | Test, compatibility row, guide section, README screenshot | Docs | done |
+
 ## 1.368 "Ghostty" (done)
 
 Ghostty, the terminal, from its official download (Dean: "improve compatibility"). Its core is written in Zig and its app in Swift with AppKit and SwiftUI; it draws with Metal. The test machine can't reach the site its stable release is on, so the build tried is its official "tip" build from its GitHub releases (1.4.1-main). It was run with no network and with its update checks turned off.
