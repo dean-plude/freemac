@@ -3,13 +3,17 @@
 # made of squares, as a C array, for tests that load a font from data that
 # isn't installed (freemac 1.NEXT, Neovide). Run it again to change the font:
 #   python3 make_test_font.py > test_font.h
+# A second font of the same family, with other characters, as a web page's
+# fonts are split by alphabet (freemac 1.357, Bruno):
+#   python3 make_test_font.py XY test_font_xy > test_font_xy.h
 import struct, sys
 
 FAMILY = "Ferry Test Glyphs"
 PSNAME = "FerryTestGlyphs-Regular"
 UPM = 1000
 # .notdef, then a square for each of these characters
-CHARS = "AB~"
+CHARS = sys.argv[1] if len(sys.argv) > 1 else "AB~"
+ARRAY = sys.argv[2] if len(sys.argv) > 2 else "test_font"
 
 
 def checksum(data):
@@ -88,7 +92,7 @@ struct.pack_into(">I", font, hoff + 8, (0xB1B0AFBA - checksum(bytes(font))) & 0x
 w = sys.stdout.write
 w("/* SPDX-License-Identifier: GPL-3.0-or-later\n * Made by make_test_font.py: %s, %d glyphs, "
   "squares for %s. */\n" % (FAMILY, n, " ".join(CHARS)))
-w("static const unsigned char test_font[%d] = {\n" % len(font))
+w("static const unsigned char %s[%d] = {\n" % (ARRAY, len(font)))
 for i in range(0, len(font), 16):
     w("    " + ", ".join("0x%02x" % b for b in font[i:i + 16]) + ",\n")
 w("};\n")

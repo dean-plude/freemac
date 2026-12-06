@@ -24,4 +24,8 @@ glyph name, if the font has one: 1
 no Carbon fonts: 1
 registered 1
 family listed after, not before: 1 1
+one family in two files: A in the first 1, X in the second 1, not each other's 1 1
+both show the family 1 1, glyph counts 4 3
+again from its descriptor: X 1 at 30 pt
+no file's own name listed: 1
 exit=0
