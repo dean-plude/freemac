@@ -1161,9 +1161,14 @@ static void crash_where(uintptr_t a)
         return;
     }
     Dl_info d;
-    if (dladdr((void *)a, &d) && d.dli_fname)
-        fprintf(stderr, "  %#lx ferry %s+%#lx\n", (unsigned long)a, d.dli_sname ? d.dli_sname : "?",
+    if (dladdr((void *)a, &d) && d.dli_fname) {
+        /* this system's library by name, which an address in it alone doesn't tell */
+        const char *lib = strrchr(d.dli_fname, '/');
+        lib = lib ? lib + 1 : d.dli_fname;
+        fprintf(stderr, "  %#lx %s %s+%#lx\n", (unsigned long)a, *lib ? lib : "ferry",
+                d.dli_sname ? d.dli_sname : "?",
                 (unsigned long)(a - (uintptr_t)(d.dli_saddr ? d.dli_saddr : d.dli_fbase)));
+    }
     else
         fprintf(stderr, "  %#lx\n", (unsigned long)a);
 }

@@ -104,6 +104,7 @@ PangoFontMap *GPangoFontMap(void)
     if (desc)
         pango_font_description_free(desc);
     [family release];
+    [loadAs release];
     [super dealloc];
 }
 
@@ -112,7 +113,8 @@ PangoFontMap *GPangoFontMap(void)
     if (![other isKindOfClass:[GFont class]])
         return NO;
     GFont *o = other;
-    return o->size == size && o->weight == weight && o->style == style && [o->family isEqual:family];
+    return o->size == size && o->weight == weight && o->style == style && [o->family isEqual:family] &&
+           (o->loadAs == loadAs || [o->loadAs isEqual:loadAs]);
 }
 
 - (NSUInteger)hash { return [family hash] ^ (NSUInteger)(size * 64) ^ (NSUInteger)weight; }
@@ -217,7 +219,34 @@ static GFont *load_font(NSString *family, int weight, int style, CGFloat size, c
     PangoFontDescription *real = pango_font_describe(f->font);
     GPangoUnlock();
     const char *name = pango_font_description_get_family(real);
+    /* a family no installed font has, but a program's own font data does:
+     * the face of that data nearest the weight and style asked for */
+    if (name && [family caseInsensitiveCompare:@(name)] != NSOrderedSame && ![family hasPrefix:@"FerryFile "]) {
+        NSArray *own = GFontFilesOfFamily(family);
+        GFont *best = nil;
+        for (NSString *n in own) {
+            GFont *g = load_font(n, weight, style, size, matrix);
+            if (g && (!best || abs(g->weight - weight) + (g->style != style) * 1000 <
+                                   abs(best->weight - weight) + (best->style != style) * 1000)) {
+                [best release];
+                best = g;
+            } else
+                [g release];
+        }
+        if (best) {
+            pango_font_description_free(real);
+            [f release];
+            return best;
+        }
+    }
     f->family = [[NSString alloc] initWithUTF8String:name ? name : "Unknown"];
+    /* a face of a program's own font file, listed under a name of its own:
+     * it shows its own family, and is loaded again by that name */
+    NSString *shown = GFontFileFamily(f->family);
+    if (shown) {
+        f->loadAs = f->family;
+        f->family = [shown copy];
+    }
     f->weight = pango_font_description_get_weight(real);
     f->style = pango_font_description_get_style(real);
     pango_font_description_free(real);
@@ -324,8 +353,8 @@ CTFontRef CTFontCreateCopyWithAttributes(CTFontRef font, CGFloat size, const CGA
 {
     if (attributes)
         GWarnOnce("font descriptors");
-    return (CTFontRef)load_font(FONT->family, FONT->weight, FONT->style, size > 0 ? size : FONT->size,
-                                matrix ? matrix : &FONT->matrix);
+    return (CTFontRef)load_font(FONT->loadAs ?: FONT->family, FONT->weight, FONT->style,
+                                size > 0 ? size : FONT->size, matrix ? matrix : &FONT->matrix);
 }
 
 CTFontRef CTFontCreateCopyWithSymbolicTraits(CTFontRef font, CGFloat size, const CGAffineTransform *matrix,
@@ -336,7 +365,7 @@ CTFontRef CTFontCreateCopyWithSymbolicTraits(CTFontRef font, CGFloat size, const
         weight = (value & kCTFontTraitBold) ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL;
     if (mask & kCTFontTraitItalic)
         style = (value & kCTFontTraitItalic) ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL;
-    return (CTFontRef)load_font(FONT->family, weight, style, size > 0 ? size : FONT->size,
+    return (CTFontRef)load_font(FONT->loadAs ?: FONT->family, weight, style, size > 0 ? size : FONT->size,
                                 matrix ? matrix : &FONT->matrix);
 }
 

@@ -882,15 +882,18 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
         char **tar = mac_argv || gc || wrapped ? NULL : mac_tar_argv(path, argv);
         char *const *av = mac_argv ? mac_argv : gc ? gc : wrapped ? wrapped : tar ? tar : argv;
         fflush(NULL); /* what the program printed but hasn't written yet isn't the child's */
-        char **fixed = mac_argv ? NULL : terminfo_env(envp);
-        char **gcenv = mac_argv ? NULL : getconf_env(argv, fixed ? fixed : envp);
-        char *const *ev = gcenv ? gcenv : fixed ? fixed : envp;
+        char **cenv = ferry_child_env(envp); /* this system's toolkit variables */
+        char *const *penv = cenv ? cenv : envp;
+        char **fixed = mac_argv ? NULL : terminfo_env(penv);
+        char **gcenv = mac_argv ? NULL : getconf_env(argv, fixed ? fixed : penv);
+        char *const *ev = gcenv ? gcenv : fixed ? fixed : penv;
         const char *run = gc ? "/bin/sh" : exe;
         rc = search && !gc ? posix_spawnp(pid, run, &fa, &attr, av, ev) : posix_spawn(pid, run, &fa, &attr, av, ev);
         if (rc == 0 && pid)
             ferry_note_child(*pid);
         getconf_env_free(gcenv);
         terminfo_env_free(fixed);
+        free(cenv);
         wrapper_argv_free(wrapped);
         free(gc);
         free(tar);
@@ -922,7 +925,20 @@ static int mac_posix_spawnp(pid_t *pid, const char *file, struct mac_actions *co
  * exec. */
 static int login_exec(char *const argv[], char *const envp[]);
 
+static int execve_with(const char *path, char *const argv[], char *const envp[]);
+
+/* the programs a program becomes get this system's toolkit variables */
 static int mac_execve(const char *path, char *const argv[], char *const envp[])
+{
+    char **cenv = ferry_child_env(envp);
+    int rc = execve_with(path, argv, cenv ? cenv : envp);
+    int e = errno;
+    free(cenv);
+    errno = e;
+    return rc;
+}
+
+static int execve_with(const char *path, char *const argv[], char *const envp[])
 {
     if (path && !strcmp(path, "/usr/bin/login") && argv && argv[0])
         return login_exec(argv, envp);

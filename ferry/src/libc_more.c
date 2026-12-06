@@ -1498,6 +1498,7 @@ static const char *const toolkit_vars[] = {
     "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS", NULL};
 static char *toolkit_values[sizeof toolkit_vars / sizeof toolkit_vars[0]];
 static pthread_mutex_t toolkit_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned toolkit_changes; /* how often the program changed them */
 static int toolkit_var(const char *name, size_t len)
 {
     if (!name)
@@ -1524,6 +1525,7 @@ static void toolkit_set(int i, const char *value)
     char *copy = value ? strdup(value) : NULL;
     pthread_mutex_lock(&toolkit_lock);
     toolkit_values[i] = copy;
+    toolkit_changes++;
     pthread_mutex_unlock(&toolkit_lock);
 }
 static int mac_setenv(const char *name, const char *value, int overwrite)
@@ -1559,6 +1561,123 @@ static int mac_putenv(char *string)
         return putenv(string);
     toolkit_set(i, eq + 1);
     return 0;
+}
+
+/* The list of variables a program reads through _NSGetEnviron agrees with
+ * what getenv tells it (Bruno, freemac 1.357, Ferry 0.175.0). It is this
+ * system's list with the toolkit variables above as the program has them:
+ * this system's values left out, the program's own put in. Node.js copies
+ * the list for each worker thread it starts and asks for every name on it;
+ * with XDG_DATA_DIRS listed but not given, the copy failed and the worker
+ * started with no environment at all, which every Electron app that starts
+ * one in its main process stopped over. The list is made again when this
+ * system's list or the program's toolkit variables change, and the lists
+ * made before are kept, as a thread may still be reading one. */
+static char **program_env, **program_env_made, **program_env_host;
+static size_t program_env_host_n;
+static unsigned program_env_changes = ~0u;
+
+static int host_env_changed(void)
+{
+    size_t n = 0;
+    for (; environ && environ[n]; n++)
+        if (n >= program_env_host_n || environ[n] != program_env_host[n])
+            return 1;
+    return n != program_env_host_n;
+}
+
+static void make_program_env(void)
+{
+    size_t n = 0, extra = 0;
+    while (environ && environ[n])
+        n++;
+    for (int i = 0; toolkit_vars[i]; i++)
+        if (toolkit_values[i])
+            extra += strlen(toolkit_vars[i]) + strlen(toolkit_values[i]) + 2;
+    size_t slots = n + sizeof toolkit_vars / sizeof toolkit_vars[0] + 1;
+    char **list = malloc(slots * sizeof *list + extra);
+    char **seen = malloc((n + 1) * sizeof *seen);
+    if (!list || !seen) {
+        free(list);
+        free(seen);
+        return;
+    }
+    char *text = (char *)(list + slots);
+    size_t k = 0;
+    for (size_t j = 0; j < n; j++) {
+        seen[j] = environ[j];
+        const char *eq = strchr(environ[j], '=');
+        if (!eq || toolkit_var(environ[j], (size_t)(eq - environ[j])) < 0)
+            list[k++] = environ[j];
+    }
+    for (int i = 0; toolkit_vars[i]; i++)
+        if (toolkit_values[i]) {
+            list[k++] = text;
+            text += sprintf(text, "%s=%s", toolkit_vars[i], toolkit_values[i]) + 1;
+        }
+    list[k] = NULL;
+    seen[n] = NULL;
+    program_env = program_env_made = list;
+    program_env_host = seen;
+    program_env_host_n = n;
+    program_env_changes = toolkit_changes;
+}
+
+char ***ferry_program_environ(void)
+{
+    pthread_mutex_lock(&toolkit_lock);
+    /* a program that puts a list of its own there keeps it */
+    if (program_env == program_env_made &&
+        (!program_env || toolkit_changes != program_env_changes || host_env_changed()))
+        make_program_env();
+    pthread_mutex_unlock(&toolkit_lock);
+    return program_env ? &program_env : &environ;
+}
+
+/* A program hands the programs it starts the list it reads, which has its
+ * own toolkit variables and not this system's; the programs it starts get
+ * this system's, as before the list was the program's own. Returns NULL
+ * when ENVP needs no change; the result is one block, freed with free. */
+char **ferry_child_env(char *const envp[])
+{
+    if (!envp)
+        return NULL;
+    size_t n = 0, extra = 0;
+    int change = 0;
+    for (; envp[n]; n++) {
+        const char *eq = strchr(envp[n], '=');
+        if (eq && toolkit_var(envp[n], (size_t)(eq - envp[n])) >= 0)
+            change = 1;
+    }
+    for (int i = 0; toolkit_vars[i]; i++) {
+        const char *v = getenv(toolkit_vars[i]);
+        if (v) {
+            extra += strlen(toolkit_vars[i]) + strlen(v) + 2;
+            change = 1;
+        }
+    }
+    if (!change)
+        return NULL;
+    size_t slots = n + sizeof toolkit_vars / sizeof toolkit_vars[0] + 1;
+    char **list = malloc(slots * sizeof *list + extra);
+    if (!list)
+        return NULL;
+    char *text = (char *)(list + slots);
+    size_t k = 0;
+    for (size_t j = 0; j < n; j++) {
+        const char *eq = strchr(envp[j], '=');
+        if (!eq || toolkit_var(envp[j], (size_t)(eq - envp[j])) < 0)
+            list[k++] = envp[j];
+    }
+    for (int i = 0; toolkit_vars[i]; i++) {
+        const char *v = getenv(toolkit_vars[i]);
+        if (v) {
+            list[k++] = text;
+            text += sprintf(text, "%s=%s", toolkit_vars[i], v) + 1;
+        }
+    }
+    list[k] = NULL;
+    return list;
 }
 
 /* nftw: a Mac numbers the walk's options and the kinds of entry it reports

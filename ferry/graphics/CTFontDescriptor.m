@@ -315,12 +315,15 @@ static NSDictionary *families(void)
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     PangoFontFamily **list = NULL;
     int count = 0;
+    GPangoLock();   /* not while a program's font is being added (below) */
     PangoFontMap *map = GPangoFontMap();
     g_object_ref(map);
     pango_font_map_list_families(map, &list, &count);
+    GPangoUnlock();
     for (int i = 0; i < count; i++) {
         const char *name = pango_font_family_get_name(list[i]);
-        if (name && !generic_family(@(name)))
+        /* not the names a program's own font files are also listed under */
+        if (name && !generic_family(@(name)) && strncmp(name, "FerryFile ", 10))
             d[[@(name) lowercaseString]] = [NSValue valueWithPointer:g_object_ref(list[i])];
     }
     g_free(list);
@@ -517,6 +520,18 @@ CTFontRef CTFontCreateWithFontDescriptor(CTFontDescriptorRef descriptor, CGFloat
         size = 12;
     NSString *family = a[(id)kCTFontFamilyNameAttribute];
     NSString *name = a[(id)kCTFontNameAttribute];
+    NSString *loadAs = a[GFontLoadAsAttribute];
+    if (loadAs && GFontFileFamily(loadAs)) {
+        /* a face of a program's own font file: that file's face, by its own name */
+        NSDictionary *t = a[(id)kCTFontTraitsAttribute];
+        NSInteger s = symbolic_of(t);
+        id w = t[(id)kCTFontWeightTrait];
+        int weight = w ? css_weight([w doubleValue]) : (s & kCTFontTraitBold) ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL;
+        int style = (s & kCTFontTraitItalic) || [t[(id)kCTFontSlantTrait] doubleValue] > 0 ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL;
+        CTFontRef f = (CTFontRef)GFontLoad(loadAs, weight, style, size, matrix);
+        if (f)
+            return f;
+    }
     if (!family)
         return CTFontCreateWithName((CFStringRef)name, size, matrix);
     PangoFontFamily *fam = resolve_family(family);
@@ -568,14 +583,17 @@ CTFontDescriptorRef CTFontCopyFontDescriptor(CTFontRef font)
     NSDictionary *face = font_face(FONT);
     NSString *style = face ? face[(id)kCTFontStyleNameAttribute] : GFontStyleName(FONT);
     NSDictionary *t = [(NSDictionary *)CTFontCopyTraits(font) autorelease];
-    return make_descriptor(@{
+    NSMutableDictionary *a = [NSMutableDictionary dictionaryWithDictionary:@{
         (id)kCTFontNameAttribute : [(NSString *)CTFontCopyPostScriptName(font) autorelease],
         (id)kCTFontFamilyNameAttribute : FONT->family,
         (id)kCTFontStyleNameAttribute : style,
         (id)kCTFontDisplayNameAttribute : full_name(FONT->family, style),
         (id)kCTFontSizeAttribute : @(FONT->size),
         (id)kCTFontTraitsAttribute : t,
-    });
+    }];
+    if (FONT->loadAs)
+        a[GFontLoadAsAttribute] = FONT->loadAs;
+    return make_descriptor(a);
 }
 
 CFTypeRef CTFontCopyAttribute(CTFontRef font, CFStringRef attribute)
@@ -848,42 +866,175 @@ static NSDictionary *file_face_attrs(hb_face_t *face)
  * family list here look again. Neovide draws with a font it carries in
  * memory, and drew its glyphs from an installed font instead (freemac
  * 1.NEXT). */
-static BOOL register_font_file(NSString *path)
+/* Each face of such a file is also listed under a family name of its own
+ * ("FerryFile 1a2b...-0"), and a font made from the file's descriptors is
+ * loaded by that name, so it is that file's face: Ferry loads fonts by family,
+ * and a web page's font comes as several files that share one family name,
+ * one for each alphabet, while an installed font of that name may be there
+ * too. Bruno's pages drew ⌘ and Cyrillic letters blank, from the wrong file
+ * (freemac 1.357). The face still shows its own family name. */
+static NSMutableDictionary *file_names;   /* path -> its faces' own names */
+static NSMutableDictionary *file_families; /* own name -> the face's family */
+static NSMutableDictionary *family_files;  /* lower-case family -> own names */
+static pthread_mutex_t file_names_lock = PTHREAD_MUTEX_INITIALIZER;
+
+NSString *GFontFileFamily(NSString *loadName)
 {
-    static NSMutableSet *done;
+    if (![loadName hasPrefix:@"FerryFile "])
+        return nil;
+    pthread_mutex_lock(&file_names_lock);
+    NSString *family = [[file_families[loadName] retain] autorelease];
+    pthread_mutex_unlock(&file_names_lock);
+    return family;
+}
+
+/* The own names of the faces of program font files of a family, which a
+ * font of that name is made from when no installed family has the name. */
+NSArray *GFontFilesOfFamily(NSString *family)
+{
+    if (!family.length)
+        return nil;
+    pthread_mutex_lock(&file_names_lock);
+    NSArray *names = [[family_files[family.lowercaseString] copy] autorelease];
+    pthread_mutex_unlock(&file_names_lock);
+    return names;
+}
+
+/* the names a file's faces are listed under alone, by face index */
+static NSArray *file_face_names(NSString *path)
+{
+    if (!path)
+        return nil;
+    pthread_mutex_lock(&file_names_lock);
+    NSArray *names = [[file_names[path] retain] autorelease];
+    pthread_mutex_unlock(&file_names_lock);
+    return names;
+}
+
+/* A configuration's set of a program's own fonts is made with the first font
+ * added to it; adding an empty folder makes it, for the faces listed alone. */
+static void make_app_font_set(FcConfig *config)
+{
+    if (FcConfigGetFonts(config, 1 /* FcSetApplication */))
+        return;
+    NSString *empty = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                                                  [NSString stringWithFormat:@"ferry-fonts-%u-none", (unsigned)getuid()]];
+    [[NSFileManager defaultManager] createDirectoryAtPath:empty withIntermediateDirectories:YES attributes:nil error:NULL];
+    FcConfigAppFontAddDir(config, (const unsigned char *)empty.fileSystemRepresentation);
+}
+
+static void list_faces_alone(NSString *path, FcConfig *config)
+{
+    make_app_font_set(config);
+    if (config && config != FcConfigGetCurrent())
+        make_app_font_set(NULL);
+    uint64_t h = 1469598103934665603ULL; /* FNV-1a of the path */
+    for (const unsigned char *p = (const unsigned char *)path.fileSystemRepresentation; *p; p++)
+        h = (h ^ *p) * 1099511628211ULL;
+    NSMutableArray *names = [NSMutableArray array];
+    int count = 1;
+    for (int i = 0; i < count && i < 256; i++) {
+        FcPattern *pat = FcFreeTypeQuery((const unsigned char *)path.fileSystemRepresentation, (unsigned)i, NULL, &count);
+        if (!pat)
+            break;
+        unsigned char *fam = NULL;
+        NSString *family = FcPatternGetString(pat, "family", 0, &fam) == 0 && fam ? @((const char *)fam) : nil;
+        NSString *name = [NSString stringWithFormat:@"FerryFile %016llx-%d", (unsigned long long)h, i];
+        FcPatternDel(pat, "family");
+        FcPatternDel(pat, "familylang");
+        FcPatternAddString(pat, "family", (const unsigned char *)name.UTF8String);
+        FcFontSet *set = FcConfigGetFonts(config, 1 /* FcSetApplication */);
+        FcFontSet *current = config && config != FcConfigGetCurrent() ? FcConfigGetFonts(NULL, 1) : NULL;
+        if (current) {
+            FcPattern *copy = FcPatternDuplicate(pat);
+            if (copy && !FcFontSetAdd(current, copy))
+                FcPatternDestroy(copy);
+        }
+        if (!set || !FcFontSetAdd(set, pat)) {
+            FcPatternDestroy(pat);
+            break;
+        }
+        [names addObject:name];
+        pthread_mutex_lock(&file_names_lock);
+        if (!file_families)
+            file_families = [[NSMutableDictionary alloc] init];
+        file_families[name] = family ?: name;
+        if (family) {
+            if (!family_files)
+                family_files = [[NSMutableDictionary alloc] init];
+            NSMutableArray *list = family_files[family.lowercaseString];
+            if (!list)
+                family_files[family.lowercaseString] = list = [NSMutableArray array];
+            [list addObject:name];
+        }
+        pthread_mutex_unlock(&file_names_lock);
+    }
+    pthread_mutex_lock(&file_names_lock);
+    if (!file_names)
+        file_names = [[NSMutableDictionary alloc] init];
+    file_names[path] = names;
+    pthread_mutex_unlock(&file_names_lock);
+}
+
+/* A program's font file, listed alone (above) and, when byFamily, under its
+ * own family name too, as a font a program registers is: that name is then
+ * the file's. A web page's font (font data made into descriptors or a
+ * graphics font) is listed alone, so an installed font of its name is still
+ * the installed one: Bruno's pages drew Arial from its Inter files' letters. */
+static BOOL register_font_file_as(NSString *path, BOOL byFamily)
+{
+    static NSMutableSet *done, *alone;
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
     if (!path.length)
         return NO;
+    /* Fonts are loaded and laid out on other threads while this one adds to
+     * the configuration and the font map starts again; both are done under
+     * the Pango lock, which is taken first (freemac 1.357: Notesnook's page
+     * quit as it loaded its web fonts, the map's tables cleared under it). */
+    GPangoLock();
     pthread_mutex_lock(&lock);
     if (!done)
         done = [[NSMutableSet alloc] init];
-    BOOL ok = [done containsObject:path];
+    if (!alone)
+        alone = [[NSMutableSet alloc] init];
+    BOOL ok = [done containsObject:path] || (!byFamily && [alone containsObject:path]);
     /* into the font map fonts are loaded from, which is the map of the thread
      * that first loaded a font: Pango's default map is per thread (freemac
      * 1.277: Flutter adds its icon font on another thread, and the main
      * map never saw it), and into the configuration that map reads */
     PangoFontMap *map = GPangoFontMap();
     FcConfig *config = pango_fc_font_map_get_config(map);
-    if (!ok && FcConfigAppFontAddFile(config, (const unsigned char *)path.fileSystemRepresentation)) {
+    if (!ok && ![alone containsObject:path]) {
+        list_faces_alone(path, config);
+        if (file_face_names(path).count)
+            [alone addObject:path], ok = !byFamily;
+    }
+    if (byFamily && ![done containsObject:path] &&
+        FcConfigAppFontAddFile(config, (const unsigned char *)path.fileSystemRepresentation)) {
         if (config && config != FcConfigGetCurrent())
             FcConfigAppFontAddFile(NULL, (const unsigned char *)path.fileSystemRepresentation);
         [done addObject:path];
+        ok = YES;
+    }
+    if (ok) {
         pango_fc_font_map_config_changed(map);
         pthread_mutex_lock(&families_lock);
         [all_families release];
         all_families = nil;
         pthread_mutex_unlock(&families_lock);
-        ok = YES;
     }
+    BOOL there = ok || [done containsObject:path] || [alone containsObject:path];
     pthread_mutex_unlock(&lock);
-    return ok;
+    GPangoUnlock();
+    return there;
 }
+static BOOL register_font_file(NSString *path) { return register_font_file_as(path, YES); }
 
 /* Font data in memory, kept in a file named by its contents, so each is added once. */
-static BOOL register_font_data(NSData *data)
+static NSString *register_font_data_as(NSData *data, BOOL byFamily)
 {
     if (!data.length)
-        return NO;
+        return nil;
     uint64_t h = 1469598103934665603ULL; /* FNV-1a */
     const unsigned char *b = data.bytes;
     for (NSUInteger i = 0; i < data.length; i++)
@@ -896,9 +1047,10 @@ static BOOL register_font_data(NSData *data)
                                                          (unsigned long)data.length]];
     NSData *there = [NSData dataWithContentsOfFile:path];
     if (![there isEqualToData:data] && ![data writeToFile:path atomically:YES])
-        return NO;
-    return register_font_file(path);
+        return nil;
+    return register_font_file_as(path, byFamily) ? path : nil;
 }
+static NSString *register_font_data(NSData *data) { return register_font_data_as(data, NO); }
 
 bool CTFontManagerRegisterFontsForURL(CFURLRef fontURL, CTFontManagerScope scope, CFErrorRef *error)
 {
@@ -947,10 +1099,8 @@ static NSArray *descriptors_from_data(NSData *data, NSURL *url)
 {
     if (!data.length)
         return nil;
-    if (url)
-        register_font_file(url.path);
-    else
-        register_font_data(data);
+    NSString *path = url ? (register_font_file(url.path) ? url.path : nil) : register_font_data(data);
+    NSArray *names = path ? file_face_names(path) : nil;
     hb_blob_t *blob = hb_blob_create(data.bytes, (unsigned)data.length, HB_MEMORY_MODE_READONLY, NULL, NULL);
     unsigned n = hb_face_count(blob);
     NSMutableArray *out = [NSMutableArray array];
@@ -960,9 +1110,12 @@ static NSArray *descriptors_from_data(NSData *data, NSURL *url)
         hb_face_destroy(face);
         if (!a)
             continue;
-        if (url) {
+        if (url || i < names.count) {
             NSMutableDictionary *m = [NSMutableDictionary dictionaryWithDictionary:a];
-            m[(id)kCTFontURLAttribute] = url;
+            if (url)
+                m[(id)kCTFontURLAttribute] = url;
+            if (i < names.count)
+                m[GFontLoadAsAttribute] = names[i];
             a = m;
         }
         CTFontDescriptorRef d = make_descriptor(a);
@@ -1036,7 +1189,14 @@ CGFontRef CGFontCreateWithDataProvider(CGDataProviderRef provider)
         return NULL;
     }
     g->data = [data retain];
-    register_font_data(data); /* so a Core Text font made from it is this font */
+    /* so a Core Text font made from it is this font, its first face */
+    NSArray *names = file_face_names(register_font_data(data));
+    if (names.count) {
+        NSMutableDictionary *m = [NSMutableDictionary dictionaryWithDictionary:g->attrs];
+        m[GFontLoadAsAttribute] = names[0];
+        [g->attrs release];
+        g->attrs = [m copy];
+    }
     return (CGFontRef)g;
 }
 
@@ -1045,7 +1205,7 @@ bool CTFontManagerRegisterGraphicsFont(CGFontRef cgfont, CFErrorRef *error)
 {
     if (error)
         *error = NULL;
-    return cgfont && (CGF->data ? register_font_data(CGF->data) : CGF->font != nil);
+    return cgfont && (CGF->data ? register_font_data_as(CGF->data, YES) != nil : CGF->font != nil);
 }
 bool CTFontManagerUnregisterGraphicsFont(CGFontRef cgfont, CFErrorRef *error)
 {

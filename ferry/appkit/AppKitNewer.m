@@ -1518,7 +1518,7 @@ static char button_config_key;
 
 /* ---- menus ---------------------------------------------------------------------------------- */
 
-static char header_key, visibility_key, attributed_key;
+static char header_key, visibility_key, attributed_key, item_subtitle_key;
 
 @implementation NSMenuItem (FerryNewer)
 + (NSMenuItem *)sectionHeaderWithTitle:(NSString *)title
@@ -1535,6 +1535,14 @@ static char header_key, visibility_key, attributed_key;
     objc_setAssociatedObject(self, &attributed_key, t, OBJC_ASSOCIATION_COPY_NONATOMIC);
     if (t)
         [self setTitle:[t string]];
+}
+/* A second line under the title, from macOS 14.4; Electron sets it for a
+ * context menu item's sublabel, as Notesnook's are (freemac 1.357). Kept,
+ * and nil until set, as on a Mac. */
+- (NSString *)subtitle { return objc_getAssociatedObject(self, &item_subtitle_key); }
+- (void)setSubtitle:(NSString *)subtitle
+{
+    objc_setAssociatedObject(self, &item_subtitle_key, subtitle, OBJC_ASSOCIATION_COPY_NONATOMIC);
 }
 - (NSMenuItemImageVisibility)preferredImageVisibility { return [objc_getAssociatedObject(self, &visibility_key) integerValue]; }
 - (void)setPreferredImageVisibility:(NSMenuItemImageVisibility)v

@@ -228,6 +228,7 @@ void GPangoUnlock(void);
     CGFloat size;
     CGAffineTransform matrix;
     NSString *family;   /* as installed */
+    NSString *loadAs;   /* the family to load it again by, for a face of a program's own font file */
     int weight, style;
     BOOL monospace;
 }
@@ -241,6 +242,13 @@ __attribute__((visibility("hidden"))) NSString *GFontStyleName(GFont *f);
 /* the family that stands for a Mac family (Helvetica, Menlo...), or nil */
 NSString *GFontMacFamily(NSString *name);
 NSArray *GFontStandInFamilyNames(void);
+/* the family a program's font file face shows (its own family name), for the
+ * name Ferry lists that face under alone (CTFontDescriptor.m), or nil */
+__attribute__((visibility("hidden"))) NSString *GFontFileFamily(NSString *loadName);
+__attribute__((visibility("hidden"))) NSArray *GFontFilesOfFamily(NSString *family);
+/* a key Ferry puts in the descriptors of a program's font file faces: the
+ * family name that face alone is listed under */
+#define GFontLoadAsAttribute @"FerryLoadAs"
 
 @interface GParagraphStyle : NSObject <NSCopying> {
 @public

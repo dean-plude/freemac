@@ -1,3 +1,4 @@
+at start: list agrees with getenv 1, has entries 1, app data dirs listed 0
 set: 0
 read back: /Applications/App.app/Contents/Resources/lib/gtk-4.0
 no overwrite: 0
@@ -6,13 +7,16 @@ overwrite: 0
 now: /elsewhere
 unset: 0
 after unset: (unset)
+after unset: list agrees with getenv 1, has entries 1, app data dirs listed 0
 putenv: 0
 after putenv: /Applications/App.app/loaders.cache
 bad name: -1 EINVAL
 empty name: -1 EINVAL
 data dirs: 0
 data dirs read back: /Applications/App.app/Contents/Resources/share
+after data dirs: list agrees with getenv 1, has entries 1, app data dirs listed 1
 this system keeps its own data dirs
+spawned with the list: its own data dirs
 other: 0
 other read back: plain
 child sees other: plain

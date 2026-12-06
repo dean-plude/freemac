@@ -276,6 +276,22 @@ void pango_fc_font_map_config_changed(PangoFontMap *fcfontmap);
 FcConfig *pango_fc_font_map_get_config(PangoFontMap *fcfontmap);
 FcConfig *FcConfigGetCurrent(void);
 PangoFontMap *pango_context_get_font_map(PangoContext *context);
+/* (freemac 1.357) each face of a program's font file listed once more under
+ * a family name of its own, so a font made from that file is that file's face
+ * even when other files share its family name (a web page's font split into
+ * subsets for each alphabet, all called "Inter") */
+typedef struct _FcPattern FcPattern;
+typedef struct _FcFontSet FcFontSet;
+typedef struct _FcBlanks FcBlanks;
+FcPattern *FcFreeTypeQuery(const unsigned char *file, unsigned int id, FcBlanks *blanks, int *count);
+int FcPatternDel(FcPattern *p, const char *object);
+int FcPatternAddString(FcPattern *p, const char *object, const unsigned char *s);
+FcPattern *FcPatternDuplicate(const FcPattern *p);
+void FcPatternDestroy(FcPattern *p);
+FcFontSet *FcConfigGetFonts(FcConfig *config, int set);
+int FcFontSetAdd(FcFontSet *s, FcPattern *font);
+int FcPatternGetString(const FcPattern *p, const char *object, int n, unsigned char **s);
+int FcConfigAppFontAddDir(FcConfig *config, const unsigned char *dir);
 
 /* ---- HarfBuzz ---------------------------------------------------------------- */
 
