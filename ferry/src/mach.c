@@ -3882,7 +3882,10 @@ static kern_return_t mac_mach_vm_map(mac_port_t task, uint64_t *addr, uint64_t s
     }
     int lprot = prot_to_linux(cur);
     int share = fd >= 0 && !copy ? MAP_SHARED : MAP_PRIVATE;
-    int anon = fd < 0 ? MAP_ANONYMOUS : 0;
+    /* fresh memory, as a Mac hands it out: pages are found when first
+     * touched, so a large reservation isn't refused for want of memory to
+     * back it all at once (GHC's runtime, in pandoc, asks for a terabyte) */
+    int anon = fd < 0 ? MAP_ANONYMOUS | MAP_NORESERVE : 0;
     void *at;
     if (!(flags & MAC_VM_FLAGS_ANYWHERE)) {
         int fixed = flags & MAC_VM_FLAGS_OVERWRITE ? MAP_FIXED : MAP_FIXED_NOREPLACE;

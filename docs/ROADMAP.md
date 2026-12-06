@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.354 "Zettlr" (done)
+
+Zettlr 4.11.0, the Markdown editor for notes and academic writing, built on Electron, from its official download (Dean: "improve compatibility"). Its update check is off in its settings, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Large memory reservations. `vm_allocate`, `mach_vm_allocate` and `mach_vm_map` asked for fresh memory now reserve the address range without asking Linux to set memory aside for all of it, as a Mac does, where pages are found when first touched. The pandoc that Zettlr carries for exporting is written in Haskell, whose runtime reserves a terabyte as it starts, so it stopped with "memory allocation failed" and every export failed | Ferry (libSystem) | done |
+| 2 | Language identifiers. `NSLocale canonicalLanguageIdentifierFromString:` now gives a language tag such as en-US or zh-Hans-CN. Chromium asks for it when an Electron app lists its spelling languages, so Zettlr's main process stopped on an unknown method as soon as its Settings opened | Ferry (Foundation) | done |
+| 3 | Zettlr's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.353 "Pixelorama" (done)
 
 Pixelorama 1.2.4, the pixel-art and animation editor built on the Godot engine, from its official download (Dean: "improve compatibility"). It has no update check, and it was run here with no network.

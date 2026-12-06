@@ -1687,12 +1687,15 @@ static int mac_task_info(mac_port_t task, int flavor, int32_t *info, uint32_t *c
 #define MAC_VM_PROT_EXECUTE 4
 #define MAC_VM_FLAGS_ANYWHERE 1
 
+/* Pages come when first touched, as on a Mac, so a large reservation isn't
+ * refused for want of memory to back it all at once: GHC's runtime, which
+ * pandoc is built with, reserves a terabyte for its heap (freemac 1.354). */
 static int mac_vm_allocate(mac_port_t task, uintptr_t *addr, uintptr_t size, int flags)
 {
     if (task != MAC_TASK_PORT || !addr)
         return MAC_KERN_INVALID_ARGUMENT;
     void *want = (flags & MAC_VM_FLAGS_ANYWHERE) ? NULL : (void *)*addr;
-    void *p = mmap(want, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | (want ? MAP_FIXED_NOREPLACE : 0),
+    void *p = mmap(want, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (want ? MAP_FIXED_NOREPLACE : 0),
                    -1, 0);
     if (p == MAP_FAILED)
         return MAC_KERN_NO_SPACE;
