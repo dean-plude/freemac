@@ -243,6 +243,8 @@ extern const CFStringRef kTISPropertyInputSourceIsASCIICapable;
 extern const CFStringRef kTISPropertyInputSourceIsEnabled;
 extern const CFStringRef kTISPropertyInputSourceIsSelected;
 extern const CFStringRef kTISPropertyInputSourceIsSelectCapable;
+extern const CFStringRef kTISPropertyInputSourceIsEnableCapable;
+extern const CFStringRef kTISPropertyInputModeID;
 extern const CFStringRef kTISPropertyBundleID;
 extern const CFStringRef kTISCategoryKeyboardInputSource;
 extern const CFStringRef kTISTypeKeyboardLayout;

@@ -135,7 +135,9 @@ enum _LayoutEngine {
         }
     }
 
-    static func size(_ n: RNode, _ p: Proposal) -> CGSize {
+    static func size(_ n: RNode, _ offered: Proposal) -> CGSize {
+        // a view kept at its own height is offered none (freemac 1.367)
+        let p = n.fixesHeight ? Proposal(offered.width, nil) : offered
         switch n.kind {
         case .empty: return .zero
         case .group:
@@ -197,7 +199,7 @@ enum _LayoutEngine {
             return s
         case .scroll:
             let content = stackSize(n.children.flatMap { $0.flattened }, .vertical, 0, Proposal(p.width, nil)).size
-            return CGSize(width: p.width ?? content.width, height: p.height ?? min(content.height, 400))
+            return CGSize(width: p.width ?? content.width, height: p.height ?? (n.keepsHeight ? content.height : min(content.height, 400)))
         case .padding(let e):
             let inner = Proposal(p.width.map { max(0, $0 - e.left - e.right) }, p.height.map { max(0, $0 - e.top - e.bottom) })
             let c = childSize(n, inner)

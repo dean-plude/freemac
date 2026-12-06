@@ -185,6 +185,8 @@ static const char *const takes_a_file[] = {
     "getwin", NULL,
 };
 
+static void sqlite_extras(void *h);
+
 int ferry_twin_library(const char *install_name)
 {
     for (int i = 0; twins[i].mac; i++)
@@ -201,8 +203,11 @@ int ferry_twin_library(const char *install_name)
                     twin_handles[i] = dlopen("libncurses.so.6", RTLD_NOW | RTLD_LOCAL);
                     if (!twin_handles[i])
                         twin_handles[i] = dlopen("libtinfo.so.6", RTLD_NOW | RTLD_LOCAL);
-                } else
+                } else {
                     twin_handles[i] = dlopen(twins[i].linux_name, RTLD_NOW | RTLD_LOCAL);
+                    if (twin_handles[i] && !strcmp(twins[i].linux_name, "libsqlite3.so.0"))
+                        sqlite_extras(twin_handles[i]);
+                }
                 if (!twin_handles[i])
                     fprintf(stderr, "ferry: this program uses %s, but %s isn't installed\n",
                             strrchr(twins[i].mac, '/') + 1,
@@ -280,6 +285,182 @@ static int twin_ffi_prep_closure_loc(void *closure, void *cif, void *fun, void *
     return f((char *)closure - MAC_FFI_CLOSURE_SHIFT, cif, fun, user_data, code);
 }
 
+/* SQLite's uuid(), uuid_str(X) and uuid_blob(X) (Clipy's tables take
+ * uuid() as their keys' default, freemac 1.367). A Mac's SQLite has them
+ * built in; Linux builds usually leave out the extension they come from. So
+ * when this system's SQLite lacks uuid(), Ferry adds the three to every
+ * database a program opens, written from SQLite's documentation of them:
+ * uuid() a random version 4 UUID as text, uuid_str(X) a UUID given as text
+ * or 16 bytes as its canonical text, uuid_blob(X) the same as 16 bytes. */
+static struct {
+    /* sqlite3_create_function_v2: its last argument is the destructor of
+     * the function's data, which there is none of */
+    int (*create_function)(void *, const char *, int, int, void *, void (*)(void *, int, void **),
+                           void (*)(void *, int, void **), void (*)(void *), void (*)(void *));
+    void (*result_text)(void *, const char *, int, void (*)(void *));
+    void (*result_blob)(void *, const void *, int, void (*)(void *));
+    void (*result_null)(void *);
+    int (*value_type)(void *);
+    const unsigned char *(*value_text)(void *);
+    const void *(*value_blob)(void *);
+    int (*value_bytes)(void *);
+} sq;
+#define SQLITE_TRANSIENT_ ((void (*)(void *))-1)
+
+static void uuid_format(const unsigned char b[16], char out[37])
+{
+    static const char hex[] = "0123456789abcdef";
+    int o = 0;
+    for (int i = 0; i < 16; i++) {
+        if (i == 4 || i == 6 || i == 8 || i == 10)
+            out[o++] = '-';
+        out[o++] = hex[b[i] >> 4];
+        out[o++] = hex[b[i] & 15];
+    }
+    out[o] = 0;
+}
+static int hexval(int c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+/* a UUID as 16 bytes, from a value: 16 bytes as they are, or text with or
+ * without its dashes and braces; 0 if it isn't one */
+static int uuid_parse_value(void *v, unsigned char b[16])
+{
+    if (sq.value_type(v) == 4 /* SQLITE_BLOB */) {
+        if (sq.value_bytes(v) != 16)
+            return 0;
+        memcpy(b, sq.value_blob(v), 16);
+        return 1;
+    }
+    const unsigned char *t = sq.value_text(v);
+    if (!t)
+        return 0;
+    if (*t == '{')
+        t++;
+    for (int i = 0; i < 16; i++) {
+        if (*t == '-')
+            t++;
+        int hi = hexval(t[0]), lo = hi < 0 ? -1 : hexval(t[1]);
+        if (lo < 0)
+            return 0;
+        b[i] = (unsigned char)(hi << 4 | lo);
+        t += 2;
+    }
+    if (*t == '}')
+        t++;
+    return *t == 0;
+}
+static void sql_uuid(void *ctx, int argc, void **argv)
+{
+    (void)argc, (void)argv;
+    unsigned char b[16];
+    FILE *f = fopen("/dev/urandom", "rb");
+    if (!f || fread(b, 1, 16, f) != 16) {
+        for (int i = 0; i < 16; i++)
+            b[i] = (unsigned char)rand();
+    }
+    if (f)
+        fclose(f);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    char s[37];
+    uuid_format(b, s);
+    sq.result_text(ctx, s, 36, SQLITE_TRANSIENT_);
+}
+static void sql_uuid_str(void *ctx, int argc, void **argv)
+{
+    unsigned char b[16];
+    char s[37];
+    if (argc != 1 || !uuid_parse_value(argv[0], b)) {
+        sq.result_null(ctx);
+        return;
+    }
+    uuid_format(b, s);
+    sq.result_text(ctx, s, 36, SQLITE_TRANSIENT_);
+}
+static void sql_uuid_blob(void *ctx, int argc, void **argv)
+{
+    unsigned char b[16];
+    if (argc != 1 || !uuid_parse_value(argv[0], b)) {
+        sq.result_null(ctx);
+        return;
+    }
+    sq.result_blob(ctx, b, 16, SQLITE_TRANSIENT_);
+}
+static int sqlite_add_uuid(void *db, char **err, const void *api)
+{
+    (void)err, (void)api;
+    const int utf8 = 1, innocuous = 0x000200000, deterministic = 0x000000800;
+    sq.create_function(db, "uuid", 0, utf8 | innocuous, NULL, sql_uuid, NULL, NULL, NULL);
+    sq.create_function(db, "uuid_str", 1, utf8 | innocuous | deterministic, NULL, sql_uuid_str, NULL, NULL, NULL);
+    sq.create_function(db, "uuid_blob", 1, utf8 | innocuous | deterministic, NULL, sql_uuid_blob, NULL, NULL, NULL);
+    return 0;
+}
+static void sqlite_extras(void *h)
+{
+    int (*auto_extension)(void (*)(void)) = dlsym(h, "sqlite3_auto_extension");
+    int (*open)(const char *, void **) = dlsym(h, "sqlite3_open");
+    int (*close)(void *) = dlsym(h, "sqlite3_close");
+    int (*exec)(void *, const char *, void *, void *, char **) = dlsym(h, "sqlite3_exec");
+    sq.create_function = dlsym(h, "sqlite3_create_function_v2");
+    sq.result_text = dlsym(h, "sqlite3_result_text");
+    sq.result_blob = dlsym(h, "sqlite3_result_blob");
+    sq.result_null = dlsym(h, "sqlite3_result_null");
+    sq.value_type = dlsym(h, "sqlite3_value_type");
+    sq.value_text = dlsym(h, "sqlite3_value_text");
+    sq.value_blob = dlsym(h, "sqlite3_value_blob");
+    sq.value_bytes = dlsym(h, "sqlite3_value_bytes");
+    if (!auto_extension || !open || !close || !exec || !sq.create_function || !sq.result_text || !sq.result_blob ||
+        !sq.result_null || !sq.value_type || !sq.value_text || !sq.value_blob || !sq.value_bytes)
+        return;
+    /* only when this SQLite hasn't uuid() of its own */
+    void *db = NULL;
+    int has = 0;
+    if (open(":memory:", &db) == 0)
+        has = exec(db, "SELECT uuid()", NULL, NULL, NULL) == 0;
+    if (db)
+        close(db);
+    if (!has)
+        auto_extension((void (*)(void))sqlite_add_uuid);
+}
+
+/* SQLite's snapshots (GRDB's database pools, Clipy, freemac 1.367) are
+ * built only into SQLite compiled with SQLITE_ENABLE_SNAPSHOT, which most
+ * Linux systems' copies aren't. Where this system's SQLite lacks them, each
+ * says SQLITE_ERROR, as a Mac's own would for a database not in WAL mode,
+ * and a program goes on without a snapshot. */
+static void *sqlite_call(const char *name)
+{
+    for (int i = 0; twins[i].mac; i++)
+        if (!strcmp(twins[i].linux_name, "libsqlite3.so.0") && twin_handles[i])
+            return dlsym(twin_handles[i], name);
+    return NULL;
+}
+static int twin_sqlite3_snapshot_get(void *db, const char *schema, void **snapshot)
+{
+    (void)db, (void)schema;
+    if (snapshot)
+        *snapshot = NULL;
+    return 1; /* SQLITE_ERROR */
+}
+static int twin_sqlite3_snapshot_open(void *db, const char *schema, void *snapshot)
+{
+    (void)db, (void)schema, (void)snapshot;
+    return 1;
+}
+static void twin_sqlite3_snapshot_free(void *snapshot) { (void)snapshot; }
+static int twin_sqlite3_snapshot_cmp(void *a, void *b)
+{
+    (void)a, (void)b;
+    return 0;
+}
+static int twin_sqlite3_snapshot_recover(void *db, const char *schema)
+{
+    (void)db, (void)schema;
+    return 1;
+}
+
 /* The twins' calls that Ferry answers itself, the same whether a program
  * links them or asks dlsym for them: *shimmed is set when name is one. */
 static void *twin_shim(const char *name, int *shimmed)
@@ -289,6 +470,23 @@ static void *twin_shim(const char *name, int *shimmed)
         return bz2_call(name) ? (void *)twin_bzReadOpen : NULL;
     if (!strcmp(name, "BZ2_bzWriteOpen"))
         return bz2_call(name) ? (void *)twin_bzWriteOpen : NULL;
+    if (!strncmp(name, "sqlite3_snapshot_", 17)) {
+        void *own = sqlite_call(name);
+        if (own)
+            return own;
+        if (!strcmp(name, "sqlite3_snapshot_get"))
+            return (void *)twin_sqlite3_snapshot_get;
+        if (!strcmp(name, "sqlite3_snapshot_open"))
+            return (void *)twin_sqlite3_snapshot_open;
+        if (!strcmp(name, "sqlite3_snapshot_free"))
+            return (void *)twin_sqlite3_snapshot_free;
+        if (!strcmp(name, "sqlite3_snapshot_cmp"))
+            return (void *)twin_sqlite3_snapshot_cmp;
+        if (!strcmp(name, "sqlite3_snapshot_recover"))
+            return (void *)twin_sqlite3_snapshot_recover;
+        *shimmed = 0;
+        return NULL;
+    }
     if (!strcmp(name, "ffi_closure_alloc"))
         return ffi_call_named(name) ? (void *)twin_ffi_closure_alloc : NULL;
     if (!strcmp(name, "ffi_closure_free"))

@@ -19,6 +19,10 @@ NSString *const NSMetadataQueryGatheringProgressNotification = @"NSMetadataQuery
 NSString *const NSMetadataQueryDidFinishGatheringNotification = @"NSMetadataQueryDidFinishGatheringNotification";
 NSString *const NSMetadataQueryDidUpdateNotification = @"NSMetadataQueryDidUpdateNotification";
 NSString *const NSMetadataQueryUpdateAddedItemsKey = @"kMDQueryUpdateAddedItems";
+/* Spotlight's own names for the same keys (freemac 1.367: Clipy) */
+const CFStringRef kMDQueryUpdateAddedItems = (CFStringRef)@"kMDQueryUpdateAddedItems";
+const CFStringRef kMDQueryUpdateChangedItems = (CFStringRef)@"kMDQueryUpdateChangedItems";
+const CFStringRef kMDQueryUpdateRemovedItems = (CFStringRef)@"kMDQueryUpdateRemovedItems";
 NSString *const NSMetadataQueryUpdateChangedItemsKey = @"kMDQueryUpdateChangedItems";
 NSString *const NSMetadataQueryUpdateRemovedItemsKey = @"kMDQueryUpdateRemovedItems";
 NSString *const NSMetadataQueryUserHomeScope = @"kMDQueryScopeHome";

@@ -319,6 +319,23 @@ void dispatch_group_async(dispatch_group_t group, dispatch_queue_t queue, dispat
 void dispatch_group_notify(dispatch_group_t group, dispatch_queue_t queue, dispatch_block_t block);
 void dispatch_source_set_event_handler(dispatch_source_t source, dispatch_block_t handler);
 void dispatch_source_set_cancel_handler(dispatch_source_t source, dispatch_block_t handler);
+
+/* blocks that can be cancelled, waited for and followed (freemac 1.367) */
+typedef unsigned long dispatch_block_flags_t;
+#define DISPATCH_BLOCK_BARRIER 0x1ul
+#define DISPATCH_BLOCK_DETACHED 0x2ul
+#define DISPATCH_BLOCK_ASSIGN_CURRENT 0x4ul
+#define DISPATCH_BLOCK_NO_QOS_CLASS 0x8ul
+#define DISPATCH_BLOCK_INHERIT_QOS_CLASS 0x10ul
+#define DISPATCH_BLOCK_ENFORCE_QOS_CLASS 0x20ul
+dispatch_block_t dispatch_block_create(dispatch_block_flags_t flags, dispatch_block_t block);
+dispatch_block_t dispatch_block_create_with_qos_class(dispatch_block_flags_t flags, dispatch_qos_class_t qos,
+                                                      int relative_priority, dispatch_block_t block);
+void dispatch_block_perform(dispatch_block_flags_t flags, __attribute__((noescape)) dispatch_block_t block);
+long dispatch_block_wait(dispatch_block_t block, dispatch_time_t timeout);
+void dispatch_block_notify(dispatch_block_t block, dispatch_queue_t queue, dispatch_block_t notification_block);
+void dispatch_block_cancel(dispatch_block_t block);
+long dispatch_block_testcancel(dispatch_block_t block);
 #endif
 
 #if !defined(__OBJC__) || !__has_feature(objc_arc)

@@ -345,37 +345,197 @@ public final class CurrentValueSubject<Output, Failure: Error>: _SubjectBase<Out
 
 // ---- type erasure ----------------------------------------------------------------------
 
-/// Any subscriber of an input and failure.
-public struct AnySubscriber<Input, Failure: Error>: Subscriber, CustomStringConvertible {
+/// Any subscriber of an input and failure. Laid out as a Mac's is (freemac
+/// 1.367): a box holding the subscriber, three thunks for its description,
+/// mirror and playground description, then its identifier. A Mac app builds
+/// one with code of its own and calls the box's methods itself (Clipy).
+@frozen public struct AnySubscriber<Input, Failure: Error>: Subscriber, CustomStringConvertible,
+    CustomReflectable, CustomPlaygroundDisplayConvertible {
+    @usableFromInline internal let box: AnySubscriberBase<Input, Failure>
+    @usableFromInline internal let descriptionThunk: () -> String
+    @usableFromInline internal let customMirrorThunk: () -> Mirror
+    @usableFromInline internal let playgroundDescriptionThunk: () -> Any
     public let combineIdentifier: CombineIdentifier
-    private let onSubscription: (Subscription) -> Void
-    private let onInput: (Input) -> Subscribers.Demand
-    private let onCompletion: (Subscribers.Completion<Failure>) -> Void
 
-    public init<S: Subscriber>(_ s: S) where S.Input == Input, S.Failure == Failure {
-        if let any = s as? AnySubscriber<Input, Failure> {
-            self = any
+    @inlinable public init<S: Subscriber>(_ s: S) where S.Input == Input, S.Failure == Failure {
+        if let erased = s as? AnySubscriber<Input, Failure> {
+            self = erased
             return
         }
         combineIdentifier = s.combineIdentifier
-        onSubscription = s.receive(subscription:)
-        onInput = s.receive(_:)
-        onCompletion = s.receive(completion:)
+        box = AnySubscriberBox(s)
+        if let d = s as? CustomStringConvertible {
+            descriptionThunk = { d.description }
+        } else {
+            let name = String(describing: type(of: s))
+            descriptionThunk = { name }
+        }
+        if let r = s as? CustomReflectable {
+            customMirrorThunk = { r.customMirror }
+        } else {
+            customMirrorThunk = { Mirror(s, children: [:]) }
+        }
+        if let p = s as? CustomPlaygroundDisplayConvertible {
+            playgroundDescriptionThunk = { p.playgroundDescription }
+        } else if let d = s as? CustomStringConvertible {
+            playgroundDescriptionThunk = { d.description }
+        } else {
+            let name = String(describing: type(of: s))
+            playgroundDescriptionThunk = { name }
+        }
     }
 
     public init(receiveSubscription: ((Subscription) -> Void)? = nil,
                 receiveValue: ((Input) -> Subscribers.Demand)? = nil,
                 receiveCompletion: ((Subscribers.Completion<Failure>) -> Void)? = nil) {
+        box = ClosureBasedAnySubscriber(receiveSubscription ?? { _ in },
+                                        receiveValue ?? { _ in .none },
+                                        receiveCompletion ?? { _ in })
         combineIdentifier = CombineIdentifier()
-        onSubscription = receiveSubscription ?? { _ in }
-        onInput = receiveValue ?? { _ in .none }
-        onCompletion = receiveCompletion ?? { _ in }
+        descriptionThunk = { "Anonymous AnySubscriber" }
+        customMirrorThunk = { Mirror(reflecting: "Anonymous AnySubscriber") }
+        playgroundDescriptionThunk = { "Anonymous AnySubscriber" }
     }
 
-    public var description: String { "Anonymous AnySubscriber" }
-    public func receive(subscription: Subscription) { onSubscription(subscription) }
-    public func receive(_ value: Input) -> Subscribers.Demand { onInput(value) }
-    public func receive(completion: Subscribers.Completion<Failure>) { onCompletion(completion) }
+    public var description: String { descriptionThunk() }
+    public var customMirror: Mirror { customMirrorThunk() }
+    public var playgroundDescription: Any { playgroundDescriptionThunk() }
+
+    @inlinable public func receive(subscription: Subscription) { box.receive(subscription: subscription) }
+    @inlinable public func receive(_ value: Input) -> Subscribers.Demand { box.receive(value) }
+    @inlinable public func receive(completion: Subscribers.Completion<Failure>) { box.receive(completion: completion) }
+}
+
+/// What an AnySubscriber holds: its methods are overridden by the boxes.
+@usableFromInline internal class AnySubscriberBase<Input, Failure: Error>: Subscriber {
+    @usableFromInline internal init() {}
+    @usableFromInline internal func receive(subscription: Subscription) {}
+    @usableFromInline internal func receive(_ input: Input) -> Subscribers.Demand { .none }
+    @usableFromInline internal func receive(completion: Subscribers.Completion<Failure>) {}
+}
+
+/// A subscriber of any type, boxed.
+@usableFromInline internal final class AnySubscriberBox<Base: Subscriber>:
+    AnySubscriberBase<Base.Input, Base.Failure> {
+    @usableFromInline internal let base: Base
+    @usableFromInline internal init(_ base: Base) { self.base = base }
+    @usableFromInline override internal func receive(subscription: Subscription) { base.receive(subscription: subscription) }
+    @usableFromInline override internal func receive(_ input: Input) -> Subscribers.Demand { base.receive(input) }
+    @usableFromInline override internal func receive(completion: Subscribers.Completion<Failure>) { base.receive(completion: completion) }
+}
+
+/// A subscriber made of three closures.
+internal final class ClosureBasedAnySubscriber<Input, Failure: Error>: AnySubscriberBase<Input, Failure> {
+    let onSubscription: (Subscription) -> Void
+    let onInput: (Input) -> Subscribers.Demand
+    let onCompletion: (Subscribers.Completion<Failure>) -> Void
+    init(_ s: @escaping (Subscription) -> Void, _ v: @escaping (Input) -> Subscribers.Demand,
+         _ c: @escaping (Subscribers.Completion<Failure>) -> Void) {
+        onSubscription = s; onInput = v; onCompletion = c
+    }
+    override func receive(subscription: Subscription) { onSubscription(subscription) }
+    override func receive(_ input: Input) -> Subscribers.Demand { onInput(input) }
+    override func receive(completion: Subscribers.Completion<Failure>) { onCompletion(completion) }
+}
+
+extension Subscriber where Input == Void {
+    /// Tells the subscriber that the publisher has sent a value of nothing.
+    public func receive() -> Subscribers.Demand { receive(()) }
+}
+
+extension Publisher {
+    /// Sends what this publisher sends through a subject.
+    public func subscribe<S: Subject>(_ subject: S) -> AnyCancellable where S.Failure == Failure, S.Output == Output {
+        let relay = _SubjectRelay<S>(subject)
+        receive(subscriber: relay)
+        return AnyCancellable(relay)
+    }
+
+    /// The first value this publisher sends, then the end.
+    public func first() -> Publishers.First<Self> { Publishers.First(upstream: self) }
+}
+
+/// Passes what a publisher sends to a subject, which asks for the values.
+final class _SubjectRelay<S: Subject>: Subscriber, Cancellable {
+    typealias Input = S.Output
+    typealias Failure = S.Failure
+    private var subject: S?
+    private var upstream: Subscription?
+    private let lock = _Lock()
+    init(_ subject: S) { self.subject = subject }
+    func receive(subscription: Subscription) {
+        lock.lock()
+        guard upstream == nil, let s = subject else { lock.unlock(); subscription.cancel(); return }
+        upstream = subscription
+        lock.unlock()
+        s.send(subscription: subscription)
+    }
+    func receive(_ input: Input) -> Subscribers.Demand {
+        lock.lock(); let s = subject; lock.unlock()
+        s?.send(input)
+        return .none
+    }
+    func receive(completion: Subscribers.Completion<Failure>) {
+        lock.lock(); let s = subject; subject = nil; upstream = nil; lock.unlock()
+        s?.send(completion: completion)
+    }
+    func cancel() {
+        lock.lock(); let u = upstream; upstream = nil; subject = nil; lock.unlock()
+        u?.cancel()
+    }
+}
+
+extension Publishers {
+    /// Sends the first value its upstream sends, then finishes.
+    public struct First<Upstream: Publisher>: Publisher {
+        public typealias Output = Upstream.Output
+        public typealias Failure = Upstream.Failure
+        public let upstream: Upstream
+        public init(upstream: Upstream) { self.upstream = upstream }
+        public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
+            upstream.subscribe(_FirstInner<S>(subscriber))
+        }
+    }
+}
+
+final class _FirstInner<Downstream: Subscriber>: Subscriber, Subscription {
+    typealias Input = Downstream.Input
+    typealias Failure = Downstream.Failure
+    let downstream: Downstream
+    private var upstream: Subscription?
+    private var done = false
+    private let lock = _Lock()
+    init(_ d: Downstream) { downstream = d }
+    func receive(subscription: Subscription) {
+        lock.lock(); upstream = subscription; lock.unlock()
+        downstream.receive(subscription: self)
+    }
+    func request(_ demand: Subscribers.Demand) {
+        lock.lock(); let u = upstream; lock.unlock()
+        if demand > .none { u?.request(.unlimited) }
+    }
+    func cancel() {
+        lock.lock(); let u = upstream; upstream = nil; done = true; lock.unlock()
+        u?.cancel()
+    }
+    func receive(_ input: Input) -> Subscribers.Demand {
+        lock.lock()
+        if done { lock.unlock(); return .none }
+        done = true
+        let u = upstream; upstream = nil
+        lock.unlock()
+        u?.cancel()
+        _ = downstream.receive(input)
+        downstream.receive(completion: .finished)
+        return .none
+    }
+    func receive(completion: Subscribers.Completion<Failure>) {
+        lock.lock()
+        if done { lock.unlock(); return }
+        done = true; upstream = nil
+        lock.unlock()
+        downstream.receive(completion: completion)
+    }
 }
 
 /// Any publisher of an output and failure. As on a Mac it is one reference

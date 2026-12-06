@@ -300,15 +300,15 @@ func _resolveAnyLayout(_ layout: any Layout, _ content: RNode, _ cx: ResolveCont
         self.verticalSpacing = verticalSpacing
     }
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        _GridMeasure(self, subviews.map(\._node)).size
+        _GridMeasure(self, subviews.map(\._node), width: proposal.width).size
     }
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        _GridMeasure(self, subviews.map(\._node)).place(in: bounds)
+        _GridMeasure(self, subviews.map(\._node), width: bounds.width).place(in: bounds)
     }
     func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode {
         let layout = self
-        return RNode(.custom(_CustomLayout(size: { _, rows in _GridMeasure(layout, rows).size },
-                                           place: { r, rows in _GridMeasure(layout, rows).place(in: r) })),
+        return RNode(.custom(_CustomLayout(size: { p, rows in _GridMeasure(layout, rows, width: p.width).size },
+                                           place: { r, rows in _GridMeasure(layout, rows, width: r.width).place(in: r) })),
                      children: [content])
     }
 }
@@ -325,7 +325,7 @@ struct _GridMeasure {
     var hs: CGFloat { layout.horizontalSpacing ?? _LayoutEngine.defaultSpacing }
     var vs: CGFloat { layout.verticalSpacing ?? _LayoutEngine.defaultSpacing }
 
-    init(_ layout: GridLayout, _ nodes: [RNode]) {
+    init(_ layout: GridLayout, _ nodes: [RNode], width: CGFloat? = nil) {
         self.layout = layout
         var rows: [[RNode]] = [], spans: [[Int]] = [], isRow: [Bool] = []
         for n in nodes {
@@ -356,6 +356,39 @@ struct _GridMeasure {
                 col += max(1, spans[r][i])
             }
             heights.append(h)
+        }
+        // offered less room than the columns want, the widest columns give
+        // way first and their cells wrap to fit (freemac 1.367, for Clipy's
+        // settings, whose descriptions sit in a grid of a set width)
+        let gaps = (layout.horizontalSpacing ?? _LayoutEngine.defaultSpacing) * CGFloat(max(0, columns - 1))
+        if let width, width < 50_000, widths.reduce(0, +) + gaps > width + 0.5 {
+            var over = widths.reduce(0, +) + gaps - width
+            while over > 0.5 {
+                let top = widths.max() ?? 0
+                let wide = widths.indices.filter { widths[$0] >= top - 0.5 }
+                let next = widths.filter { $0 < top - 0.5 }.max() ?? 0
+                let cut = min(over / CGFloat(wide.count), top - next)
+                if cut <= 0.5 { break }
+                for i in wide { widths[i] -= cut }
+                over -= cut * CGFloat(wide.count)
+            }
+            heights = []
+            for (r, cells) in rows.enumerated() {
+                var h: CGFloat = 0
+                var col = 0
+                for (i, c) in cells.enumerated() {
+                    let span = spans[r][i]
+                    if span == 0 {
+                        h = max(h, _LayoutEngine.size(c, Proposal(width, nil)).height)
+                    } else {
+                        let end = min(columns, col + span)
+                        let w = widths[col..<end].reduce(0, +) + hs * CGFloat(max(0, end - col - 1))
+                        h = max(h, _LayoutEngine.size(c, Proposal(w, nil)).height)
+                    }
+                    col += max(1, span)
+                }
+                heights.append(h)
+            }
         }
         self.widths = widths
         self.heights = heights

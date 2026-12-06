@@ -345,3 +345,40 @@ extension _CGColorInitTrampoline {
 }
 
 extension CGColor: _CGColorInitTrampoline {}
+
+// ---- freemac 1.367 (Clipy's snippet editor): the rest of CGMutablePath's
+// Swift calls, as Apple's documentation of CGMutablePath gives them
+extension CGMutablePath {
+    public func addEllipse(in rect: CGRect, transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddEllipseInRect(self, &t, rect)
+    }
+    public func addRoundedRect(in rect: CGRect, cornerWidth: CGFloat, cornerHeight: CGFloat,
+                               transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddRoundedRect(self, &t, rect, cornerWidth, cornerHeight)
+    }
+    public func addArc(center: CGPoint, radius: CGFloat, startAngle: CGFloat, endAngle: CGFloat,
+                       clockwise: Bool, transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddArc(self, &t, center.x, center.y, radius, startAngle, endAngle, clockwise)
+    }
+    public func addArc(tangent1End: CGPoint, tangent2End: CGPoint, radius: CGFloat,
+                       transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddArcToPoint(self, &t, tangent1End.x, tangent1End.y, tangent2End.x, tangent2End.y, radius)
+    }
+    public func addRelativeArc(center: CGPoint, radius: CGFloat, startAngle: CGFloat, delta: CGFloat,
+                               transform: CGAffineTransform = .identity) {
+        var t = transform
+        CGPathAddRelativeArc(self, &t, center.x, center.y, radius, startAngle, delta)
+    }
+    public func addLines(between points: [CGPoint], transform: CGAffineTransform = .identity) {
+        var t = transform
+        points.withUnsafeBufferPointer { CGPathAddLines(self, &t, $0.baseAddress, $0.count) }
+    }
+    public func addRects(_ rects: [CGRect], transform: CGAffineTransform = .identity) {
+        var t = transform
+        rects.withUnsafeBufferPointer { CGPathAddRects(self, &t, $0.baseAddress, $0.count) }
+    }
+}

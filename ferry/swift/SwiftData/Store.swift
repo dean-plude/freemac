@@ -21,6 +21,24 @@ public struct ModelConfiguration: Hashable, @unchecked Sendable {
     public var allowsSave: Bool
     public var cloudKitDatabase: CloudKitDatabase
     public var schema: Schema?
+    public var groupContainer: GroupContainer = .automatic
+
+    /// Which app group's folder keeps the store (freemac 1.367: Clipy).
+    /// Ferry keeps every store in the app's own folder.
+    public struct GroupContainer: Hashable, Sendable {
+        let _name: String
+        public static var automatic: GroupContainer { GroupContainer(_name: "automatic") }
+        public static var none: GroupContainer { GroupContainer(_name: "none") }
+        public static func identifier(_ groupName: String) -> GroupContainer { GroupContainer(_name: groupName) }
+    }
+
+    /// The iCloud container a configuration syncs with, when it names one.
+    public var cloudKitContainerIdentifier: String? {
+        switch cloudKitDatabase._name {
+        case "automatic", "none": return nil
+        default: return cloudKitDatabase._name
+        }
+    }
 
     /// Which iCloud database a container syncs with; Ferry syncs with none.
     public struct CloudKitDatabase: Hashable, Sendable {
@@ -45,6 +63,18 @@ public struct ModelConfiguration: Hashable, @unchecked Sendable {
         self.cloudKitDatabase = cloudKitDatabase
         isStoredInMemoryOnly = false
     }
+    public init(_ name: String? = nil, schema: Schema? = nil, isStoredInMemoryOnly: Bool = false,
+                allowsSave: Bool = true, groupContainer: GroupContainer = .automatic,
+                cloudKitDatabase: CloudKitDatabase = .automatic) {
+        self.name = name ?? "default"
+        self.schema = schema
+        url = ModelConfiguration._defaultURL(self.name)
+        self.allowsSave = allowsSave
+        self.cloudKitDatabase = cloudKitDatabase
+        self.isStoredInMemoryOnly = isStoredInMemoryOnly
+        self.groupContainer = groupContainer
+    }
+    @_disfavoredOverload
     public init(_ name: String? = nil, schema: Schema? = nil, isStoredInMemoryOnly: Bool = false,
                 allowsSave: Bool = true, cloudKitDatabase: CloudKitDatabase = .automatic) {
         self.name = name ?? "default"

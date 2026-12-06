@@ -3569,6 +3569,23 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Clipy (freemac 1.367, Ferry 0.183.0)
+
+Clipy 1.4.2, the clipboard manager, works from its official Mac download. It lives in the menu bar: what you copy goes into its History menu, grouped ten to a submenu, and choosing an item puts it back on the clipboard. Its snippet editor makes folders and snippets, and its Settings window shows each of its eight panes (General, Menu, Type, Exclude, Shortcuts, Updates, Beta and Donate), the window growing and shrinking to each. It is written in Swift, with SwiftUI for its settings, Point-Free's SQLiteData over GRDB for its history, and sindresorhus's Settings package for the settings window.
+
+- **SQLite's uuid functions.** Clipy's tables take `uuid()` as their keys' default. A Mac's SQLite has `uuid()`, `uuid_str()` and `uuid_blob()` built in; most Linux copies leave them out, so Ferry adds the three to every database a program opens when the system's SQLite lacks them. SQLite's snapshot calls, which GRDB's database pools use and most Linux copies aren't built with, answer as a Mac's own SQLite does for a database not in WAL mode, and the program carries on without one.
+- **Dispatch blocks.** `dispatch_block_create` wraps a block so it can be cancelled before it runs, waited for, and followed by a notification; `dispatch_block_perform`, `dispatch_block_cancel`, `dispatch_block_testcancel`, `dispatch_block_wait` and `dispatch_block_notify` work on it.
+- **Combine's AnySubscriber**, laid out as a Mac's is, since a Mac app builds one with its own code and calls its box's methods itself.
+- **Suites of preferences** added to and taken from an app's (`CFPreferencesAddSuitePreferencesToApp`); Clipy takes one away as it starts.
+- **Strings files in UTF-16.** A property list in XML written as UTF-16, with a byte-order mark or without one, is read. Clipy's `.strings` files are, and its menus had shown their raw keys.
+- **Pictures in a nib.** An image a nib carries itself is read from its archived representations, a bitmap sized by its TIFF resolution, so Clipy's Add Folder button shows its picture.
+- **SwiftUI in a settings window.** A TextField showing a value through a formatter; a Grid whose long descriptions wrap to the width it is given; a ScrollView under `.fixedSize(horizontal: false, vertical: true)` as tall as its content rather than 400 points; a Picker whose choices are pictures alone shows them in its pop-up; and a hosting view that is a window's content hugs its own height, so the window shrinks when a shorter pane is chosen.
+- **Dates.** `Date.FormatStyle` gains its weekday, era, quarter, week, day of the year, fractions of a second and time zone, as the Updates pane shows when it last checked.
+- **Symbols.** The file menu, test tube and cup and saucer symbols of Clipy's settings toolbar are drawn.
+- **Smaller things.** `CGMutablePath`'s Swift calls, Carbon's input source keys, Spotlight's update keys, and `PropertyListSerialization` by its Swift names for programs built against Ferry's SDK.
+
+It was run with no network, and with its update checks, crash reports and usage logs turned off. Its global keyboard shortcut (Command-Shift-V) is kept but never pressed, since Ferry can't watch keys pressed in other apps yet. A long checkbox label in the Menu pane runs past the window's edge.
+
 ## Vienna (freemac 1.366, Ferry 0.182.0)
 
 Vienna 3.10.8, the RSS and Atom reader, works from its official Mac download. It starts with its folder list, smart folders and default subscriptions. Subscribing to a feed (here a test feed read from a local file) lists its articles, and clicking one shows it in the article pane, drawn by WebKit. Searching all articles fills Search Results, the filter bar narrows a folder's list, Command-Option-Shift-U marks an article unread again and the folder's unread count follows, and Command-Q quits.

@@ -56,6 +56,7 @@ int mkstemps(char *template, int suffixlen);
 NSString *const NSURLErrorDomain = @"NSURLErrorDomain";
 NSString *const NSURLErrorFailingURLErrorKey = @"NSErrorFailingURLKey";
 NSString *const NSURLErrorFailingURLStringErrorKey = @"NSErrorFailingURLStringKey";
+NSString *const NSURLErrorBackgroundTaskCancelledReasonKey = @"NSURLErrorBackgroundTaskCancelledReasonKey";
 NSString *const NSErrorFailingURLStringKey = @"NSErrorFailingURLStringKey";
 NSString *const NSURLSessionDownloadTaskResumeData = @"NSURLSessionDownloadTaskResumeData";
 const int64_t NSURLSessionTransferSizeUnknown = -1;

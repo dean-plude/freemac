@@ -498,6 +498,16 @@ void CFPreferencesSetAppValue(CFStringRef key, CFPropertyListRef value, CFString
 }
 Boolean CFPreferencesAppSynchronize(CFStringRef app) { return [prefs_for(app) synchronize]; }
 Boolean CFPreferencesAppValueIsForced(CFStringRef key, CFStringRef app) { return false; }
+/* A suite's values read through an app's (freemac 1.367: Clipy takes one
+ * away as it starts) */
+void CFPreferencesAddSuitePreferencesToApp(CFStringRef app, CFStringRef suite)
+{
+    [prefs_for(app) addSuiteNamed:OBJ(suite)];
+}
+void CFPreferencesRemoveSuitePreferencesFromApp(CFStringRef app, CFStringRef suite)
+{
+    [prefs_for(app) removeSuiteNamed:OBJ(suite)];
+}
 CFPropertyListRef CFPreferencesCopyValue(CFStringRef key, CFStringRef app, CFStringRef user, CFStringRef host)
 {
     return CFPreferencesCopyAppValue(key, app);

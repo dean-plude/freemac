@@ -1,0 +1,21 @@
+uuid is 36 characters: 36
+version 4: 4
+two differ: 1
+text to text: 0e3a8f2c-4b5d-4e6f-8a9b-0c1d2e3f4a5b
+blob is 16 bytes: 16
+and back: 0e3a8f2c-4b5d-4e6f-8a9b-0c1d2e3f4a5b
+not a uuid: NULL
+default keys: 2
+snapshot outside WAL: error
+closed: 0
+uuid is 36 characters: 36
+version 4: 4
+two differ: 1
+text to text: 0e3a8f2c-4b5d-4e6f-8a9b-0c1d2e3f4a5b
+blob is 16 bytes: 16
+and back: 0e3a8f2c-4b5d-4e6f-8a9b-0c1d2e3f4a5b
+not a uuid: NULL
+default keys: 2
+snapshot outside WAL: error
+closed: 0
+exit=0

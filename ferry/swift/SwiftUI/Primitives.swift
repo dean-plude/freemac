@@ -653,7 +653,11 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
         // (freemac 1.317)
         let symbol = provider.picture == nil && provider.resizable && !name.isEmpty
             ? NSImage(systemSymbolName: name, accessibilityDescription: nil) : nil
-        guard let picture = provider.picture ?? symbol else { return RNode(.image(name)) }
+        guard let picture = provider.picture ?? symbol else {
+            let n = RNode(.image(name))
+            n.picture = name.isEmpty ? nil : NSImage(systemSymbolName: name, accessibilityDescription: nil)
+            return n
+        }
         let resizable = provider.resizable, template = provider.template || symbol != nil
         let node = RNode(.hosted(make: {
             let v = NSImageView(image: picture) ?? NSImageView(frame: .zero)
@@ -670,6 +674,7 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
             let own = picture.size
             node.fits = { p, _ in CGSize(width: p.width ?? own.width, height: p.height ?? own.height) }
         }
+        node.picture = picture
         return node
     }
 }
@@ -1049,9 +1054,12 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
         let tree = cx.child("choices").resolve(content)
         var titles: [String] = []
         var tags: [AnyHashable] = []
+        var pictures: [NSImage?] = []
         func walk(_ n: RNode) {
             if let tag = n.tag ?? n.implicitTag.flatMap({ _unwrapped($0).base is SelectionValue || $0.base is SelectionValue ? $0 : nil }) {
-                titles.append(n.firstText ?? "\(tag)")
+                let text = n.firstText
+                titles.append(text ?? "\(tag)")
+                pictures.append(text == nil ? n.firstPicture : nil)
                 tags.append(tag)
                 return
             }
@@ -1068,6 +1076,7 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View>: View
             if let v = tags[i].base as? SelectionValue { sel.wrappedValue = v }
             else if let v = Optional(tags[i].base) as Any as? SelectionValue { sel.wrappedValue = v }
         }, segmented: cx.environment[_PickerStyleKey.self] == "segmented"))
+        node.itemPictures = pictures
         // an app that draws its own arrows hides the pop-up's (freemac 1.286)
         node.menuIndicator = cx.environment.menuIndicatorVisibility != .hidden
         node.borderless = ["plain", "borderless", "link"].contains(cx.environment[_ButtonStyleKey.self])

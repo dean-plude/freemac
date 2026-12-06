@@ -819,6 +819,18 @@ static CGFloat file_scale(NSString *path)
         return nil;
     if ([coder containsValueForKey:@"NSFerryImageData"])
         [self _addRepsFromData:[coder decodeObjectForKey:@"NSFerryImageData"] scale:1];
+    /* An image an Interface Builder file carries itself (Clipy's Add Folder
+     * button, freemac 1.367): its representations, each kept as a pair of a
+     * number and the representation, a bitmap as its TIFF data. */
+    if ([coder containsValueForKey:@"NSReps"]) {
+        id reps = [coder decodeObjectForKey:@"NSReps"];
+        if ([reps isKindOfClass:[NSArray class]])
+            for (id entry in reps) {
+                id rep = [entry isKindOfClass:[NSArray class]] ? [entry lastObject] : entry;
+                if ([rep isKindOfClass:[NSImageRep class]])
+                    [self addRepresentation:rep];
+            }
+    }
     if ([coder containsValueForKey:@"NSSize"])
         [self setSize:[coder decodeSizeForKey:@"NSSize"]];
     if ([coder containsValueForKey:@"NSTemplate"])
@@ -1272,5 +1284,59 @@ static CGFloat file_scale(NSString *path)
         }
     }
     return im;
+}
+@end
+
+/* The dots per inch a TIFF file gives its first picture (its XResolution
+ * and ResolutionUnit tags, as the TIFF 6.0 specification lays them out), or
+ * 0 if it gives none. */
+static double tiff_dpi(NSData *data)
+{
+    const unsigned char *b = [data bytes];
+    NSUInteger n = [data length];
+    if (n < 8 || !((b[0] == 'M' && b[1] == 'M') || (b[0] == 'I' && b[1] == 'I')))
+        return 0;
+    BOOL big = b[0] == 'M';
+#define U16(o) (big ? (unsigned)(b[o] << 8 | b[(o) + 1]) : (unsigned)(b[(o) + 1] << 8 | b[o]))
+#define U32(o) (big ? ((unsigned)b[o] << 24 | (unsigned)b[(o) + 1] << 16 | (unsigned)b[(o) + 2] << 8 | b[(o) + 3]) \
+                    : ((unsigned)b[(o) + 3] << 24 | (unsigned)b[(o) + 2] << 16 | (unsigned)b[(o) + 1] << 8 | b[o]))
+    NSUInteger ifd = U32(4);
+    if (ifd + 2 > n)
+        return 0;
+    unsigned count = U16(ifd), unit = 2;
+    double res = 0;
+    for (unsigned i = 0; i < count; i++) {
+        NSUInteger e = ifd + 2 + 12 * (NSUInteger)i;
+        if (e + 12 > n)
+            break;
+        unsigned tag = U16(e), type = U16(e + 2);
+        if (tag == 282 && type == 5) { /* XResolution, a fraction */
+            NSUInteger at = U32(e + 8);
+            if (at + 8 <= n && U32(at + 4))
+                res = (double)U32(at) / U32(at + 4);
+        } else if (tag == 296 && type == 3)
+            unit = U16(e + 8);
+    }
+#undef U16
+#undef U32
+    return unit == 3 ? res * 2.54 : unit == 2 ? res : 0;
+}
+
+/* A bitmap in a keyed archive: its pixels as TIFF data (freemac 1.367),
+ * sized by the file's resolution, as a 144-dpi picture is a Retina one. */
+@implementation NSBitmapImageRep (FerryCoding)
+- (instancetype)initWithCoder:(NSCoder *)coder
+{
+    NSData *tiff = [coder containsValueForKey:@"NSTIFFRepresentation"]
+                       ? [coder decodeObjectForKey:@"NSTIFFRepresentation"]
+                       : nil;
+    [self release];
+    if (![tiff isKindOfClass:[NSData class]])
+        return nil;
+    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithData:tiff];
+    double dpi = tiff_dpi(tiff);
+    if (rep && dpi > 0)
+        [rep setSize:NSMakeSize([rep pixelsWide] * 72.0 / dpi, [rep pixelsHigh] * 72.0 / dpi)];
+    return rep;
 }
 @end

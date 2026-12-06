@@ -80,6 +80,11 @@ APPS = [
          "Cardinal is a free modular synthesizer based on VCV Rack: you place modules such as oscillators, "
          "filters and sequencers in a rack and patch them together with virtual cables.",
          ["Audio", "AudioVideoEditing"], "https://cardinal.kx.studio", "GPL-3.0-or-later"),
+    _app("clipy", "Clipy", "Clipy.app", "Clipy/Clipy", r"^Clipy_[\d.]+\.dmg$",
+         "A clipboard history and snippets in the menu bar",
+         "Clipy keeps what you copy and lists it in a menu in the menu bar, so you can paste something "
+         "you copied earlier, and keeps snippets of text in folders for pasting again.",
+         ["Utility"], "https://clipy-app.com", "MIT"),
     _app("codeedit", "CodeEdit", "CodeEdit.app", "CodeEditApp/CodeEdit", r"^CodeEdit\.dmg$",
          "A code editor made for the Mac",
          "CodeEdit is a young open-source code editor written in SwiftUI, with syntax colours, a minimap "

@@ -1138,6 +1138,7 @@ const struct ferry_symbol ferry_dyld_symbols[] = {
     {"getsectdatafromheader_64", mac_getsectdatafromheader},
     {"getsegmentdata", mac_getsegmentdata},
     {"getsectbynamefromheader_64", mac_getsectbynamefromheader_64},
+    {"getsectbynamefromheader", mac_getsectbynamefromheader_64},
     {"getsegbyname", mac_getsegbyname},
     {"getsectbyname", mac_getsectbyname},
     {"get_etext", mac_get_etext},

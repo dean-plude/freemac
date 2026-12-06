@@ -1,0 +1,10 @@
+ran 1, wait 0, notified 1
+runs once: 1
+cancelled before: 0
+cancelled after: 1
+cancelled block ran 0 times, notified 2
+short wait timed out: yes
+then it runs: 0, ran 2
+performed at once: 1
+called directly: ran 3
+exit=0

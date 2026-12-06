@@ -1,0 +1,14 @@
+UTF-16 little-endian with a mark: Clear History, xml true
+UTF-16 big-endian with a mark: Clear History, xml true
+UTF-16 with no mark: Clear History, xml true
+weekday shown: true true
+wide weekday: Monday
+formatted value shown: true
+description wraps: true
+and stays in the grid: true
+picture choices: 2 true
+fixedSize scroll view is as tall as its rows: true
+symbol filemenu.and.selection: drawn, corner clear
+symbol testtube.2: drawn, corner clear
+symbol cup.and.saucer: drawn, corner clear
+exit=0

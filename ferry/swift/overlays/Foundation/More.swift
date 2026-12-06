@@ -179,6 +179,23 @@ public typealias Pipe = NSPipe
 public typealias JSONSerialization = NSJSONSerialization
 public typealias PropertyListSerialization = NSPropertyListSerialization
 
+// a property list read and written by the Swift names a Mac gives these
+// calls (freemac 1.367)
+extension NSPropertyListSerialization {
+    public typealias PropertyListFormat = NSPropertyListFormat
+    public typealias MutabilityOptions = NSPropertyListMutabilityOptions
+    public typealias ReadOptions = NSPropertyListMutabilityOptions
+    public typealias WriteOptions = Int
+    public class func propertyList(from data: Data, options opt: ReadOptions = [],
+                                   format: UnsafeMutablePointer<PropertyListFormat>?) throws -> Any {
+        try propertyList(with: data, options: NSPropertyListReadOptions(opt.rawValue), format: format)
+    }
+    public class func data(fromPropertyList plist: Any, format: PropertyListFormat,
+                           options opt: WriteOptions) throws -> Data {
+        try data(withPropertyList: plist, format: format, options: NSPropertyListWriteOptions(opt))
+    }
+}
+
 extension NSDateComponentsFormatter {
     public typealias UnitsStyle = NSDateComponentsFormatterUnitsStyle
     public typealias ZeroFormattingBehavior = NSDateComponentsFormatterZeroFormattingBehavior
