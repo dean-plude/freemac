@@ -66,7 +66,7 @@
 {
     [super _takeFromCell:cell];
     if ([[cell objectValue] isKindOfClass:[NSImage class]])
-        [self setImage:[cell objectValue]];
+        [self _takeImage:[cell objectValue]];
     if ([cell isKindOfClass:[NSImageCell class]]) {
         NSImageCell *c = (NSImageCell *)cell;
         _scaling = [c imageScaling];
@@ -92,7 +92,13 @@
 }
 
 - (NSImage *)image { return _image; }
-- (void)setImage:(NSImage *)image
+- (void)setImage:(NSImage *)image { [self _takeImage:image]; }
+/* The picture itself. A value set through the control or its binding, and
+ * the one in its nib, go to the picture directly, not through -setImage:,
+ * as on a Mac, where they go to the cell: MacPass's icon view takes no
+ * -setImage: but a dropped file's, and showed nothing for an entry it was
+ * bound to (freemac 1.364). */
+- (void)_takeImage:(id)image
 {
     if (image && ![image isKindOfClass:[NSImage class]])
         image = nil;
@@ -102,7 +108,7 @@
     [self setNeedsDisplay:YES];
 }
 - (id)objectValue { return _image; }
-- (void)setObjectValue:(id)value { [self setImage:value]; }
+- (void)setObjectValue:(id)value { [self _takeImage:value]; }
 
 - (NSImageScaling)imageScaling { return _scaling; }
 - (void)setImageScaling:(NSImageScaling)s

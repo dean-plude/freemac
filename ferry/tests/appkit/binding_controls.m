@@ -48,6 +48,23 @@ static const char *str(id v)
     return [[v description] UTF8String];
 }
 
+/* (1.364) An inspector that picks the tab to show by a property of its
+ * own, with a setter of its own, as MacPass's does. */
+@interface Inspector : NSObject {
+    NSUInteger _activeTab;
+}
+@property (nonatomic) NSUInteger activeTab;
+@property (copy) NSString *pane;
+@end
+@implementation Inspector
+- (NSUInteger)activeTab { return _activeTab; }
+- (void)setActiveTab:(NSUInteger)activeTab
+{
+    if (_activeTab != activeTab)
+        _activeTab = activeTab;
+}
+@end
+
 @interface Pet : NSObject
 @property (copy) NSString *name;
 @end
@@ -365,6 +382,31 @@ int main(void)
         printf("slider snaps to its tick marks: %g\n", [owner.slider doubleValue]);
         [defaults removeObjectForKey:@"FerryNibFlag"];
         printf("default removed: check %ld\n", (long)[owner.check state]);
+
+        /* ---- (1.364) a tab view's selected tab ---- */
+        NSTabView *tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(0, 0, 200, 100)];
+        for (NSString *label in @[ @"Entry", @"Group", @"None" ]) {
+            NSTabViewItem *item = [[NSTabViewItem alloc] initWithIdentifier:[label lowercaseString]];
+            [item setLabel:label];
+            [tabs addTabViewItem:item];
+        }
+        Inspector *inspector = [[Inspector alloc] init];
+        inspector.activeTab = 2;
+        [tabs bind:NSSelectedIndexBinding toObject:inspector withKeyPath:@"activeTab" options:nil];
+        printf("tab view: %s shown at first\n", [[[tabs selectedTabViewItem] label] UTF8String]);
+        inspector.activeTab = 0;
+        printf("index set to 0: %s\n", [[[tabs selectedTabViewItem] label] UTF8String]);
+        inspector.activeTab = 1;
+        printf("index set to 1: %s\n", [[[tabs selectedTabViewItem] label] UTF8String]);
+        [tabs selectTabViewItemAtIndex:2];
+        printf("the user picks None: index %lu\n", (unsigned long)inspector.activeTab);
+        [tabs unbind:NSSelectedIndexBinding];
+        inspector.pane = @"entry";
+        [tabs bind:NSSelectedIdentifierBinding toObject:inspector withKeyPath:@"pane" options:nil];
+        printf("by identifier: %s\n", [[[tabs selectedTabViewItem] label] UTF8String]);
+        [tabs selectTabViewItemWithIdentifier:@"group"];
+        printf("the user picks Group: identifier %s\n", [inspector.pane UTF8String]);
+        printf("tab view exposes: %s\n", [[[tabs exposedBindings] componentsJoinedByString:@","] UTF8String]);
     }
     return 0;
 }

@@ -430,6 +430,14 @@ static char subtitle_key;
 {
     [view retain];
     [view removeFromSuperview];
+    /* The typing in the view that goes ends with it, as when a view leaves
+     * its superview: MacPass's lock swaps the content view out from under a
+     * field being typed in, and the field went on looking typed in, keys went
+     * elsewhere (freemac 1.364). */
+    if ([_first isKindOfClass:[NSView class]] && _contentView &&
+        ((NSView *)_first == _contentView || [(NSView *)_first isDescendantOf:_contentView]) &&
+        ![self makeFirstResponder:nil])
+        _first = nil;   /* it would not let go, but it is leaving the window */
     [_contentView _setWindow:nil];
     [_contentView setNextResponder:nil];
     [_contentView release];

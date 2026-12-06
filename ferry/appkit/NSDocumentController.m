@@ -302,7 +302,13 @@ static NSArray *parse_types(void)
             *error = [self _noClassError:type];
         return nil;
     }
-    return [[[cls alloc] initWithType:type error:error] autorelease];
+    NSDocument *doc = [[[cls alloc] initWithType:type error:error] autorelease];
+    /* A document whose own initWithType: never reaches NSDocument's still
+     * gets the type it was made as, so its first Save offers that format:
+     * MacPass's new database saved as KeePass 1 (freemac 1.364). */
+    if (doc && ![doc fileType])
+        [doc setFileType:type];
+    return doc;
 }
 - (id)makeDocumentWithContentsOfURL:(NSURL *)url ofType:(NSString *)type error:(NSError **)error
 {
@@ -433,6 +439,16 @@ static NSArray *parse_types(void)
         return doc;
     }
     *already = NO;
+    if ([url isFileURL] && ![[NSFileManager defaultManager] fileExistsAtPath:[url path]]) {
+        if (error)
+            *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadNoSuchFileError userInfo:@{
+                NSLocalizedDescriptionKey : [NSString stringWithFormat:@"The file “%@” couldn’t be opened because "
+                                                                       @"there is no such file.",
+                                                                       [[url path] lastPathComponent]],
+                NSURLErrorKey : url,
+            }];
+        return nil;
+    }
     NSString *type = [self typeForContentsOfURL:url error:error];
     if (!type)
         return nil;
@@ -601,7 +617,17 @@ static NSArray *parse_types(void)
     id limit = [[NSUserDefaults standardUserDefaults] objectForKey:@"NSRecentDocumentsLimit"];
     return limit ? (NSUInteger)MAX(0, [limit integerValue]) : 10;
 }
-- (NSArray *)recentDocumentURLs { return [[[self _recent] copy] autorelease]; }
+/* A file that has since gone is left out, as on a Mac, so an app that reopens
+ * its last document on launch finds none rather than an empty window
+ * (MacPass, freemac 1.364). */
+- (NSArray *)recentDocumentURLs
+{
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSURL *u in [self _recent])
+        if (![u isFileURL] || [[NSFileManager defaultManager] fileExistsAtPath:[u path]])
+            [out addObject:u];
+    return out;
+}
 - (void)noteNewRecentDocument:(NSDocument *)document
 {
     if ([[document fileURL] isFileURL])

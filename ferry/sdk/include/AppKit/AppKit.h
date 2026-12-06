@@ -1053,7 +1053,10 @@ typedef NS_ENUM(NSUInteger, NSCellType) { NSNullCellType = 0, NSTextCellType = 1
 @property (retain) NSColor *backgroundColor, *textColor;
 @end
 
-@interface NSSecureTextFieldCell : NSTextFieldCell
+@interface NSSecureTextFieldCell : NSTextFieldCell {
+    BOOL _showsText;
+}
+@property BOOL echosBullets;
 @end
 
 @interface NSButton : NSControl
@@ -1929,7 +1932,8 @@ APPKIT_EXTERN NSString *const NSValueBinding, *const NSEnabledBinding, *const NS
     *const NSHeaderTitleBinding, *const NSMaxWidthBinding, *const NSMinWidthBinding, *const NSWidthBinding,
     *const NSSelectionIndexPathsBinding, *const NSContentDictionaryBinding, *const NSIncludedKeysBinding,
     *const NSExcludedKeysBinding, *const NSInitialKeyBinding, *const NSInitialValueBinding,
-    *const NSLocalizedKeyDictionaryBinding, *const NSAttributedStringBinding, *const NSDataBinding;
+    *const NSLocalizedKeyDictionaryBinding, *const NSAttributedStringBinding, *const NSDataBinding,
+    *const NSSelectedIdentifierBinding, *const NSSelectedLabelBinding;
 APPKIT_EXTERN NSString *const NSNullPlaceholderBindingOption, *const NSNoSelectionPlaceholderBindingOption,
     *const NSMultipleValuesPlaceholderBindingOption, *const NSNotApplicablePlaceholderBindingOption,
     *const NSValueTransformerNameBindingOption, *const NSValueTransformerBindingOption,

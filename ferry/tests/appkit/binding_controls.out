@@ -72,4 +72,11 @@ content: field Nib, slider 7
 content changed: field Changed
 slider snaps to its tick marks: 3
 default removed: check 0
+tab view: None shown at first
+index set to 0: Entry
+index set to 1: Group
+the user picks None: index 2
+by identifier: Entry
+the user picks Group: identifier group
+tab view exposes: selectedIndex,selectedIdentifier,selectedLabel,hidden,toolTip
 exit=0

@@ -540,6 +540,10 @@ static const CGFloat TAB_HEIGHT = 24, TAB_PAD = 22, TAB_MIN = 44;
         [[self window] makeFirstResponder:first];
     if ([_delegate respondsToSelector:@selector(tabView:didSelectTabViewItem:)])
         [_delegate tabView:self didSelectTabViewItem:item];
+    /* the choice goes back to what the selection is bound to */
+    ABindingPush(self, NSSelectedIndexBinding);
+    ABindingPush(self, NSSelectedIdentifierBinding);
+    ABindingPush(self, NSSelectedLabelBinding);
 }
 - (void)selectTabViewItemAtIndex:(NSInteger)i { [self selectTabViewItem:[self tabViewItemAtIndex:i]]; }
 - (void)selectTabViewItemWithIdentifier:(id)identifier

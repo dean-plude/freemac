@@ -22,6 +22,7 @@ class for Plain Text: NoteDocument
 NoteDocument reads org.freemac.ferry.note, Plain Text; writes org.freemac.ferry.note
 native: note 1, plain text 0
 autosaves in place: 0, versions: 0
+an untitled OldDocument's type: Old Note
 == new
 documents: Launch.note, Untitled, Untitled 2
 window "Untitled 2", key 1, current document Untitled 2
@@ -151,6 +152,10 @@ cleared:
 recent: 
   (noted as recent: Plain.txt)
 recent: Plain.txt
+  (noted as recent: Gone.note)
+recent: Gone.note, Plain.txt
+recent: Plain.txt
+opening it: nothing, error 260: The file “Gone.note” couldn’t be opened because there is no such file.
 == alerts
 three buttons, Return:
   modal window: yes, 260x283

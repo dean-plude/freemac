@@ -822,7 +822,14 @@ static char tightening_key;
 }
 @end
 
+/* A secure cell shows bullets unless told to show nothing (freemac 1.364). */
 @implementation NSSecureTextFieldCell
+- (BOOL)echosBullets { return !_showsText; }
+- (void)setEchosBullets:(BOOL)flag
+{
+    _showsText = !flag;
+    [[self controlView] setNeedsDisplay:YES];
+}
 @end
 
 /* ---- a cell's attributes by number (freemac 1.NEXT, for Double Commander) ----

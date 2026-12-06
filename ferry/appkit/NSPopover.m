@@ -44,6 +44,8 @@ NSNotificationName const NSPopoverDidShowNotification = @"NSPopoverDidShowNotifi
 NSNotificationName const NSPopoverWillCloseNotification = @"NSPopoverWillCloseNotification";
 NSNotificationName const NSPopoverDidCloseNotification = @"NSPopoverDidCloseNotification";
 
+/* the popover a view controller is presented as (APresentAsPopover) */
+static char popover_key;
 static const CGFloat arrow_length = 9, arrow_half = 9, corner = 9, margin = 4;
 
 @interface NSPopover (FerryPopover)
@@ -250,7 +252,8 @@ static const CGFloat arrow_length = 9, arrow_half = 9, corner = 9, margin = 4;
     NSRectEdge _preferredEdge;
     APopoverHost *_host;
     NSWindow *_window;
-    NSWindow *_ownWindow; /* for a popover from a menu bar item */
+    NSWindow *_ownWindow; /* for a popover from a menu bar item, or too big for its window */
+    NSWindow *_parent;    /* the window it was shown from, when in a window of its own */
 }
 
 - (instancetype)init
@@ -290,6 +293,7 @@ static const CGFloat arrow_length = 9, arrow_half = 9, corner = 9, margin = 4;
     [_positioningView release];
     [_window release];
     [_ownWindow release];
+    [_parent release];
     [_appearance release];
     [super dealloc];
 }
@@ -441,6 +445,79 @@ static const CGFloat arrow_length = 9, arrow_half = 9, corner = 9, margin = 4;
                preferredEdge:NSRectEdgeMinY];
 }
 
+/* The edge in the window's coordinates, and whether the bubble fits on it or
+ * its opposite inside the window. */
+static NSRectEdge window_edge(NSView *view, NSRectEdge edge)
+{
+    if ([view isFlipped] && (edge == NSRectEdgeMinY || edge == NSRectEdgeMaxY))
+        edge = edge == NSRectEdgeMinY ? NSRectEdgeMaxY : NSRectEdgeMinY;
+    return edge;
+}
+- (BOOL)_fitsInWindowOf:(NSView *)view rect:(NSRect)rect edge:(NSRectEdge)edge
+{
+    NSSize size = [self contentSize];
+    NSRect r = [view convertRect:rect toView:nil];
+    NSRect win = [[[view window] contentView] frame];
+    edge = window_edge(view, edge);
+    BOOL vertical = edge == NSRectEdgeMinY || edge == NSRectEdgeMaxY;
+    CGFloat need = (vertical ? size.height : size.width) + arrow_length + margin;
+    CGFloat room[4] = {NSMinX(r) - NSMinX(win), NSMinY(r) - NSMinY(win), NSMaxX(win) - NSMaxX(r), NSMaxY(win) - NSMaxY(r)};
+    CGFloat across = vertical ? size.width + 2 * margin <= NSWidth(win) : size.height + 2 * margin <= NSHeight(win);
+    return across && (room[edge] >= need || room[(edge + 2) % 4] >= need);
+}
+
+/* A bubble bigger than the room its window has goes in a window of its own,
+ * over the window's edge, as a Mac's popover is its own window: MacPass's
+ * password generator, taller than the room over its Generate button, was
+ * cut off at the window's top (freemac 1.364). */
+- (void)_showOutside:(NSView *)view rect:(NSRect)rect edge:(NSRectEdge)edge
+{
+    NSWindow *parent = [view window];
+    NSSize size = [self contentSize];
+    NSRect r = [parent convertRectToScreen:[view convertRect:rect toView:nil]];
+    NSRect visible = [[parent screen] ?: [NSScreen mainScreen] visibleFrame];
+    edge = window_edge(view, edge);
+    BOOL vertical = edge == NSRectEdgeMinY || edge == NSRectEdgeMaxY;
+    CGFloat w = vertical ? size.width + 2 * margin : size.width + arrow_length + margin;
+    CGFloat h = vertical ? size.height + arrow_length + margin : size.height + 2 * margin;
+    CGFloat room[4] = {NSMinX(r) - NSMinX(visible), NSMinY(r) - NSMinY(visible), NSMaxX(visible) - NSMaxX(r),
+                       NSMaxY(visible) - NSMaxY(r)};
+    NSRectEdge opposite = (NSRectEdge)((edge + 2) % 4);
+    if (room[edge] < (vertical ? h : w) && room[opposite] > room[edge])
+        edge = opposite;
+    NSRect frame;
+    NSRect at; /* the rectangle, in the bubble's window */
+    if (vertical) {
+        CGFloat x = fmax(NSMinX(visible), fmin(NSMidX(r) - w / 2, NSMaxX(visible) - w));
+        CGFloat arrowX = fmax(corner + arrow_half, fmin(NSMidX(r) - x, w - corner - arrow_half));
+        frame = NSMakeRect(x, edge == NSRectEdgeMinY ? NSMinY(r) - h : NSMaxY(r), w, h);
+        at = NSMakeRect(arrowX - 1, edge == NSRectEdgeMinY ? h - 1 : 0, 2, 1);
+    } else {
+        CGFloat y = fmax(NSMinY(visible), fmin(NSMidY(r) - h / 2, NSMaxY(visible) - h));
+        CGFloat arrowY = fmax(corner + arrow_half, fmin(NSMidY(r) - y, h - corner - arrow_half));
+        frame = NSMakeRect(edge == NSRectEdgeMinX ? NSMinX(r) - w : NSMaxX(r), y, w, h);
+        at = NSMakeRect(edge == NSRectEdgeMinX ? w - 1 : 0, arrowY - 1, 1, 2);
+    }
+    if (!_ownWindow) {
+        _ownWindow = [[NSWindow alloc] initWithContentRect:frame styleMask:NSWindowStyleMaskBorderless
+                                                   backing:NSBackingStoreBuffered defer:NO];
+        [_ownWindow setReleasedWhenClosed:NO];
+        [_ownWindow setOpaque:NO];
+        [_ownWindow setBackgroundColor:[NSColor clearColor]];
+        [_ownWindow setLevel:NSPopUpMenuWindowLevel];
+    } else {
+        [_ownWindow setFrame:frame display:NO];
+    }
+    [parent retain];
+    [_parent release];
+    _parent = parent;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_parentWillClose:)
+                                                 name:NSWindowWillCloseNotification object:parent];
+    [_ownWindow makeKeyAndOrderFront:nil];
+    [self showRelativeToRect:at ofView:[_ownWindow contentView] preferredEdge:edge];
+}
+- (void)_parentWillClose:(NSNotification *)n { [self close]; }
+
 - (void)showRelativeToRect:(NSRect)rect ofView:(NSView *)view preferredEdge:(NSRectEdge)edge
 {
     /* a status item's button, whose window is only where the item sits in
@@ -456,6 +533,12 @@ static const CGFloat arrow_length = 9, arrow_half = 9, corner = 9, margin = 4;
     if (!_content)
         [NSException raise:NSInternalInconsistencyException
                     format:@"NSPopover: a popover needs a content view controller to be shown"];
+    if (window != _ownWindow && ![self _fitsInWindowOf:view rect:NSIsEmptyRect(rect) ? [view bounds] : rect edge:edge]) {
+        if (_shown)
+            [self close];
+        [self _showOutside:view rect:NSIsEmptyRect(rect) ? [view bounds] : rect edge:edge];
+        return;
+    }
     [view retain];
     [_positioningView release];
     _positioningView = view;
@@ -509,7 +592,19 @@ static const CGFloat arrow_length = 9, arrow_half = 9, corner = 9, margin = 4;
     _window = nil;
     if (_ownWindow && w == _ownWindow)
         [_ownWindow orderOut:nil];
+    if (_parent) {
+        NSWindow *parent = [_parent autorelease];
+        _parent = nil;
+        [[NSNotificationCenter defaultCenter] removeObserver:self name:NSWindowWillCloseNotification object:parent];
+        if (w == _ownWindow && [parent isVisible])
+            [parent makeKeyWindow];
+    }
     [_content viewDidDisappear];
+    /* a view controller presented as this popover is no longer presented */
+    if (_content && objc_getAssociatedObject(_content, &popover_key) == self) {
+        objc_setAssociatedObject(_content, &popover_key, nil, OBJC_ASSOCIATION_RETAIN);
+        ANoteDismissed(_content);
+    }
     [self _post:NSPopoverDidCloseNotification selector:@selector(popoverDidClose:)];
 }
 - (BOOL)_mayClose
@@ -542,7 +637,6 @@ static const CGFloat arrow_length = 9, arrow_half = 9, corner = 9, margin = 4;
 
 /* ---- a view controller presented as a popover (NSViewController.m) ---------------------- */
 
-static char popover_key;
 void APresentAsPopover(NSViewController *vc, NSRect rect, NSView *view, NSRectEdge edge, NSInteger behavior)
 {
     NSPopover *p = [[NSPopover alloc] init];

@@ -21,6 +21,10 @@ a stack holding a held image view, natural size: 0,0 240x165
   in a window, the stack: 80,68 240x165
   the image view: 56,0 128x128
   the title: 0,136 240x29
+a column holding the password row needs 136 across
+  in 223 points, the field gives way: 0,5 87x22
+  the last button: 138,0 85x32
+a newer nib's stack: NSStackView, distribution 0, hugs across at 700, resists clipping at 500
 a split view controller's view holding its split view:
   split view pinned: yes, frame: 0,0 700x400
   panes: 0+216 217+216 434+266
@@ -61,4 +65,13 @@ a JPEG 2000 icon: read, 512x512 pixels
   at 384,128 from the top left: 0 0 255 alpha 255
   at 128,384 from the top left: 0 159 0 alpha 128
   at 384,384 from the top left: 0 0 0 alpha 0
+a disabled field: accepts first responder 0, made it 0
+  enabled again: made it 1, editing 1
+  disabled while typed in: first responder is the window 1, editing 0
+a field typed in when its content view is swapped out: first responder is the window 1, editing 0
+an image view that ignores setImage:, given a value: shows it 1
+a password field: echoes bullets 1, copy allowed 0
+  its cell swapped for a plain one: copy allowed 1, text hunter2
+  and back: copy allowed 0
+a centred label given longer text: wider 1, still centred 1
 exit=0
