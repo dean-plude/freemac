@@ -1,11 +1,13 @@
 title: Tiny Test
 component: org.freemac.tiny.app 1.0, installs at /Applications, 4 KB
-component: org.freemac.tiny.tool 2.0, installs at /usr/local, 2 KB, has scripts (not run)
+component: org.freemac.tiny.tool 2.0, installs at /usr/local, 2 KB, has install scripts
 welcome: 26 characters, read me: 0, licence: 30
 licence begins: Tiny licence: do as you like. 
 checks in JavaScript: no
 exit=0
+100%
 installed Tiny Test: 5 files
+install scripts run: 2, their output in Tiny Test.log
 app: Tiny.app
 exit=0
 Apps
@@ -23,10 +25,28 @@ root/usr/local/bin/tiny-tool
 root/usr/local/share
 root/usr/local/share/tiny
 root/usr/local/share/tiny/README
+root/usr/local/share/tiny/post.txt
 link: MacOS
 echo tiny
+package: tiny.pkg
+location: local, DSTROOT the same: yes
+volume: root, startup disk: /
+preinstall ran first: yes
+tool installed: yes
+from the command line: 1
+in the scripts folder: yes
+osascript says 42
+== preinstall of org.freemac.tiny.tool
+preinstall of org.freemac.tiny.tool
+== postinstall of org.freemac.tiny.tool
+postinstall: postinstall
 Installer: the installation failed. The package's Payload is cut short or damaged.
 exit=1
+exit=1
+100%
+Installer: the installation failed. The package's postinstall script failed (exit status 3). What it printed is in install-logs/Tiny Test.log.
+0
+--no-scripts: none ran
 hello from a Mac program
 puts works
 argc=2 first=boat

@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.372 "Install scripts" (done)
+
+Ferry's Installer now runs a package's own install scripts, so Spyder's official .pkg installs with one command or a few clicks, where 1.371 needed its conda installer run by hand (Dean: "improve compatibility"). Each part of a package can carry a preinstall script, run before its files are copied, and a postinstall, run after. The scripts run as the person, never as root, and the Installer's Destination page has a switch to skip them.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Read a part's Scripts archive (odc or newc cpio, gzip'd) into a temporary folder, refusing names that climb out with `..`; a bundle package's Scripts folder is used where it is | Installer | done |
+| 2 | Run preinstall before a part's payload and postinstall after it, with the four arguments a Mac's installer passes (package, install location, volume, startup disk) and its INSTALLER_TEMP, PACKAGE_PATH, DSTROOT, DSTVOLUME, SCRIPT_NAME, INSTALL_PKG_SESSION_ID and COMMAND_LINE_INSTALL. A script that fails or runs too long stops the install, and the message names its log | Installer | done |
+| 3 | A small, Mac-like environment: OSTYPE says darwin, and uname, sw_vers, osascript, open, launchctl, defaults and dscacheutil answer through Ferry, so a script takes its Mac branch and never touches the system's own files. Spyder's had taken its Linux branch and written to the system's shell settings | Installer, Ferry | done |
+| 4 | Everything a script prints goes to `~/.local/share/ferry/install-logs/<package>.log`; apps a script puts in the Applications folder are found and shown in the summary | Installer | done |
+| 5 | bzip2-compressed PackageInfo, as conda's constructor writes; `#!/bin/sh` scripts run with bash in its sh mode where /bin/sh is dash, as a Mac's /bin/sh is bash, so `pushd` and `&>` work in Spyder's launcher | Installer, Ferry | done |
+| 6 | Spyder's .pkg installed as a normal user: its 7 scripts ran, its conda environment was set up, and Spyder 6.app and its uninstaller appeared in Applications and ran | Ferry | done |
+| 7 | `--no-scripts` for the command line; tests with a package whose scripts pass and one whose script fails; guide, compatibility row and screenshot | Tests, Docs | done |
+
 ## 1.371 "Spyder" (done)
 
 Spyder 6.1.9, the scientific Python editor, from its official Mac download (Dean: "improve compatibility"). Its .pkg holds a conda installer with Python 3.12, PyQt 5 with Qt WebEngine, IPython, numpy, matplotlib and PyObjC; that installer was run through Ferry by hand, since Ferry's Installer doesn't run a package's own scripts yet. Spyder starts its IPython console in a separate Python process and talks to it over ZeroMQ, and its code completion through another one, the Python language server. It was run with no network, with its update check turned off and its in-app donation appeal left closed.

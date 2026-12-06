@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.187.0"
+#define FERRY_VERSION "0.188.0"
 
 static void usage(FILE *out)
 {
@@ -548,6 +548,12 @@ int main(int argc, char **argv, char **envp)
             }
             argv[i] = program;
             return ferry_run(program, argc - i, argv + i, envp);
+        } else if (!strcmp(argv[i], "--uname")) {
+            /* the Mac's uname, for an installer package's scripts (sysversion.c) */
+            return ferry_uname_command(argc - i - 1, argv + i + 1);
+        } else if (!strcmp(argv[i], "--sw_vers")) {
+            /* the Mac's sw_vers, likewise */
+            return ferry_sw_vers_command(argc - i - 1, argv + i + 1);
         } else if (!strcmp(argv[i], "--ditto")) {
             /* the Mac's ditto, which this system lacks (ditto.c) */
             return ferry_ditto(argc - i - 1, argv + i + 1);

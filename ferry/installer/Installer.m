@@ -7,12 +7,14 @@
  * the package's own texts. It is a Mac program of our own, built with
  * ferry-cc against Ferry's AppKit, so it also exercises that AppKit.
  *
- * Scripts in a package and the checks its Distribution file makes (written
- * in JavaScript) are not run; the window says so when a package has them.
+ * A package's own install scripts (preinstall, postinstall) run as the person
+ * using it, with no network, before and after each part's files, as a Mac
+ * runs them (freemac 1.372); the Destination page can turn them off. The
+ * checks a Distribution file makes in JavaScript are not run.
  *
  *   Installer [PACKAGE-OR-DISK-IMAGE]
  *   Installer --info PACKAGE-OR-DISK-IMAGE
- *   Installer --install PACKAGE-OR-DISK-IMAGE [--applications DIR] [--root DIR]
+ *   Installer --install PACKAGE-OR-DISK-IMAGE [--applications DIR] [--root DIR] [--no-scripts]
  */
 #import <Cocoa/Cocoa.h>
 #import "IPackage.h"
@@ -108,7 +110,7 @@ static void register_app(NSString *app)
     NSScrollView *_scroll;
     NSTextView *_text;
     NSView *_panel;              /* for pages that aren't one text */
-    NSButton *_back, *_next, *_agree, *_open;
+    NSButton *_back, *_next, *_agree, *_open, *_scriptsBox;
     NSProgressIndicator *_progress, *_spinner;
     IPackage *_pkg;
     IInstallJob *_job;
@@ -125,6 +127,7 @@ static void register_app(NSString *app)
     [_job release];
     [_pages release];
     [_failure release];
+    [_scriptsBox release];
     [super dealloc];
 }
 
@@ -279,8 +282,7 @@ static void register_app(NSString *app)
     if (_pkg.hasChecks)
         [n addObject:@"This package checks the computer with scripts written in JavaScript, which Ferry doesn't run."];
     if (_pkg.hasScripts)
-        [n addObject:@"It also has install scripts, which Ferry doesn't run, so anything only they set up will be "
-                     @"missing."];
+        [n addObject:@"It has install scripts of its own, which run as you before and after its files are copied."];
     return [n componentsJoinedByString:@" "];
 }
 
@@ -301,9 +303,18 @@ static void register_app(NSString *app)
     [_panel addSubview:l];
     NSString *notes = [self _notes];
     if ([notes length]) {
-        NSTextField *n = [self _label:notes frame:NSMakeRect(4, 4, 432, 50) font:[NSFont systemFontOfSize:11]];
+        NSTextField *n = [self _label:notes frame:NSMakeRect(4, 30, 432, 40) font:[NSFont systemFontOfSize:11]];
         [n setTextColor:[NSColor secondaryLabelColor]];
         [_panel addSubview:n];
+    }
+    if (_pkg.hasScripts) {
+        BOOL on = _scriptsBox ? [_scriptsBox state] == NSControlStateValueOn : YES;
+        [_scriptsBox release];
+        _scriptsBox = [[NSButton alloc] initWithFrame:NSMakeRect(4, 4, 432, 20)];
+        [_scriptsBox setButtonType:NSButtonTypeSwitch];
+        [_scriptsBox setTitle:@"Run the package's install scripts"];
+        [_scriptsBox setState:on ? NSControlStateValueOn : NSControlStateValueOff];
+        [_panel addSubview:_scriptsBox];
     }
 }
 
@@ -321,6 +332,7 @@ static void register_app(NSString *app)
     [_next setEnabled:NO];
     [_job release];
     _job = [[IInstallJob alloc] initWithPackage:_pkg destination:[IDestination standard]];
+    _job.runScripts = !_scriptsBox || [_scriptsBox state] == NSControlStateValueOn;
     [self performSelector:@selector(_installStep) withObject:nil afterDelay:0.05];
 }
 - (void)_installStep
@@ -358,6 +370,10 @@ static void register_app(NSString *app)
         }
         if (_job.filesWritten && ![_pkg.apps count])
             [s appendFormat:@"\n%llu files in all.", _job.filesWritten];
+        if (_job.scriptsRun)
+            [s appendFormat:@"\n%lu install script%@ ran; what %@ printed is in %@.", (unsigned long)_job.scriptsRun,
+                            _job.scriptsRun == 1 ? @"" : @"s", _job.scriptsRun == 1 ? @"it" : @"they",
+                            tilde(_job.scriptLog)];
         if ([_pkg.conclusion length])
             [s appendFormat:@"\n\n%@", [_pkg.conclusion string]];
     }
@@ -506,7 +522,7 @@ static int print_info(NSString *file)
     for (IComponent *c in p.components)
         printf("component: %s %s, installs at %s, %s%s\n", [c.identifier UTF8String], [c.version ?: @"" UTF8String],
                [c.installLocation UTF8String], [IHumanSize(c.installKBytes) UTF8String],
-               c.hasScripts ? ", has scripts (not run)" : "");
+               c.hasScripts ? ", has install scripts" : "");
     for (NSString *a in p.apps)
         printf("app: %s\n", [[a lastPathComponent] UTF8String]);
     printf("welcome: %lu characters, read me: %lu, licence: %lu\n", (unsigned long)[p.welcome length],
@@ -521,7 +537,7 @@ static int print_info(NSString *file)
     return 0;
 }
 
-static int install_quietly(NSString *file, NSString *apps, NSString *root)
+static int install_quietly(NSString *file, NSString *apps, NSString *root, BOOL scripts)
 {
     NSString *why = nil;
     IPackage *p = [IPackage openPath:file error:&why];
@@ -535,6 +551,8 @@ static int install_quietly(NSString *file, NSString *apps, NSString *root)
     if (root)
         d.root = root;
     IInstallJob *job = [[[IInstallJob alloc] initWithPackage:p destination:d] autorelease];
+    job.runScripts = scripts;
+    job.fromCommandLine = YES;
     int shown = -1;
     while ([job step]) {
         int pct = (int)(job.fraction * 100);
@@ -553,6 +571,9 @@ static int install_quietly(NSString *file, NSString *apps, NSString *root)
         printf("installed %s: copied from the disk image\n", [p.title UTF8String]);
     else
         printf("installed %s: %llu files\n", [p.title UTF8String], job.filesWritten);
+    if (job.scriptsRun)
+        printf("install scripts run: %lu, their output in %s\n", (unsigned long)job.scriptsRun,
+               [[job.scriptLog lastPathComponent] UTF8String]);
     for (NSString *a in job.installedApps) {
         printf("app: %s\n", [[a lastPathComponent] UTF8String]);
         register_app(a);
@@ -565,7 +586,7 @@ int main(int argc, char **argv)
     @autoreleasepool {
         /* ferry FILE.pkg [options] runs this as Installer FILE.pkg [options] */
         NSString *file = nil, *apps = nil, *root = nil;
-        BOOL info = NO, quiet = NO;
+        BOOL info = NO, quiet = NO, scripts = YES;
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "--info"))
                 info = YES;
@@ -573,6 +594,8 @@ int main(int argc, char **argv)
                 quiet = YES;
             else if (!strcmp(argv[i], "--applications") && i + 1 < argc)
                 apps = [NSString stringWithUTF8String:argv[++i]];
+            else if (!strcmp(argv[i], "--no-scripts"))
+                scripts = NO;
             else if (!strcmp(argv[i], "--root") && i + 1 < argc)
                 root = [NSString stringWithUTF8String:argv[++i]];
             else if (argv[i][0] != '-' && !file)
@@ -585,7 +608,7 @@ int main(int argc, char **argv)
         if (info)
             return print_info(file);
         if (quiet)
-            return install_quietly(file, apps, root);
+            return install_quietly(file, apps, root, scripts);
         [NSApplication sharedApplication];
         IController *c = [[IController alloc] init];
         c.file = file;

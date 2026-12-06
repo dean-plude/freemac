@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <ctype.h>
@@ -408,8 +409,20 @@ static NSData *inflate_all(NSData *in, unsigned long long expected)
         return nil;
     if ([e.encoding rangeOfString:@"gzip"].location != NSNotFound)
         return inflate_all(raw, e.size);
+    if ([e.encoding rangeOfString:@"bzip2"].location != NSNotFound) {
+        /* a conda installer's packages keep their PackageInfo this way */
+        if (e.size > (64u << 20))
+            return nil;
+        NSMutableData *out = [NSMutableData dataWithLength:(NSUInteger)e.size];
+        unsigned len = (unsigned)e.size;
+        if (BZ2_bzBuffToBuffDecompress((char *)[out mutableBytes], &len, (char *)[raw mutableBytes], (unsigned)[raw length], 0,
+                                       0) != 0)
+            return nil;
+        [out setLength:len];
+        return out;
+    }
     if ([e.encoding rangeOfString:@"octet-stream"].location == NSNotFound)
-        return nil;   /* bzip2 or lzma table encodings are rare; not read */
+        return nil;   /* lzma table encodings are rare; not read */
     return raw;
 }
 @end
@@ -716,6 +729,8 @@ static NSData *inflate_all(NSData *in, unsigned long long expected)
     [_version release];
     [_member release];
     [_installLocation release];
+    [_scriptsMember release];
+    [_scriptsFolder release];
     [super dealloc];
 }
 @end
@@ -826,6 +841,12 @@ static NSAttributedString *text_document(NSData *data, NSString *name, NSString 
                                    UTF8String], NULL, 10);
     NSString *scripts = [dir length] ? [dir stringByAppendingPathComponent:@"Scripts"] : @"Scripts";
     c.hasScripts = [_xar entry:scripts] != nil || [info child:@"scripts"] != nil;
+    if ([_xar entry:scripts])
+        c.scriptsMember = scripts;
+    unsigned timeout = 0;
+    for (IXMLNode *n in [[info child:@"scripts"] children])
+        timeout = MAX(timeout, (unsigned)strtoul([[n attr:@"timeout"] ?: @"0" UTF8String], NULL, 10));
+    c.scriptTimeout = timeout ?: 600;
     return c;
 }
 
@@ -907,9 +928,13 @@ static NSAttributedString *text_document(NSData *data, NSString *name, NSString 
             else if ([base isEqualToString:@"license"] && !_license)
                 self.license = text_document(d, f, nil);
         }
-        c.hasScripts = c.hasScripts || [fm fileExistsAtPath:[dir stringByAppendingPathComponent:@"postinstall"]] ||
-                       [fm fileExistsAtPath:[dir stringByAppendingPathComponent:@"preinstall"]];
+        BOOL here = [fm fileExistsAtPath:[dir stringByAppendingPathComponent:@"postinstall"]] ||
+                    [fm fileExistsAtPath:[dir stringByAppendingPathComponent:@"preinstall"]];
+        if (here && !c.scriptsFolder)
+            c.scriptsFolder = dir;
+        c.hasScripts = c.hasScripts || here;
     }
+    c.scriptTimeout = 600;
     self.components = @[ c ];
     return YES;
 }
@@ -1066,6 +1091,14 @@ static BOOL (^disk_image_waiter)(void);
     unsigned long long _files;
     unsigned long long _failures;
     double _fraction;
+    /* scripts */
+    int _phase;                  /* 0 before preinstall, 1 its files, 2 postinstall */
+    pid_t _child;                /* a script running, or 0 */
+    NSTimeInterval _deadline;
+    NSString *_temp, *_scriptsDir, *_log;
+    NSUInteger _scriptsDirFor;   /* the component _scriptsDir is for, plus one */
+    NSDictionary *_appsBefore;   /* name to change time, before the first script */
+    NSUInteger _scriptsRun;
 }
 - (instancetype)initWithPackage:(IPackage *)pkg destination:(IDestination *)dest
 {
@@ -1084,6 +1117,16 @@ static BOOL (^disk_image_waiter)(void);
 {
     if (_out >= 0)
         close(_out);
+    if (_child > 0) {
+        kill(-_child, SIGKILL);
+        waitpid(_child, NULL, 0);
+    }
+    if (_temp)
+        IRemoveTree(_temp);
+    [_temp release];
+    [_scriptsDir release];
+    [_log release];
+    [_appsBefore release];
     [_pkg release];
     [_dest release];
     [(id)_stream release];
@@ -1096,6 +1139,8 @@ static BOOL (^disk_image_waiter)(void);
     [super dealloc];
 }
 - (double)fraction { return _fraction; }
+- (NSString *)scriptLog { return _log; }
+- (NSUInteger)scriptsRun { return _scriptsRun; }
 - (NSArray *)installedApps { return _apps; }
 - (unsigned long long)filesWritten { return _files; }
 - (BOOL)_fail:(NSString *)why
@@ -1142,6 +1187,22 @@ static BOOL make_dirs(NSString *path, NSString *base)
     return [place hasPrefix:_dest.applications] ? _dest.applications : _dest.root;
 }
 
+/* The cpio archive inside a payload or a Scripts member: gzip'd, in pbzx
+ * chunks of xz, or plain; nil for anything else. */
+static id<IStream> cpio_stream(id<IStream> raw)
+{
+    IPeekStream *peek = [[[IPeekStream alloc] init] autorelease];
+    peek->source = [(id)raw retain];
+    const uint8_t *h = [peek peek:6];
+    if (peek->have >= 2 && h[0] == 0x1f && h[1] == 0x8b)
+        return [[[IInflateStream alloc] initWithSource:peek] autorelease];
+    if (peek->have >= 4 && !memcmp(h, "pbzx", 4))
+        return [[[IPbzxStream alloc] initWithSource:peek] autorelease];
+    if (peek->have >= 6 && !memcmp(h, "07070", 5))
+        return peek;
+    return nil;
+}
+
 /* Opens the next component's payload. */
 - (BOOL)_openComponent
 {
@@ -1170,17 +1231,8 @@ static BOOL make_dirs(NSString *path, NSString *base)
         if ([e.encoding rangeOfString:@"gzip"].location != NSNotFound)
             raw = [[[IInflateStream alloc] initWithSource:raw] autorelease];
     }
-    IPeekStream *peek = [[[IPeekStream alloc] init] autorelease];
-    peek->source = [(id)raw retain];
-    const uint8_t *h = [peek peek:6];
-    id<IStream> s;
-    if (peek->have >= 2 && h[0] == 0x1f && h[1] == 0x8b)
-        s = [[[IInflateStream alloc] initWithSource:peek] autorelease];
-    else if (peek->have >= 4 && !memcmp(h, "pbzx", 4))
-        s = [[[IPbzxStream alloc] initWithSource:peek] autorelease];
-    else if (peek->have >= 6 && !memcmp(h, "07070", 5))
-        s = peek;
-    else
+    id<IStream> s = cpio_stream(raw);
+    if (!s)
         return [self _fail:@"The package's Payload is in a form Ferry can't read yet."];
     [(id)_stream release];
     _stream = [(id)s retain];
@@ -1353,14 +1405,424 @@ static unsigned long long field(const uint8_t *p, int len, int base)
     return YES;
 }
 
+/* The next component, or the end. */
+- (BOOL)_advance
+{
+    _component++;
+    _phase = 0;
+    [self _updateFraction];
+    if (_component < [_pkg.components count])
+        return YES;
+    _fraction = 1;
+    if (_failures)
+        return [self _fail:[NSString stringWithFormat:@"%llu of the package's files and folders couldn't be written.",
+                            _failures]];
+    [self _noteAppsFromScripts];
+    self.status = @"Done";
+    _done = YES;
+    return NO;
+}
+
+/* ---- scripts ---- */
+
+static BOOL stream_exactly(id<IStream> s, uint8_t *b, size_t n)
+{
+    size_t got = 0;
+    while (got < n) {
+        NSInteger r = [s read:b + got max:n - got];
+        if (r <= 0)
+            return NO;
+        got += (size_t)r;
+    }
+    return YES;
+}
+static BOOL stream_skip(id<IStream> s, unsigned long long n)
+{
+    uint8_t buf[4096];
+    while (n) {
+        size_t k = (size_t)MIN(n, (unsigned long long)sizeof buf);
+        if (!stream_exactly(s, buf, k))
+            return NO;
+        n -= k;
+    }
+    return YES;
+}
+
+/* A Scripts archive (cpio) written into dir. Names that climb out are
+ * left out, and a link may only point at a name beside it, inside. */
+static BOOL extract_scripts(id<IStream> s, NSString *dir)
+{
+    for (;;) {
+        uint8_t h[110];
+        unsigned long long mode, size, nameSize;
+        BOOL newc;
+        if (!stream_exactly(s, h, 6))
+            return NO;
+        if (!memcmp(h, "070707", 6)) {
+            if (!stream_exactly(s, h + 6, 70))
+                return NO;
+            mode = field(h + 18, 6, 8);
+            nameSize = field(h + 59, 6, 8);
+            size = field(h + 65, 11, 8);
+            newc = NO;
+        } else if (!memcmp(h, "070701", 6) || !memcmp(h, "070702", 6)) {
+            if (!stream_exactly(s, h + 6, 104))
+                return NO;
+            mode = field(h + 14, 8, 16);
+            size = field(h + 54, 8, 16);
+            nameSize = field(h + 94, 8, 16);
+            newc = YES;
+        } else
+            return NO;
+        if (nameSize == 0 || nameSize > 4096 || size > (64ULL << 20))
+            return NO;
+        char name[4097];
+        if (!stream_exactly(s, (uint8_t *)name, (size_t)nameSize))
+            return NO;
+        name[nameSize] = 0;
+        if (newc && !stream_skip(s, (4 - (110 + nameSize) % 4) % 4))
+            return NO;
+        unsigned pad = newc ? (unsigned)((4 - size % 4) % 4) : 0;
+        if (!strcmp(name, "TRAILER!!!"))
+            return YES;
+        NSMutableArray *parts = [NSMutableArray array];
+        BOOL climbs = NO;
+        for (NSString *p in [[NSString stringWithUTF8String:name] ?: @"" componentsSeparatedByString:@"/"]) {
+            if (![p length] || [p isEqualToString:@"."])
+                continue;
+            if ([p isEqualToString:@".."])
+                climbs = YES;
+            [parts addObject:p];
+        }
+        NSString *place = [parts count] && !climbs ? [dir stringByAppendingPathComponent:[NSString pathWithComponents:parts]] : nil;
+        unsigned type = (unsigned)(mode & 0170000);
+        if (place && type == 0040000) {
+            make_dirs(place, dir);
+        } else if (place && (type == 0100000 || type == 0) && make_dirs([place stringByDeletingLastPathComponent], dir)) {
+            unlink([place fileSystemRepresentation]);
+            int fd = open([place fileSystemRepresentation], O_WRONLY | O_CREAT | O_TRUNC, (mode_t)(mode & 0777) | 0600);
+            unsigned long long left = size;
+            uint8_t buf[1 << 15];
+            while (left) {
+                size_t k = (size_t)MIN(left, (unsigned long long)sizeof buf);
+                if (!stream_exactly(s, buf, k)) {
+                    if (fd >= 0)
+                        close(fd);
+                    return NO;
+                }
+                if (fd >= 0 && write(fd, buf, k) != (ssize_t)k) {
+                    close(fd);
+                    return NO;
+                }
+                left -= k;
+            }
+            if (fd >= 0)
+                close(fd);
+            size = 0;
+        } else if (place && type == 0120000 && size <= 4096 && make_dirs([place stringByDeletingLastPathComponent], dir)) {
+            char target[4097];
+            if (!stream_exactly(s, (uint8_t *)target, (size_t)size))
+                return NO;
+            target[size] = 0;
+            size = 0;
+            if (target[0] != '/' && !strstr(target, "..")) {
+                unlink([place fileSystemRepresentation]);
+                symlink(target, [place fileSystemRepresentation]);
+            }
+        }
+        if (!stream_skip(s, size) || !stream_skip(s, pad))
+            return NO;
+    }
+}
+
+/* A folder of our own for the scripts, the Mac tools they may call and their temporary files. */
+- (NSString *)_temp
+{
+    if (_temp)
+        return _temp;
+    char t[PATH_MAX];
+    snprintf(t, sizeof t, "%s/ferry-installer-XXXXXX", [NSTemporaryDirectory() fileSystemRepresentation]);
+    if (!mkdtemp(t))
+        return nil;
+    _temp = [[NSString alloc] initWithUTF8String:t];
+    /* the Mac's tools a script calls by name, which Ferry provides */
+    char self_path[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", self_path, sizeof self_path - 1);
+    NSString *bin = [_temp stringByAppendingPathComponent:@"bin"];
+    mkdir([bin fileSystemRepresentation], 0700);
+    if (n > 0 && !memchr(self_path, '\'', (size_t)n)) {
+        self_path[n] = 0;
+        const char *tools[][2] = {{"osascript", "--osascript"}, {"open", "--open"},          {"launchctl", "--launchctl"},
+                                  {"defaults", "--defaults"},   {"dscacheutil", "--dscacheutil"}, {"ditto", "--ditto"},
+                                  {"uname", "--uname"},         {"sw_vers", "--sw_vers"}};
+        for (size_t i = 0; i < sizeof tools / sizeof tools[0]; i++) {
+            if (!strcmp(tools[i][0], "ditto") && access("/usr/bin/ditto", X_OK) == 0)
+                continue;
+            NSString *f = [bin stringByAppendingPathComponent:[NSString stringWithUTF8String:tools[i][0]]];
+            NSString *body = [NSString stringWithFormat:@"#!/bin/sh\nexec '%s' %s \"$@\"\n", self_path, tools[i][1]];
+            [body writeToFile:f atomically:NO encoding:NSUTF8StringEncoding error:NULL];
+            chmod([f fileSystemRepresentation], 0700);
+        }
+    }
+    return _temp;
+}
+
+/* The folder holding this component's scripts, unpacked; nil when it has none (or they can't be read: then the job fails). */
+- (NSString *)_scriptsFor:(IComponent *)c
+{
+    if (_scriptsDirFor == _component + 1)
+        return _scriptsDir;
+    [_scriptsDir release];
+    _scriptsDir = nil;
+    _scriptsDirFor = _component + 1;
+    if (c.scriptsFolder) {
+        _scriptsDir = [c.scriptsFolder copy];
+        return _scriptsDir;
+    }
+    if (!c.scriptsMember)
+        return nil;
+    IXarEntry *e = [_pkg.xar entry:c.scriptsMember];
+    NSString *temp = [self _temp];
+    if (!e || !temp) {
+        [self _fail:@"The package's install scripts can't be read."];
+        return nil;
+    }
+    IXarStream *raw = [[[IXarStream alloc] init] autorelease];
+    raw->xar = [_pkg.xar retain];
+    raw->entry = [e retain];
+    id<IStream> in = raw;
+    if ([e.encoding rangeOfString:@"gzip"].location != NSNotFound)
+        in = [[[IInflateStream alloc] initWithSource:in] autorelease];
+    id<IStream> cpio = cpio_stream(in);
+    NSString *dir = [temp stringByAppendingPathComponent:[NSString stringWithFormat:@"scripts-%lu", (unsigned long)_component]];
+    if (!cpio || !make_dirs(dir, temp) || !extract_scripts(cpio, dir)) {
+        [self _fail:[NSString stringWithFormat:@"The install scripts of %@ can't be read.", c.identifier ?: @"the package"]];
+        return nil;
+    }
+    _scriptsDir = [dir copy];
+    return _scriptsDir;
+}
+
+/* Where a component installs, as its files are placed: the $2 its scripts get. */
+- (NSString *)_locationFor:(IComponent *)c
+{
+    NSString *loc = c.installLocation ?: @"/";
+    if ([[@"/" stringByAppendingPathComponent:loc] isEqualToString:@"/Applications"])
+        return _dest.applications;
+    return [_dest placeFor:loc app:NULL] ?: _dest.root;
+}
+
+static NSDictionary *app_times(NSString *dir)
+{
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]) {
+        struct stat st;
+        if ([[f pathExtension] caseInsensitiveCompare:@"app"] == NSOrderedSame &&
+            stat([[dir stringByAppendingPathComponent:f] fileSystemRepresentation], &st) == 0)
+            [d setObject:@((double)st.st_mtime + st.st_mtimespec.tv_nsec / 1e9) forKey:f];
+    }
+    return d;
+}
+
+/* Apps the scripts made (a conda installer makes its app itself) join the ones the files held. */
+- (void)_noteAppsFromScripts
+{
+    if (!_appsBefore)
+        return;
+    NSDictionary *now = app_times(_dest.applications);
+    for (NSString *f in [[now allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
+        NSNumber *was = [_appsBefore objectForKey:f];
+        NSString *full = [_dest.applications stringByAppendingPathComponent:f];
+        if ((!was || [[now objectForKey:f] doubleValue] > [was doubleValue]) && ![_apps containsObject:full])
+            [_apps addObject:full];
+    }
+}
+
+static char *c_copy(NSString *s) { return strdup([s UTF8String] ?: ""); }
+
+/* Scripts run in their own folder, so every path they're given is a whole one. */
+static NSString *whole(NSString *p)
+{
+    if (!p || [p isAbsolutePath])
+        return p;
+    return [[[[NSFileManager defaultManager] currentDirectoryPath] stringByAppendingPathComponent:p]
+        stringByStandardizingPath];
+}
+
+/* Starts the component's preinstall or postinstall script; NO when it has none (or it couldn't start: then the job fails). */
+- (BOOL)_startScript:(NSString *)name
+{
+    if (!_runScripts)
+        return NO;
+    IComponent *c = [_pkg.components objectAtIndex:_component];
+    if (!c.hasScripts)
+        return NO;
+    NSString *dir = [self _scriptsFor:c];
+    if (!dir)
+        return NO;
+    NSString *script = [dir stringByAppendingPathComponent:name];
+    struct stat st;
+    if (lstat([script fileSystemRepresentation], &st) != 0 || !S_ISREG(st.st_mode))
+        return NO;
+    chmod([script fileSystemRepresentation], (st.st_mode & 0777) | 0700);
+    NSString *temp = [self _temp];
+    if (!temp) {
+        [self _fail:@"A folder for the install scripts couldn't be made."];
+        return NO;
+    }
+    NSString *where = [self _locationFor:c];
+    make_dirs(where, [self _baseFor:where]);
+    where = whole(where);
+    NSString *volume = whole(_dest.root), *pkgPath = whole(_pkg.path);
+    if (!_appsBefore)
+        _appsBefore = [app_times(_dest.applications) retain];
+    if (!_log) {
+        NSString *logs = [[volume stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"install-logs"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:NULL];
+        NSString *title = [[_pkg.title ?: @"package" componentsSeparatedByString:@"/"] componentsJoinedByString:@"-"];
+        _log = [[logs stringByAppendingPathComponent:[title stringByAppendingPathExtension:@"log"]] copy];
+        [[NSData data] writeToFile:_log atomically:NO];
+    }
+    int logfd = open([_log fileSystemRepresentation], O_WRONLY | O_APPEND | O_CREAT, 0644);
+    if (logfd >= 0) {
+        NSString *head = [NSString stringWithFormat:@"== %@ of %@\n", name, c.identifier ?: @"the package"];
+        write(logfd, [head UTF8String], strlen([head UTF8String]));
+    }
+
+    /* the Mac's arguments: the package, where it installs, the volume (here Ferry's own folder), the startup disk */
+    char *argv[6] = {c_copy(whole(script)), c_copy(pkgPath), c_copy(where), c_copy(volume), strdup("/"), NULL};
+    char *shArgv[7] = {strdup("sh"), argv[0], argv[1], argv[2], argv[3], argv[4], NULL};
+    /* A Mac's installer gives its scripts a small environment of their own, not the
+     * person's: the few things a program needs, the language, the screen (for a
+     * dialog through osascript), Ferry's own settings and the installer's. */
+    NSMutableDictionary *env = [NSMutableDictionary dictionary];
+    extern char **environ;
+    NSSet *keep = [NSSet setWithObjects:@"PATH", @"HOME", @"USER", @"LOGNAME", @"SHELL", @"TMPDIR", @"LANG", @"LANGUAGE",
+                                        @"DISPLAY", @"WAYLAND_DISPLAY", @"XDG_RUNTIME_DIR", @"LOCPATH", nil];
+    for (char **e = environ; e && *e; e++) {
+        NSString *kv = [NSString stringWithUTF8String:*e];
+        NSRange eq = [kv rangeOfString:@"="];
+        if (!kv || eq.location == NSNotFound)
+            continue;
+        NSString *k = [kv substringToIndex:eq.location];
+        if ([keep containsObject:k] || [k hasPrefix:@"LC_"] || [k hasPrefix:@"FERRY_"])
+            [env setObject:[kv substringFromIndex:eq.location + 1] forKey:k];
+    }
+    /* and always these (Spyder's chowns its folder to $USER) */
+    if (![env objectForKey:@"USER"])
+        [env setObject:NSUserName() forKey:@"USER"];
+    if (![env objectForKey:@"LOGNAME"])
+        [env setObject:[env objectForKey:@"USER"] forKey:@"LOGNAME"];
+    if (![env objectForKey:@"HOME"])
+        [env setObject:NSHomeDirectory() forKey:@"HOME"];
+    if (![env objectForKey:@"SHELL"])
+        [env setObject:@"/bin/sh" forKey:@"SHELL"];
+    /* bash takes OSTYPE from here; scripts check it for "darwin" (Spyder's would
+     * otherwise set itself up as a Linux program, in /etc) */
+    struct utsname u;
+    if (uname(&u) == 0)
+        [env setObject:[NSString stringWithFormat:@"darwin%d", atoi(u.release)] forKey:@"OSTYPE"];
+    NSString *path = [env objectForKey:@"PATH"] ?: @"/usr/local/bin:/usr/bin:/bin";
+    [env setObject:[NSString stringWithFormat:@"%@:%@", [temp stringByAppendingPathComponent:@"bin"], path] forKey:@"PATH"];
+    [env setObject:temp forKey:@"INSTALLER_TEMP"];
+    [env setObject:pkgPath ?: @"" forKey:@"PACKAGE_PATH"];
+    [env setObject:where forKey:@"DSTROOT"];
+    [env setObject:volume forKey:@"DSTVOLUME"];
+    [env setObject:name forKey:@"SCRIPT_NAME"];
+    [env setObject:c.identifier ?: @"" forKey:@"INSTALL_PKG_SESSION_ID"];
+    if (_fromCommandLine)
+        [env setObject:@"1" forKey:@"COMMAND_LINE_INSTALL"];
+    NSArray *keys = [env allKeys];
+    char **envp = calloc([keys count] + 1, sizeof *envp);
+    for (NSUInteger i = 0; i < [keys count]; i++)
+        envp[i] = c_copy([NSString stringWithFormat:@"%@=%@", [keys objectAtIndex:i], [env objectForKey:[keys objectAtIndex:i]]]);
+    char *cwd = c_copy(dir);
+
+    fflush(NULL);
+    pid_t pid = fork();
+    if (pid == 0) {
+        setpgid(0, 0);
+        int null = open("/dev/null", O_RDONLY);
+        if (null >= 0)
+            dup2(null, 0);
+        if (logfd >= 0) {
+            dup2(logfd, 1);
+            dup2(logfd, 2);
+        }
+        if (chdir(cwd) != 0)
+            _exit(126);
+        execve(argv[0], argv, envp);
+        if (errno == ENOEXEC)
+            execve("/bin/sh", shArgv, envp);
+        _exit(126);
+    }
+    for (int i = 0; i < 5; i++)
+        free(argv[i]);
+    free(shArgv[0]);
+    for (char **e = envp; *e; e++)
+        free(*e);
+    free(envp);
+    free(cwd);
+    if (logfd >= 0)
+        close(logfd);
+    if (pid < 0) {
+        [self _fail:@"The package's install script couldn't be started."];
+        return NO;
+    }
+    _child = pid;
+    _deadline = [NSDate timeIntervalSinceReferenceDate] + c.scriptTimeout;
+    _scriptsRun++;
+    self.status = [NSString stringWithFormat:@"Running the %@ script of %@…", name, c.identifier ?: @"the package"];
+    return YES;
+}
+
+- (BOOL)_waitScript
+{
+    int st = 0;
+    pid_t r = waitpid(_child, &st, WNOHANG);
+    if (r == 0) {
+        if ([NSDate timeIntervalSinceReferenceDate] > _deadline) {
+            kill(-_child, SIGKILL);
+            waitpid(_child, NULL, 0);
+            _child = 0;
+            return [self _fail:[NSString stringWithFormat:@"An install script took too long and was stopped. What it "
+                                                          @"printed is in %@.", _log]];
+        }
+        usleep(20000);
+        return YES;
+    }
+    _child = 0;
+    if (r < 0 || !WIFEXITED(st) || WEXITSTATUS(st) != 0)
+        return [self _fail:[NSString stringWithFormat:@"The package's %@ script failed (%@). What it printed is in %@.",
+                                                      _phase == 2 ? @"postinstall" : @"preinstall",
+                                                      r > 0 && WIFEXITED(st)
+                                                          ? [NSString stringWithFormat:@"exit status %d", WEXITSTATUS(st)]
+                                                          : @"it was stopped",
+                                                      _log]];
+    if (_phase == 2)
+        return [self _advance];
+    return YES;
+}
+
 - (BOOL)step
 {
     if (_done)
         return NO;
     if ([_pkg.apps count])
         return [self _stepApps];
-    if (!_stream && _component < [_pkg.components count] && ![self _openComponent])
-        return NO;
+    if (_child > 0)
+        return [self _waitScript];
+    if (!_stream && _component < [_pkg.components count]) {
+        if (_phase == 0) {
+            _phase = 1;
+            if ([self _startScript:@"preinstall"])
+                return YES;
+            if (_done)
+                return NO;
+        }
+        if (![self _openComponent])
+            return NO;
+    }
     /* about a megabyte of output at a time */
     size_t budget = 1 << 20;
     uint8_t buf[1 << 16];
@@ -1393,22 +1855,15 @@ static unsigned long long field(const uint8_t *p, int len, int base)
         if (![self _nextEntry:&failed]) {
             if (failed)
                 return [self _fail:@"The package's Payload is cut short or damaged."];
-            /* this component is done */
+            /* this component's files are done; its postinstall script next */
             [(id)_stream release];
             _stream = nil;
-            _component++;
-            if (_component >= [_pkg.components count]) {
-                _fraction = 1;
-                if (_failures)
-                    return [self _fail:[NSString stringWithFormat:@"%llu of the package's files and folders couldn't be written.",
-                                        _failures]];
-                self.status = @"Done";
-                _done = YES;
+            _phase = 2;
+            if ([self _startScript:@"postinstall"])
+                return YES;
+            if (_done)
                 return NO;
-            }
-            if (![self _openComponent])
-                return NO;
-            continue;
+            return [self _advance];
         }
         budget = budget > 512 ? budget - 512 : 0;
     }

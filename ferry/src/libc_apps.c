@@ -301,6 +301,59 @@ static int search_path(const char *file, char *out, size_t size)
  * changed. */
 static char wrapper_sep[] = "--";
 
+/* A script that starts "#!/bin/sh": a Mac's /bin/sh is bash in its POSIX
+ * mode, which keeps bash's pushd and &>, so where this system's sh is
+ * another shell (dash) the script runs with bash, started as sh. The
+ * launcher that conda's menuinst writes into an app (Spyder 6.app, freemac
+ * 1.372) pushd's into its own folder. Returns the new argv, which runs
+ * /bin/bash, or NULL to exec as asked. */
+static char **sh_script_argv(const char *path, char *const argv[])
+{
+    if (!path || !argv || !argv[0] || access("/bin/bash", X_OK) != 0)
+        return NULL;
+    char sh[PATH_MAX];
+    if (realpath("/bin/sh", sh)) {
+        const char *b = strrchr(sh, '/');
+        if (!strcmp(b ? b + 1 : sh, "bash"))
+            return NULL;
+    }
+    char line[256];
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return NULL;
+    ssize_t n = read(fd, line, sizeof line - 1);
+    close(fd);
+    if (n < 10)
+        return NULL;
+    line[n] = 0;
+    line[strcspn(line, "\r\n")] = 0;
+    char *p = line;
+    if (strncmp(p, "#!", 2))
+        return NULL;
+    p += 2;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    if (strncmp(p, "/bin/sh", 7) || (p[7] && p[7] != ' ' && p[7] != '\t'))
+        return NULL;
+    p += 7;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    int argc = 0;
+    while (argv[argc])
+        argc++;
+    char **av = calloc((size_t)argc + 4, sizeof *av);
+    if (!av)
+        return NULL;
+    int k = 0;
+    av[k++] = "sh";
+    if (*p)
+        av[k++] = strdup(p);   /* the line's one argument, as the kernel passes it */
+    av[k++] = (char *)path;
+    for (int i = 1; i < argc; i++)
+        av[k++] = argv[i];
+    return av;
+}
+
 static char **wrapper_argv(const char *path, char *const argv[])
 {
     if (!path || !argv || !argv[0])
@@ -912,15 +965,16 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
         char **gc = mac_argv ? NULL : getconf_argv(path, argv, script, sizeof script);
         char **wrapped = mac_argv || gc ? NULL : wrapper_argv(path, argv);
         char **tar = mac_argv || gc || wrapped ? NULL : mac_tar_argv(path, argv);
-        char *const *av = mac_argv ? mac_argv : gc ? gc : wrapped ? wrapped : tar ? tar : argv;
+        char **shs = mac_argv || gc || wrapped || tar || !strchr(path, '/') ? NULL : sh_script_argv(path, argv);
+        char *const *av = mac_argv ? mac_argv : gc ? gc : wrapped ? wrapped : tar ? tar : shs ? shs : argv;
         fflush(NULL); /* what the program printed but hasn't written yet isn't the child's */
         char **cenv = ferry_child_env(envp); /* this system's toolkit variables */
         char *const *penv = cenv ? cenv : envp;
         char **fixed = mac_argv ? NULL : terminfo_env(penv);
         char **gcenv = mac_argv ? NULL : getconf_env(argv, fixed ? fixed : penv);
         char *const *ev = gcenv ? gcenv : fixed ? fixed : penv;
-        const char *run = gc ? "/bin/sh" : exe;
-        rc = search && !gc ? posix_spawnp(pid, run, &fa, &attr, av, ev) : posix_spawn(pid, run, &fa, &attr, av, ev);
+        const char *run = gc ? "/bin/sh" : shs ? "/bin/bash" : exe;
+        rc = search && !gc && !shs ? posix_spawnp(pid, run, &fa, &attr, av, ev) : posix_spawn(pid, run, &fa, &attr, av, ev);
         if (rc == 0 && pid)
             ferry_note_child(*pid);
         getconf_env_free(gcenv);
@@ -929,6 +983,7 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
         wrapper_argv_free(wrapped);
         free(gc);
         free(tar);
+        free(shs);
     }
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
@@ -1019,7 +1074,8 @@ static int execve_with(const char *path, char *const argv[], char *const envp[])
     char **gc = getconf_argv(path, argv, script, sizeof script);
     char **wrapped = gc ? NULL : wrapper_argv(path, argv);
     char **tar = gc || wrapped ? NULL : mac_tar_argv(path, argv);
-    int rc = execve(gc ? "/bin/sh" : path, gc ? gc : wrapped ? wrapped : tar ? tar : argv,
+    char **shs = gc || wrapped || tar ? NULL : sh_script_argv(path, argv);
+    int rc = execve(gc ? "/bin/sh" : shs ? "/bin/bash" : path, gc ? gc : wrapped ? wrapped : tar ? tar : shs ? shs : argv,
                     gcenv ? gcenv : fixed ? fixed : envp);
     int e = errno;
     getconf_env_free(gcenv);
@@ -1027,6 +1083,7 @@ static int execve_with(const char *path, char *const argv[], char *const envp[])
     wrapper_argv_free(wrapped);
     free(gc);
     free(tar);
+    free(shs);
     errno = e;
     return rc;
 }

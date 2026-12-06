@@ -5,9 +5,10 @@
 # header, a zlib-compressed XML table of contents, then a heap of members)
 # holding a Distribution, its welcome and licence, and two components. One
 # component's Payload is a gzip'd cpio archive in the portable (odc) form, the
-# other a "pbzx" one (xz chunks) in the newc form. Nothing here comes from Apple.
+# other a "pbzx" one (xz chunks) in the newc form; that one also has install
+# scripts (a gzip'd odc cpio Scripts member). Nothing here comes from Apple.
 #
-#   make_pkg.py OUT.pkg
+#   make_pkg.py OUT.pkg [failing]   (failing: the postinstall script exits 3)
 import gzip, hashlib, lzma, struct, sys, zlib
 
 def odc(entries):
@@ -81,6 +82,33 @@ def package_info(ident, version, location, kbytes, files):
             b'install-location="%s" auth="root">\n    <payload installKBytes="%d" numberOfFiles="%d"/>\n</pkg-info>\n'
             % (ident.encode(), version.encode(), location.encode(), kbytes, files))
 
+# preinstall and postinstall get the package, where it installs, the volume and
+# "/"; the postinstall reports what it saw into a file beside the tool.
+preinstall = b"""#!/bin/sh
+echo "preinstall of $INSTALL_PKG_SESSION_ID"
+touch "$INSTALLER_TEMP/pre-ran"
+"""
+postinstall = b"""#!/bin/sh
+echo "postinstall: $SCRIPT_NAME"
+out="$2/share/tiny/post.txt"
+{
+  echo "package: $(basename "$1")"
+  echo "location: $(basename "$2"), DSTROOT the same: $([ "$2" = "$DSTROOT" ] && echo yes)"
+  echo "volume: $(basename "$3"), startup disk: $4"
+  echo "preinstall ran first: $([ -e "$INSTALLER_TEMP/pre-ran" ] && echo yes)"
+  echo "tool installed: $([ -x "$2/bin/tiny-tool" ] && echo yes)"
+  echo "from the command line: $COMMAND_LINE_INSTALL"
+  echo "in the scripts folder: $([ -e ./postinstall ] && echo yes)"
+  echo "osascript says $(osascript -e 'return 6 * 7')"
+} > "$out"
+""" + (b"exit 3\n" if sys.argv[2:] == ["failing"] else b"")
+scripts = [
+    (".", DIR, b""),
+    ("./preinstall", 0o100755, preinstall),
+    ("./postinstall", 0o100755, postinstall),
+    ("../climbed-out", FILE, b"should stay inside"),
+]
+
 members = [
     ("Distribution", distribution, None),
     ("Resources", None, None),
@@ -92,8 +120,7 @@ members = [
     ("app.pkg/Payload", gzip.compress(app_payload, mtime=0), None),
     ("tool.pkg", None, None),
     ("tool.pkg/PackageInfo", package_info("org.freemac.tiny.tool", "2.0", "/usr/local", 2, 3), None),
-    # the Distribution's checks would run this; Ferry says it doesn't
-    ("tool.pkg/Scripts", b"not a real archive", None),
+    ("tool.pkg/Scripts", gzip.compress(odc(scripts), mtime=0), None),
     ("tool.pkg/Payload", pbzx(tool_payload), None),
 ]
 
