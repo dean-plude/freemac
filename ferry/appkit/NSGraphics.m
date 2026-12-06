@@ -831,6 +831,25 @@ const CGFloat NSFontIdentityMatrix[6] = {1, 0, 0, 1, 0, 0};
 {
     return size == NSControlSizeSmall ? 11 : size == NSControlSizeMini ? 9 : size == NSControlSizeLarge ? 15 : 13;
 }
+/* A font like this one that has the characters in this part of the string:
+ * the font itself when it has them, another of the system's fonts at the
+ * same size when it lacks them, as Core Text's CTFontCreateForString finds
+ * one. Chromium's text asks this for the characters its chosen font can't
+ * draw, such as emoji (freemac 1.370: Upscayl). The language goes unused,
+ * as on a Mac, where callers pass nil. */
++ (NSFont *)findFontLike:(NSFont *)font forString:(NSString *)string withRange:(NSRange)range inLanguage:(id)language
+{
+    (void)language;
+    if (!font)
+        font = [self systemFontOfSize:0];
+    if (!string || range.location >= string.length || range.length == 0)
+        return font;
+    if (range.length > string.length - range.location)
+        range.length = string.length - range.location;
+    CTFontRef f = CTFontCreateForString((CTFontRef)font, (CFStringRef)string, CFRangeMake((CFIndex)range.location,
+                                                                                         (CFIndex)range.length));
+    return f ? [(id)f autorelease] : font;
+}
 
 #define CT ((CTFontRef)self)
 - (NSString *)fontName { return [(NSString *)CTFontCopyPostScriptName(CT) autorelease]; }

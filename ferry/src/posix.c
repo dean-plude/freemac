@@ -1220,6 +1220,38 @@ static void crash_handler(int sig, siginfo_t *si, void *ctx)
     _exit(128 + sig);
 }
 
+/* The same report from where it is called, for an error Ferry raises
+ * itself (an unrecognized selector), which an app's own abort handler
+ * would otherwise end without one (freemac 1.370). */
+void ferry_crash_report_here(void)
+{
+    const char *e = getenv("FERRY_CRASH_REPORT");
+    if (!e || !*e || *e == '0')
+        return;
+    uintptr_t sp = (uintptr_t)__builtin_frame_address(0), bp = sp;
+    fprintf(stderr, "ferry: frames:\n");
+    for (int i = 0; i < 24 && bp; i++) {
+        uintptr_t frame[2];
+        if (crash_read(bp, frame, sizeof frame) < 0 || !frame[1])
+            break;
+        crash_where(frame[1]);
+        if (frame[0] <= bp)
+            break;
+        bp = frame[0];
+    }
+    fprintf(stderr, "ferry: stack words into code:\n");
+    int shown = 0;
+    for (int i = 0; i < 4096 && shown < 40; i++) {
+        uintptr_t w;
+        if (crash_read(sp + 8 * (uintptr_t)i, &w, sizeof w) < 0)
+            break;
+        if (w > 4096 && ferry_image_containing((void *)w)) {
+            crash_where(w);
+            shown++;
+        }
+    }
+}
+
 void ferry_crash_report_init(void)
 {
     const char *e = getenv("FERRY_CRASH_REPORT");

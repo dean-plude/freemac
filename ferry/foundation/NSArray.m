@@ -233,6 +233,9 @@ static id plist_at_url(NSURL *url, Class cls, NSError **error)
 - (id)mutableCopyWithZone:(NSZone *)zone { return [[NSMutableArray allocWithZone:zone] initWithArray:self]; }
 - (id)objectAtIndexedSubscript:(NSUInteger)index { return [self objectAtIndex:index]; }
 - (id)firstObject { return [self count] ? [self objectAtIndex:0] : nil; }
+/* A Mac's arrays answer this as sets do; Electron's file dialog asks the
+ * array of its first filter's types for it (freemac 1.370: Upscayl). */
+- (NSArray *)allObjects { return [[self copy] autorelease]; }
 - (id)lastObject
 {
     NSUInteger n = [self count];

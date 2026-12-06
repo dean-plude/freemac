@@ -38,6 +38,11 @@ static void runs(const char *what, NSTextView *tv)
     printf("\n");
 }
 
+/* Not in the SDK's headers: Chromium declares it the same way. */
+@interface NSFont (FindFontLike)
++ (NSFont *)findFontLike:(NSFont *)font forString:(NSString *)string withRange:(NSRange)range inLanguage:(id)language;
+@end
+
 int main(void)
 {
     @autoreleasepool {
@@ -162,6 +167,21 @@ int main(void)
         printf("families kept: %s\n",
                [[[[names allObjects] sortedArrayUsingSelector:@selector(compare:)] componentsJoinedByString:@", "]
                    UTF8String]);
+
+        /* Chromium's fallback for text the font lacks (freemac 1.370: Upscayl) */
+        NSFont *base = [NSFont systemFontOfSize:13];
+        NSFont *same = [NSFont findFontLike:base forString:@"abc" withRange:NSMakeRange(0, 3) inLanguage:nil];
+        printf("like for plain text: same family %s, size %g\n",
+               [[same familyName] isEqualToString:[base familyName]] ? "yes" : "no", [same pointSize]);
+        printf("like for nothing: %s\n",
+               [NSFont findFontLike:base forString:@"abc" withRange:NSMakeRange(3, 0) inLanguage:nil] == base ? "the font asked"
+                                                                                                         : "another");
+        NSString *greek = @"x\u03a9";
+        NSFont *omega = [NSFont findFontLike:base forString:greek withRange:NSMakeRange(1, 5) inLanguage:nil];
+        UniChar ch = [greek characterAtIndex:1];
+        CGGlyph g = 0;
+        printf("like for an omega: covers it %s\n",
+               CTFontGetGlyphsForCharacters((__bridge CTFontRef)omega, &ch, &g, 1) && g ? "yes" : "no");
     }
     return 0;
 }

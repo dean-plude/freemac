@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "objc-private.h"
+void ferry_crash_report_here(void); /* posix.c */
 
 
 /* ---- allocation ------------------------------------------------------------ */
@@ -917,6 +918,7 @@ static void i_doesNotRecognizeSelector(id self, SEL _cmd, SEL sel)
     fflush(stdout);
     fprintf(stderr, "%s\n*** Terminating app due to uncaught exception 'NSInvalidArgumentException', "
             "reason: '%s'\n", reason, reason);
+    ferry_crash_report_here();
     abort();
 }
 

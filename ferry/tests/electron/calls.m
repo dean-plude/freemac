@@ -157,6 +157,21 @@ int main(void)
         printf("symlink resolves to real: %s\n", [resolved hasSuffix:@"/ferry-symlinks/real"] ? "yes" : "no");
         printf("missing path standardized: %s\n", [[@"/nowhere/a/../b" stringByResolvingSymlinksInPath] UTF8String]);
         [[NSFileManager defaultManager] removeItemAtPath:dir error:nil];
+
+        /* the file dialog's filters (freemac 1.370: Upscayl): an ordered
+         * set of each filter's types, its array asked for allObjects, and a
+         * set grown from an array */
+        NSMutableOrderedSet *types = [NSMutableOrderedSet orderedSetWithCapacity:2];
+        [types addObject:@"png"];
+        [types addObject:@"jpg"];
+        [types addObject:@"png"];
+        NSMutableArray *lists = [NSMutableArray array];
+        [lists addObject:[types array]];
+        NSArray *first = [[lists objectAtIndex:0] allObjects];
+        printf("filter types: %s\n", [[first componentsJoinedByString:@" "] UTF8String]);
+        [types unionSet:(NSSet *)@[ @"webp", @"jpg" ]];
+        [types minusSet:[NSSet setWithObject:@"png"]];
+        printf("after union and minus: %s\n", [[[types array] componentsJoinedByString:@" "] UTF8String]);
     }
     return 0;
 }

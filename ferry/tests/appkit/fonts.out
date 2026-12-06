@@ -34,4 +34,7 @@ chosen in the panel: [one two|18] [ |12] [three|13] [ four|B13]
 visible after 0
 only the size chosen: [one two|9] [ three|9] [ four|B9]
 families kept: DejaVu Sans Mono, DejaVu Serif
+like for plain text: same family yes, size 13
+like for nothing: the font asked
+like for an omega: covers it yes
 exit=0

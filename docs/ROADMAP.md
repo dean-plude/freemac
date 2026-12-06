@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.370 "Upscayl" (done)
+
+Upscayl 2.15.0, the AI image upscaler, from its official Mac download (Dean: "improve compatibility"). It is an Electron app that runs a separate program, upscayl-bin, to upscale with an AI model on the GPU through Vulkan; on a Mac that Vulkan is MoltenVK over Metal, which Ferry provides on the processor. It was run with no network, and its first-start choices for automatic updates and for sending usage statistics were both left off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `+[NSFont findFontLike:forString:withRange:inLanguage:]`, which Chromium asks for a font that can draw a piece of text, answered with Core Text's fallback for that text; Upscayl stopped as its window opened | Ferry AppKit | done |
+| 2 | Arrays answer `allObjects`, as they do on a Mac; Electron's open panel asks the list of its first filter's file types for it, and Upscayl stopped on Select Image. `-[NSMutableOrderedSet unionSet:]` and `minusSet:` take any collection | Ferry Foundation | done |
+| 3 | With FERRY_CRASH_REPORT set, an unrecognized selector prints the calling frames and code addresses on the stack, as a crash does; an app that replaces the abort handler had left it without a report | Ferry | done |
+| 4 | The welcome steps, the open panel with the app's image filter, the upscale itself (48x48 to 192x192 with Upscayl Standard on Ferry's Vulkan), the before and after slider, the folder panel for Set Output Folder, and a clean quit | Ferry | done |
+| 5 | Tests, compatibility row, guide section, README screenshot | Docs | done |
+
 ## 1.369 "Arduino IDE" (done)
 
 Arduino IDE 2.3.6, from its official Mac download (Dean: "improve compatibility"). It is an Electron app around a Go program, arduino-cli, that installs board packages and runs each board's own Mac compilers and tools. It was run with no network and with its update checks turned off. The test machine can't reach Arduino's download site, so the files it fetches on first start (its lists of boards and libraries and its small helper tools) were put in place beforehand from Arduino's GitHub releases, and the Raspberry Pi Pico package from its maker's GitHub releases. One of those tools, ctags, is published there only as an old 32-bit build that no current Mac runs, so a 64-bit one was built from Arduino's own source with Ferry's SDK.
