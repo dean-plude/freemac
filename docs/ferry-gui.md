@@ -1020,8 +1020,19 @@ filled in order.
   Where things go (`IDestination`): anything inside an `X.app` folder to
   `~/Applications`, everything else under `~/.local/share/ferry/root`.
   Paths that climb out are skipped, nothing is written through a link the
-  archive made, and an app already installed is replaced. Scripts and the
-  Distribution's JavaScript checks are never run; the pages say so. The
+  archive made, and an app already installed is replaced. A component's
+  own `preinstall` and `postinstall` scripts run (1.372), before and after
+  its files, as the person using the Installer, from a temporary copy of
+  its Scripts folder; they get the package, where the component installs,
+  Ferry's folder and `/`, the Mac's `INSTALLER_TEMP`, `PACKAGE_PATH`,
+  `DSTROOT`, `DSTVOLUME` and `SCRIPT_NAME`, and Ferry's own `osascript`,
+  `open`, `defaults`, `launchctl`, `dscacheutil` and `ditto` first on the
+  `PATH`. What they print goes to `~/.local/share/ferry/install-logs`; one
+  that fails or runs past its time limit stops the installation. Apps the
+  scripts make (a conda installer builds its own) are listed with the
+  rest. The destination page can turn the scripts off, and so can
+  `--no-scripts`. The Distribution's JavaScript checks are never run; the
+  pages say so. The
   window (`Installer.m`) has the usual steps in a sidebar, a licence to
   agree to, a destination page that says where things go and how much
   space it takes, a progress page and a summary with "Open <App>"; an
@@ -1428,9 +1439,9 @@ The new or extended ones:
   argument and no shell; another Mac app is never launched, and an app
   named for `openFile:withApplication:` is not used. The sleep, wake,
   launch and mount notifications exist but nothing posts them.
-- **Install scripts aren't run**, by design: they expect a Mac and root.
-  Packages whose files only work after their scripts (MacPorts) install
-  their files but aren't usable as they are. Absolute links in a payload
+- **Install scripts run as the person, not root**, inside their home
+  folder: a script that writes to `/Library` or the Mac's system folders
+  fails, and so does the install. Absolute links in a payload
   point at the Mac's paths, outside Ferry's folder.
 - **Disk images need 7-Zip** (`7zip` or `p7zip-full`, now a recommended
   package); without it the Installer says so. Encrypted images aren't
@@ -3569,9 +3580,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Install scripts (freemac 1.372, Ferry 0.188.0)
+
+Ferry's Installer now runs the install scripts a package carries, so Spyder's official .pkg installs on its own: its conda installer, which 1.371 ran by hand, now runs as the package's own postinstall. Each part of a package may have a preinstall script, run before its files are copied, and a postinstall, run after. They run as you, never as root, with the same four arguments and installer variables a Mac gives them. Their environment is kept small and Mac-like (OSTYPE says darwin, and uname, sw_vers, osascript, open, launchctl and defaults answer through Ferry), so a script that checks which system it is on takes its Mac branch and leaves the computer's own files alone. What they print goes to a log in `~/.local/share/ferry/install-logs`, and an app a script makes in your Applications folder shows up in the summary. A script that fails, or runs longer than the package allows (ten minutes unless it says otherwise), stops the install with a message that names the log. The Destination page has a switch, on by default, to skip a package's scripts, and `--no-scripts` does the same on the command line.
+
+<img src="screenshots/ferry-installer-scripts.png" alt="Ferry's Installer on Spyder 6.1.9's package, at Destination: it will be installed for you alone, apps in ~/Applications and the rest in Ferry's own folder, 246.5 MB, a note that the package has install scripts which run as you before and after its files are copied, and a ticked switch Run the package's install scripts" width="600">
+
+- **bzip2 PackageInfo.** conda's package builder compresses some parts' PackageInfo with bzip2, so the Installer had read no install location for them and placed them at the top of the disk. It reads bzip2 now.
+- **sh scripts on a Linux disk.** A Mac's /bin/sh is bash, and Spyder's launcher uses bash's `pushd` and `&>`. Where /bin/sh is dash, Ferry now runs a script that starts `#!/bin/sh` with bash in its sh mode.
+
 ## Spyder (freemac 1.371, Ferry 0.187.0)
 
-Spyder 6.1.9, the scientific Python editor, works from its official Mac download. Its .pkg is a conda installer: it carries its own Python and packages and sets them up with a script, which Ferry's Installer doesn't run yet, so that step was run by hand through Ferry. The editor, the IPython console, running a script with F5 (numpy's result printed in the console and a matplotlib plot in the Plots pane) and code completion all work. The console's kernel is a second Python process that Spyder talks to over ZeroMQ, and completion comes from a third, the Python language server. Its update check was turned off and it was run with no network; its in-app donation appeal was left closed.
+Spyder 6.1.9, the scientific Python editor, works from its official Mac download. Its .pkg is a conda installer: it carries its own Python and packages and sets them up with a script. That step was run by hand through Ferry in 1.371; since 1.372 the Installer runs it. The editor, the IPython console, running a script with F5 (numpy's result printed in the console and a matplotlib plot in the Plots pane) and code completion all work. The console's kernel is a second Python process that Spyder talks to over ZeroMQ, and completion comes from a third, the Python language server. Its update check was turned off and it was run with no network; its in-app donation appeal was left closed.
 
 - **PyObjC's closures.** PyObjC 12 asks libffi's `ffi_closure_alloc` for room for a closure using the size from the header it was built with, 48 bytes, but the libffi 3.4.6 shipped beside it fills in 56. Every closure wrote past its block, and the heap was broken before Spyder's window opened. Ferry now gives that call at least 64 bytes.
 - **Names in any case.** A Mac's disk ignores the case of names, and apps come to rely on it: Qt WebEngine looked for its ICU data in a `resources` folder where the framework has `Resources`, failed, and stopped the app. When open, fopen, stat, access, realpath, opendir or their relatives find nothing, Ferry now looks, folder by folder, for a name that differs only in case, and a new file goes into the folder found that way. Folder listings are kept while the folder is unchanged. FERRY_CASE_SENSITIVE=1 turns it off.

@@ -209,3 +209,75 @@ const struct ferry_symbol ferry_sysversion_symbols[] = {
     {"__isOSVersionAtLeast", is_os_version_at_least},
     {NULL, NULL},
 };
+
+/* "ferry --uname" and "ferry --sw_vers": the Mac's uname and sw_vers, for
+ * a script a Mac installer package runs with this system's shell, which
+ * checks them to take its Mac branch (freemac 1.372; Spyder's postinstall
+ * otherwise set itself up as a Linux program). uname takes -a, -m, -n, -p,
+ * -r, -s and -v; sw_vers prints its three lines, or one value for
+ * -productName, -productVersion or -buildVersion. */
+int ferry_uname_command(int argc, char **argv)
+{
+    struct utsname l;
+    if (uname(&l) < 0)
+        return 1;
+    const char *fields[5] = {"Darwin", l.nodename, FERRY_DARWIN_RELEASE, ferry_kernel_version(), "x86_64"};
+    int want[5] = {0}, any = 0;
+    int processor = 0;
+    for (int i = 0; i < argc; i++) {
+        if (argv[i][0] != '-' || !argv[i][1]) {
+            fprintf(stderr, "usage: uname [-amnprsv]\n");
+            return 1;
+        }
+        for (const char *c = argv[i] + 1; *c; c++) {
+            switch (*c) {
+            case 'a': want[0] = want[1] = want[2] = want[3] = want[4] = 1; break;
+            case 's': want[0] = 1; break;
+            case 'n': want[1] = 1; break;
+            case 'r': want[2] = 1; break;
+            case 'v': want[3] = 1; break;
+            case 'm': want[4] = 1; break;
+            case 'p': processor = 1; break;
+            default:
+                fprintf(stderr, "uname: illegal option -- %c\nusage: uname [-amnprsv]\n", *c);
+                return 1;
+            }
+            any = 1;
+        }
+    }
+    if (!any)
+        want[0] = 1;
+    int first = 1;
+    for (int k = 0; k < 5; k++)
+        if (want[k]) {
+            printf("%s%s", first ? "" : " ", fields[k]);
+            first = 0;
+        }
+    if (processor)
+        printf("%s%s", first ? "" : " ", "i386");
+    putchar('\n');
+    return 0;
+}
+
+int ferry_sw_vers_command(int argc, char **argv)
+{
+    const char *build = NULL;
+    const char *version = ferry_macos_version(&build);
+    if (argc == 0) {
+        printf("ProductName:\t\tmacOS\nProductVersion:\t\t%s\nBuildVersion:\t\t%s\n", version, build);
+        return 0;
+    }
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "-productName") || !strcmp(argv[i], "--productName"))
+            puts("macOS");
+        else if (!strcmp(argv[i], "-productVersion") || !strcmp(argv[i], "--productVersion"))
+            puts(version);
+        else if (!strcmp(argv[i], "-buildVersion") || !strcmp(argv[i], "--buildVersion"))
+            puts(build);
+        else {
+            fprintf(stderr, "usage: sw_vers [-productName|-productVersion|-buildVersion]\n");
+            return 1;
+        }
+    }
+    return 0;
+}

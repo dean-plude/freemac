@@ -47,6 +47,10 @@
 @property (copy) NSString *identifier, *version, *member, *installLocation;
 @property unsigned long long installKBytes;
 @property BOOL hasScripts;
+/* where its preinstall and postinstall scripts are: a member of the flat
+ * package (a cpio archive), or a bundle package's folder */
+@property (copy) NSString *scriptsMember, *scriptsFolder;
+@property unsigned scriptTimeout;   /* seconds; 600 when the package doesn't say */
 @end
 
 /* A flat package (.pkg), a bundle package, or what a disk image held. */
@@ -64,9 +68,19 @@
 @property (readonly) NSString *imageDirectory;   /* where a disk image was opened, to remove after */
 @end
 
-/* Installs a package a piece at a time, so a window stays responsive. */
+/* Installs a package a piece at a time, so a window stays responsive.
+ * With runScripts, each component's preinstall and postinstall scripts run
+ * around its files, as a Mac's installer runs them (freemac 1.372): as the
+ * person installing, not as root, with the Mac's arguments ($2 where the
+ * component installs, mapped as its files are) and Ferry's Mac tools
+ * (osascript, open, launchctl, defaults) on the PATH. What they print goes
+ * to scriptLog. */
 @interface IInstallJob : NSObject
 - (instancetype)initWithPackage:(IPackage *)pkg destination:(IDestination *)dest;
+@property BOOL runScripts;
+@property BOOL fromCommandLine;            /* sets COMMAND_LINE_INSTALL for the scripts */
+@property (readonly, copy) NSString *scriptLog;
+@property (readonly) NSUInteger scriptsRun;
 - (BOOL)step;              /* NO when finished (or failed) */
 @property (readonly) double fraction;
 @property (readonly, copy) NSString *status, *error;

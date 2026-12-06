@@ -1623,7 +1623,7 @@ fi
 # started by its app bundle's folder.
 inst="$build/installer"
 rm -rf "$inst"; mkdir -p "$inst"
-if python3 "$here/tools/make_pkg.py" "$inst/tiny.pkg"; then
+if python3 "$here/tools/make_pkg.py" "$inst/tiny.pkg" && python3 "$here/tools/make_pkg.py" "$inst/fail.pkg" failing; then
     head -c 3000 "$inst/tiny.pkg" > "$inst/cut.pkg"
     (
         cd "$inst"
@@ -1633,7 +1633,16 @@ if python3 "$here/tools/make_pkg.py" "$inst/tiny.pkg"; then
         echo "link: $(readlink Apps/Tiny.app/Contents/Resources)"
         [ -e escaped.txt ] || [ -e ../escaped.txt ] && echo "a member climbed out"
         tail -1 root/usr/local/bin/tiny-tool
-        "$top/ferry" cut.pkg --install --applications Apps2 --root root2 2>&1; echo "exit=$?"
+        # the tool's install scripts: what they were given, what they printed,
+        # one that fails, and an install that leaves them out
+        cat root/usr/local/share/tiny/post.txt
+        cat "install-logs/Tiny Test.log"
+        [ -e climbed-out ] || [ -e ../climbed-out ] && echo "a script climbed out"
+        { "$top/ferry" cut.pkg --install --applications Apps2 --root root2 2>&1; echo "exit=$?"; } | grep -v "%$"
+        "$top/ferry" fail.pkg --install --applications Apps3 --root root3 > fail.log 2>&1; echo "exit=$?"
+        sed "s|$PWD/||" fail.log
+        "$top/ferry" tiny.pkg --install --applications Apps4 --root root4 --no-scripts | grep -c "scripts run"
+        [ -e root4/usr/local/share/tiny/post.txt ] || echo "--no-scripts: none ran"
     ) > "$build/installer.got" 2> "$build/installer.err"
     mkdir -p "$build/Bundled.app/Contents/MacOS"
     cp "$build/hello" "$build/Bundled.app/Contents/MacOS/Bundled"

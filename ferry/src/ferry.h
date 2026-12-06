@@ -17,6 +17,8 @@ extern int ferry_verbose;
 /* loader.c */
 int ferry_run(const char *path, int argc, char **argv, char **envp);
 int ferry_ditto(int argc, char **argv);   /* ferry --ditto ARGS (ditto.c) */
+int ferry_uname_command(int argc, char **argv);   /* ferry --uname ARGS (sysversion.c) */
+int ferry_sw_vers_command(int argc, char **argv); /* ferry --sw_vers ARGS (sysversion.c) */
 int ferry_open(int argc, char **argv);    /* ferry --open ARGS (open.c) */
 int ferry_find_app(const char *name, const char *id, char *out, size_t size);  /* an app by name or bundle id (open.c) */
 int ferry_osascript(int argc, char **argv);   /* ferry --osascript ARGS (osascript.c) */
