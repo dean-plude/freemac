@@ -63,7 +63,7 @@ void ferry_program_started(const char *path, int argc, char **argv)
         snprintf(program_path, sizeof program_path, "%s", path);
 }
 
-static char ***mac_NSGetEnviron(void) { return &environ; }
+static char ***mac_NSGetEnviron(void) { return ferry_program_environ(); }
 static int *mac_NSGetArgc(void) { return &program_argc; }
 static char ***mac_NSGetArgv(void) { return &program_argv; }
 static char **mac_NSGetProgname(void) { return &program_argv[0]; }

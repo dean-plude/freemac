@@ -638,6 +638,8 @@ static void hook_turn(void)
     [due release];
     return YES;
 }
+/* how many runs of this thread's loop are under way, for _pollMode */
+static __thread int run_depth;
 - (BOOL)runMode:(NSRunLoopMode)mode beforeDate:(NSDate *)limitDate
 {
     NSTimeInterval limit = [limitDate timeIntervalSinceReferenceDate];
@@ -651,8 +653,10 @@ static void hook_turn(void)
         return NO;
     }
     [self _tellObservers:kCFRunLoopEntry];
+    run_depth++;
     while (alive && !handled && !_stopped && [NSDate timeIntervalSinceReferenceDate] < limit)
         alive = [self runOnceBefore:limit handled:&handled];
+    run_depth--;
     [self _tellObservers:kCFRunLoopExit];
     _mode = saved;
     return alive;
@@ -669,7 +673,17 @@ static void hook_turn(void)
     NSString *saved = _mode;
     _mode = mode;
     BOOL handled = NO;
+    /* A pass inside another run of the loop, as a menu's is, enters and
+     * leaves it: Chromium keeps a scope for each run it sees entered, and its
+     * work ran in a menu's loop with none, so Notesnook quit as its note's
+     * context menu opened (freemac 1.357). A pass outside any run tells no
+     * one, as before: told there too, Chromium never stopped after Cmd-Q. */
+    BOOL nested = run_depth > 0;
+    if (nested)
+        [self _tellObservers:kCFRunLoopEntry];
     [self runOnceBefore:[NSDate timeIntervalSinceReferenceDate] handled:&handled];
+    if (nested)
+        [self _tellObservers:kCFRunLoopExit];
     _mode = saved;
 }
 /* For CFRunLoopIsWaiting (freemac 1.NEXT, Lapce's event loop asks before
@@ -727,6 +741,7 @@ __thread BOOL _FerryRunLoopRunForever;
         if (!entered) {
             entered = YES;
             [self _tellObservers:kCFRunLoopEntry];
+            run_depth++;
         }
         if (_stopped) {
             _stopped = NO;
@@ -743,8 +758,10 @@ __thread BOOL _FerryRunLoopRunForever;
             break;
         }
     }
-    if (entered)
+    if (entered) {
+        run_depth--;
         [self _tellObservers:kCFRunLoopExit];
+    }
     _mode = saved;
     return r;
 }

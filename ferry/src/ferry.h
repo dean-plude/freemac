@@ -234,6 +234,10 @@ void ferry_socket_closed(int fd);
 extern const struct ferry_symbol ferry_kqueue_symbols[];
 extern const struct ferry_symbol ferry_libc_more_symbols[]; /* libc_more.c: malloc zones, basename, xattrs,
                                                              * fts, statfs, asl */
+/* libc_more.c: the variable list a program reads (_NSGetEnviron), which
+ * agrees with its getenv, and the list a program it starts gets */
+char ***ferry_program_environ(void);
+char **ferry_child_env(char *const envp[]);
 extern const struct ferry_symbol ferry_oslog_symbols[]; /* objc/oslog.c: os_log */
 extern const struct ferry_symbol ferry_copyfile_symbols[]; /* copyfile.c: copyfile and fcopyfile */
 /* swiftsupport.c: Swift's libraries, and the libSystem calls its runtime makes */

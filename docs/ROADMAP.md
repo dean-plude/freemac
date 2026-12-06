@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.357 "Bruno" (done)
+
+Bruno 4.4.0, the API client built on Electron, Notesnook 3.4.14, the note-taking app, and Logseq 2.0.4, the outliner, from their official downloads (Dean: "improve compatibility"). Their updates and usage statistics are off in their settings, and they were run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The variable list agrees with `getenv`. `_NSGetEnviron` gave this system's list, naming toolkit variables such as `XDG_DATA_DIRS` that Ferry keeps apart and `getenv` gave no value for; Node.js copies the list for each worker and asks for every name, so its workers started with no environment and Bruno stopped as it started. The list is now made from the system's list and the program's own toolkit values; programs it starts still get this system's | Ferry (libSystem) | done |
+| 2 | Web fonts split by alphabet. Each face of a program's font file is also listed under a name of its own, and a font made from that file's descriptor or graphics font is loaded by it, keeping the file's family name; only fonts a program registers take over the family name itself. Bruno's pages drew ⌘, ↩ and Cyrillic blank, and Arial from Inter's Latin file | Ferry (Core Text) | done |
+| 3 | Crash reports name this system's library next to the address | Ferry | done |
+| 4 | A menu item's subtitle (macOS 14.4), which Electron sets on context menu items: Notesnook quit when a note was right-clicked | Ferry (AppKit) | done |
+| 5 | A look for events that waits for nothing, made inside another run of the loop as a menu's is, tells the loop's observers it entered and left; Chromium's work ran in the menu's loop with no run it had seen entered, and Notesnook stopped | Ferry (Foundation) | done |
+| 6 | A program's fonts are added, and the font list rebuilt, under the Pango lock; Notesnook's page crashed loading web fonts on several threads | Ferry (Core Text) | done |
+| 7 | Logseq checked: it works with no change | Docs | done |
+| 8 | Compatibility rows, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.356 "Beekeeper Studio" (done)
 
 Beekeeper Studio 6.3.5, the database manager built on Electron 39, from its official download (Dean: "improve compatibility"). Its update checks for the app, its plugins and its themes are off in its settings, and it was run here with no network.

@@ -5,6 +5,7 @@
 #import <Foundation/Foundation.h>
 #include <stdio.h>
 #include "test_font.h"
+#include "test_font_xy.h"
 
 int main(void)
 {
@@ -181,6 +182,43 @@ int main(void)
                ![before containsObject:@"Ferry Test Glyphs"]);
         CFRelease(of);
         CGFontRelease(og);
+
+        /* Two files of one family, each with its own characters, as a web
+         * page's font comes split by alphabet: each font made from a file's
+         * descriptor is that file's, with the family's name (freemac 1.357,
+         * Bruno drew its ⌘ and Cyrillic blank, from the other file). */
+        NSData *xyData = [NSData dataWithBytes:test_font_xy length:sizeof test_font_xy];
+        NSArray *abd = (__bridge_transfer NSArray *)CTFontManagerCreateFontDescriptorsFromData((__bridge CFDataRef)ownData);
+        NSArray *xyd = (__bridge_transfer NSArray *)CTFontManagerCreateFontDescriptorsFromData((__bridge CFDataRef)xyData);
+        CTFontRef ab = CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)abd.firstObject, 20, NULL);
+        CTFontRef xy = CTFontCreateWithFontDescriptor((__bridge CTFontDescriptorRef)xyd.firstObject, 20, NULL);
+        UniChar ca = 'A', x = 'X';
+        CGGlyph ga = 0, gx = 0, gax = 0, gxa = 0;
+        CTFontGetGlyphsForCharacters(ab, &ca, &ga, 1);
+        CTFontGetGlyphsForCharacters(xy, &x, &gx, 1);
+        CTFontGetGlyphsForCharacters(ab, &x, &gax, 1);
+        CTFontGetGlyphsForCharacters(xy, &ca, &gxa, 1);
+        NSString *abf = (__bridge_transfer NSString *)CTFontCopyFamilyName(ab);
+        NSString *xyf = (__bridge_transfer NSString *)CTFontCopyFamilyName(xy);
+        printf("one family in two files: A in the first %d, X in the second %d, not each other's %d %d\n",
+               ga != 0, gx != 0, gax == 0, gxa == 0);
+        printf("both show the family %d %d, glyph counts %ld %ld\n", [abf isEqualToString:@"Ferry Test Glyphs"],
+               [xyf isEqualToString:@"Ferry Test Glyphs"], (long)CTFontGetGlyphCount(ab), (long)CTFontGetGlyphCount(xy));
+        /* and a font made again from the second one's own descriptor */
+        CTFontDescriptorRef xyDesc = CTFontCopyFontDescriptor(xy);
+        CTFontRef xy2 = CTFontCreateWithFontDescriptor(xyDesc, 30, NULL);
+        CGGlyph gx2 = 0;
+        CTFontGetGlyphsForCharacters(xy2, &x, &gx2, 1);
+        printf("again from its descriptor: X %d at %g pt\n", gx2 != 0, CTFontGetSize(xy2));
+        NSArray *listed = (__bridge_transfer NSArray *)CTFontManagerCopyAvailableFontFamilyNames();
+        BOOL inner = NO;
+        for (NSString *f in listed)
+            inner |= [f hasPrefix:@"FerryFile"];
+        printf("no file's own name listed: %d\n", !inner);
+        CFRelease(xy2);
+        CFRelease(xyDesc);
+        CFRelease(ab);
+        CFRelease(xy);
     }
     return 0;
 }

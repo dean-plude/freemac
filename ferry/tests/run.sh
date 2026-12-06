@@ -36,6 +36,8 @@ run_one() {
         hello*) FERRY_TEST_VALUE=tide "$top/ferry" "$exe" boat > "$build/$name.got" 2> "$build/$name.err" ;;
         system) "$top/ferry" "$exe" -a -b val file > "$build/$name.got" 2> "$build/$name.err" ;;
         login_env) env -u USER -u LOGNAME "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # this system's data dirs set, as on the desktop (freemac 1.357)
+        toolkit_env) XDG_DATA_DIRS=/usr/local/share:/usr/share "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_system)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -2717,6 +2719,7 @@ run_one appkit_kap_calls "$here/appkit/kap_calls.m" "$here/appkit/kap_calls.out"
 # Joplin's Windows, Services and Help menus, kept by the application as its
 # main menu is (freemac 1.355)
 run_one appkit_joplin_calls "$here/appkit/joplin_calls.m" "$here/appkit/joplin_calls.out" -fobjc-arc -framework Cocoa
+run_one appkit_notesnook_calls "$here/appkit/notesnook_calls.m" "$here/appkit/notesnook_calls.out" -fobjc-arc -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa
