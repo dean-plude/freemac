@@ -307,6 +307,8 @@ UInt32 GetCurrentEventButtonState(void);
 UInt32 GetCurrentButtonState(void);
 UInt32 GetCurrentKeyModifiers(void);
 void GetKeys(KeyMap theKeys);
+OSStatus SetMouseCoalescingEnabled(Boolean inNewState, Boolean *outOldState);
+Boolean IsMouseCoalescingEnabled(void);
 
 #ifdef __cplusplus
 }

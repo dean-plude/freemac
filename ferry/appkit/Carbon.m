@@ -1054,6 +1054,19 @@ UInt32 GetCurrentEventKeyModifiers(void)
     return m;
 }
 UInt32 GetCurrentKeyModifiers(void) { return GetCurrentEventKeyModifiers(); }
+/* Whether mouse moves that arrive faster than the app reads them are merged
+ * into one. Drawing apps turn merging off while a stroke is drawn so that
+ * every point of the stroke reaches them. Ferry hands the app each move the
+ * display server sends, so the switch is only remembered and reported. */
+static Boolean mouse_coalescing = true;
+OSStatus SetMouseCoalescingEnabled(Boolean enabled, Boolean *was)
+{
+    if (was)
+        *was = mouse_coalescing;
+    mouse_coalescing = enabled;
+    return noErr;
+}
+Boolean IsMouseCoalescingEnabled(void) { return mouse_coalescing; }
 /* Which keys are held: Wayland tells an app only of the keys pressed in its
  * own windows, which it hears as events, so none are reported here. */
 void GetKeys(KeyMap keys)
