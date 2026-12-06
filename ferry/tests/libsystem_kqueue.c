@@ -304,6 +304,52 @@ static void user_events(void)
            (unsigned long long)out64.ext[0], (unsigned long long)out64.ext[1]);
 }
 
+/* A kqueue isn't inherited by fork. A child that closes the descriptors
+ * its parent watches (as Python's subprocess does) must not take them out
+ * of the parent's kqueue. */
+static void forks(void)
+{
+    int p[2];
+    CHECK(pipe(p) == 0);
+    CHECK(change(p[0], EVFILT_READ, EV_ADD, 0, 0, NULL) == 0);
+    int r[2];
+    CHECK(pipe(r) == 0);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        errno = 0;
+        int inherited = kevent(kq, NULL, 0, NULL, 0, &zero);
+        int err = errno;
+        close(p[0]);
+        int own = kqueue();
+        int q[2];
+        int ok = own >= 0 && pipe(q) == 0;
+        struct kevent k, ev;
+        EV_SET(&k, q[0], EVFILT_READ, EV_ADD, 0, 0, NULL);
+        ok = ok && kevent(own, &k, 1, NULL, 0, NULL) == 0 && write(q[1], "x", 1) == 1;
+        struct timespec t = {1, 0};
+        ok = ok && kevent(own, NULL, 0, &ev, 1, &t) == 1;
+        char line[96];
+        int n = snprintf(line, sizeof line, "child: parent's kqueue %d errno %d, its own works %d\n", inherited, err, ok);
+        write(r[1], line, n);
+        _exit(0);
+    }
+    close(r[1]);
+    char line[96];
+    ssize_t n = read(r[0], line, sizeof line - 1);
+    line[n > 0 ? n : 0] = 0;
+    printf("%s", line);
+    close(r[0]);
+    int status;
+    CHECK(waitpid(pid, &status, 0) == pid);
+    CHECK(write(p[1], "y", 1) == 1);
+    struct kevent ev;
+    int got = poll_one(&ev, 1000);
+    printf("parent after the child closed the pipe: %d event, ident ok %d\n", got, ev.ident == (uintptr_t)p[0]);
+    close(p[0]);
+    close(p[1]);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -316,6 +362,7 @@ int main(void)
     signals();
     processes();
     user_events();
+    forks();
     printf("closing the kqueue: %d\n", close(kq));
     errno = 0;
     printf("kevent on it after: %d errno %d\n", kevent(kq, NULL, 0, NULL, 0, &zero), errno);

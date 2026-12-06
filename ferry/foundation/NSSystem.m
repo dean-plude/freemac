@@ -401,6 +401,15 @@ static NSBundle *hosted_framework_bundle(NSString *identifier, NSString *name)
                 return known;
             }
             [made setObject:b forKey:name];
+            /* and by its folder, so a bundle made again from that folder
+             * (CFBundleCreate, as PyObjC does on the bundle it found by
+             * identifier) is this one and finds its calls, not an empty
+             * folder holding only its list of calls (freemac 1.371, Spyder) */
+            NSString *key = [b->_path stringByStandardizingPath];
+            if (!bundles_by_path)
+                bundles_by_path = [[NSMutableDictionary alloc] init];
+            if (![bundles_by_path objectForKey:key])
+                [bundles_by_path setObject:b forKey:key];
             [b release];
         }
         return b;

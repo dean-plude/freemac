@@ -112,6 +112,7 @@ pool drained
 still alive: held
 dealloc held
 array released
+own subclasses: 2 items, last b, 1 key, k = one, designated calls 0
 dealloc in dict
 done
 exit=0

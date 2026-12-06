@@ -3,4 +3,6 @@ the same bundle again: yes
 by identifier: found yes, named OpenGL.framework, loads yes, CGLEnable yes
 Core Foundation finds its calls: yes
 a framework there isn't: none, by identifier: none
+CoreServices by identifier: found, by its folder the same: yes
+made again from its folder, it has SearchKit: yes
 exit=0

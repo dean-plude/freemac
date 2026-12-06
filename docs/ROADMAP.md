@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.371 "Spyder" (done)
+
+Spyder 6.1.9, the scientific Python editor, from its official Mac download (Dean: "improve compatibility"). Its .pkg holds a conda installer with Python 3.12, PyQt 5 with Qt WebEngine, IPython, numpy, matplotlib and PyObjC; that installer was run through Ferry by hand, since Ferry's Installer doesn't run a package's own scripts yet. Spyder starts its IPython console in a separate Python process and talks to it over ZeroMQ, and its code completion through another one, the Python language server. It was run with no network, with its update check turned off and its in-app donation appeal left closed.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | PyObjC 12 was built against an older libffi header and asks `ffi_closure_alloc` for 48 bytes, while the libffi 3.4.6 beside it writes 56: every closure overran its block and the heap broke as Spyder started. Ferry hands out at least 64 | Ferry loader | done |
+| 2 | Case-insensitive names, as a Mac's disk has: when open, fopen, stat, access, realpath or opendir find nothing, Ferry looks for a name that differs only in case. Qt WebEngine looked for its ICU data in `resources` while the folder is `Resources`, and stopped; FERRY_CASE_SENSITIVE=1 turns this off | Ferry | done |
+| 3 | A kqueue isn't inherited by fork on a Mac, while Linux shares the epoll behind it: a child that closed the descriptors (Python's subprocess does) took them out of the parent's kqueue, and the IPython kernel never answered. The child now forgets the parent's kqueues | Ferry | done |
+| 4 | A framework Ferry keeps inside another (CoreServices, in Foundation) is found again by its folder; SearchKit's term ids, its older searches over a group of indexes, and summaries; an app's own array or dictionary subclass sets itself up in its `-init`; sysconf answers for POSIX semaphores | Ferry Foundation | done |
+| 5 | The editor, the IPython console, a script run with F5 (numpy and a matplotlib plot in the Plots pane), code completion | Ferry | done |
+| 6 | Tests, compatibility row, guide section, README screenshot | Docs | done |
+
 ## 1.370 "Upscayl" (done)
 
 Upscayl 2.15.0, the AI image upscaler, from its official Mac download (Dean: "improve compatibility"). It is an Electron app that runs a separate program, upscayl-bin, to upscale with an AI model on the GPU through Vulkan; on a Mac that Vulkan is MoltenVK over Metal, which Ferry provides on the processor. It was run with no network, and its first-start choices for automatic updates and for sending usage statistics were both left off.

@@ -1,6 +1,8 @@
 /* SearchKit (freemac 1.NEXT, BibDesk): an index kept in mutable data, documents
  * added from text and from files, ranked searches with AND, OR, NOT, wildcards
- * and phrases, removing, and the index written out and opened again. */
+ * and phrases, removing, and the index written out and opened again; terms
+ * and their ids, the older searches over a group of indexes, and summaries
+ * (freemac 1.371, PyObjC in Spyder). */
 #import <Foundation/Foundation.h>
 #include <CoreServices/CoreServices.h>
 #include <stdio.h>
@@ -97,6 +99,62 @@ int main(void)
         SKIndexRef again = SKIndexOpenWithMutableData((__bridge CFMutableDataRef)data, CFSTR("papers"));
         printf("reopened: %ld documents, sorting: %s, max id %ld\n", (long)SKIndexGetDocumentCount(again),
                search(again, @"sorting", 0).UTF8String, (long)SKIndexGetMaximumDocumentID(again));
+        /* terms and their ids */
+        CFIndex term = SKIndexGetTermIDForTermString(again, CFSTR("sorting"));
+        CFStringRef termString = SKIndexCopyTermStringForTermID(again, term);
+        CFArrayRef termDocs = SKIndexCopyDocumentIDArrayForTermID(again, term);
+        printf("term sorting: id found %d, back %s, in %ld documents (%ld ids), unknown %ld\n", term > 0,
+               [(__bridge NSString *)termString UTF8String], (long)SKIndexGetTermDocumentCount(again, term),
+               (long)CFArrayGetCount(termDocs), (long)SKIndexGetTermIDForTermString(again, CFSTR("zebra")));
+        SKDocumentID first = [(__bridge NSNumber *)CFArrayGetValueAtIndex(termDocs, 0) longValue];
+        CFArrayRef docTerms = SKIndexCopyTermIDArrayForDocumentID(again, first);
+        printf("a document with it: has terms %d, sorting there %ld times\n", CFArrayGetCount(docTerms) > 0,
+               (long)SKIndexGetDocumentTermFrequency(again, first, term));
+        CFRelease(termString);
+        CFRelease(termDocs);
+        CFRelease(docTerms);
+
+        /* the older searches, over a group */
+        CFArrayRef indexes = CFArrayCreate(NULL, (const void **)&again, 1, &kCFTypeArrayCallBacks);
+        SKSearchGroupRef group = SKSearchGroupCreate(indexes);
+        CFArrayRef groupIndexes = SKSearchGroupCopyIndexes(group);
+        printf("group: %ld index\n", (long)CFArrayGetCount(groupIndexes));
+        CFRelease(groupIndexes);
+        SKSearchType types[] = {kSKSearchRanked, kSKSearchRequiredRanked, kSKSearchBooleanRanked};
+        const char *queries[] = {"sorting graphs", "sorting graphs", "sorting AND NOT graphs"};
+        for (int t = 0; t < 3; t++) {
+            SKSearchResultsRef results =
+                SKSearchResultsCreateWithQuery(group, (__bridge CFStringRef)@(queries[t]), types[t], 10, NULL, NULL);
+            CFIndex count = SKSearchResultsGetCount(results);
+            SKDocumentRef docs[10];
+            SKIndexRef where[10];
+            float scores[10];
+            CFIndex got = SKSearchResultsGetInfoInRange(results, CFRangeMake(0, count), docs, where, scores);
+            NSMutableArray *names = [NSMutableArray array];
+            for (CFIndex i = 0; i < got; i++)
+                [names addObject:(__bridge NSString *)SKDocumentGetName(docs[i])];
+            CFArrayRef matched = got ? SKSearchResultsCopyMatchingTerms(results, 1) : NULL;
+            printf("type %d \"%s\": %s, first matched %ld terms\n", (int)types[t], queries[t],
+                   [names componentsJoinedByString:@","].UTF8String, matched ? (long)CFArrayGetCount(matched) : 0L);
+            if (matched)
+                CFRelease(matched);
+            CFRelease(results);
+        }
+        CFRelease(group);
+        CFRelease(indexes);
+
+        /* a summary */
+        SKSummaryRef summary = SKSummaryCreateWithString(
+            CFSTR("Sorting is old. Sorting with quicksort is fast, and sorting with heapsort is steady.\n\n"
+                  "Graphs are another matter. Cats are nice."));
+        CFStringRef best = SKSummaryCopySentenceSummaryString(summary, 1);
+        CFStringRef para = SKSummaryCopyParagraphAtIndex(summary, 1);
+        printf("summary: %ld sentences, %ld paragraphs, best \"%s\", second paragraph \"%s\"\n",
+               (long)SKSummaryGetSentenceCount(summary), (long)SKSummaryGetParagraphCount(summary),
+               [(__bridge NSString *)best UTF8String], [(__bridge NSString *)para UTF8String]);
+        CFRelease(best);
+        CFRelease(para);
+        CFRelease(summary);
         CFRelease(again);
         NSMutableData *junk = [[@"not an index" dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
         printf("junk opens: %s\n", SKIndexOpenWithMutableData((__bridge CFMutableDataRef)junk, NULL) ? "yes" : "no");

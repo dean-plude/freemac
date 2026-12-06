@@ -44,6 +44,8 @@ triggered from another thread while waiting: 1 event, fflags 0x10
 triggered by adding again: 1 event, EV_CLEAR kept: then 0
 without EV_CLEAR it stays triggered: 1 1
 kevent64: 1 event, udata 123456789abcdef ext 11 22
+child: parent's kqueue -1 errno 9, its own works 1
+parent after the child closed the pipe: 1 event, ident ok 1
 closing the kqueue: 0
 kevent on it after: -1 errno 9
 exit=0

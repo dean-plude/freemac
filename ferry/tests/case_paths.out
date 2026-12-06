@@ -1,0 +1,11 @@
+open: data
+fopen: found
+stat: 0 size 4
+access: 0
+realpath: /Contents/Resources/icudtl.dat
+opendir: found, 1 name
+openat: 1
+fstatat: 0
+created in the folder on disk: 1
+a name that isn't there: -1 errno 2
+exit=0

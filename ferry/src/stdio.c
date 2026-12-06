@@ -180,6 +180,7 @@ static int is_std(struct mac_FILE *f)
 
 /* ---- opening and closing ------------------------------------------------- */
 
+const char *ferry_case_path(int dirfd, const char *path, int creating, char *buf, size_t size);
 static struct mac_FILE *mac_fopen(const char *path, const char *mode)
 {
     if (ferry_is_virtual(path)) {
@@ -192,7 +193,17 @@ static struct mac_FILE *mac_fopen(const char *path, const char *mode)
         return wrap(f);
     }
     char font[PATH_MAX];
-    return wrap(fopen(ferry_font_path(path, font, sizeof font), mode));
+    const char *p = ferry_font_path(path, font, sizeof font);
+    FILE *f = fopen(p, mode);
+    if (!f && errno == ENOENT) {
+        /* as a Mac's disk finds it, ignoring the case of letters (casefold.c) */
+        char folded[PATH_MAX];
+        int creating = mode && (strchr(mode, 'w') || strchr(mode, 'a'));
+        const char *q = ferry_case_path(AT_FDCWD, p, creating, folded, sizeof folded);
+        if (q)
+            f = fopen(q, mode);
+    }
+    return wrap(f);
 }
 static struct mac_FILE *mac_fdopen(int fd, const char *mode) { return wrap(fdopen(fd, mode)); }
 static struct mac_FILE *mac_tmpfile(void) { return wrap(tmpfile()); }

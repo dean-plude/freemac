@@ -926,8 +926,51 @@ static struct kq *kq_get(int fd)
     return kq;
 }
 
+/* A Mac kqueue isn't passed on to a child that fork makes. The child does
+ * get Linux's epoll, though, and it is the very one the parent still waits
+ * on: taking a descriptor out of it in the child (as closing a watched
+ * descriptor does) would take it out of the parent's too. So the child
+ * lets go of all its kqueues without touching them, and its parent's
+ * waits go on as before (freemac 1.371: Python's subprocess closes every
+ * descriptor in the child, which emptied the IPython kernel's ZeroMQ
+ * kqueues, and Spyder's console never connected). */
+static void forget_in_child(void)
+{
+    pthread_mutex_init(&reg_lock, NULL);
+    pthread_mutex_init(&sig_lock, NULL);
+    for (int s = 1; s < 65; s++)
+        if (sig_watchers[s]) {
+            sigaction(s, &sig_prog[s], NULL);
+            sig_watchers[s] = 0;
+            memset(sig_fds[s], 0, sizeof sig_fds[s]);
+        }
+    sig_busy = 0;
+    struct kq *kq = kqs;
+    kqs = NULL;
+    while (kq) {
+        struct kq *next = kq->next;
+        while (kq->knotes) {
+            struct knote *kn = kq->knotes;
+            kq->knotes = kn->next;
+            if (kn->kev.filter == EVFILT_SIGNAL_)
+                kn->kev.filter = EVFILT_USER_; /* its signal was let go of above */
+            free_knote(NULL, kn);
+        }
+        close(kq->epfd);
+        close(kq->fd);
+        for (int i = 0; i < kq->ndups; i++)
+            close(kq->dups[i]);
+        free(kq);
+        kq = next;
+    }
+    fd_knotes = 0;
+}
+static void watch_forks(void) { pthread_atfork(NULL, NULL, forget_in_child); }
+
 int ferry_kqueue(void)
 {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, watch_forks);
     struct kq *kq = calloc(1, sizeof *kq);
     if (!kq) {
         errno = ENOMEM;

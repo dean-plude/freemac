@@ -33,6 +33,9 @@ int main(int argc, char **argv)
     uname(&u);
     printf("sysname=%s machine=%s\n", u.sysname, u.machine);
     printf("pagesize=%ld cpus>0 %d\n", sysconf(_SC_PAGESIZE), sysconf(_SC_NPROCESSORS_ONLN) > 0);
+    /* POSIX semaphores, as Python's multiprocessing asks (freemac 1.371) */
+    printf("semaphores %d, at least 32 per process %d, values up to 32767 %d\n", sysconf(_SC_SEMAPHORES) > 0,
+           sysconf(_SC_SEM_NSEMS_MAX) >= 32 || sysconf(_SC_SEM_NSEMS_MAX) == -1, sysconf(_SC_SEM_VALUE_MAX) >= 32767);
     struct rlimit rl;
     printf("rlimit ok %d\n", getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur > 0);
     struct passwd *pw = getpwuid(getuid());

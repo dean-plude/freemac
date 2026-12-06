@@ -1,0 +1,11 @@
+open: missing
+fopen: missing
+stat: -1 size -1
+access: -1
+realpath: missing
+opendir: missing, 0 name
+openat: 0
+fstatat: -1
+created in the folder on disk: 0
+a name that isn't there: -1 errno 2
+exit=0

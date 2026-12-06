@@ -205,6 +205,22 @@ static void mac_malloc_printf(const char *fmt, ...)
     va_end(ap);
 }
 
+/* A missing path tried again as a Mac's disk would find it, ignoring the
+ * case of letters (casefold.c, freemac 1.371). */
+const char *ferry_case_path(int dirfd, const char *path, int creating, char *buf, size_t size);
+#define CASE_AGAIN(rc, fail, fd, path, creating, call)                             \
+    do {                                                                           \
+        if ((rc) == (fail) && errno == ENOENT) {                                   \
+            char folded_[PATH_MAX];                                                \
+            const char *p_ = ferry_case_path(fd, path, creating, folded_, sizeof folded_); \
+            if (p_) {                                                              \
+                const char *path_ = p_;                                            \
+                (void)path_;                                                       \
+                rc = call;                                                         \
+            }                                                                      \
+        }                                                                          \
+    } while (0)
+
 /* POSIX shared memory (shm_open(2)): a Mac's open flags, and the mode only
  * when it creates (freemac 1.267; FreeCAD's Qt shares a memory segment). */
 static int mac_shm_open(const char *name, int flags, ...)
@@ -238,7 +254,9 @@ static int mac_open(const char *path, int flags, ...)
         return symlink_open(AT_FDCWD, path, flags, mode);
     if (flags & MAC_O_NOFOLLOW_ANY)
         return nofollow_any_open(AT_FDCWD, path, flags, mode);
-    return open(path, open_to_linux(flags), mode);
+    int fd = open(path, open_to_linux(flags), mode);
+    CASE_AGAIN(fd, -1, AT_FDCWD, path, flags & 0x200, open(path_, open_to_linux(flags), mode));
+    return fd;
 }
 
 static int mac_openat(int fd, const char *path, int flags, ...)
@@ -260,7 +278,9 @@ static int mac_openat(int fd, const char *path, int flags, ...)
         return symlink_open(at_fd(fd), path, flags, mode);
     if (flags & MAC_O_NOFOLLOW_ANY)
         return nofollow_any_open(at_fd(fd), path, flags, mode);
-    return openat(at_fd(fd), path, open_to_linux(flags), mode);
+    int got = openat(at_fd(fd), path, open_to_linux(flags), mode);
+    CASE_AGAIN(got, -1, at_fd(fd), path, flags & 0x200, openat(at_fd(fd), path_, open_to_linux(flags), mode));
+    return got;
 }
 
 /* renamex_np and renameatx_np (freemac 1.224, Ferry 0.48.0): RENAME_SWAP
@@ -431,8 +451,10 @@ static int mac_mkdirat(int fd, const char *path, mode_t mode) { return mkdirat(a
 #define MAC_AT_EACCESS 0x10
 static int mac_faccessat(int fd, const char *path, int mode, int flags)
 {
-    return faccessat(at_fd(fd), path, mode,
-                     (flags & MAC_AT_EACCESS ? AT_EACCESS : 0) | (flags & MAC_AT_SYMLINK_NOFOLLOW ? AT_SYMLINK_NOFOLLOW : 0));
+    int how = (flags & MAC_AT_EACCESS ? AT_EACCESS : 0) | (flags & MAC_AT_SYMLINK_NOFOLLOW ? AT_SYMLINK_NOFOLLOW : 0);
+    int rc = faccessat(at_fd(fd), path, mode, how);
+    CASE_AGAIN(rc, -1, at_fd(fd), path, 0, faccessat(at_fd(fd), path_, mode, how));
+    return rc;
 }
 
 static int mac_fchmodat(int fd, const char *path, mode_t mode, int flags)
@@ -611,7 +633,17 @@ static int font_stat(const char *path, struct stat *s, int follow)
 {
     char font[PATH_MAX];
     const char *p = ferry_font_path(path, font, sizeof font);
-    return p != path ? stat(p, s) : follow ? stat(path, s) : lstat(path, s);
+    if (p != path)
+        return stat(p, s);
+    int rc = follow ? stat(path, s) : lstat(path, s);
+    CASE_AGAIN(rc, -1, AT_FDCWD, path, 0, follow ? stat(path_, s) : lstat(path_, s));
+    return rc;
+}
+static int relative_stat(int fd, const char *path, struct stat *s, int how)
+{
+    int rc = fstatat(fd, path, s, how);
+    CASE_AGAIN(rc, -1, fd, path, 0, fstatat(fd, path_, s, how));
+    return rc;
 }
 /* The older struct stat, of a program built for Intel without 64-bit
  * inodes (plain stat, lstat and fstat, as Free Pascal's Darwin library
@@ -672,7 +704,7 @@ STAT_WRAPPER_OLD(mac_lstat_plain(const char *path, struct mac_stat_old *out), VI
 STAT_WRAPPER_OLD(mac_fstat_plain(int fd, struct mac_stat_old *out), fstat(fd, &s))
 STAT_WRAPPER(mac_fstatat64(int fd, const char *path, struct mac_stat *out, int flags),
              VIRTUAL_OR(path, path && path[0] == '/' ? font_stat(path, &s, !(flags & MAC_AT_SYMLINK_NOFOLLOW))
-                                  : fstatat(at_fd(fd), path, &s, (flags & MAC_AT_SYMLINK_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0)))
+                                  : relative_stat(at_fd(fd), path, &s, (flags & MAC_AT_SYMLINK_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0)))
 
 /* access's mode bits are the same on both systems (R_OK 4, W_OK 2, X_OK 1). */
 static int mac_access(const char *path, int mode)
@@ -685,7 +717,10 @@ static int mac_access(const char *path, int mode)
         return 0;
     }
     char font[PATH_MAX];
-    return access(ferry_font_path(path, font, sizeof font), mode);
+    const char *p = ferry_font_path(path, font, sizeof font);
+    int rc = access(p, mode);
+    CASE_AGAIN(rc, -1, AT_FDCWD, p, 0, access(path_, mode));
+    return rc;
 }
 
 /* ---- directories ------------------------------------------------------------------- */
@@ -721,7 +756,10 @@ static struct mac_DIR *wrap_dir(DIR *d)
 static struct mac_DIR *mac_opendir(const char *path)
 {
     char font[PATH_MAX];
-    return wrap_dir(opendir(ferry_font_path(path, font, sizeof font)));
+    const char *p = ferry_font_path(path, font, sizeof font);
+    DIR *d = opendir(p);
+    CASE_AGAIN(d, NULL, AT_FDCWD, p, 0, opendir(path_));
+    return wrap_dir(d);
 }
 static struct mac_DIR *mac_fdopendir(int fd) { return wrap_dir(fdopendir(fd)); }
 
@@ -1514,6 +1552,12 @@ static long mac_sysconf(int name)
     case 29: return sysconf(_SC_PAGESIZE);
     /* Erlang's socket module asks for the most buffers one sendmsg takes
      * and stops if the answer isn't positive (Wings 3D, freemac 1.346). */
+    /* Semaphores: Python's process pools ask how many a process may have,
+     * and take an error as a reason not to start; this system says -1 with
+     * no error, meaning no fixed limit (conda's installer, freemac 1.371). */
+    case 37: return sysconf(_SC_SEMAPHORES);
+    case 49: return sysconf(_SC_SEM_NSEMS_MAX);
+    case 50: return sysconf(_SC_SEM_VALUE_MAX);
     case 56: return sysconf(_SC_IOV_MAX);
     case 57: return sysconf(_SC_NPROCESSORS_CONF);
     case 58: return sysconf(_SC_NPROCESSORS_ONLN);
@@ -1726,6 +1770,7 @@ static char *mac_setlocale(int c, const char *name)
 static char *mac_realpath(const char *path, char *out)
 {
     char *full = realpath(path, NULL);
+    CASE_AGAIN(full, NULL, AT_FDCWD, path, 0, realpath(path_, NULL));
     if (!full || !out)
         return full;
     if (strlen(full) >= 1024) {

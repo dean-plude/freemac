@@ -223,6 +223,8 @@ static NSString *fold_word(NSString *w)
     NSMutableDictionary<NSNumber *, NSDictionary *> *terms;      /* id -> term -> count */
     NSMutableDictionary<NSNumber *, NSDictionary *> *documentProperties;
     NSMutableDictionary<NSString *, NSMutableDictionary *> *postings; /* term -> id -> count */
+    NSMutableArray<NSString *> *termList;                        /* term id - 1 -> term */
+    NSMutableDictionary<NSString *, NSNumber *> *termIDs;        /* term -> its id, kept as long as the index */
     BOOL dirty;
 }
 @end
@@ -236,6 +238,8 @@ static NSString *fold_word(NSString *w)
         terms = [NSMutableDictionary new];
         documentProperties = [NSMutableDictionary new];
         postings = [NSMutableDictionary new];
+        termList = [NSMutableArray new];
+        termIDs = [NSMutableDictionary new];
         nextID = 1;
         minLength = 1;
         maxTerms = 2000;
@@ -254,6 +258,8 @@ static NSString *fold_word(NSString *w)
     [terms release];
     [documentProperties release];
     [postings release];
+    [termList release];
+    [termIDs release];
     [super dealloc];
 }
 - (NSString *)description
@@ -298,7 +304,18 @@ static NSString *fold_word(NSString *w)
         if (!p)
             postings[t] = p = [NSMutableDictionary dictionary];
         p[docID] = c;
+        [self idForTerm:t];
     }];
+}
+/* a term's id, given it the first time it is seen (from one) */
+- (NSNumber *)idForTerm:(NSString *)t
+{
+    NSNumber *n = termIDs[t];
+    if (!n) {
+        [termList addObject:t];
+        termIDs[t] = n = @(termList.count);
+    }
+    return n;
 }
 - (BOOL)addDocument:(FSKDocument *)d text:(NSString *)text replace:(BOOL)replace
 {
@@ -354,7 +371,13 @@ static NSString *fold_word(NSString *w)
     settings[@"maxTerms"] = @(maxTerms);
     if (stopWords)
         settings[@"stopWords"] = [stopWords allObjects];
-    return @{ @"type" : @(type), @"nextID" : @(nextID), @"settings" : settings, @"documents" : docs };
+    return @{
+        @"type" : @(type),
+        @"nextID" : @(nextID),
+        @"settings" : settings,
+        @"terms" : termList,
+        @"documents" : docs
+    };
 }
 - (BOOL)takePlist:(NSDictionary *)p
 {
@@ -369,6 +392,10 @@ static NSString *fold_word(NSString *w)
         if ([s[@"stopWords"] isKindOfClass:[NSArray class]])
             stopWords = [[NSSet alloc] initWithArray:s[@"stopWords"]];
     }
+    if ([p[@"terms"] isKindOfClass:[NSArray class]])
+        for (id t in p[@"terms"])
+            if ([t isKindOfClass:[NSString class]])
+                [self idForTerm:t];
     for (NSDictionary *e in p[@"documents"]) {
         if (![e isKindOfClass:[NSDictionary class]])
             continue;
@@ -571,7 +598,7 @@ CFIndex SKIndexGetMaximumTermID(SKIndexRef inIndex)
     if (!inIndex)
         return 0;
     @synchronized(INDEX(inIndex)) {
-        return (CFIndex)INDEX(inIndex)->postings.count;
+        return (CFIndex)INDEX(inIndex)->termList.count;
     }
 }
 
@@ -1119,4 +1146,570 @@ Boolean SKSearchFindMatches(SKSearchRef inSearch, CFIndex inMaximumCount, SKDocu
     if (outFoundCount)
         *outFoundCount = n;
     return s->next < s->found.count;
+}
+
+/* ---- terms ------------------------------------------------------------------------- */
+
+CFIndex SKIndexGetTermIDForTermString(SKIndexRef inIndex, CFStringRef inTermString)
+{
+    if (!inIndex || !inTermString)
+        return 0;
+    @synchronized(INDEX(inIndex)) {
+        FSKIndex *x = INDEX(inIndex);
+        NSString *t = fold_word((NSString *)inTermString);
+        return x->postings[t] ? [x->termIDs[t] integerValue] : 0;
+    }
+}
+
+static NSString *term_for_id(FSKIndex *x, CFIndex termID)
+{
+    return termID >= 1 && (NSUInteger)termID <= x->termList.count ? x->termList[termID - 1] : nil;
+}
+
+CFStringRef SKIndexCopyTermStringForTermID(SKIndexRef inIndex, CFIndex inTermID)
+{
+    if (!inIndex)
+        return NULL;
+    @synchronized(INDEX(inIndex)) {
+        return (CFStringRef)[term_for_id(INDEX(inIndex), inTermID) copy];
+    }
+}
+
+CFIndex SKIndexGetTermDocumentCount(SKIndexRef inIndex, CFIndex inTermID)
+{
+    if (!inIndex)
+        return 0;
+    @synchronized(INDEX(inIndex)) {
+        FSKIndex *x = INDEX(inIndex);
+        NSString *t = term_for_id(x, inTermID);
+        return t ? (CFIndex)x->postings[t].count : 0;
+    }
+}
+
+CFArrayRef SKIndexCopyDocumentIDArrayForTermID(SKIndexRef inIndex, CFIndex inTermID)
+{
+    if (!inIndex)
+        return NULL;
+    @synchronized(INDEX(inIndex)) {
+        FSKIndex *x = INDEX(inIndex);
+        NSString *t = term_for_id(x, inTermID);
+        if (!t || !x->postings[t])
+            return NULL;
+        return (CFArrayRef)[[[x->postings[t] allKeys] sortedArrayUsingSelector:@selector(compare:)] copy];
+    }
+}
+
+CFArrayRef SKIndexCopyTermIDArrayForDocumentID(SKIndexRef inIndex, SKDocumentID inDocumentID)
+{
+    if (!inIndex)
+        return NULL;
+    @synchronized(INDEX(inIndex)) {
+        FSKIndex *x = INDEX(inIndex);
+        NSDictionary *counts = x->terms[@(inDocumentID)];
+        if (!counts)
+            return NULL;
+        NSMutableArray *ids = [NSMutableArray array];
+        for (NSString *t in counts)
+            [ids addObject:[x idForTerm:t]];
+        return (CFArrayRef)[[ids sortedArrayUsingSelector:@selector(compare:)] copy];
+    }
+}
+
+CFIndex SKIndexGetDocumentTermFrequency(SKIndexRef inIndex, SKDocumentID inDocumentID, CFIndex inTermID)
+{
+    if (!inIndex)
+        return 0;
+    @synchronized(INDEX(inIndex)) {
+        FSKIndex *x = INDEX(inIndex);
+        NSString *t = term_for_id(x, inTermID);
+        return t ? [x->terms[@(inDocumentID)][t] integerValue] : 0;
+    }
+}
+
+/* ---- search groups and their results (the older way to search) -------------------- */
+
+@interface FSKSearchGroup : NSObject {
+@public
+    NSArray *indexes;
+}
+@end
+@implementation FSKSearchGroup
+- (void)dealloc
+{
+    [indexes release];
+    [super dealloc];
+}
+@end
+
+CFTypeID SKSearchGroupGetTypeID(void)
+{
+    return (CFTypeID)[FSKSearchGroup class];
+}
+
+SKSearchGroupRef SKSearchGroupCreate(CFArrayRef inArrayOfInIndexes)
+{
+    FSKSearchGroup *g = [[FSKSearchGroup alloc] init];
+    NSMutableArray *found = [NSMutableArray array];
+    for (id x in (NSArray *)inArrayOfInIndexes)
+        if ([x isKindOfClass:[FSKIndex class]])
+            [found addObject:x];
+    g->indexes = [found copy];
+    return (SKSearchGroupRef)g;
+}
+
+CFArrayRef SKSearchGroupCopyIndexes(SKSearchGroupRef inSearchGroup)
+{
+    return inSearchGroup ? (CFArrayRef)[((FSKSearchGroup *)inSearchGroup)->indexes copy] : NULL;
+}
+
+/* one hit: a document of one of the group's indexes, with its score */
+@interface FSKHit : NSObject {
+@public
+    FSKIndex *index;
+    FSKDocument *document;
+    NSNumber *documentID;
+    float score;
+}
+@end
+@implementation FSKHit
+- (void)dealloc
+{
+    [index release];
+    [document release];
+    [documentID release];
+    [super dealloc];
+}
+@end
+
+@interface FSKSearchResults : NSObject {
+@public
+    NSArray<FSKHit *> *hits; /* best first */
+    NSArray<NSString *> *words; /* the query's words, for the terms each hit matched */
+}
+@end
+@implementation FSKSearchResults
+- (void)dealloc
+{
+    [hits release];
+    [words release];
+    [super dealloc];
+}
+@end
+
+CFTypeID SKSearchResultsGetTypeID(void)
+{
+    return (CFTypeID)[FSKSearchResults class];
+}
+
+/* the hits of a group's indexes, scored by score(index), best first, the
+ * filter asked about each one, and no more than the most asked for */
+static FSKSearchResults *gather(FSKSearchGroup *g, CFIndex maxCount, void *context,
+                                SKSearchResultsFilterCallBack filter,
+                                NSDictionary * (^score)(FSKIndex *x))
+{
+    NSMutableArray *hits = [NSMutableArray array];
+    for (FSKIndex *x in g->indexes) {
+        NSDictionary *scores;
+        @synchronized(x) {
+            scores = score(x);
+        }
+        [scores enumerateKeysAndObjectsUsingBlock:^(NSNumber *docID, NSNumber *s, BOOL *stop) {
+            FSKDocument *d;
+            @synchronized(x) {
+                d = x->documents[docID];
+            }
+            if (!d)
+                return;
+            FSKHit *h = [[FSKHit alloc] init];
+            h->index = [x retain];
+            h->document = [d retain];
+            h->documentID = [docID retain];
+            h->score = [s floatValue];
+            [hits addObject:h];
+            [h release];
+        }];
+    }
+    [hits sortUsingComparator:^NSComparisonResult(FSKHit *a, FSKHit *b) {
+        if (a->score != b->score)
+            return a->score > b->score ? NSOrderedAscending : NSOrderedDescending;
+        return [a->documentID compare:b->documentID];
+    }];
+    NSMutableArray *kept = [NSMutableArray array];
+    for (FSKHit *h in hits) {
+        if (maxCount > 0 && (CFIndex)kept.count >= maxCount)
+            break;
+        if (filter && !filter((SKIndexRef)h->index, (SKDocumentRef)h->document, context))
+            continue;
+        [kept addObject:h];
+    }
+    FSKSearchResults *r = [[FSKSearchResults alloc] init];
+    r->hits = [kept copy];
+    return r;
+}
+
+static NSDictionary *run_query(FSKIndex *x, NSArray *tokens, BOOL spaceMeansOR)
+{
+    query_reader r = { tokens, 0, x, spaceMeansOR };
+    return read_or(&r);
+}
+
+SKSearchResultsRef SKSearchResultsCreateWithQuery(SKSearchGroupRef inSearchGroup, CFStringRef inQuery,
+                                                  SKSearchType inSearchType, CFIndex inMaxFoundDocuments,
+                                                  void *inContext, SKSearchResultsFilterCallBack inFilterCallBack)
+{
+    if (!inSearchGroup || !inQuery)
+        return NULL;
+    @autoreleasepool {
+        NSArray *tokens = query_tokens((NSString *)inQuery);
+        NSMutableArray *words = [NSMutableArray array];
+        for (NSString *t in tokens)
+            if (!is_operator(t))
+                [words addObject:t];
+        /* ranked: any of the words; required: all of them; boolean: the
+         * query's own operators, words side by side needing each other;
+         * prioritized: any of them, those holding all of them first */
+        FSKSearchResults *r = gather(
+            (FSKSearchGroup *)inSearchGroup, inMaxFoundDocuments, inContext, inFilterCallBack,
+            ^NSDictionary *(FSKIndex *x) {
+                switch (inSearchType) {
+                case kSKSearchRequiredRanked:
+                case kSKSearchBooleanRanked:
+                    return run_query(x, tokens, NO);
+                case kSKSearchPrioritizedRanked: {
+                    NSMutableDictionary *any = [[run_query(x, tokens, YES) mutableCopy] autorelease];
+                    NSDictionary *all = run_query(x, tokens, NO);
+                    double top = 0;
+                    for (NSNumber *s in [any allValues])
+                        top = MAX(top, [s doubleValue]);
+                    for (NSNumber *docID in all)
+                        any[docID] = @([any[docID] doubleValue] + top + 1);
+                    return any;
+                }
+                default:
+                    return run_query(x, tokens, YES);
+                }
+            });
+        r->words = [words copy];
+        return (SKSearchResultsRef)r;
+    }
+}
+
+SKSearchResultsRef SKSearchResultsCreateWithDocuments(SKSearchGroupRef inSearchGroup, CFArrayRef inExampleDocuments,
+                                                      CFIndex inMaxFoundDocuments, void *inContext,
+                                                      SKSearchResultsFilterCallBack inFilterCallBack)
+{
+    if (!inSearchGroup || !inExampleDocuments)
+        return NULL;
+    @autoreleasepool {
+        NSArray *examples = (NSArray *)inExampleDocuments;
+        /* documents like the examples: each scored by the terms it shares
+         * with them, as often as the examples hold each, weighted by how
+         * rare the term is; the examples themselves aren't among them */
+        FSKSearchResults *r = gather(
+            (FSKSearchGroup *)inSearchGroup, inMaxFoundDocuments, inContext, inFilterCallBack,
+            ^NSDictionary *(FSKIndex *x) {
+                NSMutableDictionary *wanted = [NSMutableDictionary dictionary];
+                NSMutableSet *own = [NSMutableSet set];
+                for (FSKDocument *d in examples) {
+                    NSNumber *docID = [d isKindOfClass:[FSKDocument class]] ? x->ids[[d key]] : nil;
+                    if (!docID)
+                        continue;
+                    [own addObject:docID];
+                    [x->terms[docID] enumerateKeysAndObjectsUsingBlock:^(NSString *t, NSNumber *c, BOOL *stop) {
+                        wanted[t] = @([wanted[t] doubleValue] + [c doubleValue]);
+                    }];
+                }
+                double total = (double)MAX(x->documents.count, (NSUInteger)1);
+                NSMutableDictionary *scores = [NSMutableDictionary dictionary];
+                [wanted enumerateKeysAndObjectsUsingBlock:^(NSString *t, NSNumber *weight, BOOL *stop) {
+                    NSDictionary *posting = x->postings[t];
+                    double idf = log(1.0 + total / (double)MAX(posting.count, (NSUInteger)1));
+                    [posting enumerateKeysAndObjectsUsingBlock:^(NSNumber *docID, NSNumber *c, BOOL *stop2) {
+                        if (![own containsObject:docID])
+                            scores[docID] = @([scores[docID] doubleValue] + [c doubleValue] * [weight doubleValue] * idf);
+                    }];
+                }];
+                return scores;
+            });
+        return (SKSearchResultsRef)r;
+    }
+}
+
+CFIndex SKSearchResultsGetCount(SKSearchResultsRef inSearchResults)
+{
+    return inSearchResults ? (CFIndex)((FSKSearchResults *)inSearchResults)->hits.count : 0;
+}
+
+CFIndex SKSearchResultsGetInfoInRange(SKSearchResultsRef inSearchResults, CFRange inRange,
+                                      SKDocumentRef *outDocumentsArray, SKIndexRef *outIndexesArray,
+                                      float *outScoresArray)
+{
+    FSKSearchResults *r = (FSKSearchResults *)inSearchResults;
+    if (!r || inRange.location < 0 || inRange.length <= 0)
+        return 0;
+    CFIndex n = 0;
+    for (CFIndex i = inRange.location; i < inRange.location + inRange.length && (NSUInteger)i < r->hits.count; i++) {
+        FSKHit *h = r->hits[i];
+        if (outDocumentsArray)
+            outDocumentsArray[n] = (SKDocumentRef)h->document;
+        if (outIndexesArray)
+            outIndexesArray[n] = (SKIndexRef)h->index;
+        if (outScoresArray)
+            outScoresArray[n] = h->score;
+        n++;
+    }
+    return n;
+}
+
+/* the ids of the query's terms that a hit (counted from one) holds */
+CFArrayRef SKSearchResultsCopyMatchingTerms(SKSearchResultsRef inSearchResults, CFIndex inItem)
+{
+    FSKSearchResults *r = (FSKSearchResults *)inSearchResults;
+    if (!r || inItem < 1 || (NSUInteger)inItem > r->hits.count)
+        return NULL;
+    FSKHit *h = r->hits[inItem - 1];
+    NSMutableArray *ids = [NSMutableArray array];
+    @synchronized(h->index) {
+        FSKIndex *x = h->index;
+        NSDictionary *held = x->terms[h->documentID];
+        NSCharacterSet *star = [NSCharacterSet characterSetWithCharactersInString:@"*"];
+        for (NSString *w in r->words) {
+            BOOL starts = [w hasPrefix:@"*"], ends = [w hasSuffix:@"*"] && w.length > 1;
+            NSString *core = fold_word([w stringByTrimmingCharactersInSet:star]);
+            if (!core.length)
+                continue;
+            for (NSString *t in held) {
+                BOOL match = starts && ends ? [t rangeOfString:core].location != NSNotFound
+                             : starts       ? [t hasSuffix:core]
+                             : ends         ? [t hasPrefix:core]
+                                            : [t isEqual:core];
+                NSNumber *termID = match ? x->termIDs[t] : nil;
+                if (termID && ![ids containsObject:termID])
+                    [ids addObject:termID];
+            }
+        }
+    }
+    return (CFArrayRef)[[ids sortedArrayUsingSelector:@selector(compare:)] copy];
+}
+
+/* ---- summaries --------------------------------------------------------------------- */
+
+/* A text's sentences and paragraphs, each ranked by how much it holds of
+ * the words the whole text uses most (short common words aside), so that the
+ * best few tell what the text is about. */
+@interface FSKSummary : NSObject {
+@public
+    NSArray<NSString *> *sentences, *paragraphs;
+    NSArray<NSNumber *> *sentenceParagraph;  /* the paragraph of each sentence */
+    NSArray<NSNumber *> *sentenceOrder;      /* sentence indexes, best first */
+    NSArray<NSNumber *> *paragraphOrder;     /* paragraph indexes, best first */
+}
+@end
+@implementation FSKSummary
+- (void)dealloc
+{
+    [sentences release];
+    [paragraphs release];
+    [sentenceParagraph release];
+    [sentenceOrder release];
+    [paragraphOrder release];
+    [super dealloc];
+}
+@end
+
+CFTypeID SKSummaryGetTypeID(void)
+{
+    return (CFTypeID)[FSKSummary class];
+}
+
+/* a paragraph's sentences: each ends at . ! or ? (with any closing quotes
+ * or brackets) followed by a space, or at the paragraph's end */
+static NSArray<NSString *> *split_sentences(NSString *p)
+{
+    NSMutableArray *out = [NSMutableArray array];
+    NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    NSUInteger n = p.length, start = 0;
+    for (NSUInteger i = 0; i < n; i++) {
+        unichar c = [p characterAtIndex:i];
+        if (c != '.' && c != '!' && c != '?')
+            continue;
+        NSUInteger end = i + 1;
+        while (end < n && strchr("\"')]", [p characterAtIndex:end]) && [p characterAtIndex:end] < 128)
+            end++;
+        if (end < n && ![space characterIsMember:[p characterAtIndex:end]])
+            continue;
+        NSString *s = [[p substringWithRange:NSMakeRange(start, end - start)] stringByTrimmingCharactersInSet:space];
+        if (s.length)
+            [out addObject:s];
+        start = end;
+        i = end;
+    }
+    NSString *rest = [[p substringFromIndex:MIN(start, n)] stringByTrimmingCharactersInSet:space];
+    if (rest.length)
+        [out addObject:rest];
+    return out;
+}
+
+static NSArray<NSNumber *> *best_first(NSArray<NSNumber *> *scores)
+{
+    NSMutableArray *order = [NSMutableArray array];
+    for (NSUInteger i = 0; i < scores.count; i++)
+        [order addObject:@(i)];
+    [order sortUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
+        double x = [scores[a.unsignedIntegerValue] doubleValue], y = [scores[b.unsignedIntegerValue] doubleValue];
+        if (x != y)
+            return x > y ? NSOrderedAscending : NSOrderedDescending;
+        return [a compare:b];
+    }];
+    return order;
+}
+
+SKSummaryRef SKSummaryCreateWithString(CFStringRef inString)
+{
+    if (!inString)
+        return NULL;
+    FSKSummary *s = [[FSKSummary alloc] init];
+    @autoreleasepool {
+        NSString *text = [(NSString *)inString stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
+        NSCharacterSet *space = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+        NSMutableArray *paras = [NSMutableArray array], *sents = [NSMutableArray array], *owner = [NSMutableArray array];
+        for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
+            NSString *p = [line stringByTrimmingCharactersInSet:space];
+            if (!p.length)
+                continue;
+            for (NSString *sentence in split_sentences(p)) {
+                [sents addObject:sentence];
+                [owner addObject:@(paras.count)];
+            }
+            [paras addObject:p];
+        }
+        /* how often the text uses each word of four letters or more */
+        NSDictionary *counts = count_terms(text, 4, 0, nil);
+        NSMutableArray *sentenceScores = [NSMutableArray array];
+        NSMutableArray *paragraphScores = [NSMutableArray array];
+        for (NSUInteger i = 0; i < paras.count; i++)
+            [paragraphScores addObject:@0.0];
+        for (NSUInteger i = 0; i < sents.count; i++) {
+            NSDictionary *own = count_terms(sents[i], 4, 0, nil);
+            __block double score = 0;
+            __block NSUInteger words = 0;
+            [own enumerateKeysAndObjectsUsingBlock:^(NSString *t, NSNumber *c, BOOL *stop) {
+                words += [c unsignedIntegerValue];
+                if ([counts[t] integerValue] > 1)
+                    score += [c doubleValue] * ([counts[t] doubleValue] - 1);
+            }];
+            /* long sentences don't win by length alone */
+            score = words ? score / sqrt((double)words) : 0;
+            [sentenceScores addObject:@(score)];
+            NSUInteger p = [owner[i] unsignedIntegerValue];
+            paragraphScores[p] = @([paragraphScores[p] doubleValue] + score);
+        }
+        s->sentences = [sents copy];
+        s->paragraphs = [paras copy];
+        s->sentenceParagraph = [owner copy];
+        s->sentenceOrder = [best_first(sentenceScores) retain];
+        s->paragraphOrder = [best_first(paragraphScores) retain];
+    }
+    return (SKSummaryRef)s;
+}
+
+#define SUMMARY(ref) ((FSKSummary *)(ref))
+
+CFIndex SKSummaryGetSentenceCount(SKSummaryRef summary)
+{
+    return summary ? (CFIndex)SUMMARY(summary)->sentences.count : 0;
+}
+
+CFIndex SKSummaryGetParagraphCount(SKSummaryRef summary)
+{
+    return summary ? (CFIndex)SUMMARY(summary)->paragraphs.count : 0;
+}
+
+CFStringRef SKSummaryCopySentenceAtIndex(SKSummaryRef summary, CFIndex i)
+{
+    if (!summary || i < 0 || (NSUInteger)i >= SUMMARY(summary)->sentences.count)
+        return NULL;
+    return (CFStringRef)[SUMMARY(summary)->sentences[i] copy];
+}
+
+CFStringRef SKSummaryCopyParagraphAtIndex(SKSummaryRef summary, CFIndex i)
+{
+    if (!summary || i < 0 || (NSUInteger)i >= SUMMARY(summary)->paragraphs.count)
+        return NULL;
+    return (CFStringRef)[SUMMARY(summary)->paragraphs[i] copy];
+}
+
+/* the best n of an order, put back in the text's own order */
+static NSArray<NSNumber *> *chosen(NSArray<NSNumber *> *order, CFIndex n)
+{
+    if (n <= 0)
+        return @[];
+    NSArray *best = [order subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)n, order.count))];
+    return [best sortedArrayUsingSelector:@selector(compare:)];
+}
+
+CFStringRef SKSummaryCopySentenceSummaryString(SKSummaryRef summary, CFIndex numSentences)
+{
+    if (!summary)
+        return NULL;
+    FSKSummary *s = SUMMARY(summary);
+    NSMutableString *out = [[NSMutableString alloc] init];
+    NSNumber *lastParagraph = nil;
+    for (NSNumber *i in chosen(s->sentenceOrder, numSentences)) {
+        NSNumber *p = s->sentenceParagraph[i.unsignedIntegerValue];
+        if (out.length)
+            [out appendString:[p isEqual:lastParagraph] ? @" " : @"\n"];
+        [out appendString:s->sentences[i.unsignedIntegerValue]];
+        lastParagraph = p;
+    }
+    return (CFStringRef)out;
+}
+
+CFStringRef SKSummaryCopyParagraphSummaryString(SKSummaryRef summary, CFIndex numParagraphs)
+{
+    if (!summary)
+        return NULL;
+    FSKSummary *s = SUMMARY(summary);
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSNumber *i in chosen(s->paragraphOrder, numParagraphs))
+        [parts addObject:s->paragraphs[i.unsignedIntegerValue]];
+    return (CFStringRef)[[parts componentsJoinedByString:@"\n"] copy];
+}
+
+CFIndex SKSummaryGetSentenceSummaryInfo(SKSummaryRef summary, CFIndex numSentencesInSummary,
+                                        CFIndex *outRankOrderOfSentences, CFIndex *outSentenceIndexOfSentences,
+                                        CFIndex *outParagraphIndexOfSentences)
+{
+    if (!summary)
+        return 0;
+    FSKSummary *s = SUMMARY(summary);
+    NSArray *picked = chosen(s->sentenceOrder, numSentencesInSummary);
+    CFIndex n = 0;
+    for (NSNumber *i in picked) {
+        if (outRankOrderOfSentences)
+            outRankOrderOfSentences[n] = (CFIndex)[s->sentenceOrder indexOfObject:i] + 1;
+        if (outSentenceIndexOfSentences)
+            outSentenceIndexOfSentences[n] = i.integerValue;
+        if (outParagraphIndexOfSentences)
+            outParagraphIndexOfSentences[n] = [s->sentenceParagraph[i.unsignedIntegerValue] integerValue];
+        n++;
+    }
+    return n;
+}
+
+CFIndex SKSummaryGetParagraphSummaryInfo(SKSummaryRef summary, CFIndex numParagraphsInSummary,
+                                         CFIndex *outRankOrderOfParagraphs, CFIndex *outParagraphIndexOfParagraphs)
+{
+    if (!summary)
+        return 0;
+    FSKSummary *s = SUMMARY(summary);
+    CFIndex n = 0;
+    for (NSNumber *i in chosen(s->paragraphOrder, numParagraphsInSummary)) {
+        if (outRankOrderOfParagraphs)
+            outRankOrderOfParagraphs[n] = (CFIndex)[s->paragraphOrder indexOfObject:i] + 1;
+        if (outParagraphIndexOfParagraphs)
+            outParagraphIndexOfParagraphs[n] = i.integerValue;
+        n++;
+    }
+    return n;
 }
