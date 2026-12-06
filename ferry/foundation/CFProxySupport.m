@@ -20,6 +20,8 @@ CFKEY(kCFNetworkProxiesHTTPSPort)
 CFKEY(kCFNetworkProxiesExceptionsList)
 CFKEY(kCFNetworkProxiesProxyAutoConfigEnable)
 CFKEY(kCFNetworkProxiesProxyAutoConfigURLString)
+/* Gephi and other NetBeans programs ask for this one first (1.375). */
+CFKEY(kCFNetworkProxiesProxyAutoDiscoveryEnable)
 
 /* "http://user:pass@host:port/" gives host and port. */
 static void add_proxy(NSMutableDictionary *d, const char *lower, const char *upper,
@@ -68,5 +70,7 @@ CFDictionaryRef CFNetworkCopySystemProxySettings(void)
     }
     if (!d[(id)kCFNetworkProxiesHTTPEnable])
         d[(id)kCFNetworkProxiesHTTPEnable] = @0;
+    /* This system has no proxy discovery, so it is always off. */
+    d[(id)kCFNetworkProxiesProxyAutoDiscoveryEnable] = @0;
     return (CFDictionaryRef)d;
 }

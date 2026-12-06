@@ -61,6 +61,7 @@ extern const CFStringRef kCFNetworkProxiesSOCKSPort;
 extern const CFStringRef kCFNetworkProxiesSOCKSProxy;
 extern const CFStringRef kCFNetworkProxiesProxyAutoConfigEnable;
 extern const CFStringRef kCFNetworkProxiesProxyAutoConfigURLString;
+extern const CFStringRef kCFNetworkProxiesProxyAutoDiscoveryEnable;
 extern const CFStringRef kCFNetworkProxiesExceptionsList;
 extern const CFStringRef kCFNetworkProxiesExcludeSimpleHostnames;
 extern const CFStringRef kCFProxyTypeKey;

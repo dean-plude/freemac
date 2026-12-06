@@ -4989,6 +4989,7 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 
 #import <AppKit/NSOpenGL.h>
 #import <AppKit/NSOpenGLView.h>
+#import <AppKit/NSOpenGLLayer.h>
 
 /* ---- what Qt's Mac platform plugin calls besides (AppKitQt.m), for OBS */
 

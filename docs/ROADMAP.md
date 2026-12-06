@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.375 "Gephi and Avogadro" (done)
+
+Gephi 0.11.1, the network graph explorer, from its official Mac disk image (Dean: "improve compatibility"). It is a Java app on the NetBeans platform with its own Java 17, started by a shell script, and its graph view draws with OpenGL through JOGL. It was run with no network, so its update and plugin checks found nothing, and its Donate button was never used.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | NSOpenGLLayer: Core Animation's OpenGL layer seen through AppKit, which asks its subclass for an NSOpenGLPixelFormat and an NSOpenGLContext and draws through them. JOGL's layer is a subclass of it, and Gephi stopped at the start because Ferry lacked the class | AppKit | done |
+| 2 | An NSOpenGLContext whose setView:nil calls clearDrawable, as JOGL's does, no longer goes round in a loop until the stack runs out: Ferry's clearDrawable and setView: share their work instead of calling each other | AppKit | done |
+| 3 | kCFNetworkProxiesProxyAutoDiscoveryEnable, which NetBeans programs read first from the system's proxy settings. Gephi showed a red error badge on every start because it was missing; it is now there and off | CFNetwork | done |
+| 4 | Gephi installed and used: the Les Misérables sample opened (77 nodes, 254 edges) and drawn in the graph view, ForceAtlas 2 run, the node table in Data Laboratory, the Preview drawn with labels and exported to PDF, and the larger US Airports sample opened and zoomed | Ferry | done |
+| 5 | Libraries that lead back to each other: every library a program brings in now has its fixups before any classes are set up, so NSOpenGLLayer, in AppKit and built on QuartzCore's CAOpenGLLayer, no longer stops programs that load QuartzCore first | Ferry | done |
+| 6 | Avogadro 2 1.101.0, the molecule editor, installed and used with no change to Ferry: atoms and bonds drawn with hydrogens added, caffeine inserted from SMILES, its geometry optimized, the molecule rotated, shown with labels, saved as .cjson and opened again, its atom table, and the view exported as a PNG | Ferry | done |
+| 7 | A test for the layer and the context; guide, compatibility rows and screenshots | Tests, Docs | done |
+
 ## 1.374 "Pencil2D" (done)
 
 Pencil2D 0.7.2, the 2D hand-drawn animation app, from its official Mac disk image (Dean: "improve compatibility"). It is a Qt 5 app that ships its own ffmpeg for movie export. It was run with no network and its update check was never used.

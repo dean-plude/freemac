@@ -2796,8 +2796,12 @@ if [ -n "$gl_found" ]; then
     run_one opengl_qt4_gl "$here/opengl/qt4_gl.m" "$here/opengl/qt4_gl.out" -framework Foundation -framework OpenGL
     run_one opengl_layer "$here/opengl/layer.m" "$here/opengl/layer.out" -framework Cocoa -framework QuartzCore \
         -framework OpenGL
+    # NSOpenGLLayer as Gephi's graph view draws through JOGL, and JOGL's
+    # context letting go of its view (freemac 1.375)
+    run_one opengl_gephi_layer "$here/opengl/gephi_layer.m" "$here/opengl/gephi_layer.out" -framework Cocoa \
+        -framework QuartzCore -framework OpenGL -framework CFNetwork
 else
-    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_kicad_gl, opengl_qt4_gl, opengl_layer (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
+    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_kicad_gl, opengl_qt4_gl, opengl_layer, opengl_gephi_layer (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
 fi
 run_one opengl_missing "$here/opengl/missing.m" "$here/opengl/missing.out" -framework Cocoa -framework QuartzCore \
     -framework CoreVideo -framework OpenGL
