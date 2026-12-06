@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.364 "MacPass" (done)
+
+MacPass 0.8.2, the KeePass password manager, from its official download (Dean: "improve compatibility"). It is written in Objective-C with the KeePassKit and HNHUi frameworks. Earlier releases built it from source only to see its windows. It was run here with no network and with its update checks turned off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An untitled document gets the type it was made for when its own class doesn't set one, so a new database is saved as KeePass 2, not KeePass 1 | Ferry AppKit | done |
+| 2 | Open Recent leaves out files that are gone, and opening one gives the "no such file" error, so a deleted last database brings back the welcome window | Ferry AppKit | done |
+| 3 | A disabled text field takes no typing and stops being typed in when disabled; swapping a window's content view ends the typing in the old one | Ferry AppKit | done |
+| 4 | A popover that doesn't fit inside its window shows in a window of its own; a view controller presented as a popover knows its presenter, so it can dismiss itself | Ferry AppKit | done |
+| 5 | A text field shows bullets when its cell is a secure cell, not by its class, so MacPass's eye button shows the password; `echosBullets` | Ferry AppKit | done |
+| 6 | A label placed by constraints is laid out again when its text changes length | Ferry AppKit | done |
+| 7 | Tab view bindings, stack view distribution, hugging and clipping keys, an image view's value | Ferry AppKit | done |
+| 8 | New database, entries, the password generator, lock and unlock, reopening at the lock screen, a wrong password, search, copying username and password, the eye button, Cmd-Q | Ferry | done |
+| 9 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 10 | Tests, compatibility row, guide section, README screenshots | Docs | done |
+
 ## 1.363 "JabRef" (done)
 
 JabRef 5.15, the reference manager, from its official download (Dean: "improve compatibility"). It is written in Java with JavaFX. 1.288 added an entry and saved; this time its library work was used in full. It was run here with no network, and its online lookups weren't used.

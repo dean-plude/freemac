@@ -1568,7 +1568,14 @@ static BOOL keeps_state(NSButtonType t)
 - (NSString *)stringValue { return _editing ? [[_text copy] autorelease] : [super stringValue]; }
 - (void)setObjectValue:(id)value
 {
+    /* a label placed by constraints grows or shrinks with its text, as on a
+     * Mac: MacPass's "wrong password" message was cut to the width of the
+     * text in its nib (freemac 1.364) */
+    BOOL measure = AConstraintsInUse && !_editable && [self superview] && ![self translatesAutoresizingMaskIntoConstraints];
+    NSSize before = measure ? [self intrinsicContentSize] : NSZeroSize;
     [super setObjectValue:value];
+    if (measure && !NSEqualSizes(before, [self intrinsicContentSize]))
+        [self invalidateIntrinsicContentSize];
     if (_editing) {
         [_text setString:[self _editingString]];
         _caret = _anchor = [_text length];
@@ -1619,11 +1626,27 @@ static BOOL keeps_state(NSButtonType t)
     return YES;
 }
 
+/* Whether the field hides what is typed. A Mac's field asks its cell, so a
+ * field whose cell an app swaps between a secure cell and a plain one shows
+ * the password or bullets as the cell says: MacPass's eye button does that
+ * (freemac 1.364). A field with no cell of its own goes by its class. */
+- (BOOL)_hidesText
+{
+    NSCell *c = [super cell];
+    if (c && ![c isKindOfClass:[FerryFieldCell class]])
+        return [c isKindOfClass:[NSSecureTextFieldCell class]];
+    return [self isKindOfClass:[NSSecureTextField class]];
+}
+
 /* What is shown: bullets in a secure field. */
 - (NSString *)_shown:(NSString *)s
 {
-    if (![self isKindOfClass:[NSSecureTextField class]])
+    if (![self _hidesText])
         return s;
+    /* a secure cell that echoes no bullets shows nothing, as on a Mac */
+    NSCell *c = [super cell];
+    if ([c isKindOfClass:[NSSecureTextFieldCell class]] && ![(NSSecureTextFieldCell *)c echosBullets])
+        return @"";
     NSMutableString *m = [NSMutableString string];
     for (NSUInteger i = 0; i < [s length]; i++)
         [m appendString:@"•"];
@@ -1725,7 +1748,21 @@ static BOOL keeps_state(NSButtonType t)
 
 /* ---- editing ------------------------------------------------------------------------- */
 
-- (BOOL)acceptsFirstResponder { return (_editable || _selectable) && ![self refusesFirstResponder]; }
+/* A disabled field takes no clicks, typing or Tab, as on a Mac: MacPass's
+ * password sheet keeps its fields off until Password is ticked (freemac
+ * 1.364). */
+- (BOOL)acceptsFirstResponder
+{
+    return (_editable || _selectable) && [self isEnabled] && ![self refusesFirstResponder];
+}
+
+/* Turned off while it is being typed in, it keeps what was typed and stops. */
+- (void)setEnabled:(BOOL)flag
+{
+    [super setEnabled:flag];
+    if (!flag && _editing && [[self window] firstResponder] == self && ![self _editingTable])
+        [[self window] makeFirstResponder:nil];
+}
 
 - (void)_startEditing
 {
@@ -1741,6 +1778,8 @@ static BOOL keeps_state(NSButtonType t)
 
 - (BOOL)becomeFirstResponder
 {
+    if (![self isEnabled])
+        return NO;
     [self _startEditing];
     return YES;
 }
@@ -2059,7 +2098,7 @@ static BOOL keeps_state(NSButtonType t)
 - (void)copy:(id)sender
 {
     NSRange r = [self _selection];
-    if (!_editing || !r.length || [self isKindOfClass:[NSSecureTextField class]]) {
+    if (!_editing || !r.length || [self _hidesText]) {
         NSBeep();
         return;
     }
@@ -2069,7 +2108,7 @@ static BOOL keeps_state(NSButtonType t)
 }
 - (void)cut:(id)sender
 {
-    if (!_editable || ![self _selection].length || [self isKindOfClass:[NSSecureTextField class]]) {
+    if (!_editable || ![self _selection].length || [self _hidesText]) {
         NSBeep();
         return;
     }
@@ -2089,9 +2128,9 @@ static BOOL keeps_state(NSButtonType t)
 {
     SEL a = [item action];
     if (a == @selector(copy:))
-        return _editing && [self _selection].length && ![self isKindOfClass:[NSSecureTextField class]];
+        return _editing && [self _selection].length && ![self _hidesText];
     if (a == @selector(cut:))
-        return _editing && _editable && [self _selection].length && ![self isKindOfClass:[NSSecureTextField class]];
+        return _editing && _editable && [self _selection].length && ![self _hidesText];
     if (a == @selector(paste:))
         return _editing && _editable &&
                [[NSPasteboard generalPasteboard] availableTypeFromArray:@[ NSPasteboardTypeString ]] != nil;

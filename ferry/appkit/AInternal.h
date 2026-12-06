@@ -637,6 +637,8 @@ void AFillRoundedRect(NSRect rect, CGFloat radius, NSColor *fill, NSColor *strok
  * wasn't shown as one). */
 void APresentAsPopover(NSViewController *vc, NSRect rect, NSView *view, NSRectEdge edge, NSInteger behavior);
 BOOL ADismissPopover(NSViewController *vc);
+void ANotePresented(NSViewController *presenter, NSViewController *vc);
+void ANoteDismissed(NSViewController *vc);
 @interface NSTextField (FerryEditingText)
 /* the text being edited, and its selection, set and read by a subclass
  * (completion in a combo box) */

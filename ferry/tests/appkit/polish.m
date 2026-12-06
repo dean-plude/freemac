@@ -97,6 +97,20 @@ static void window_sizes(void)
 - (NSSize)intrinsicContentSize { return self.natural; }
 @end
 
+/* a stack view as a newer nib writes one: archived as an NSStackView */
+@interface NewerStack : NSView
+@end
+@implementation NewerStack
+- (void)encodeWithCoder:(NSCoder *)c
+{
+    [super encodeWithCoder:c];
+    [c encodeInteger:NSUserInterfaceLayoutOrientationHorizontal forKey:@"NSStackViewOrientation"];
+    [c encodeInteger:NSStackViewDistributionFill forKey:@"NSStackViewdistribution"];
+    [c encodeFloat:700 forKey:@"NSStackViewHorizontalHugging"];
+    [c encodeFloat:500 forKey:@"NSStackViewVerticalClippingResistance"];
+}
+@end
+
 /* stack views, as Sparkle's prompt and MacPass's inspector use them */
 static void stacks(void)
 {
@@ -158,6 +172,40 @@ static void stacks(void)
     show("  the image view", icon.frame);
     show("  the title", title.frame);
     [w close];
+
+    /* (1.364) MacPass's password row: a field with no width of its own,
+     * placed at its nib width, beside two buttons. A column holding it
+     * needs only the buttons' room across, not the field's nib width too */
+    NSTextField *secret = [NSTextField textFieldWithString:@""];
+    [secret setFrameSize:NSMakeSize(123, 22)];
+    [secret setContentCompressionResistancePriority:249 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    Sized *eye = [[Sized alloc] initWithFrame:NSZeroRect];
+    eye.natural = NSMakeSize(35, 32);
+    Sized *generate = [[Sized alloc] initWithFrame:NSZeroRect];
+    generate.natural = NSMakeSize(85, 32);
+    NSStackView *row = [NSStackView stackViewWithViews:@[ secret, eye, generate ]];
+    row.spacing = 8;
+    row.distribution = NSStackViewDistributionFill;
+    NSStackView *fields = [NSStackView stackViewWithViews:@[ row ]];
+    fields.orientation = NSUserInterfaceLayoutOrientationVertical;
+    printf("a column holding the password row needs %.0f across\n", fields.intrinsicContentSize.width);
+    [row setFrame:NSMakeRect(0, 0, 223, 32)];
+    show("  in 223 points, the field gives way", secret.frame);
+    show("  the last button", generate.frame);
+
+    /* and the same row from a newer nib, which spells the distribution
+     * with a small d and keeps the stack's hugging and clipping priorities */
+    NSKeyedArchiver *ar = [[NSKeyedArchiver alloc] initRequiringSecureCoding:NO];
+    [ar setClassName:@"NSStackView" forClass:[NewerStack class]];
+    [ar encodeObject:[[NewerStack alloc] initWithFrame:NSMakeRect(0, 0, 223, 32)] forKey:@"root"];
+    [ar finishEncoding];
+    NSKeyedUnarchiver *un = [[NSKeyedUnarchiver alloc] initForReadingFromData:[ar encodedData] error:NULL];
+    un.requiresSecureCoding = NO;
+    NSStackView *read = [un decodeObjectForKey:@"root"];
+    printf("a newer nib's stack: %s, distribution %ld, hugs across at %.0f, resists clipping at %.0f\n",
+           [NSStringFromClass([read class]) UTF8String], (long)read.distribution,
+           [read huggingPriorityForOrientation:NSLayoutConstraintOrientationHorizontal],
+           [read clippingResistancePriorityForOrientation:NSLayoutConstraintOrientationVertical]);
 }
 
 /* MacPass's document window: a split view's panes keep the frames the
@@ -464,6 +512,83 @@ static void icons(void)
     }
 }
 
+/* An image view whose setImage: does nothing, as MacPass's icon view: a
+ * value set through the control still shows. */
+@interface IgnoringImageView : NSImageView
+@end
+@implementation IgnoringImageView
+- (void)setImage:(NSImage *)image {}
+@end
+
+/* MacPass's password sheet, inspector and lock (freemac 1.364). */
+static void fields(void)
+{
+    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 300, 200)
+                                              styleMask:NSWindowStyleMaskTitled
+                                                backing:NSBackingStoreBuffered
+                                                  defer:NO];
+    NSView *content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)];
+    NSTextField *off = [[NSTextField alloc] initWithFrame:NSMakeRect(10, 150, 200, 22)];
+    NSTextField *on = [[NSTextField alloc] initWithFrame:NSMakeRect(10, 110, 200, 22)];
+    [off setEnabled:NO];
+    [content addSubview:off];
+    [content addSubview:on];
+    [w setContentView:content];
+    printf("a disabled field: accepts first responder %d, made it %d\n", [off acceptsFirstResponder],
+           [w makeFirstResponder:off]);
+    [off setEnabled:YES];
+    printf("  enabled again: made it %d, editing %d\n", [w makeFirstResponder:off], [off currentEditor] != nil);
+    [off setEnabled:NO];
+    printf("  disabled while typed in: first responder is the window %d, editing %d\n",
+           [w firstResponder] == w, [off currentEditor] != nil);
+    [w makeFirstResponder:on];
+    [w setContentView:[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 300, 200)]];
+    printf("a field typed in when its content view is swapped out: first responder is the window %d, editing %d\n",
+           [w firstResponder] == w, [on currentEditor] != nil);
+
+    IgnoringImageView *iv = [[IgnoringImageView alloc] initWithFrame:NSMakeRect(0, 0, 32, 32)];
+    [iv setObjectValue:[NSImage imageNamed:NSImageNameFolder]];
+    printf("an image view that ignores setImage:, given a value: shows it %d\n", [iv image] != nil);
+
+    /* a password field whose cell is swapped for a plain one, as MacPass's
+     * eye button does, shows the password and lets it be copied */
+    NSSecureTextField *pw = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(10, 70, 200, 22)];
+    [pw setStringValue:@"hunter2"];
+    [[w contentView] addSubview:pw];
+    NSMenuItem *copy = [[NSMenuItem alloc] initWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@""];
+    NSSecureTextFieldCell *secure = [[NSSecureTextFieldCell alloc] init];
+    [pw setCell:secure];
+    [w makeFirstResponder:pw];
+    [pw selectText:nil];
+    printf("a password field: echoes bullets %d, copy allowed %d\n", [secure echosBullets],
+           [(id)pw validateMenuItem:copy]);
+    [w makeFirstResponder:nil];
+    [pw setCell:[[NSTextFieldCell alloc] init]];
+    [w makeFirstResponder:pw];
+    [pw selectText:nil];
+    printf("  its cell swapped for a plain one: copy allowed %d, text %s\n", [(id)pw validateMenuItem:copy],
+           [[pw stringValue] UTF8String]);
+    [w makeFirstResponder:nil];
+    [pw setCell:secure];
+    [w makeFirstResponder:pw];
+    [pw selectText:nil];
+    printf("  and back: copy allowed %d\n", [(id)pw validateMenuItem:copy]);
+
+    /* a label placed by constraints, centred, takes the width of new text */
+    NSView *box = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 100)];
+    NSTextField *msg = [NSTextField labelWithString:@"Wrong password!"];
+    [msg setTranslatesAutoresizingMaskIntoConstraints:NO];
+    [box addSubview:msg];
+    [[msg.centerXAnchor constraintEqualToAnchor:box.centerXAnchor] setActive:YES];
+    [[msg.topAnchor constraintEqualToAnchor:box.topAnchor constant:10] setActive:YES];
+    [box layoutSubtreeIfNeeded];
+    CGFloat short_width = NSWidth([msg frame]);
+    [msg setStringValue:@"The password you entered is not the right one"];
+    [box layoutSubtreeIfNeeded];
+    printf("a centred label given longer text: wider %d, still centred %d\n", NSWidth([msg frame]) > short_width + 50,
+           fabs(NSMidX([msg frame]) - 200) < 1);
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -476,6 +601,7 @@ int main(void)
         updates();
         nib();
         icons();
+        fields();
     }
     return 0;
 }

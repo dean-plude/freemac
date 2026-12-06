@@ -10,6 +10,7 @@
  * was the document's last window (or shouldCloseDocument is set), else
  * leaves the document. Built without ARC. */
 #import "AInternal.h"
+#import <objc/runtime.h>
 
 /* What a window controller tells its document (an NSDocument, or an
  * app's own class) about loading its nib. */
@@ -638,8 +639,39 @@ static void prefer_dimension(NSView *v, char *key, NSLayoutDimension *d, CGFloat
         [p removeChildViewControllerAtIndex:(NSInteger)i];
 }
 - (NSViewController *)parentViewController { return _parent; }
-- (NSViewController *)presentingViewController { return nil; }
-- (NSArray *)presentedViewControllers { return @[]; }
+/* Who presented a view controller, and what a view controller presents, as
+ * long as it is shown: MacPass's password generator closes itself through
+ * its presenter when it has one, and otherwise closes its view's window,
+ * which was the document's (freemac 1.364). */
+static char presenter_key, presented_key;
+- (NSViewController *)presentingViewController { return objc_getAssociatedObject(self, &presenter_key); }
+- (NSArray *)presentedViewControllers
+{
+    NSArray *a = objc_getAssociatedObject(self, &presented_key);
+    return a ? [[a copy] autorelease] : @[];
+}
+void ANotePresented(NSViewController *presenter, NSViewController *vc)
+{
+    if (!presenter || !vc)
+        return;
+    objc_setAssociatedObject(vc, &presenter_key, presenter, OBJC_ASSOCIATION_ASSIGN);
+    NSMutableArray *a = objc_getAssociatedObject(presenter, &presented_key);
+    if (!a) {
+        a = [NSMutableArray array];
+        objc_setAssociatedObject(presenter, &presented_key, a, OBJC_ASSOCIATION_RETAIN);
+    }
+    if ([a indexOfObjectIdenticalTo:vc] == NSNotFound)
+        [a addObject:vc];
+}
+void ANoteDismissed(NSViewController *vc)
+{
+    NSViewController *presenter = objc_getAssociatedObject(vc, &presenter_key);
+    if (!presenter)
+        return;
+    [[vc retain] autorelease];
+    objc_setAssociatedObject(vc, &presenter_key, nil, OBJC_ASSOCIATION_ASSIGN);
+    [(NSMutableArray *)objc_getAssociatedObject(presenter, &presented_key) removeObjectIdenticalTo:vc];
+}
 
 /* Swaps one child's view for another's where it is, as a tab view
  * controller and the Settings windows Swift apps make do (freemac 1.283,
@@ -666,6 +698,7 @@ static void prefer_dimension(NSView *v, char *key, NSLayoutDimension *d, CGFloat
  * NSPopover, NSPopover.m). */
 - (void)_presentInWindow:(NSViewController *)vc
 {
+    ANotePresented(self, vc);
     NSWindow *w = [NSWindow windowWithContentViewController:vc];
     [w makeKeyAndOrderFront:nil];
 }
@@ -678,8 +711,10 @@ static void prefer_dimension(NSView *v, char *key, NSLayoutDimension *d, CGFloat
 - (void)presentViewController:(NSViewController *)vc asPopoverRelativeToRect:(NSRect)rect ofView:(NSView *)view
                 preferredEdge:(NSRectEdge)edge behavior:(NSInteger)behavior
 {
-    if ([view window])
+    if ([view window]) {
+        ANotePresented(self, vc);
         APresentAsPopover(vc, rect, view, edge, behavior);
+    }
     else
         [self _presentInWindow:vc];
 }
@@ -687,9 +722,15 @@ static void prefer_dimension(NSView *v, char *key, NSLayoutDimension *d, CGFloat
 {
     if (!ADismissPopover(vc))
         [[[vc viewIfLoaded] window] close];
+    ANoteDismissed(vc);
 }
 - (void)dismissController:(id)sender
 {
+    NSViewController *presenter = [self presentingViewController];
+    if (presenter) {
+        [presenter dismissViewController:self];
+        return;
+    }
     if (!ADismissPopover(self))
         [[[self viewIfLoaded] window] close];
 }

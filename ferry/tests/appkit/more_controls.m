@@ -730,6 +730,14 @@ int main(void)
         [pop performClose:nil];
         printf("performClose: shown %d\n", [pop isShown]);
         [log dump:"edges"];
+        [pop setContentSize:NSMakeSize(200, 900)];
+        [pop showRelativeToRect:NSZeroRect ofView:anchor preferredEdge:NSRectEdgeMaxY];
+        NSWindow *own = [inside window];
+        printf("taller than the window: shown %d, in a window of its own %d, reaching past the window %d\n",
+               [pop isShown], own != nil && own != w, NSHeight([own frame]) > NSHeight([w frame]));
+        [pop performClose:nil];
+        printf("  closed: its window shown %d\n", [own isVisible]);
+        [log dump:"too tall"];
         [pop setDelegate:nil];
         NSViewController *presenter = [[NSViewController alloc] init];
         [presenter setView:[[NSView alloc] initWithFrame:NSZeroRect]];

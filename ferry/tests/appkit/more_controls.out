@@ -87,6 +87,9 @@ no room above: below instead, kept in the window: 256,251 200x60
 a new size: 356,271 100x40
 performClose: shown 0
 edges: will show; did show; should close? yes; will close (NSPopoverCloseReasonStandard); did close
+taller than the window: shown 1, in a window of its own 1, reaching past the window 1
+  closed: its window shown 0
+too tall: will show; did show; should close? yes; will close (NSPopoverCloseReasonStandard); did close
 presented as a popover: in the window 1, overlay 1
 dismissed: in a window 0, overlay 0
 presented: (nothing)

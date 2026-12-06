@@ -15,7 +15,10 @@
  * the top down.
  *
  * Nibs: the keys read here ("NSStackViewOrientation",
- * "NSStackViewAlignment", "NSStackViewSpacing", "NSStackViewDistribution",
+ * "NSStackViewAlignment", "NSStackViewSpacing", "NSStackViewDistribution"
+ * (or "NSStackViewdistribution"), "NSStackViewHorizontalHugging" and
+ * "NSStackViewVerticalHugging", "NSStackViewHorizontalClippingResistance"
+ * and "NSStackViewVerticalClippingResistance",
  * "NSStackViewDetachesHiddenViews", "NSStackViewEdgeInsets.top" and its
  * left, bottom and right, and the gravity areas as NSStackViewContainer
  * objects under "NSStackViewBeginningContainer", "NSStackViewMiddleContainer"
@@ -209,8 +212,25 @@ static id coded(NSCoder *c, NSString *key)
         _alignment = [c decodeIntegerForKey:@"NSStackViewAlignment"];
     if ([c containsValueForKey:@"NSStackViewSpacing"])
         _spacing = [c decodeDoubleForKey:@"NSStackViewSpacing"];
-    if ([c containsValueForKey:@"NSStackViewDistribution"])
-        _distribution = [c decodeIntegerForKey:@"NSStackViewDistribution"];
+    /* newer nibs spell it with a small d (freemac 1.364: MacPass's password
+     * row, a filling stack, was read as one of gravity areas, so its field
+     * kept its width and pushed the Generate button out of the inspector) */
+    for (NSString *key in @[ @"NSStackViewDistribution", @"NSStackViewdistribution" ])
+        if ([c containsValueForKey:key])
+            _distribution = [c decodeIntegerForKey:key];
+    /* how firmly it hugs its views and keeps from clipping them, each way */
+    NSString *firm[4] = {@"NSStackViewHorizontalHugging", @"NSStackViewVerticalHugging",
+                         @"NSStackViewHorizontalClippingResistance", @"NSStackViewVerticalClippingResistance"};
+    for (int k = 0; k < 4; k++)
+        if ([c containsValueForKey:firm[k]]) {
+            NSLayoutPriority p = [c decodeFloatForKey:firm[k]];
+            if (p > 0 && p <= NSLayoutPriorityRequired) {
+                if (k < 2)
+                    _hugging[k] = p;
+                else
+                    _clipping[k - 2] = p;
+            }
+        }
     _detachesHidden = [c decodeBoolForKey:@"NSStackViewDetachesHiddenViews"];
     _insets.top = [c decodeDoubleForKey:@"NSStackViewEdgeInsets.top"];
     _insets.left = [c decodeDoubleForKey:@"NSStackViewEdgeInsets.left"];
@@ -527,6 +547,32 @@ static NSSize natural_size(NSView *v)
     }
     return s;
 }
+/* The least room a view needs: a stack's views that have no length of
+ * their own along it need none, though it places them at their frames'
+ * (freemac 1.364: MacPass's password row, a field with no width of its own
+ * beside two buttons, held the entry inspector at the field's nib width
+ * plus the buttons', wider than the pane it is in) */
+static NSSize least_size(NSView *v)
+{
+    if (![v isKindOfClass:[NSStackView class]])
+        return natural_size(v);
+    NSStackView *sv = (NSStackView *)v;
+    NSArray *shown = [sv _shown];
+    BOOL h = [sv _horizontal];
+    CGFloat main = 0, cross = 0;
+    for (NSUInteger i = 0; i < [shown count]; i++) {
+        NSSize s = least_size(shown[i]);
+        main += fmax(0, h ? s.width : s.height);
+        cross = fmax(cross, h ? s.height : s.width);
+        if (i + 1 < [shown count])
+            main += [sv _spacingAfter:shown[i]];
+    }
+    NSEdgeInsets in = [sv edgeInsets];
+    if (h)
+        return NSMakeSize(ceil(main + in.left + in.right), ceil(cross + in.top + in.bottom));
+    return NSMakeSize(ceil(cross + in.left + in.right), ceil(main + in.top + in.bottom));
+}
+
 /* and as it places it: where it has no length of its own, its frame's */
 static NSSize size_of(NSView *v)
 {
@@ -561,7 +607,7 @@ static NSSize size_of(NSView *v)
      * welcome); a view stretched across it adds nothing */
     CGFloat cross = NSViewNoIntrinsicMetric;
     for (NSView *v in [self _shown]) {
-        NSSize vs = natural_size(v);
+        NSSize vs = least_size(v);
         cross = fmax(cross, h ? vs.height : vs.width);
     }
     if (cross >= 0)

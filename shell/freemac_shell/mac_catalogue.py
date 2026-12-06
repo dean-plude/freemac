@@ -260,6 +260,11 @@ APPS = [
          "MacDown shows your Markdown on the left and the formatted page on the right as you type. "
          "It exports to HTML and PDF.",
          ["Office", "Development"], "https://macdown.uranusjr.com", "MIT"),
+    _app("macpass", "MacPass", "MacPass.app", "MacPass/MacPass", r"^MacPass-[\d.]+\.zip$",
+         "Keep your passwords in a KeePass database",
+         "MacPass keeps passwords, usernames and notes in an encrypted KeePass file that other KeePass "
+         "apps can open. It makes strong passwords and copies them for you.",
+         ["Utility"], "https://macpassapp.org", "GPL-3.0"),
     _app("macvim", "MacVim", "MacVim.app", "macvim-dev/macvim", r"^MacVim\.dmg$",
          "The Vim text editor in a window of its own",
          "MacVim is Vim, the keyboard-driven text editor, with its own windows, menus and tabs. "

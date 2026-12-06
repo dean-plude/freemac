@@ -78,6 +78,8 @@ NSString *const NSSelectedIndexBinding = @"selectedIndex";
 NSString *const NSSelectedObjectBinding = @"selectedObject";
 NSString *const NSSelectedValueBinding = @"selectedValue";
 NSString *const NSSelectedTagBinding = @"selectedTag";
+NSString *const NSSelectedIdentifierBinding = @"selectedIdentifier";
+NSString *const NSSelectedLabelBinding = @"selectedLabel";
 NSString *const NSToolTipBinding = @"toolTip";
 NSString *const NSEditableBinding = @"editable";
 NSString *const NSMinValueBinding = @"minValue";
@@ -892,6 +894,7 @@ static void expose_defaults(void)
                                 NSSelectedIndexBinding, NSSelectedObjectBinding, NSSelectedTagBinding,
                                 NSSelectedValueBinding ]);
     expose(@"NSSlider", @[ NSValueBinding, NSMinValueBinding, NSMaxValueBinding ]);
+    expose(@"NSTabView", @[ NSSelectedIndexBinding, NSSelectedIdentifierBinding, NSSelectedLabelBinding ]);
     expose(@"NSObjectController", @[ NSContentObjectBinding, NSEditableBinding ]);
     expose(@"NSArrayController", @[ NSContentBinding, NSContentArrayBinding, NSContentSetBinding,
                                     NSSelectionIndexesBinding, NSSortDescriptorsBinding, NSFilterPredicateBinding ]);
@@ -1154,6 +1157,45 @@ static SEL setter_for(NSString *key)
         return [self selectedItem] ? [self titleOfSelectedItem] : nil;
     if ([binding isEqualToString:NSSelectedTagBinding])
         return [self selectedItem] ? @([self selectedTag]) : nil;
+    return [super _ferryValueForBinding:binding];
+}
+@end
+
+/* A tab view shows the tab its selectedIndex, selectedIdentifier or
+ * selectedLabel binding names, and a tab the user picks goes back to it.
+ * MacPass's inspector shows an entry's fields or a group's by binding its
+ * tab view's selected index to a property of its own (freemac 1.364). */
+@implementation NSTabView (FerryBindings)
+- (void)_ferrySetValue:(id)value forBinding:(NSString *)binding
+{
+    NSInteger i = NSNotFound;
+    if ([binding isEqualToString:NSSelectedIndexBinding]) {
+        if ([value respondsToSelector:@selector(integerValue)])
+            i = [value integerValue];
+    } else if ([binding isEqualToString:NSSelectedIdentifierBinding]) {
+        i = value ? [self indexOfTabViewItemWithIdentifier:value] : NSNotFound;
+    } else if ([binding isEqualToString:NSSelectedLabelBinding]) {
+        for (NSInteger k = 0; value && k < [self numberOfTabViewItems]; k++)
+            if ([[[self tabViewItemAtIndex:k] label] isEqual:[value description]]) {
+                i = k;
+                break;
+            }
+    } else {
+        [super _ferrySetValue:value forBinding:binding];
+        return;
+    }
+    if (i != NSNotFound && i >= 0 && i < [self numberOfTabViewItems])
+        [self selectTabViewItemAtIndex:i];
+}
+- (id)_ferryValueForBinding:(NSString *)binding
+{
+    NSTabViewItem *item = [self selectedTabViewItem];
+    if ([binding isEqualToString:NSSelectedIndexBinding])
+        return item ? @([self indexOfTabViewItem:item]) : nil;
+    if ([binding isEqualToString:NSSelectedIdentifierBinding])
+        return [item identifier];
+    if ([binding isEqualToString:NSSelectedLabelBinding])
+        return [item label];
     return [super _ferryValueForBinding:binding];
 }
 @end

@@ -178,6 +178,11 @@ static void show_recent(void)
 @property (copy) NSString *text;
 @end
 @implementation OldDocument
+/* its own initWithType:, which never reaches NSDocument's (as MacPass's) */
+- (instancetype)initWithType:(NSString *)type error:(NSError **)error
+{
+    return [self init];
+}
 - (BOOL)loadDataRepresentation:(NSData *)data ofType:(NSString *)type
 {
     self.text = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
@@ -281,6 +286,8 @@ static void show_recent(void)
     printf("native: note %d, plain text %d\n", [NoteDocument isNativeType:@"org.freemac.ferry.note"],
            [NoteDocument isNativeType:@"Plain Text"]);
     printf("autosaves in place: %d, versions: %d\n", [NoteDocument autosavesInPlace], [NoteDocument preservesVersions]);
+    NSDocument *made = [dc makeUntitledDocumentOfType:@"Old Note" error:NULL];
+    printf("an untitled OldDocument's type: %s\n", str([made fileType]));
 }
 
 - (void)newAndEdit:(NSDocumentController *)dc
@@ -490,6 +497,17 @@ static void show_recent(void)
     show_recent();
     [dc noteNewRecentDocumentURL:[NSURL fileURLWithPath:work(@"Plain.txt")]];
     show_recent();
+    /* a file that has gone: not offered, and opening it is an error */
+    NSURL *gone = [NSURL fileURLWithPath:work(@"Gone.note")];
+    [@"soon gone" writeToURL:gone atomically:NO encoding:NSUTF8StringEncoding error:NULL];
+    [dc noteNewRecentDocumentURL:gone];
+    show_recent();
+    [[NSFileManager defaultManager] removeItemAtURL:gone error:NULL];
+    show_recent();
+    NSError *e = nil;
+    id doc = [dc openDocumentWithContentsOfURL:gone display:NO error:&e];
+    printf("opening it: %s, error %ld: %s\n", doc ? "a document" : "nothing", (long)[e code],
+           str([e localizedDescription]));
 }
 
 - (void)alerts
