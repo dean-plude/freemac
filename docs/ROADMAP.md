@@ -1183,9 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.363 "JabRef" (done)
+
+JabRef 5.15, the reference manager, from its official download (Dean: "improve compatibility"). It is written in Java with JavaFX. 1.288 added an entry and saved; this time its library work was used in full. It was run here with no network, and its online lookups weren't used.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A drag that offers one of the app's own formats, which reaches Ferry as a dynamic type made from a MIME type, is accepted by a view that registered the MIME type kind, so entries dragged onto a group land in it | Ferry AppKit | done |
+| 2 | A Save panel with the app's own list of formats under it shows only that list, as the Open panel does since 1.362 | Ferry AppKit | done |
+| 3 | New library, entries and citation keys, search, Save and Save As, the Open panel's filter, the library reopened at the next start, the BibTeX source tab, groups, Cmd-Q | Ferry | done |
+| 4 | Corrected 1.362's notes, which called PDFsam the first JavaFX app; PDFsam and JabRef had opened in 1.288 | Docs | done |
+| 5 | Tests, compatibility row, guide section, README screenshot | Docs | done |
+
 ## 1.362 "PDFsam" (done)
 
-PDFsam Basic 5.4.1, the PDF split and merge tool, from its official download (Dean: "improve compatibility"). It is written in Java with JavaFX and brings its own Java 21 runtime, the first JavaFX app here. It was run here with no network and with its update checks and statistics turned off.
+PDFsam Basic 5.4.1, the PDF split and merge tool, from its official download (Dean: "improve compatibility"). It is written in Java with JavaFX and brings its own Java 21 runtime. 1.288 only opened its tools, on a PC with OpenGL; this is its first full test. It was run here with no network and with its update checks and statistics turned off.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |

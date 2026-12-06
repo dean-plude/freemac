@@ -19,9 +19,10 @@ so the "not tried" notes below are mostly about those two things.
 - **60 apps from their official Intel or universal Mac downloads** have been
   run, unchanged, as a user would get them. **59 of them do their main
   job**: they open, and the things listed for them below were done in them
-  (open a file, edit, save, play, record, render and so on). Five of those
-  59 were only a limited test (Firefox, PDFsam, Pearcleaner, Loop and
-  MonitorControl; see their rows). One only gets part of the way
+  (open a file, edit, save, play, record, render and so on). Four of those
+  59 were only a limited test (Firefox, Pearcleaner, Loop and
+  MonitorControl; see their rows). PDFsam, a limited test at first, was
+  tested fully in 1.362. One only gets part of the way
   (Blender; see its row).
 - **Swift apps and the download.** Swift's runtime was missing from the
   downloadable freemac image, and from Ferry's package, from 1.261 until
@@ -106,8 +107,8 @@ in the download" below).
 | Keka 1.6.8 | Objective-C, Swift | 1.285 (0.108) | Works | Extracts zip, 7z and tar.gz beside the archive, compresses a folder to zip; main window and Preferences | Its Finder extension (Compress and Extract in the file manager's menu) isn't loaded |
 | Ice 0.11.12 | Swift, SwiftUI | 1.286 (0.109); hiding items 1.317 (0.135) | Works | Its menu bar icon and menu; its Settings window with every pane, switches and pop-ups that change and keep its settings; hides other apps' menu bar items behind its divider and a click on its icon shows them again (since 1.317, Linux apps' items too); rests at about 1% of a core when idle since 1.293 (a whole core before) | Its Menu Bar Layout pane asks for screen recording permission, as a Mac does before it is given |
 | CotEditor 7.2.0 | Swift 6.2, SwiftUI, for macOS 26 | 1.288 (0.111) | Works | Its document window with toolbar, editor and status bar; typing keeps each line's indentation; the status bar counts follow; Command-S saves through the save panel | The navigation bar above the text is empty |
-| PDFsam Basic 5.3.2 | Java, JavaFX (OpenGL) | 1.288 (0.111) | Works, limited test | Opens on its home page of tools; the Split tool's page opens | Splitting or merging a PDF wasn't reported; needs an OpenGL driver (blank window without one) |
-| JabRef 5.15 | Java, JavaFX with a web view (OpenGL) | 1.288 (0.111) | Works | New library, adds an article, the preview drawn by its web view, Command-S saves the `.bib` | Needs an OpenGL driver (blank window without one) |
+| PDFsam Basic 5.3.2 | Java, JavaFX (OpenGL) | 1.288 (0.111) | Works, limited test (tested fully as 5.4.1 in 1.362, below) | Opens on its home page of tools; the Split tool's page opens | Splitting or merging a PDF wasn't reported; needs an OpenGL driver (blank window without one) |
+| JabRef 5.15 | Java, JavaFX with a web view (OpenGL) | 1.288 (0.111), 1.363 (0.179) | Works | New library, adds an article, the preview drawn by its web view, Command-S saves the `.bib`; in 1.363 also citation keys, search, Save As (one format list in the Save panel), the Open panel's `.bib` filter, the last library reopened on the next start, the BibTeX source tab, a group made and entries dragged onto it, Command-Q | Needs an OpenGL driver (blank window without one); its online lookups (web search, related articles) weren't tried, since they reach the internet |
 | Kanri 0.8.2 | Tauri (Rust, WebKitGTK) | 1.288 (0.111) | Works | Makes a board, adds a card, keeps the board after quitting | Needs WebKitGTK and OpenGL (blank window without them) |
 | Kap 3.6.0 | Electron 13, Swift recorder (aperture) | 1.291 (0.114) | Works | Asks for screen recording permission, shows its cropper bar, records the whole screen to an H.264 MP4, stops from its menu bar icon, plays the recording in its editor | Exporting wasn't reported; its own HTTPS checks (updates, plugins) failed until 1.292 |
 | Syncthing for macOS 1.30.0-1 | Objective-C and Swift, Go service | 1.292 (0.115) | Works | Starts the Syncthing service, shows its status and folders in its menu; Preferences' Test reaches the service; two services under Ferry synced a 3 MB file over 127.0.0.1 | Only tried between two services on one machine; Go's SRV and TXT lookups go unanswered; the Preferences toolbar is empty, as on a Mac |

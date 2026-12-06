@@ -11,4 +11,6 @@ dropped: yes
 text over the files view: operation 0
 window: delegate entered, delegate perform
 dropped: yes
+own format, dynamic type: yes, over the view: operation 1
+a private type: operation 0
 exit=0
