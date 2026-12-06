@@ -111,6 +111,42 @@ static void read_file(NSString *path, NSMutableArray *out)
         hb_blob_destroy(blob);
 }
 
+/* A family's faces with its plain face first: upright before italic, then
+ * the weight nearest Regular. Some apps take the first upright face that
+ * isn't bold from the list of available fonts as a family's plain face
+ * (JavaFX does), and the list is otherwise in file-name order, where Inter
+ * Black comes before Inter Regular (freemac 1.362, PDFsam). Families keep
+ * the order they first appear in. */
+static NSArray *regular_first(NSArray *faces)
+{
+    NSMutableArray *families = [NSMutableArray array];
+    NSMutableDictionary *groups = [NSMutableDictionary dictionary];
+    for (GFace *f in faces) {
+        NSString *key = [f->family lowercaseString] ?: @"";
+        NSMutableArray *g = groups[key];
+        if (!g) {
+            g = [NSMutableArray array];
+            groups[key] = g;
+            [families addObject:key];
+        }
+        [g addObject:f];
+    }
+    NSMutableArray *out = [NSMutableArray arrayWithCapacity:[faces count]];
+    for (NSString *key in families)
+        [out addObjectsFromArray:[groups[key] sortedArrayWithOptions:NSSortStable
+                                                     usingComparator:^NSComparisonResult(GFace *a, GFace *b) {
+            if (a->italic != b->italic)
+                return a->italic ? NSOrderedDescending : NSOrderedAscending;
+            float da = fabsf(a->weight - 400), db = fabsf(b->weight - 400);
+            if (da != db)
+                return da < db ? NSOrderedAscending : NSOrderedDescending;
+            if (a->weight != b->weight)
+                return a->weight < b->weight ? NSOrderedAscending : NSOrderedDescending;
+            return NSOrderedSame;
+        }]];
+    return out;
+}
+
 static NSArray *installed_faces(void)
 {
     static NSArray *faces;
@@ -130,7 +166,8 @@ static NSArray *installed_faces(void)
                 read_file([dir stringByAppendingPathComponent:name], all);
         }
     }
-    faces = all;
+    faces = [regular_first(all) retain];
+    [all release];
     return faces;
 }
 
@@ -334,7 +371,8 @@ static NSArray *stand_in_faces(void)
             [g release];
         }
     }
-    listed = out;
+    listed = [regular_first(out) retain];
+    [out release];
     return listed;
 }
 

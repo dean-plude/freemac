@@ -51,6 +51,7 @@ NSArray *AExtensionsForType(NSString *type)
     NSMutableArray *_chosen;
     NSString *_nameField, *_nameLabel, *_message, *_prompt;
     NSArray *_types, *_tagNames;
+    BOOL _typesUnlisted;    /* the shown chooser filtered by the allowed types, with no list of formats */
     BOOL _otherTypes, _createDirs, _hiddenExtension, _canHide, _showHidden, _packages, _tagField;
     NSView *_accessory;
     id _panelDelegate;
@@ -618,11 +619,35 @@ static gboolean delegate_filter(const GtkFileFilterInfo *info, void *data)
         BOOL dir = NO;
         if ([[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&dir] && dir)
             return 1;
+        /* the allowed types, where the chooser lists no formats of its own */
+        if (![panel _pathHasAllowedType:path])
+            return 0;
         id delegate = [panel delegate];
         if (![delegate respondsToSelector:@selector(panel:shouldEnableURL:)])
             return 1;
         return [delegate panel:panel shouldEnableURL:[NSURL fileURLWithPath:path]] ? 1 : 0;
     }
+}
+/* The extensions of the allowed types, each once, lower case. */
+- (NSArray *)_typePatterns
+{
+    NSMutableArray *patterns = [NSMutableArray array];
+    for (NSString *t in _types)
+        for (NSString *e in AExtensionsForType(t) ?: @[])
+            /* each once, though two types share it (CotEditor's plain
+             * text and its own text type both list .txt) */
+            if (![patterns containsObject:[e lowercaseString]])
+                [patterns addObject:[e lowercaseString]];
+    return patterns;
+}
+/* Whether a file has one of the allowed types, for a chooser filtered
+ * without a list of formats: any file when no types are set. */
+- (BOOL)_pathHasAllowedType:(NSString *)path
+{
+    if (!_typesUnlisted)
+        return YES;
+    NSArray *patterns = [self _typePatterns];
+    return ![patterns count] || [patterns containsObject:[[path pathExtension] lowercaseString]];
 }
 - (void)_filterByDelegate:(void *)chooser
 {
@@ -675,14 +700,18 @@ static gboolean delegate_filter(const GtkFileFilterInfo *info, void *data)
         gtk_file_chooser_set_current_folder(chooser, [[_directory path] fileSystemRepresentation]);
     else
         gtk_file_chooser_set_current_folder(chooser, [default_folder() fileSystemRepresentation]);
-    NSMutableArray *patterns = [NSMutableArray array];
-    for (NSString *t in _types)
-        for (NSString *e in AExtensionsForType(t) ?: @[])
-            /* each once, though two types share it (CotEditor's plain
-             * text and its own text type both list .txt) */
-            if (![patterns containsObject:[e lowercaseString]])
-                [patterns addObject:[e lowercaseString]];
-    if ([patterns count] && action != GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER) {
+    NSArray *patterns = [self _typePatterns];
+    /* An Open panel with the app's own list of formats under it (JavaFX's
+     * file choosers put one there and set the allowed types from what's
+     * picked in it): the files are filtered by the allowed types without
+     * GTK's list of formats too, which a Mac doesn't show, and the filter
+     * follows the app's list (freemac 1.362, PDFsam). */
+    _typesUnlisted = [patterns count] && [choices count] && action == GTK_FILE_CHOOSER_ACTION_OPEN && !_otherTypes;
+    if (_typesUnlisted) {
+        [self _filterByDelegate:chooser];
+        _shownChooser = chooser;
+    }
+    else if ([patterns count] && action != GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER) {
         GtkFileFilter *filter = gtk_file_filter_new();
         NSMutableArray *names = [NSMutableArray array];
         for (NSString *e in patterns) {
