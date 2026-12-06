@@ -205,7 +205,7 @@ run_one() {
         atomics) "$top/ferry" "$exe" > "$build/$name.got" 2>&1 ;;
         # threads: a hang is a failure, not a stuck run
         tlv_*|cxx_thread_local) timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        pthreads|dispatch_concurrent|foundation_threads|foundation_locks|cxx_threads|libsystem_sockets|libsystem_kqueue|\
+        pthreads|dispatch_concurrent|foundation_threads|foundation_locks|cxx_threads|libsystem_sockets|libsystem_kqueue|libsystem_joplin|\
         dispatch_sources|corefoundation_socket|foundation_netservice|foundation_lapce_calls)
             timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # Core Data (freemac 1.209, Ferry 0.35.0): stores in a home of the
@@ -375,6 +375,9 @@ run_one libsystem_sdl "$here/libsystem_sdl.c" "$here/libsystem_sdl.out"
 # malloc zones as PartitionAlloc reorders them and vm_region_64, for
 # Electron apps (freemac 1.265)
 run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electron.out"
+# a refused connection's error kept until the program reads it, after kqueue
+# or poll, as libuv asks when Joplin looks for a free port (freemac 1.355)
+run_one libsystem_joplin "$here/libsystem_joplin.c" "$here/libsystem_joplin.out"
 run_one qtwebengine_env "$here/qtwebengine_env.c" "$here/qtwebengine_env.out"
 # a thread stopped and its registers read, dyld's record, the cheap clock and a
 # 128 GB reservation, as JavaScriptCore in JavaFX's web view asks (freemac 1.NEXT, JabRef)
@@ -2710,6 +2713,9 @@ run_one appkit_flutter_window "$here/appkit/flutter_window.m" "$here/appkit/flut
 # Kap's tray icon, a view over its menu bar item's button, and the rest of
 # what Electron 13 asks of AppKit (freemac 1.291)
 run_one appkit_kap_calls "$here/appkit/kap_calls.m" "$here/appkit/kap_calls.out" -fobjc-arc -framework Cocoa
+# Joplin's Windows, Services and Help menus, kept by the application as its
+# main menu is (freemac 1.355)
+run_one appkit_joplin_calls "$here/appkit/joplin_calls.m" "$here/appkit/joplin_calls.out" -fobjc-arc -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa

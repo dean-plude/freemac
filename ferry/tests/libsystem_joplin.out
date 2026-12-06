@@ -1,0 +1,9 @@
+connect: in progress
+kevent: 1, EOF: yes, error kept: yes
+kqueue: SO_ERROR 0, refused: yes
+kqueue: read again: 0
+connect: in progress
+poll: 1
+poll: SO_ERROR 0, refused: yes
+poll: read again: 0
+exit=0

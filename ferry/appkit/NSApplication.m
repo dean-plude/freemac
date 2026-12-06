@@ -912,18 +912,21 @@ static void register_bundle_fonts(NSDictionary *info)
 - (NSMenu *)menu { return _mainMenu; }
 - (void)setMenu:(NSMenu *)menu { [self setMainMenu:menu]; }
 - (NSMenu *)windowsMenu { return _windowsMenu; }
-- (void)setWindowsMenu:(NSMenu *)m { _windowsMenu = m; }
+/* The Windows, Services and Help menus are kept, as the main menu is: an
+ * app that rebuilds its menus lets go of the old ones, and asks for these
+ * again while it looks through the new ones (Joplin, freemac 1.355). */
+- (void)setWindowsMenu:(NSMenu *)m { [m retain]; [_windowsMenu release]; _windowsMenu = m; }
 /* The application menu, which older programs (wxWidgets among them) name
  * this way: on freemac it is the main menu's first item, so nothing to keep. */
 - (void)setAppleMenu:(NSMenu *)m { (void)m; }
 - (NSMenu *)servicesMenu { return _servicesMenu; }
-- (void)setServicesMenu:(NSMenu *)m { _servicesMenu = m; }
+- (void)setServicesMenu:(NSMenu *)m { [m retain]; [_servicesMenu release]; _servicesMenu = m; }
 /* The Services menu's providers and types: kept, but nothing offers services here. */
 - (id)servicesProvider { return _servicesProvider; }
 - (void)setServicesProvider:(id)p { _servicesProvider = p; }
 - (void)registerServicesMenuSendTypes:(NSArray *)send returnTypes:(NSArray *)ret {}
 - (NSMenu *)helpMenu { return _helpMenu; }
-- (void)setHelpMenu:(NSMenu *)m { _helpMenu = m; }
+- (void)setHelpMenu:(NSMenu *)m { [m retain]; [_helpMenu release]; _helpMenu = m; }
 - (NSArray *)windows { return AAllWindows(); }
 - (NSWindow *)keyWindow { return AKeyWindow(); }
 - (NSWindow *)mainWindow { return AMainWindow(); }

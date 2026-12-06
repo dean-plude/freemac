@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.355 "Joplin" (done)
+
+Joplin 3.7.24, the note-taking app built on Electron, from its official download (Dean: "improve compatibility"). Its update check is off in its settings, it doesn't send crash reports unless asked, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A refused connection's error kept. A Mac keeps a socket's pending error until the program reads it with `getsockopt(SO_ERROR)`, but Linux forgets it once it is read, and Ferry read it to fill in kqueue's write event. libuv then read 0 and took a refused connection for a made one, so Joplin, which looks for a free port that way as it starts, said every port was in use and stopped. Ferry now keeps the error for the program to read, after kqueue or poll | Ferry (libSystem) | done |
+| 2 | The menus the application is given, kept. `NSApplication` now keeps its Windows, Services and Help menus, as it keeps its main menu. Electron builds a new menu bar whenever Joplin's menus change, lets go of the old menus, and asks for the Services menu as it looks through the new ones; the application gave back a menu that was gone, and Joplin quit as soon as a note was typed in | Ferry (AppKit) | done |
+| 3 | Joplin's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.354 "Zettlr" (done)
 
 Zettlr 4.11.0, the Markdown editor for notes and academic writing, built on Electron, from its official download (Dean: "improve compatibility"). Its update check is off in its settings, and it was run here with no network.

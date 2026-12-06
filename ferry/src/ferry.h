@@ -173,6 +173,10 @@ int ferry_virtual_stat(const char *path, struct stat *s);  /* 1 if it was one of
  * to this system's fonts (in buf), or the path itself */
 const char *ferry_font_path(const char *path, char *buf, size_t size);
 
+/* socket.c: a socket's pending error, which Linux forgets once it is read
+ * and a Mac keeps until the program reads it with getsockopt (SO_ERROR) */
+int ferry_socket_error(int fd, int take);
+
 /* errno.c */
 int ferry_errno_to_mac(int linux_errno);
 int ferry_errno_to_linux(int mac_errno);
