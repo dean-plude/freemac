@@ -205,7 +205,7 @@ run_one() {
         atomics) "$top/ferry" "$exe" > "$build/$name.got" 2>&1 ;;
         # threads: a hang is a failure, not a stuck run
         tlv_*|cxx_thread_local) timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        pthreads|dispatch_concurrent|foundation_threads|foundation_locks|cxx_threads|libsystem_sockets|libsystem_kqueue|libsystem_joplin|\
+        pthreads|dispatch_concurrent|foundation_threads|foundation_locks|cxx_threads|libsystem_sockets|libsystem_kqueue|libsystem_joplin|libsystem_beekeeper|\
         dispatch_sources|corefoundation_socket|foundation_netservice|foundation_lapce_calls)
             timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # Core Data (freemac 1.209, Ferry 0.35.0): stores in a home of the
@@ -378,6 +378,7 @@ run_one libsystem_electron "$here/libsystem_electron.c" "$here/libsystem_electro
 # a refused connection's error kept until the program reads it, after kqueue
 # or poll, as libuv asks when Joplin looks for a free port (freemac 1.355)
 run_one libsystem_joplin "$here/libsystem_joplin.c" "$here/libsystem_joplin.out"
+run_one libsystem_beekeeper "$here/libsystem_beekeeper.c" "$here/libsystem_beekeeper.out"
 run_one qtwebengine_env "$here/qtwebengine_env.c" "$here/qtwebengine_env.out"
 # a thread stopped and its registers read, dyld's record, the cheap clock and a
 # 128 GB reservation, as JavaScriptCore in JavaFX's web view asks (freemac 1.NEXT, JabRef)

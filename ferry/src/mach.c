@@ -548,11 +548,17 @@ static void receive_destroyed(struct port *p)
     if (!p->rpid && p->kid)
         holders_told_dead(p);
     set_remove(p);
+    /* Each waiting message held the port, as enqueue has it; a port whose
+     * messages were thrown away with their references was never freed, and
+     * Beekeeper Studio's page ran out of memory entries as it leaked an
+     * eventfd for each one (freemac 1.356). The caller's own reference keeps
+     * the port while this runs. */
     while (p->head) {
         struct kmsg *m = p->head;
         p->head = m->next;
         p->count--;
         destroy_kmsg(m);
+        port_unref(p);
     }
     p->tail = NULL;
     efd_set(p, 0);
