@@ -41,6 +41,7 @@ struct image *ferry_image_at(int index);
 struct image *ferry_main_image(void);
 struct image *ferry_image_containing(const void *addr);
 void ferry_crash_report_init(void); /* FERRY_CRASH_REPORT (posix.c) */
+void ferry_crash_report_here(void); /* the same, from the caller */
 void ferry_profile_init(void); /* FERRY_PROFILE: where a program spends its time (profile.c) */
 void ferry_profile_thread(void); /* starts this thread's profiling timer, if on */
 void ferry_library_init(void);       /* ~/Library leads to Ferry's folders (library.c) */

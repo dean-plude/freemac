@@ -366,8 +366,17 @@ static void check_index(NSOrderedSet *self, SEL _cmd, NSUInteger i, NSUInteger n
 - (void)unionOrderedSet:(NSOrderedSet *)other { [self addObjectsFromArray:[other array]]; }
 - (void)minusOrderedSet:(NSOrderedSet *)other { [self removeObjectsInArray:[other array]]; }
 - (void)intersectOrderedSet:(NSOrderedSet *)other { [self intersectSet:[other set]]; }
-- (void)unionSet:(NSSet *)other { [self addObjectsFromArray:[other allObjects]]; }
-- (void)minusSet:(NSSet *)other { [self removeObjectsInArray:[other allObjects]]; }
+/* Any collection: Electron's file dialog passes an array (freemac 1.370: Upscayl). */
+- (void)unionSet:(NSSet *)other
+{
+    for (id o in other)
+        [self addObject:o];
+}
+- (void)minusSet:(NSSet *)other
+{
+    for (id o in [[other copy] autorelease])
+        [self removeObject:o];
+}
 - (void)intersectSet:(NSSet *)other
 {
     for (NSUInteger i = [self count]; i > 0; i--)
