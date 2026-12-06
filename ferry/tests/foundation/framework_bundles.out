@@ -1,0 +1,6 @@
+by path: found yes, named OpenGL.framework, loads yes, CGLEnable yes
+the same bundle again: yes
+by identifier: found yes, named OpenGL.framework, loads yes, CGLEnable yes
+Core Foundation finds its calls: yes
+a framework there isn't: none, by identifier: none
+exit=0

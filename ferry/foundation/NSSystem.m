@@ -396,6 +396,72 @@ static NSBundle *hosted_framework_bundle(NSString *identifier, NSString *name)
     return nil;
 }
 
+/* A Mac system framework by its path, /System/Library/Frameworks/Name.framework,
+ * which isn't on disk here: a bundle whose program is the framework Ferry
+ * serves for it, loaded by that Mac path as dyld would (freemac 1.353:
+ * Godot opens OpenGL by its bundle's path, so Pixelorama found no OpenGL). */
+static NSBundle *mac_framework_at(NSString *path)
+{
+    path = [path stringByStandardizingPath];
+    if (![[path stringByDeletingLastPathComponent] isEqualToString:@"/System/Library/Frameworks"] ||
+        ![[path pathExtension] isEqualToString:@"framework"])
+        return nil;
+    NSString *name = [[path lastPathComponent] stringByDeletingPathExtension];
+    NSString *exe = [path stringByAppendingPathComponent:name];
+    if (![name length] || !dlopen_preflight([exe fileSystemRepresentation]))
+        return nil;
+    @synchronized([NSBundle class]) {
+        NSBundle *known = [bundles_by_path objectForKey:path];
+        if (known)
+            return known;
+        NSBundle *b = [NSBundle alloc];
+        b->_path = [path copy];
+        b->_executable = [exe copy];
+        b->_resources = [[path stringByAppendingPathComponent:@"Resources"] copy];
+        b->_plugins = [[path stringByAppendingPathComponent:@"PlugIns"] copy];
+        b->_info = framework_info([@"com.apple." stringByAppendingString:name], name, name);
+        if (!bundles_by_path)
+            bundles_by_path = [[NSMutableDictionary alloc] init];
+        [bundles_by_path setObject:b forKey:path];
+        [b release];
+        return b;
+    }
+}
+
+/* A system framework the app hasn't loaded yet, found among Ferry's own
+ * frameworks (the folder Foundation itself was loaded from) by its name in
+ * any case, as a Mac finds one in /System/Library/Frameworks by its
+ * identifier before it is loaded: Godot looks up com.apple.opengl and loads
+ * it only when it draws with OpenGL (freemac 1.353, Pixelorama). */
+static NSBundle *unloaded_framework_bundle(NSString *identifier, NSString *name)
+{
+    Dl_info info;
+    if (!dladdr((const void *)&unloaded_framework_bundle, &info) || !info.dli_fname)
+        return nil;
+    NSString *frameworks = [[[NSString stringWithUTF8String:info.dli_fname] stringByDeletingLastPathComponent]
+        stringByDeletingLastPathComponent];
+    for (NSString *entry in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:frameworks error:NULL]) {
+        NSString *base = [entry stringByDeletingPathExtension];
+        if (![[entry pathExtension] isEqualToString:@"framework"] || [base caseInsensitiveCompare:name] != NSOrderedSame)
+            continue;
+        NSString *dir = [frameworks stringByAppendingPathComponent:entry];
+        NSString *exe = [dir stringByAppendingPathComponent:base];
+        if (![[NSFileManager defaultManager] isExecutableFileAtPath:exe])
+            return nil;
+        NSBundle *b = [NSBundle bundleWithPath:dir];
+        if (!b)
+            return nil;
+        @synchronized([NSBundle class]) {
+            if (!b->_executable)
+                b->_executable = [exe copy];
+            if (!b->_info)
+                b->_info = framework_info(identifier, base, base);
+        }
+        return b;
+    }
+    return nil;
+}
+
 /* A system framework by its Mac identifier (com.apple.opengl,
  * com.apple.audio.CoreAudio...), whose last part names the framework:
  * Ferry's own frameworks carry no Info.plist, so the loaded one of that
@@ -431,7 +497,8 @@ static NSBundle *system_framework_bundle(NSString *identifier)
         }
         return b;
     }
-    return hosted_framework_bundle(identifier, name);
+    NSBundle *hosted = hosted_framework_bundle(identifier, name);
+    return hosted ? hosted : unloaded_framework_bundle(identifier, name);
 }
 + (NSArray *)allFrameworks { return loaded_bundles(YES); }
 + (NSArray *)allBundles { return [@[[self mainBundle]] arrayByAddingObjectsFromArray:loaded_bundles(NO)]; }
@@ -464,6 +531,11 @@ static NSBundle *system_framework_bundle(NSString *identifier)
 {
     BOOL dir = NO;
     NSFileManager *fm = [NSFileManager defaultManager];
+    if (path && ![fm fileExistsAtPath:path] && [path hasPrefix:@"/System/Library/Frameworks/"]) {
+        NSBundle *b = mac_framework_at(path);
+        [self release];
+        return [b retain];
+    }
     if (!path || ![fm fileExistsAtPath:path isDirectory:&dir] || !dir) {
         [self release];
         return nil;

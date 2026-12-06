@@ -172,6 +172,18 @@ static void names(void)
     gettimeofday(&now, NULL);
     printf("kern.boottime: %s bytes, in the past: %s\n", len == sizeof boot ? "16" : "wrong",
            yes(rc == 0 && boot.tv_sec > 0 && boot.tv_sec <= now.tv_sec));
+
+    /* the swap figures, which Godot apps read (Pixelorama, freemac 1.353) */
+    struct {
+        unsigned long long total, avail, used;
+        unsigned pagesize;
+        int encrypted;
+    } swap;
+    len = sizeof swap;
+    rc = sysctlbyname("vm.swapusage", &swap, &len, NULL, 0);
+    printf("vm.swapusage: %s bytes, used and available add up: %s, page size: %s\n",
+           len == 32 ? "32" : "wrong", yes(rc == 0 && swap.used + swap.avail == swap.total),
+           yes(swap.pagesize == (unsigned)getpagesize()));
 }
 
 static void rules(void)

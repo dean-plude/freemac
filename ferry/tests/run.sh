@@ -706,6 +706,7 @@ run_one foundation_kitty_calls "$here/foundation/kitty_calls.m" "$here/foundatio
     -framework Foundation -framework CoreText -framework CoreGraphics
 run_one foundation_arc "$here/foundation/arc.m" "$here/foundation/arc.out" -fobjc-arc -framework Foundation
 run_one foundation_dispatch "$here/foundation/dispatch.m" "$here/foundation/dispatch.out" -fobjc-arc -framework Foundation
+run_one foundation_framework_bundles "$here/foundation/framework_bundles.m" "$here/foundation/framework_bundles.out" -framework Foundation
 # The macOS version, the same in the Mac's version file, uname, NSProcessInfo
 # and Gestalt, through CoreServices and through Carbon.
 run_one foundation_sysversion "$here/foundation/sysversion.m" "$here/foundation/sysversion.out" \
