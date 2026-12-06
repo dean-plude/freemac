@@ -13,6 +13,16 @@
 - (void)dealloc { printf("worker released\n"); }
 @end
 
+/* A frame that queues the next one on the main queue, as a display link does. */
+static int frames;
+static BOOL stopFrames;
+static void frame(void *ctx)
+{
+    frames++;
+    if (!stopFrames)
+        dispatch_async_f(dispatch_get_main_queue(), ctx, frame);
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -50,6 +60,19 @@ int main(void)
         [[NSRunLoop mainRunLoop] performBlock:^{ [order addObject:@"runloop"]; }];
         [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
         printf("both ran: %s\n", [[order componentsJoinedByString:@","] UTF8String]);
+
+        /* Work that keeps queuing more leaves the run loop its turns: a timer
+         * still fires, and the loop comes back by its date (freemac 1.352). */
+        __block BOOL ticked = NO;
+        [NSTimer scheduledTimerWithTimeInterval:0.01 repeats:NO block:^(NSTimer *t) { ticked = YES; }];
+        dispatch_async_f(dispatch_get_main_queue(), NULL, frame);
+        start = [NSDate date];
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+        took = -[start timeIntervalSinceNow];
+        stopFrames = YES;
+        printf("frames kept coming: %s, the timer fired among them: %s, the loop came back on time: %s\n",
+               frames > 10 ? "yes" : "no", ticked ? "yes" : "no", took < 0.5 ? "yes" : "no");
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
     }
     return 0;
 }

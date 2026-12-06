@@ -483,11 +483,20 @@ static void hook_turn(void)
             hook_turn();
         return YES;
     }
-    if (_main && ferry_dispatch_drain()) {
+    /* The main queue is served one batch a turn, and a turn that served it
+     * lets the next one fire timers and look at the descriptors first (with
+     * no wait while work is still queued), as a Mac's run loop does: work that
+     * keeps queuing more, like a display link's frames, no longer holds the
+     * rest of the loop back (freemac 1.352). */
+    static BOOL drained_last;
+    if (_main && !drained_last && ferry_dispatch_drain()) {
+        drained_last = YES;
         *handled = YES;
         hook_turn();
         return YES;
     }
+    if (_main)
+        drained_last = NO;
     /* A due timer fires after the loop's turn of waiting, as a Mac's run
      * loop handles timers once it wakes: the BeforeWaiting observers come
      * first, and an observer may push the timer back (winit's waker, a

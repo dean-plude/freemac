@@ -24,10 +24,13 @@
  * Window, Emoji & Symbols and Start Dictation in Edit) are left out.
  *
  * Mac menus are checked as they open (validateMenuItem:, and the delegate's
- * menuNeedsUpdate:). Topline opens them itself, so the checks are made here
- * every half second while the app is in front, and when it comes to the
- * front; what changed is sent on (an item turning on or off, a tick coming
- * or going). A change in the menus themselves (an item added, renamed or
+ * menuNeedsUpdate: and menuWillOpen:). Topline opens them itself, so the
+ * checks are made here every half second while the app is in front, and the
+ * delegates are told the menus opened and closed when the app comes to the
+ * front, every two seconds while it stays there, and just before an item is
+ * chosen (Qt apps such as MuseScore set their items on and off only as a
+ * menu opens); what changed is sent on (an item turning on or off, a tick
+ * coming or going). A change in the menus themselves (an item added, renamed or
  * hidden) sends them again.
  *
  * Without a session bus, or outside a Wayland session, nothing is shown and
@@ -259,15 +262,33 @@ static void rebuild(NSMenu *main)
 
 /* ---- keeping them up to date -------------------------------------------------------------- */
 
-static void check(NSMenu *menu, BOOL ask_delegate)
+/* What a Mac tells a menu's delegate as the menu opens, and as it closes. */
+static void will_open(NSMenu *menu)
 {
     id delegate = [menu delegate];
-    if (ask_delegate && [delegate respondsToSelector:@selector(menuNeedsUpdate:)])
+    if ([delegate respondsToSelector:@selector(menuNeedsUpdate:)])
         [delegate menuNeedsUpdate:menu];
+    if ([delegate respondsToSelector:@selector(menuWillOpen:)])
+        [delegate menuWillOpen:menu];
+}
+
+static void did_close(NSMenu *menu)
+{
+    id delegate = [menu delegate];
+    if ([delegate respondsToSelector:@selector(menuDidClose:)])
+        [delegate menuDidClose:menu];
+}
+
+static void check(NSMenu *menu, BOOL ask_delegate)
+{
+    if (ask_delegate)
+        will_open(menu);
     [menu update];
-    for (NSMenuItem *item in [menu itemArray])
+    for (NSMenuItem *item in [[[menu itemArray] copy] autorelease])
         if ([item submenu])
             check([item submenu], ask_delegate);
+    if (ask_delegate)
+        did_close(menu);
 }
 
 static void refresh(BOOL ask_delegate)
@@ -308,16 +329,27 @@ static void activated(GSimpleAction *action, GVariant *parameter, void *data)
         if (n >= [items count])
             return;
         NSMenuItem *item = [[items[n] retain] autorelease];
-        /* checked again now, as a Mac does when the item is chosen */
+        /* checked again now, as a Mac does when the item is chosen: its menus
+         * open (their delegates hear it, outermost first), it is checked, and
+         * they close */
+        NSMutableArray *open = [NSMutableArray array];
+        for (NSMenu *m = [item menu]; m; m = [m supermenu])
+            [open insertObject:m atIndex:0];
+        for (NSMenu *m in open)
+            will_open(m);
         NSMenu *menu = [item menu];
+        BOOL ok;
         if ([menu autoenablesItems]) {
             SEL a = [item action];
             id target = a ? [NSApp targetForAction:a to:[item target] from:item] : nil;
-            if (!target || !AValidateItem(target, item))
-                return;
-        } else if (![item isEnabled]) {
-            return;
+            ok = target && AValidateItem(target, item);
+        } else {
+            ok = [item isEnabled];
         }
+        for (NSMenu *m in [open reverseObjectEnumerator])
+            did_close(m);
+        if (!ok)
+            return;
         ASendMenuItemAction(item);
         refresh(YES);
     }
@@ -328,9 +360,10 @@ static void activated(GSimpleAction *action, GVariant *parameter, void *data)
 @implementation AMainMenuTicker
 - (void)tick:(NSTimer *)timer
 {
+    static unsigned ticks;
     BOOL active = [NSApp isActive] || [NSApp keyWindow] != nil;
     if (active || !shape)
-        refresh(active && !was_active);
+        refresh(active && (!was_active || ++ticks % 4 == 0));
     was_active = active;
 }
 @end

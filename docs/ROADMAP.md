@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.352 "MuseScore" (done)
+
+MuseScore Studio 4.7.8, the music notation app written in C++ with Qt 6 and QML, from its official download (Dean: "improve compatibility"). Its update check is off in its Settings, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The main queue a batch at a time. Each turn of the main run loop now runs only the main-queue work that was waiting as the turn began; what that work queues runs in a later turn. MuseScore's display link queues a frame on the main queue while each frame waits for the screen, so Ferry's drain never ended, GTK never heard that the window had grown, and the window stopped drawing after the first zoom or resize | Ferry (dispatch) | done |
+| 2 | Timers and windows between batches. A turn that served the main queue lets the next one fire due timers and read the window system's events first, without waiting while work is still queued, as a Mac's run loop does, so work that keeps queuing more no longer holds timers back | Ferry (Foundation) | done |
+| 3 | Menus that turn on as they open. A Mac tells a menu's delegate it is opening (menuNeedsUpdate: and menuWillOpen:) before the menu is checked, and Qt apps such as MuseScore turn their items on and off only then. Topline opens the menus itself, so Ferry now tells the delegates the menus opened and closed when the app comes to the front, every two seconds while it stays there, and just before an item is chosen. Until now nearly every MuseScore menu item stayed greyed out, and Export, the Mixer and the rest did nothing | Ferry (AppKit) | done |
+| 4 | MuseScore's compatibility row, docs, tests and a screenshot | Docs, tests | done |
+
 ## 1.351 "Flameshot" (done)
 
 Flameshot 15.0.0, the screenshot tool for capturing part of the screen and marking it up, written in C++ with Qt 6, from its official download (Dean: "improve compatibility"). Its update check is off in its settings file, and it was run here with no network, with screen recording allowed for it.
