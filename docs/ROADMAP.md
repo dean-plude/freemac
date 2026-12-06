@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.374 "Pencil2D" (done)
+
+Pencil2D 0.7.2, the 2D hand-drawn animation app, from its official Mac disk image (Dean: "improve compatibility"). It is a Qt 5 app that ships its own ffmpeg for movie export. It was run with no network and its update check was never used.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Carbon's SetMouseCoalescingEnabled and IsMouseCoalescingEnabled. Pencil2D turns mouse-move merging off at the start of each stroke so every point reaches it, and the first stroke ended the app because Ferry lacked the call. Ferry passes on every move the display server sends, so the switch is remembered and reported | Carbon | done |
+| 2 | Pencil2D installed from its disk image and used: strokes drawn with the pencil, a second keyframe added, the animation played on a loop, a movie exported to H.264 by its bundled ffmpeg (checked with ffprobe: 4 frames, 800 by 600), the project saved as .pclx and opened again from Open Recent | Ferry | done |
+| 3 | A test for the mouse-merging switch; guide, compatibility row and screenshots | Tests, Docs | done |
+
 ## 1.373 "Picard" (done)
 
 MusicBrainz Picard 3.0.6, the music tagger, from its official Mac download (Dean: "improve compatibility"). It is a Python app built on PyQt 6, so it runs Qt 6's Mac platform plugin and Mac style, and it reaches Mac frameworks through PyObjC for the Now Playing panel. It was run with no network and with its update and plugin checks turned off, so nothing was looked up on MusicBrainz.

@@ -1,0 +1,5 @@
+merging starts on: yes
+turning it off: status 0, it was on, now off
+turning it back on: status 0, it was off, now on
+without asking for the old setting: status 0
+exit=0

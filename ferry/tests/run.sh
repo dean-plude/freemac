@@ -2770,6 +2770,8 @@ run_one appkit_juce_calls "$here/appkit/juce_calls.m" "$here/appkit/juce_calls.o
 # tree's arrows with, AVFAudio loaded by its path, and the MediaPlayer names
 # PyObjC's wrapper reads (freemac 1.373, Ferry 0.189.0)
 run_one appkit_picard_calls "$here/appkit/picard_calls.m" "$here/appkit/picard_calls.out" -fobjc-arc -framework Cocoa
+# Pencil2D turns mouse-move merging off while a stroke is drawn (1.374)
+run_one appkit_pencil_calls "$here/appkit/pencil_calls.m" "$here/appkit/pencil_calls.out" -fobjc-arc -framework Cocoa -framework Carbon
 run_one foundation_surge_calls "$here/foundation/surge_calls.m" "$here/foundation/surge_calls.out" \
     -framework Foundation -framework Accelerate -framework CoreServices -framework CoreMIDI
 run_one corevideo_pixelbuffer "$here/corevideo/pixelbuffer.m" "$here/corevideo/pixelbuffer.out" \
