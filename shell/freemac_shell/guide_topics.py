@@ -212,9 +212,11 @@ TOPICS = {
         "Under What's Using Space, click Show to open that folder in Drawer, or Manage… beside Applications to "
         "remove apps in Harbor.",
     ]),
-    "install": ("Install apps", "install app store harbor download update software", [
+    "install": ("Install apps", "install app store harbor download update software mac apps ferry", [
         "Harbor lists free apps. Click Install beside one; it shows in the Dock and in F4 when it's ready.",
         "Harbor also installs updates for freemac itself. A red number on its Dock icon says how many are ready.",
+        "Mac Apps in Harbor are Mac apps known to run with Ferry. Install downloads one from its maker and puts it "
+        "in your Applications folder; Remove moves it to the Trash.",
         "Apps from the Mac App Store don't run on freemac.",
     ]),
     "lock": ("Lock, restart or shut down", "lock shut down restart reboot log out power off", [
