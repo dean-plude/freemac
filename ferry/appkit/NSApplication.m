@@ -349,8 +349,11 @@ BOOL AValidateItem(id target, id item)
     NSString *key = [c decodeObjectForKey:@"NSKeyEquiv"];
     if ([key isKindOfClass:[NSString class]])
         [self setKeyEquivalent:key];
-    if ([c containsValueForKey:@"NSKeyEquivModMask"])
-        _mask = (NSEventModifierFlags)[c decodeInt64ForKey:@"NSKeyEquivModMask"];
+    /* A nib writes the modifiers whenever there are any, Command included,
+     * so an item without them takes the key alone: GitUp's Quick View is
+     * the space bar (freemac 1.365). */
+    _mask = [c containsValueForKey:@"NSKeyEquivModMask"]
+                ? (NSEventModifierFlags)[c decodeInt64ForKey:@"NSKeyEquivModMask"] : 0;
     NSString *action = [c decodeObjectForKey:@"NSAction"];
     if ([action isKindOfClass:[NSString class]])
         _action = NSSelectorFromString(action);

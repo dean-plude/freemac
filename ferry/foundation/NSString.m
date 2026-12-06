@@ -910,14 +910,16 @@ static const char *case_locale(id locale)
     memcpy(_chars + r.location, c, n * sizeof(unichar));
     _len = newLen;
     DONE_CHARS(c);
-    free(_utf8);
+    if (_utf8) /* a C string handed out earlier stays good until the pool drains, as on a Mac */
+        [NSData dataWithBytesNoCopy:_utf8 length:strlen(_utf8) + 1 freeWhenDone:YES];
     _utf8 = NULL;
 }
 - (const char *)UTF8String
 {
-    /* the result stays valid until the string changes or is freed */
-    free(_utf8);
-    _utf8 = FEncodeUTF8(_chars, _len, NULL);
+    /* made once and kept until the string changes, so asking twice doesn't free the first
+     * answer while the caller still holds it (an ISO 8601 round trip, freemac 1.365) */
+    if (!_utf8)
+        _utf8 = FEncodeUTF8(_chars, _len, NULL);
     return _utf8;
 }
 @end

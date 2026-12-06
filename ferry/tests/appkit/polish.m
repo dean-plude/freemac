@@ -589,6 +589,110 @@ static void fields(void)
            fabs(NSMidX([msg frame]) - 200) < 1);
 }
 
+/* ---- GitUp (freemac 1.365) ---- */
+
+/* a document view that is at least as big as the room it is shown in */
+@interface RoomFiller : NSView
+@end
+@implementation RoomFiller
+- (void)resizeWithOldSuperviewSize:(NSSize)old
+{
+    NSRect b = [[self superview] bounds];
+    [self setFrame:NSMakeRect(0, 0, MAX(300, b.size.width), MAX(200, b.size.height))];
+}
+@end
+
+/* a view that colours its layer in updateLayer, without asking for a layer */
+@interface LayerColoured : NSView
+@property int updates;
+@end
+@implementation LayerColoured
+- (BOOL)wantsUpdateLayer { return YES; }
+- (void)updateLayer
+{
+    self.updates++;
+    CGColorRef yellow = CGColorCreateGenericRGB(1, 0.88, 0, 1);
+    self.layer.backgroundColor = yellow;
+    CGColorRelease(yellow);
+}
+@end
+
+@interface AppearanceCounter : NSViewController
+@property int willAppear, didAppear, willDisappear;
+@end
+@implementation AppearanceCounter
+- (void)loadView { [self setView:[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 50, 50)]]; }
+- (void)viewWillAppear { self.willAppear++; }
+- (void)viewDidAppear { self.didAppear++; }
+- (void)viewWillDisappear { self.willDisappear++; }
+@end
+
+/* a menu item as a nib keeps one: no modifiers written when there are none */
+@interface BareMenuItem : NSObject <NSCoding>
+@end
+@implementation BareMenuItem
+- (void)encodeWithCoder:(NSCoder *)c
+{
+    [c encodeObject:@"Quick View" forKey:@"NSTitle"];
+    [c encodeObject:@" " forKey:@"NSKeyEquiv"];
+}
+- (instancetype)initWithCoder:(NSCoder *)c { return [super init]; }
+@end
+
+static void gitup(void)
+{
+    /* a stack view's arranged view replaced keeps its place */
+    NSView *a = [[Sized alloc] initWithFrame:NSZeroRect], *b = [[Sized alloc] initWithFrame:NSZeroRect];
+    NSView *c = [[Sized alloc] initWithFrame:NSZeroRect], *placeholder = [[Sized alloc] initWithFrame:NSZeroRect];
+    NSStackView *stack = [NSStackView stackViewWithViews:@[ a, placeholder, c ]];
+    [stack replaceSubview:placeholder with:b];
+    NSArray *arranged = [stack arrangedSubviews];
+    printf("a stack's middle view replaced: %lu views, the new one second %d\n", (unsigned long)[arranged count],
+           [arranged count] == 3 && arranged[1] == b);
+
+    /* a clip view that changes size tells its document view */
+    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)];
+    RoomFiller *graph = [[RoomFiller alloc] initWithFrame:NSMakeRect(0, 0, 1000, 454)];
+    [scroll setDocumentView:graph];
+    [scroll setFrameSize:NSMakeSize(900, 486)];
+    show("a document view that sizes itself to its clip view", [graph frame]);
+
+    /* a view that draws by updateLayer gets a layer, as every view in a
+     * window has one on a Mac today */
+    LayerColoured *bar = [[LayerColoured alloc] initWithFrame:NSMakeRect(0, 0, 40, 10)];
+    NSBitmapImageRep *rep = [bar bitmapImageRepForCachingDisplayInRect:[bar bounds]];
+    [bar cacheDisplayInRect:[bar bounds] toBitmapImageRep:rep];
+    NSColor *px = [[rep colorAtX:20 y:5] colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    printf("a view coloured in updateLayer: has a layer %d, updated %d, yellow %d\n", [bar layer] != nil,
+           bar.updates > 0, [px redComponent] > 0.9 && [px blueComponent] < 0.1);
+
+    /* a view controller hears its view join and leave a shown window */
+    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 200)
+                                              styleMask:NSWindowStyleMaskTitled
+                                                backing:NSBackingStoreBuffered
+                                                  defer:NO];
+    [w orderFront:nil];
+    AppearanceCounter *vc = [[AppearanceCounter alloc] init];
+    [[w contentView] addSubview:[vc view]];
+    printf("a view controller's view added to a shown window: will appear %d, did appear %d\n", vc.willAppear,
+           vc.didAppear);
+    [[vc view] removeFromSuperview];
+    [[w contentView] addSubview:[vc view]];
+    printf("  taken out and put back: will disappear %d, will appear %d\n", vc.willDisappear, vc.willAppear);
+    [w close];
+
+    /* a nib's menu item with no modifiers takes the key alone */
+    NSKeyedArchiver *ar = [[NSKeyedArchiver alloc] initRequiringSecureCoding:NO];
+    [ar setClassName:@"NSMenuItem" forClass:[BareMenuItem class]];
+    [ar encodeObject:[[BareMenuItem alloc] init] forKey:@"root"];
+    [ar finishEncoding];
+    NSKeyedUnarchiver *un = [[NSKeyedUnarchiver alloc] initForReadingFromData:[ar encodedData] error:NULL];
+    un.requiresSecureCoding = NO;
+    NSMenuItem *quick = [un decodeObjectForKey:@"root"];
+    printf("a nib's menu item without modifiers: key \"%s\", modifiers %lu\n", [[quick keyEquivalent] UTF8String],
+           (unsigned long)[quick keyEquivalentModifierMask]);
+}
+
 int main(void)
 {
     @autoreleasepool {
@@ -602,6 +706,7 @@ int main(void)
         nib();
         icons();
         fields();
+        gitup();
     }
     return 0;
 }

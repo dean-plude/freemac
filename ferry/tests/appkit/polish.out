@@ -74,4 +74,10 @@ a password field: echoes bullets 1, copy allowed 0
   its cell swapped for a plain one: copy allowed 1, text hunter2
   and back: copy allowed 0
 a centred label given longer text: wider 1, still centred 1
+a stack's middle view replaced: 3 views, the new one second 1
+a document view that sizes itself to its clip view: 0,0 900x486
+a view coloured in updateLayer: has a layer 1, updated 1, yellow 1
+a view controller's view added to a shown window: will appear 1, did appear 1
+  taken out and put back: will disappear 1, will appear 2
+a nib's menu item without modifiers: key " ", modifiers 0
 exit=0

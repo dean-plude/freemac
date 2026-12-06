@@ -56,4 +56,5 @@ line <second>
 line <third>
 data 7 bytes, back equal 1
 latin1 4 bytes, last e9, euro nil, ascii nil, lossy caf?
+C strings held: 2024-07-04, 2024-07-04, now 2024-07-04T15:05
 exit=0

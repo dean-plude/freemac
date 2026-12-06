@@ -1183,6 +1183,24 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.365 "GitUp" (done)
+
+GitUp 1.5.0, the Git client that draws a repository's history as a map, from its official download (Dean: "improve compatibility"). It is written in Objective-C on its own GitUpKit framework, which carries libgit2. It was run here with no network, with its update checks turned off, and on a test repository made for it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A folder opens as a document when the app's document type is a folder kind, as GitUp's repository type is | Ferry AppKit | done |
+| 2 | `iconv` knows the Mac's UTF-8-MAC name and closing nothing is harmless; `regcomp_l`; small `malloc` blocks read as zero, as the Mac's do | Ferry libc | done |
+| 3 | A stack view keeps a replaced view's place; spare room goes to views that can stretch; nib layout guides (safe area, margins) | Ferry AppKit | done |
+| 4 | View controllers hear their view appear and disappear as it joins or leaves a shown window, so GitUp's map loads | Ferry AppKit | done |
+| 5 | A clip view tells a document view that sizes itself when it changes size | Ferry AppKit | done |
+| 6 | A nib's menu item with no modifiers takes the key alone (Quick View is the space bar); a connection made on a control's cell reaches the control (the Commit button) | Ferry AppKit | done |
+| 7 | A view that draws by `updateLayer` gets a layer, as on a Mac (the yellow help bar, the dark section headers); a framework's nibs find the framework's images, table cell nibs included | Ferry AppKit | done |
+| 8 | Open a repository, the map, select a commit, Quick View with its diff, stage, commit, the commit menu, make and check out a branch, live updates | Ferry | done |
+| 9 | A mutable string's C string stays good when asked for again or after a change, until the pool drains (found by the new heap clearing: an ISO 8601 round trip read a freed one) | Ferry Foundation | done |
+| 10 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 11 | Tests, compatibility row, guide section, README screenshots | Docs | done |
+
 ## 1.364 "MacPass" (done)
 
 MacPass 0.8.2, the KeePass password manager, from its official download (Dean: "improve compatibility"). It is written in Objective-C with the KeePassKit and HNHUi frameworks. Earlier releases built it from source only to see its windows. It was run here with no network and with its update checks turned off.

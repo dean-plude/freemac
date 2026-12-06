@@ -560,14 +560,14 @@ static NSRectEdge window_edge(NSView *view, NSRectEdge edge)
         _host->_frame = [[APopoverFrame alloc] initWithFrame:NSZeroRect];
         [_host addSubview:_host->_frame];
     }
-    [_content viewWillAppear];
+    [_content _noteAppear:NO];
     [window _setOverlayView:_host];
     _shown = YES;
     [self _layOut];
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserver:self selector:@selector(_windowWillClose:) name:NSWindowWillCloseNotification object:window];
     [nc addObserver:self selector:@selector(_windowResignedKey:) name:NSWindowDidResignKeyNotification object:window];
-    [_content viewDidAppear];
+    [_content _noteAppear:YES];
     [self _post:NSPopoverDidShowNotification selector:@selector(popoverDidShow:)];
 }
 
@@ -577,7 +577,7 @@ static NSRectEdge window_edge(NSView *view, NSRectEdge edge)
         return;
     [[self retain] autorelease];
     [self _post:NSPopoverWillCloseNotification selector:@selector(popoverWillClose:)];
-    [_content viewWillDisappear];
+    [_content _noteDisappear:NO];
     NSWindow *w = [[_window retain] autorelease];
     /* a field being edited in the bubble ends its editing first */
     NSResponder *first = [w firstResponder];
@@ -599,7 +599,7 @@ static NSRectEdge window_edge(NSView *view, NSRectEdge edge)
         if (w == _ownWindow && [parent isVisible])
             [parent makeKeyWindow];
     }
-    [_content viewDidDisappear];
+    [_content _noteDisappear:YES];
     /* a view controller presented as this popover is no longer presented */
     if (_content && objc_getAssociatedObject(_content, &popover_key) == self) {
         objc_setAssociatedObject(_content, &popover_key, nil, OBJC_ASSOCIATION_RETAIN);

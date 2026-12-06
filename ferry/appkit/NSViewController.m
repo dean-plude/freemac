@@ -355,6 +355,7 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
     NSDictionary *_externals;        /* handed to the nib of its view, apart from itself */
     NSArray *_selfNames;             /* the names it hands itself as */
     BOOL _loading, _loaded;
+    unsigned char _shown;            /* 0 not shown, 1 appearing, 2 shown, 3 disappearing */
 }
 
 - (instancetype)init { return [self initWithNibName:nil bundle:nil]; }
@@ -552,6 +553,41 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
 - (void)viewDidAppear {}
 - (void)viewWillDisappear {}
 - (void)viewDidDisappear {}
+/* Each step of appearing and disappearing is told once, however many ways
+ * it comes about: the window showing, the view joining a window on
+ * screen, or the window's content view changing (freemac 1.365). */
+- (void)_noteAppear:(BOOL)did
+{
+    if (!did) {
+        if (_shown == 1 || _shown == 2)
+            return;
+        _shown = 1;
+        [self viewWillAppear];
+        return;
+    }
+    if (_shown == 2)
+        return;
+    if (_shown != 1)
+        [self viewWillAppear];
+    _shown = 2;
+    [self viewDidAppear];
+}
+- (void)_noteDisappear:(BOOL)did
+{
+    if (!did) {
+        if (_shown == 0 || _shown == 3)
+            return;
+        _shown = 3;
+        [self viewWillDisappear];
+        return;
+    }
+    if (_shown == 0)
+        return;
+    if (_shown != 3)
+        [self viewWillDisappear];
+    _shown = 0;
+    [self viewDidDisappear];
+}
 - (void)updateViewConstraints {}
 - (void)viewWillLayout {}
 - (void)viewDidLayout {}

@@ -446,10 +446,20 @@ static IMP view_wants_layer;
         return;
     if (!view_wants_layer)
         view_wants_layer = class_getMethodImplementation([NSView class], @selector(wantsLayer));
-    if (class_getMethodImplementation(object_getClass(self), @selector(wantsLayer)) == view_wants_layer)
+    static IMP view_wants_update;
+    if (!view_wants_update)
+        view_wants_update = class_getMethodImplementation([NSView class], @selector(wantsUpdateLayer));
+    Class cls = object_getClass(self);
+    BOOL own_wants = class_getMethodImplementation(cls, @selector(wantsLayer)) != view_wants_layer;
+    /* On a Mac today every view in a window has a layer, so a view that
+     * draws by updateLayer gets it whether or not it asked for a layer:
+     * GitUp's yellow help bar is a view that only sets its layer's colour
+     * there (freemac 1.365). */
+    BOOL own_update = class_getMethodImplementation(cls, @selector(wantsUpdateLayer)) != view_wants_update;
+    if (!own_wants && !own_update)
         return;
     asking = YES;
-    BOOL wants = [self wantsLayer];
+    BOOL wants = (own_wants && [self wantsLayer]) || (own_update && [self wantsUpdateLayer]);
     asking = NO;
     if (!wants)
         return;
@@ -646,6 +656,16 @@ static int layers_drawing;   /* changes made while a view draws its layer don't 
 {
     if (_window == window)
         return;
+    /* a view controller's view that joins a window on screen appears, and
+     * one that leaves it disappears, as on a Mac: GitUp draws its commit
+     * graph from the map controller's viewWillAppear, its view put in the
+     * window by hand (freemac 1.365) */
+    NSViewController *vc = _viewController;
+    BOOL wasOn = vc && _window && [_window isVisible], nowOn = vc && window && [window isVisible];
+    if (wasOn && !nowOn)
+        [vc _noteDisappear:NO];
+    else if (nowOn && !wasOn)
+        [vc _noteAppear:NO];
     [self viewWillMoveToWindow:window];
     ATrackingViewMoving(self, _window, window);
     CGFloat oldScale = _window ? [_window backingScaleFactor] : 0;
@@ -655,6 +675,10 @@ static int layers_drawing;   /* changes made while a view draws its layer don't 
     for (NSView *v in _subviews)
         [v _setWindow:window];
     [self viewDidMoveToWindow];
+    if (wasOn && !nowOn)
+        [vc _noteDisappear:YES];
+    else if (nowOn && !wasOn)
+        [vc _noteAppear:YES];
     /* Joining a window (or one of another scale) changes the view's backing
      * properties, as on a Mac: Qt sets its layer's contentsScale there, and
      * set it to 0 while the view had no window (freemac 1.NEXT, Shotcut). */
@@ -1505,3 +1529,20 @@ static char shadow_key;
     layer.shadowRadius = [shadow shadowBlurRadius];
 }
 @end
+
+void AViewTreeAppearance(NSView *root, int phase)
+{
+    if (!root)
+        return;
+    NSViewController *vc = [root _viewController];
+    if (vc && phase == 0)
+        [vc _noteAppear:NO];
+    else if (vc && phase == 2)
+        [vc _noteDisappear:NO];
+    for (NSView *v in [[[root subviews] copy] autorelease])
+        AViewTreeAppearance(v, phase);
+    if (vc && phase == 1)
+        [vc _noteAppear:YES];
+    else if (vc && phase == 3)
+        [vc _noteDisappear:YES];
+}

@@ -104,8 +104,11 @@ static void run(NSManagedObjectContext *moc)
     NSArray *byAge = @[ [NSSortDescriptor sortDescriptorWithKey:@"age" ascending:NO],
                         [NSSortDescriptor sortDescriptorWithKey:@"name" ascending:YES] ];
     printf("  by age down, name up: %s\n", str(names(fetch(moc, @"Person", nil, byAge))));
+    /* two people have no score; names settle their order, since a store hands rows back in
+     * no fixed order */
     printf("  by score (nil first): %s\n",
-           str(names(fetch(moc, @"Person", nil, @[ [NSSortDescriptor sortDescriptorWithKey:@"score" ascending:YES] ]))));
+           str(names(fetch(moc, @"Person", nil, @[ [NSSortDescriptor sortDescriptorWithKey:@"score" ascending:YES],
+                                                   [NSSortDescriptor sortDescriptorWithKey:@"name" ascending:YES] ]))));
     printf("  by name, case-insensitive: %s\n",
            str(names(fetch(moc, @"Person", nil,
                            @[ [NSSortDescriptor sortDescriptorWithKey:@"name" ascending:YES

@@ -420,11 +420,11 @@ static char subtitle_key;
     NSViewController *come = _visible ? (_contentViewController ?: [view _viewController]) : nil;
     if (gone == come)
         gone = come = nil;
-    [gone viewWillDisappear];
-    [come viewWillAppear];
+    [gone _noteDisappear:NO];
+    [come _noteAppear:NO];
     [self _replaceContentView:view];
-    [gone viewDidDisappear];
-    [come viewDidAppear];
+    [gone _noteDisappear:YES];
+    [come _noteAppear:YES];
 }
 - (void)_replaceContentView:(NSView *)view
 {
@@ -1643,7 +1643,8 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
     if (!was && (!_gtk || NSMaxY(_frame) > NSMaxY(AScreenFrame(YES))))
         [self _constrainToScreen];
     if (!was)
-        [[self _appearanceController] viewWillAppear];
+        [[self _appearanceController] _noteAppear:NO];
+        AViewTreeAppearance(_contentView, 0);
     _visible = YES;
     _frontSerial = ++front_serial;
     _savedFrame = NO;
@@ -1706,7 +1707,8 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
         }
     }
     if (!was) {
-        [[self _appearanceController] viewDidAppear];
+        AViewTreeAppearance(_contentView, 1);
+        [[self _appearanceController] _noteAppear:YES];
         [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOnScreenNotification object:self];
     }
 }
@@ -1774,7 +1776,8 @@ static void raise_gtk(NSWindow *w)
     if (!_visible)
         return;
     [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowWillOrderOffScreenNotification object:self];
-    [[self _appearanceController] viewWillDisappear];
+    [[self _appearanceController] _noteDisappear:NO];
+    AViewTreeAppearance(_contentView, 2);
     _visible = NO;
     if (_gtk)
         gtk_widget_hide(_gtk);
@@ -1789,7 +1792,8 @@ static void raise_gtk(NSWindow *w)
         [self resignKeyWindow];
     if (main_window == self)
         [self resignMainWindow];
-    [[self _appearanceController] viewDidDisappear];
+    AViewTreeAppearance(_contentView, 3);
+    [[self _appearanceController] _noteDisappear:YES];
     [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidOrderOffScreenNotification object:self];
 }
 

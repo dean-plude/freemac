@@ -865,7 +865,16 @@ static NSUInteger read_predicates(vfl *p, predicate *out, NSUInteger max, BOOL v
     [_identifier release];
     [super dealloc];
 }
-- (instancetype)initWithCoder:(NSCoder *)c { return [self init]; }
+- (instancetype)initWithCoder:(NSCoder *)c
+{
+    if ((self = [self init])) {
+        id ident = [c containsValueForKey:@"NSLayoutGuideIdentifier"] ? [c decodeObjectForKey:@"NSLayoutGuideIdentifier"]
+                                                                     : nil;
+        if ([ident isKindOfClass:[NSString class]])
+            _identifier = [ident copy];
+    }
+    return self;
+}
 - (void)encodeWithCoder:(NSCoder *)c {}
 - (NSRect)frame { return _frame; }
 - (void)_setFrame:(NSRect)f { _frame = f; }
@@ -2608,6 +2617,14 @@ void AViewDecodeConstraints(NSView *v, NSCoder *c)
                                         forOrientation:NSLayoutConstraintOrientationVertical];
         }
     }
+    /* the view's layout guides, its safe area among them, before the
+     * constraints that name them (GitUp's document window ties its views
+     * to its content view's safe area; freemac 1.365) */
+    id guides = [c containsValueForKey:@"NSViewLayoutGuides"] ? [c decodeObjectForKey:@"NSViewLayoutGuides"] : nil;
+    if ([guides isKindOfClass:[NSArray class]])
+        for (id g in guides)
+            if ([g isKindOfClass:[NSLayoutGuide class]])
+                AViewAdoptLayoutGuide(v, g);
     if (![c containsValueForKey:@"NSViewConstraints"])
         return;
     id list = [c decodeObjectForKey:@"NSViewConstraints"];
