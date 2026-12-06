@@ -960,6 +960,10 @@ run_one graphics_fontthread "$here/graphics/fontthread.m" "$here/graphics/fontth
 # (1.238) font descriptors, collections and font files, as VLC's subtitle text finds fonts
 run_one graphics_fonts "$here/graphics/fonts.c" "$here/graphics/fonts.out" \
     -framework CoreText -framework CoreFoundation -framework CoreGraphics
+# (1.362) each family's plain face first in the list of available fonts, as
+# JavaFX picks a family's plain face (PDFsam)
+run_one graphics_plain_face_first "$here/graphics/plain_face_first.c" "$here/graphics/plain_face_first.out" \
+    -framework CoreText -framework CoreFoundation
 # (1.270) glyphs drawn with advances from the text position, as Hex Fiend draws its bytes,
 # and no stand-in font for control characters
 run_one graphics_glyphadvances "$here/graphics/glyphadvances.c" "$here/graphics/glyphadvances.out" \

@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.362 "PDFsam" (done)
+
+PDFsam Basic 5.4.1, the PDF split and merge tool, from its official download (Dean: "improve compatibility"). It is written in Java with JavaFX and brings its own Java 21 runtime, the first JavaFX app here. It was run here with no network and with its update checks and statistics turned off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Each family's faces in the list of available fonts start with its plain face: upright before italic, then the weight nearest Regular. JavaFX takes the first upright face that isn't bold as a family's regular face, and file-name order gave it Inter Black, so all its text drew bold | Ferry Core Text | done |
+| 2 | An Open panel with the app's own list of formats under it is filtered by the allowed types without GTK's list of formats as well, following the app's list | Ferry AppKit | done |
+| 3 | Merge two PDFs, split one after a page, rotate its pages, its overwrite question, settings kept after Cmd-Q and a restart | Ferry | done |
+| 4 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 5 | Tests, compatibility row, guide section, README rows and screenshots | Docs | done |
+
 ## 1.361 "Natron" (done)
 
 Natron 2.5.0, the node-based video compositor, from its official download (Dean: "improve compatibility"). It is built with Qt 4.8, the first Qt 4 app here, and loads OpenFX plug-ins. It was run here with no network.

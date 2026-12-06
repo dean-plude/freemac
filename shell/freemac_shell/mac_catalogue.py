@@ -327,6 +327,11 @@ APPS = [
          "OrcaSlicer turns 3D models into G-code for your printer, with profiles for many printers and "
          "materials and a layer-by-layer preview.",
          ["Graphics", "Engineering"], "https://github.com/SoftFever/OrcaSlicer", "AGPL-3.0"),
+    _app("pdfsam", "PDFsam Basic", "PDFsam Basic.app", "torakiki/pdfsam", r"^pdfsam-basic-[\d.]+-macos-x64\.dmg$",
+         "Split, merge and rotate PDF files",
+         "PDFsam Basic joins PDF files into one, splits a file by pages, bookmarks or size, mixes pages "
+         "from two files, extracts pages and rotates them, all on your own computer.",
+         ["Office", "Utility"], "https://pdfsam.org", "AGPL-3.0"),
     _app("pinta", "Pinta", "Pinta.app", "PintaProject/Pinta", r"^Pinta.*x86_64\.dmg$",
          "A simple paint program",
          "Pinta is an easy drawing and photo editing program with layers, brushes, shapes, text and "
