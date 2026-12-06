@@ -377,6 +377,40 @@ extension TextField where Label == Text {
     }
 }
 
+/// The text a formatter shows for a value, and a value read back through
+/// it: what doesn't read leaves the value as it was.
+func formattedText<V>(_ value: Binding<V>, _ formatter: Formatter) -> Binding<String> {
+    Binding<String>(get: { formatter.string(for: value.wrappedValue) ?? "" },
+                    set: { s in
+                        var obj: AnyObject?
+                        if formatter.getObjectValue(&obj, for: s, errorDescription: nil),
+                           let v = obj as? V { value.wrappedValue = v }
+                    })
+}
+
+extension TextField {
+    public init<V>(value: Binding<V>, formatter: Formatter, prompt: Text? = nil, @ViewBuilder label: () -> Label) {
+        self.init(prompt?.string ?? titleOf(label()), text: formattedText(value, formatter), secure: false)
+    }
+}
+
+extension TextField where Label == Text {
+    public init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, formatter: Formatter) {
+        self.init(titleKey.resolved(table: nil, bundle: Bundle.main), text: formattedText(value, formatter), secure: false)
+    }
+    public init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, formatter: Formatter, prompt: Text?) {
+        self.init(titleKey.resolved(table: nil, bundle: Bundle.main), text: formattedText(value, formatter), secure: false)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol, V>(_ title: S, value: Binding<V>, formatter: Formatter) {
+        self.init(String(title), text: formattedText(value, formatter), secure: false)
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol, V>(_ title: S, value: Binding<V>, formatter: Formatter, prompt: Text?) {
+        self.init(String(title), text: formattedText(value, formatter), secure: false)
+    }
+}
+
 extension SecureField where Label == Text {
     public init(_ titleKey: LocalizedStringKey, text: Binding<String>, onCommit: @escaping () -> Void) {
         self.init(titleKey.resolved(table: nil, bundle: Bundle.main), text: text)

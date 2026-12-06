@@ -310,6 +310,16 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
         let n = cx.resolve(content, at: 0)
         if horizontal { _eachNode(n) { $0.keepsWidth = true } }
+        // a scroll view kept at its own height is as tall as what it
+        // holds, as a Mac's is (freemac 1.367, for Clipy's settings)
+        if vertical {
+            n.fixesHeight = true
+            func mark(_ m: RNode) {
+                if case .scroll = m.kind { m.keepsHeight = true; return }
+                m.children.forEach(mark)
+            }
+            mark(n)
+        }
         return n
     }
 }

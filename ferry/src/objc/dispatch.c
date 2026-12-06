@@ -1431,6 +1431,155 @@ long dispatch_group_wait(struct dobj *g, uint64_t timeout)
     return result;
 }
 
+/* ---- dispatch blocks ---------------------------------------------------------- */
+
+/* A block made by dispatch_block_create wraps the program's block: it can be
+ * cancelled before it runs, and waited for (freemac 1.367: Clipy). It is
+ * built here as a stack block and copied to the heap; what it holds is
+ * shared by every copy through a counted state. */
+extern char ferry_block_stack;
+struct dblock_state {
+    int refs;
+    int cancelled, done, running;
+    void *inner;
+    struct dblock_notify { struct dobj *q; void *block; struct dblock_notify *next; } *notify;
+};
+struct dblock {
+    Class isa;
+    int32_t flags, reserved;
+    void (*invoke)(void *, ...);
+    void *descriptor;
+    struct dblock_state *state;
+};
+static void dblock_keep(void *dst, const void *src)
+{
+    struct dblock_state *st = ((const struct dblock *)src)->state;
+    ((struct dblock *)dst)->state = st;
+    __atomic_fetch_add(&st->refs, 1, __ATOMIC_RELAXED);
+}
+static void dblock_drop(const void *b)
+{
+    struct dblock_state *st = ((const struct dblock *)b)->state;
+    if (__atomic_sub_fetch(&st->refs, 1, __ATOMIC_ACQ_REL) == 0) {
+        _Block_release(st->inner);
+        free(st);
+    }
+}
+static void dblock_run(struct dblock *b)
+{
+    struct dblock_state *st = b->state;
+    pthread_mutex_lock(&dq);
+    int go = !st->cancelled && !st->done && !st->running;
+    if (go)
+        st->running = 1;
+    pthread_mutex_unlock(&dq);
+    if (go) {
+        struct block_header *in = st->inner;
+        ((void (*)(void *))in->invoke)(in);
+    }
+    pthread_mutex_lock(&dq);
+    struct dblock_notify *n = NULL;
+    if (go || (st->cancelled && !st->running && !st->done)) {
+        /* a cancelled block still counts as run once it is called */
+        st->running = 0, st->done = 1;
+        n = st->notify, st->notify = NULL;
+    }
+    pthread_cond_broadcast(&event_cond);
+    pthread_mutex_unlock(&dq);
+    while (n) {
+        struct dblock_notify *next = n->next;
+        dispatch_async(n->q, n->block);
+        _Block_release(n->block);
+        free(n);
+        n = next;
+    }
+}
+static struct {
+    unsigned long reserved, size;
+    void (*copy)(void *, const void *);
+    void (*dispose)(const void *);
+} dblock_descriptor = {0, sizeof(struct dblock), dblock_keep, dblock_drop};
+
+static struct dblock_state *dblock_state_of(void *block)
+{
+    struct dblock *b = block;
+    return b && b->descriptor == (void *)&dblock_descriptor ? b->state : NULL;
+}
+
+void *dispatch_block_create(unsigned long flags, void *block)
+{
+    (void)flags;
+    if (!block)
+        return NULL;
+    struct dblock_state *st = calloc(1, sizeof *st);
+    st->refs = 1;   /* the stack block, dropped below */
+    st->inner = _Block_copy(block);
+    struct dblock on_stack = {(Class)&ferry_block_stack, 1 << 25 /* copy and dispose */, 0,
+                              (void (*)(void *, ...))dblock_run, &dblock_descriptor, st};
+    void *copy = _Block_copy(&on_stack);   /* the copy holds st once more */
+    dblock_drop(&on_stack);
+    return copy;
+}
+void *dispatch_block_create_with_qos_class(unsigned long flags, unsigned qos, int priority, void *block)
+{
+    (void)qos, (void)priority;
+    return dispatch_block_create(flags, block);
+}
+void dispatch_block_perform(unsigned long flags, void *block)
+{
+    (void)flags;
+    struct block_header *b = block;
+    ((void (*)(void *))b->invoke)(b);
+}
+void dispatch_block_cancel(void *block)
+{
+    struct dblock_state *st = dblock_state_of(block);
+    if (!st)
+        return;
+    pthread_mutex_lock(&dq);
+    st->cancelled = 1;
+    pthread_cond_broadcast(&event_cond);
+    pthread_mutex_unlock(&dq);
+}
+long dispatch_block_testcancel(void *block)
+{
+    struct dblock_state *st = dblock_state_of(block);
+    return st ? st->cancelled : 0;
+}
+long dispatch_block_wait(void *block, uint64_t timeout)
+{
+    struct dblock_state *st = dblock_state_of(block);
+    if (!st)
+        return 0;
+    uint64_t deadline = deadline_of(timeout);
+    long result = 0;
+    pthread_mutex_lock(&dq);
+    while (!st->done && !(st->cancelled && !st->running)) {
+        if (timeout == TIME_NOW || wait_event(deadline, "a dispatch block") == ETIMEDOUT) {
+            result = !st->done && !(st->cancelled && !st->running);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&dq);
+    return result;
+}
+void dispatch_block_notify(void *block, struct dobj *q, void *notification)
+{
+    /* the notification is queued once the block has run (or at once if it
+     * already has, or was cancelled) */
+    struct dblock_state *st = dblock_state_of(block);
+    pthread_mutex_lock(&dq);
+    if (st && !st->done && !st->cancelled) {
+        struct dblock_notify *n = malloc(sizeof *n);
+        n->q = q, n->block = _Block_copy(notification), n->next = st->notify;
+        st->notify = n;
+        pthread_mutex_unlock(&dq);
+        return;
+    }
+    pthread_mutex_unlock(&dq);
+    dispatch_async(q, notification);
+}
+
 /* ---- semaphores ------------------------------------------------------------- */
 
 struct dobj *dispatch_semaphore_create(long value)
@@ -2018,6 +2167,8 @@ const struct ferry_symbol ferry_dispatch_symbols[] = {
     F(dispatch_queue_attr_make_with_autorelease_frequency), F(dispatch_queue_create),
     F(dispatch_queue_create_with_target), F(dispatch_queue_get_label), F(dispatch_get_current_queue),
     F(dispatch_set_target_queue), F(dispatch_suspend), F(dispatch_resume), F(dispatch_activate),
+    F(dispatch_block_create), F(dispatch_block_create_with_qos_class), F(dispatch_block_perform),
+    F(dispatch_block_cancel), F(dispatch_block_testcancel), F(dispatch_block_wait), F(dispatch_block_notify),
     F(dispatch_async), F(dispatch_async_f), F(dispatch_barrier_async), F(dispatch_barrier_async_f),
     F(dispatch_sync), F(dispatch_sync_f), F(dispatch_barrier_sync), F(dispatch_barrier_sync_f),
     F(dispatch_apply), F(dispatch_apply_f), F(dispatch_after), F(dispatch_after_f),

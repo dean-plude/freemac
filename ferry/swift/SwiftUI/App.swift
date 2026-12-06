@@ -68,6 +68,19 @@ public class _HostingViewBase: NSView {
     /// The content's ideal size, as an NSHostingView gives it to Auto
     /// Layout and to code that sizes a popover or window by it.
     public override var intrinsicContentSize: NSSize { idealSize }
+
+    /// Content that can't be taller than it would like holds a pane laid in
+    /// a window's content to that height, as a Mac's hosting view does with
+    /// its maximum size: the window shrinks to a shorter pane as well as
+    /// growing to a taller one (freemac 1.367, Clipy's settings panes).
+    public override func contentHuggingPriority(for orientation: NSLayoutConstraint.Orientation) -> NSLayoutConstraint.Priority {
+        let base = super.contentHuggingPriority(for: orientation)
+        guard orientation == .vertical, core.tree != nil, let w = window, let sup = superview,
+              sup === w.contentView else { return base }
+        let most = _ferryMaximumSize.height
+        guard most < 1e7, abs(most - idealSize.height) < 0.5 else { return base }
+        return max(base, NSLayoutConstraint.Priority(rawValue: 750))
+    }
 }
 
 /// An AppKit view showing a SwiftUI view.
@@ -427,6 +440,15 @@ extension MenuBarExtra where Label == Text {
     public init(_ title: String, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
         let c = content()
         self.init(_title: title, image: nil, isInserted: isInserted, content: { c })
+    }
+    /// A title of any string kind (freemac 1.367: Clipy).
+    public init<S: StringProtocol>(_ title: S, isInserted: Binding<Bool>, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: String(title), image: nil, isInserted: isInserted, content: { c })
+    }
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
+        let c = content()
+        self.init(_title: String(title), image: nil, isInserted: nil, content: { c })
     }
 }
 

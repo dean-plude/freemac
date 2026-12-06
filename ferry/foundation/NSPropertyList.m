@@ -706,6 +706,31 @@ id FParsePlist(NSData *data, NSPropertyListMutabilityOptions opt, NSPropertyList
         v = parse_binary(data, opt);
         if (format)
             *format = NSPropertyListBinaryFormat_v1_0;
+    } else if (len >= 4 && ((b[0] == '\xff' && b[1] == '\xfe' && b[2] == '<' && !b[3]) ||
+                            (b[0] == '\xfe' && b[1] == '\xff' && !b[2] && b[3] == '<') ||
+                            (b[0] == '<' && !b[1]) || (!b[0] && b[1] == '<'))) {
+        /* An XML plist written in UTF-16, as Xcode writes a string
+         * catalog's .strings files (freemac 1.367, for Clipy): read it
+         * again as UTF-8. */
+        NSStringEncoding enc = NSUTF16StringEncoding;
+        if (b[0] == '<')
+            enc = NSUTF16LittleEndianStringEncoding;
+        else if (!b[0])
+            enc = NSUTF16BigEndianStringEncoding;
+        NSString *s = [[NSString alloc] initWithData:data encoding:enc];
+        NSData *utf8 = [s dataUsingEncoding:NSUTF8StringEncoding];
+        [s release];
+        if (!utf8)
+            return nil;
+        const char *u = [utf8 bytes];
+        NSUInteger ulen = [utf8 length], skip = 0;
+        if (ulen >= 3 && !memcmp(u, "\xef\xbb\xbf", 3))
+            skip = 3;
+        while (skip < ulen && (u[skip] == ' ' || u[skip] == '\n' || u[skip] == '\r' || u[skip] == '\t'))
+            skip++;
+        v = parse_xml([utf8 subdataWithRange:NSMakeRange(skip, ulen - skip)], opt);
+        if (format)
+            *format = NSPropertyListXMLFormat_v1_0;
     } else {
         NSUInteger i = 0;
         if (len >= 3 && !memcmp(b, "\xef\xbb\xbf", 3))

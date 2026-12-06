@@ -520,6 +520,10 @@ run_one dispatch_concurrent "$here/dispatch_concurrent.c" "$here/dispatch_concur
 run_one dispatch_sources "$here/dispatch_sources.c" "$here/dispatch_sources.out" -fblocks
 # dispatch data and dispatch I/O: channels on a file and dispatch_read on a pipe (QRandomAccessAsyncFile)
 run_one dispatch_io "$here/dispatch_io.c" "$here/dispatch_io.out" -fblocks
+# dispatch blocks: cancelled, waited for and followed by a notification (freemac 1.367, Clipy)
+run_one dispatch_blocks "$here/dispatch_blocks.c" "$here/dispatch_blocks.out" -fblocks
+# SQLite's uuid functions where the system's SQLite lacks them, and its snapshot calls (freemac 1.367, Clipy)
+run_one sqlite_uuid "$here/sqlite_uuid.c" "$here/sqlite_uuid.out" -lsqlite3
 run_one objc_basic "$here/objc_basic.m" "$here/objc_basic.out" -lobjc
 run_one objc_arc "$here/objc_arc.m" "$here/objc_arc.out" -fobjc-arc -lobjc
 run_one objc_unknown "$here/objc_unknown.m" "$here/objc_unknown.out" -lobjc

@@ -1183,6 +1183,25 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.367 "Clipy" (done)
+
+Clipy 1.4.2, the clipboard manager, from its official download (Dean: "improve compatibility"). It is written in Swift with SwiftUI, Point-Free's SQLiteData and Sharing over GRDB, and sindresorhus's Settings package. It was run here with no network, with its update checks, crash reports and usage logs turned off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | SQLite's `uuid()`, `uuid_str()` and `uuid_blob()` added where the system's SQLite lacks them; its snapshot calls answer as for a database not in WAL mode | Ferry | done |
+| 2 | Dispatch blocks: create, perform, cancel, test, wait and notify | Ferry libdispatch | done |
+| 3 | Combine's `AnySubscriber` laid out as a Mac's; SwiftData and MenuBarExtra calls Clipy makes | Ferry Swift | done |
+| 4 | Preference suites added to and taken from an app; Carbon's input source keys; Spotlight's update keys | Ferry Foundation, Carbon | done |
+| 5 | XML property lists in UTF-16, so Clipy's `.strings` files are read and its menus show words, not keys | Ferry Foundation | done |
+| 6 | An image a nib carries, read from its archived representations and sized by its TIFF resolution | Ferry AppKit | done |
+| 7 | SwiftUI: TextField with a formatter; a Grid's text wraps; a fixedSize ScrollView as tall as its content; a Picker of pictures; the window shrinking to a shorter pane | Ferry SwiftUI | done |
+| 8 | `Date.FormatStyle`'s weekday, era, quarter, week, day of year, second fraction and time zone | Ferry Foundation | done |
+| 9 | The file menu, test tube and cup and saucer symbols | Ferry AppKit | done |
+| 10 | Copying fills its History menu; choosing an item puts it back on the clipboard; snippets; all eight Settings panes | Ferry | done |
+| 11 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 12 | Test, compatibility row, guide section, README screenshots | Docs | done |
+
 ## 1.366 "Vienna" (done)
 
 Vienna 3.10.8, the RSS and Atom reader, from its official download (Dean: "improve compatibility"). It is written in Objective-C and Swift, with MMTabBarView for its tabs and WebKit for articles. It was run here with no network, with its update checks turned off, on a feed made for it and read from a local file.

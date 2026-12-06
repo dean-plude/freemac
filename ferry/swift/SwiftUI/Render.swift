@@ -87,6 +87,10 @@ final class RNode {
     var tabLabel: String?               // what a tabItem names its tab (freemac 1.282)
     var lineLimit: Int?                 // a text's most lines, from .lineLimit (freemac 1.283)
     var keepsWidth = false              // in a fixedSize: a text that doesn't wrap
+    var fixesHeight = false             // under a vertical fixedSize: offered no height, so as tall as it would be
+    var keepsHeight = false             // a scroll view in a vertical fixedSize: as tall as its content
+    var picture: NSImage?               // an image's picture, for a menu item made from it
+    var itemPictures: [NSImage?] = []   // a pop-up's items' pictures
     var focus: _FocusLink?              // a text field's tie to a focus state (freemac 1.282)
     var alignKey: AlignmentKey?         // which guide a stack lines its views up on (freemac 1.283)
     var guides: [AlignmentKey: (ViewDimensions) -> CGFloat] = [:]   // where its own guides fall, as alignmentGuide says
@@ -106,6 +110,13 @@ final class RNode {
     }
 
     /// The first words in the node, as a picker's choice shows them.
+    /// The first picture in the node and the nodes in it.
+    var firstPicture: NSImage? {
+        if let picture { return picture }
+        for c in children { if let p = c.firstPicture { return p } }
+        return nil
+    }
+
     var firstText: String? {
         if case .text(let s) = kind { return s }
         for c in children { if let s = c.firstText { return s } }
@@ -513,10 +524,19 @@ final class HostCore {
             made = b
         case .picker(_, let items, let selected, let choose, false):
             let b = view(p) { NSPopUpButton(frame: .zero, pullsDown: false) }
+            // a choice shown as a picture has the picture and no words
+            // (freemac 1.367, for Clipy's menu bar icon choice)
+            let pics = n.itemPictures
+            let shown = items.indices.map { i in i < pics.count && pics[i] != nil ? "" : items[i] }
             let titles = (b.itemTitles as [Any]? ?? []).compactMap { $0 as? String }
-            if titles != items {
+            if titles != shown {
                 b.removeAllItems()
                 b.addItems(withTitles: items)
+                for i in items.indices where i < pics.count {
+                    guard let pic = pics[i], let item = b.item(at: i) else { continue }
+                    item.image = pic
+                    item.title = ""
+                }
             }
             if selected >= 0 && selected < items.count { b.selectItem(at: selected) }
             (b.cell as? NSPopUpButtonCell)?.arrowPosition = n.menuIndicator ? .arrowAtCenter : .noArrow

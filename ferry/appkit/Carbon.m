@@ -871,8 +871,11 @@ void *TISGetInputSourceProperty(TISInputSourceRef ref, CFStringRef key)
         return p[@"languages"];
     if ([k isEqual:(NSString *)kTISPropertyInputSourceIsASCIICapable] ||
         [k isEqual:(NSString *)kTISPropertyInputSourceIsEnabled] ||
-        [k isEqual:(NSString *)kTISPropertyInputSourceIsSelectCapable])
+        [k isEqual:(NSString *)kTISPropertyInputSourceIsSelectCapable] ||
+        [k isEqual:(NSString *)kTISPropertyInputSourceIsEnableCapable])
         return (void *)kCFBooleanTrue;
+    if ([k isEqual:(NSString *)kTISPropertyInputModeID])
+        return NULL; /* a keyboard layout has no input mode */
     if ([k isEqual:(NSString *)kTISPropertyInputSourceIsSelected])
         return (void *)([p[@"name"] isEqual:selected_layout_name()] ? kCFBooleanTrue : kCFBooleanFalse);
     return NULL;
@@ -2599,6 +2602,8 @@ const CFStringRef kTISPropertyInputSourceCategory = (CFStringRef)@"TISPropertyIn
 const CFStringRef kTISPropertyInputSourceLanguages = (CFStringRef)@"TISPropertyInputSourceLanguages";
 const CFStringRef kTISPropertyInputSourceIsASCIICapable = (CFStringRef)@"TISPropertyInputSourceIsASCIICapable";
 const CFStringRef kTISPropertyInputSourceIsEnabled = (CFStringRef)@"TISPropertyInputSourceIsEnabled";
+const CFStringRef kTISPropertyInputSourceIsEnableCapable = (CFStringRef)@"TISPropertyInputSourceIsEnableCapable";
+const CFStringRef kTISPropertyInputModeID = (CFStringRef)@"TISPropertyInputModeID";
 const CFStringRef kTISPropertyInputSourceIsSelected = (CFStringRef)@"TISPropertyInputSourceIsSelected";
 const CFStringRef kTISPropertyInputSourceIsSelectCapable = (CFStringRef)@"TISPropertyInputSourceIsSelectCapable";
 const CFStringRef kTISPropertyBundleID = (CFStringRef)@"TISPropertyBundleID";

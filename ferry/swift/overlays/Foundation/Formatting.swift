@@ -387,6 +387,58 @@ extension Date {
                 public static var defaultDigits: Second { .init(_pattern: "s") }
                 public static var twoDigits: Second { .init(_pattern: "ss") }
             }
+            // more of a date's parts (freemac 1.367, Clipy's last update check)
+            public struct Weekday: Codable, Hashable, Sendable {
+                let _pattern: String
+                public static var abbreviated: Weekday { .init(_pattern: "EEE") }
+                public static var wide: Weekday { .init(_pattern: "EEEE") }
+                public static var narrow: Weekday { .init(_pattern: "EEEEE") }
+                public static var short: Weekday { .init(_pattern: "EEEEEE") }
+                public static var oneDigit: Weekday { .init(_pattern: "e") }
+                public static var twoDigits: Weekday { .init(_pattern: "ee") }
+            }
+            public struct Era: Codable, Hashable, Sendable {
+                let _pattern: String
+                public static var abbreviated: Era { .init(_pattern: "G") }
+                public static var wide: Era { .init(_pattern: "GGGG") }
+                public static var narrow: Era { .init(_pattern: "GGGGG") }
+            }
+            public struct Quarter: Codable, Hashable, Sendable {
+                let _pattern: String
+                public static var oneDigit: Quarter { .init(_pattern: "Q") }
+                public static var twoDigits: Quarter { .init(_pattern: "QQ") }
+                public static var abbreviated: Quarter { .init(_pattern: "QQQ") }
+                public static var wide: Quarter { .init(_pattern: "QQQQ") }
+                public static var narrow: Quarter { .init(_pattern: "QQQQQ") }
+            }
+            public struct Week: Codable, Hashable, Sendable {
+                let _pattern: String
+                public static var defaultDigits: Week { .init(_pattern: "w") }
+                public static var twoDigits: Week { .init(_pattern: "ww") }
+                public static var weekOfMonth: Week { .init(_pattern: "W") }
+            }
+            public struct DayOfYear: Codable, Hashable, Sendable {
+                let _pattern: String
+                public static var defaultDigits: DayOfYear { .init(_pattern: "D") }
+                public static var twoDigits: DayOfYear { .init(_pattern: "DD") }
+                public static var threeDigits: DayOfYear { .init(_pattern: "DDD") }
+            }
+            public struct SecondFraction: Codable, Hashable, Sendable {
+                let _pattern: String
+                public static func fractional(_ val: Int) -> SecondFraction { .init(_pattern: String(repeating: "S", count: max(1, val))) }
+                public static func milliseconds(_ val: Int) -> SecondFraction { .init(_pattern: String(repeating: "A", count: max(1, val))) }
+            }
+            public struct TimeZone: Codable, Hashable, Sendable {
+                let _pattern: String
+                public enum Width: Codable, Hashable, Sendable { case short, long }
+                public static func specificName(_ width: Width) -> TimeZone { .init(_pattern: width == .short ? "z" : "zzzz") }
+                public static func genericName(_ width: Width) -> TimeZone { .init(_pattern: width == .short ? "v" : "vvvv") }
+                public static func iso8601(_ width: Width) -> TimeZone { .init(_pattern: width == .short ? "Z" : "ZZZZZ") }
+                public static func localizedGMT(_ width: Width) -> TimeZone { .init(_pattern: width == .short ? "O" : "OOOO") }
+                public static func identifier(_ width: Width) -> TimeZone { .init(_pattern: width == .short ? "V" : "VV") }
+                public static var exemplarLocation: TimeZone { .init(_pattern: "VVV") }
+                public static var genericLocation: TimeZone { .init(_pattern: "VVVV") }
+            }
         }
 
         var _date: DateStyle?
@@ -419,6 +471,13 @@ extension Date {
         public func hour(_ format: Symbol.Hour = .defaultDigits(amPM: .abbreviated)) -> FormatStyle { adding(format._pattern) }
         public func minute(_ format: Symbol.Minute = .defaultDigits) -> FormatStyle { adding(format._pattern) }
         public func second(_ format: Symbol.Second = .defaultDigits) -> FormatStyle { adding(format._pattern) }
+        public func weekday(_ format: Symbol.Weekday = .abbreviated) -> FormatStyle { adding(format._pattern) }
+        public func era(_ format: Symbol.Era = .abbreviated) -> FormatStyle { adding(format._pattern) }
+        public func quarter(_ format: Symbol.Quarter = .abbreviated) -> FormatStyle { adding(format._pattern) }
+        public func week(_ format: Symbol.Week = .defaultDigits) -> FormatStyle { adding(format._pattern) }
+        public func dayOfYear(_ format: Symbol.DayOfYear = .defaultDigits) -> FormatStyle { adding(format._pattern) }
+        public func secondFraction(_ format: Symbol.SecondFraction) -> FormatStyle { adding(format._pattern) }
+        public func timeZone(_ format: Symbol.TimeZone = .specificName(.short)) -> FormatStyle { adding(format._pattern) }
 
         public func format(_ value: Date) -> String {
             let f = DateFormatter()

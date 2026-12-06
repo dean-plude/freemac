@@ -1001,6 +1001,61 @@ static void draw_nosign(NSRect r, CGFloat line)
     [p lineToPoint:at(r, 0.76, 0.76)];
     [p stroke];
 }
+/* freemac 1.367: Clipy's settings panes, Menu, Beta and Donate */
+static void draw_filemenu_and_selection(NSRect r, CGFloat line)
+{
+    /* a menu: a box with a bar along its top, two lines of items, and the
+     * chosen item filled in */
+    stroke_rounded(part(r, 0.08, 0.1, 0.84, 0.8), NSHeight(r) * 0.1, line);
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.1, 0.3)];
+    [p lineToPoint:at(r, 0.9, 0.3)];
+    [p moveToPoint:at(r, 0.24, 0.44)];
+    [p lineToPoint:at(r, 0.62, 0.44)];
+    [p moveToPoint:at(r, 0.24, 0.76)];
+    [p lineToPoint:at(r, 0.56, 0.76)];
+    [p stroke];
+    [[NSBezierPath bezierPathWithRoundedRect:part(r, 0.18, 0.53, 0.64, 0.13) xRadius:NSHeight(r) * 0.04
+                                     yRadius:NSHeight(r) * 0.04] fill];
+}
+static void test_tube(NSRect r, CGFloat x, CGFloat w, CGFloat top, CGFloat line)
+{
+    /* an upright tube open at the top, round at the bottom, half full */
+    NSBezierPath *p = stroke_path(line);
+    CGFloat bottom = 0.92 - w / 2;
+    [p moveToPoint:at(r, x - w * 0.7, top)];
+    [p lineToPoint:at(r, x + w * 0.7, top)];
+    [p moveToPoint:at(r, x - w / 2, top)];
+    [p lineToPoint:at(r, x - w / 2, bottom)];
+    [p appendBezierPathWithArcWithCenter:at(r, x, bottom) radius:w / 2 * NSWidth(r) startAngle:180 endAngle:0 clockwise:YES];
+    [p lineToPoint:at(r, x + w / 2, top)];
+    [p stroke];
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, x - w * 0.32, bottom - 0.02, w * 0.64, w * 0.64)] fill];
+    [[NSBezierPath bezierPathWithRect:part(r, x - w * 0.32, (top + bottom) / 2 + 0.04, w * 0.64, bottom - (top + bottom) / 2 - 0.02)] fill];
+}
+static void draw_testtube_2(NSRect r, CGFloat line)
+{
+    test_tube(r, 0.32, 0.24, 0.1, line);
+    test_tube(r, 0.68, 0.24, 0.22, line);
+}
+static void draw_cup_and_saucer(NSRect r, CGFloat line)
+{
+    /* a cup with a handle on the right, steam over it, on a saucer */
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.12, 0.4)];
+    [p lineToPoint:at(r, 0.7, 0.4)];
+    [p curveToPoint:at(r, 0.41, 0.82) controlPoint1:at(r, 0.7, 0.7) controlPoint2:at(r, 0.6, 0.82)];
+    [p curveToPoint:at(r, 0.12, 0.4) controlPoint1:at(r, 0.22, 0.82) controlPoint2:at(r, 0.12, 0.7)];
+    [p moveToPoint:at(r, 0.69, 0.48)];
+    [p curveToPoint:at(r, 0.66, 0.66) controlPoint1:at(r, 0.92, 0.46) controlPoint2:at(r, 0.9, 0.66)];
+    [p moveToPoint:at(r, 0.04, 0.92)];
+    [p lineToPoint:at(r, 0.86, 0.92)];
+    [p moveToPoint:at(r, 0.32, 0.08)];
+    [p curveToPoint:at(r, 0.32, 0.3) controlPoint1:at(r, 0.25, 0.15) controlPoint2:at(r, 0.39, 0.22)];
+    [p moveToPoint:at(r, 0.5, 0.08)];
+    [p curveToPoint:at(r, 0.5, 0.3) controlPoint1:at(r, 0.43, 0.15) controlPoint2:at(r, 0.57, 0.22)];
+    [p stroke];
+}
 /* a name Ferry has no drawing for: a dashed rounded square, as a stand-in, rather than no image
    at all, since every name a real app asks for has a picture on a Mac */
 /* freemac 1.283: Maccy's settings panes, Storage and Appearance */
@@ -1267,6 +1322,10 @@ static symbol_drawer symbol_drawer_lookup(NSString *name, BOOL variants)
             @"antenna.radiowaves.left.and.right" : [NSValue valueWithPointer:(void *)draw_antenna],
             @"tag" : [NSValue valueWithPointer:(void *)draw_tag],
             @"nosign" : [NSValue valueWithPointer:(void *)draw_nosign],
+            @"filemenu.and.selection" : [NSValue valueWithPointer:(void *)draw_filemenu_and_selection],
+            @"testtube.2" : [NSValue valueWithPointer:(void *)draw_testtube_2],
+            @"cup.and.saucer" : [NSValue valueWithPointer:(void *)draw_cup_and_saucer],
+            @"cup.and.saucer.fill" : [NSValue valueWithPointer:(void *)draw_cup_and_saucer],
             @"externaldrive" : [NSValue valueWithPointer:(void *)draw_externaldrive],
             @"paintpalette" : [NSValue valueWithPointer:(void *)draw_paintpalette],
             @"key" : [NSValue valueWithPointer:(void *)draw_key],
