@@ -45,6 +45,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/uio.h>
 #include <sys/un.h>
@@ -510,6 +511,40 @@ static int mac_setsockopt(int s, int level, int name, const void *value, socklen
     }
 }
 
+/* A socket's pending error (freemac 1.355, Joplin). Linux clears it when it
+ * is read, and Ferry's kqueue reads it to report how a connection ended, as
+ * a Mac's does without clearing it. A program then asks SO_ERROR for how its
+ * connect went, as libuv does in every Electron app, and was told 0: a
+ * refused connection looked made, and Joplin found every port in use. The
+ * error is kept here, for the socket it came from (its inode, as the
+ * descriptor's number can be reused), until the program reads it. */
+#define KEPT_ERRORS 4096
+static struct {
+    ino_t ino;
+    int err;
+} kept_errors[KEPT_ERRORS];
+static pthread_mutex_t kept_lock = PTHREAD_MUTEX_INITIALIZER;
+
+int ferry_socket_error(int fd, int take)
+{
+    int e = 0;
+    socklen_t len = sizeof e;
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &len) < 0)
+        return -1;
+    struct stat st;
+    if (fd < 0 || fd >= KEPT_ERRORS || fstat(fd, &st) < 0)
+        return e;
+    pthread_mutex_lock(&kept_lock);
+    if (e)
+        kept_errors[fd].ino = st.st_ino, kept_errors[fd].err = e;
+    else if (kept_errors[fd].err && kept_errors[fd].ino == st.st_ino)
+        e = kept_errors[fd].err;
+    if (take)
+        kept_errors[fd].err = 0;
+    pthread_mutex_unlock(&kept_lock);
+    return e;
+}
+
 static int put_int(void *value, socklen_t *len, int v)
 {
     if (!value || !len || *len < sizeof(int)) {
@@ -565,7 +600,8 @@ static int mac_getsockopt(int s, int level, int name, void *value, socklen_t *le
         return 0;
     }
     case K_ERROR:
-        if (getsockopt(s, o->llevel, o->lname, &v, &vl) < 0)
+        v = ferry_socket_error(s, 1);
+        if (v < 0)
             return -1;
         return put_int(value, len, ferry_errno_to_mac(v));
     case K_NOSIGPIPE:

@@ -735,11 +735,8 @@ static int64_t exit_status(int pidfd)
 
 static int sock_error(int fd)
 {
-    int e = 0;
-    socklen_t len = sizeof e;
-    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &len) < 0)
-        return 0;
-    return ferry_errno_to_mac(e);
+    int e = ferry_socket_error(fd, 0); /* kept for the program to read */
+    return e > 0 ? ferry_errno_to_mac(e) : 0;
 }
 
 /* What a ready knote reports; 0 if nothing after all. */
