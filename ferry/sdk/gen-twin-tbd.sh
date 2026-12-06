@@ -43,7 +43,12 @@ echo "install-name:    '$1'"
 echo 'exports:'
 echo '  - targets:     [ x86_64-macos ]'
 echo '    symbols:     [ '
-for f in $so; do "$nm" -D --defined-only "$f"; done | awk '$2 ~ /^[TDBRV]$/ {print $3}' | sed 's/@.*//' |
+# calls Ferry answers itself where this system's library lacks them
+# (src/host.c's twin_shim): SQLite's snapshots (freemac 1.367)
+extra=
+[ "$2" = libsqlite3.so.0 ] && extra="sqlite3_snapshot_cmp sqlite3_snapshot_free sqlite3_snapshot_get sqlite3_snapshot_open sqlite3_snapshot_recover"
+{ for f in $so; do "$nm" -D --defined-only "$f"; done | awk '$2 ~ /^[TDBRV]$/ {print $3}' | sed 's/@.*//'
+  for e in $extra; do echo "$e"; done; } |
     { if [ -n "$strip" ]; then grep -E "^[a-z]+[A-Za-z0-9_]*$strip\$" | sed "s/$strip\$//"; else cat; fi; } | sort -u |
     sed "s/.*/                   '_&',/" | sed '$ s/,$/ ]/'
 echo '...'
