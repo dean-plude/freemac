@@ -171,6 +171,11 @@ MAC_SIMD1(acos, acosf, acos)
 MAC_SIMD1(atan, atanf, atan)
 MAC_SIMD1(cbrt, cbrtf, cbrt)
 static double mac_exp10(double x) { return pow(10.0, x); }
+/* What math_errhandling reads on a Mac, where the math library reports errors
+ * through the floating-point exception flags and leaves errno alone
+ * (MATH_ERREXCEPT); Electron 39's Chromium asks (freemac 1.356, Beekeeper
+ * Studio) */
+static int mac_math_errhandling(void) { return 2; }
 static float mac_exp10f(float x) { return powf(10.0f, x); }
 static double mac_sinpi(double x) { double r = fmod(x, 2.0); return (r == 0.0 || r == 1.0 || r == -1.0) ? copysign(0.0, x) : sin(M_PI * r); }
 static float mac_sinpif(float x) { return (float)mac_sinpi(x); }
@@ -340,6 +345,7 @@ const struct ferry_symbol ferry_core_symbols[] = {
     {"__sincosf_stret", mac_sincosf_stret},
     {"__exp10", mac_exp10},
     {"__exp10f", mac_exp10f},
+    {"__math_errhandling", mac_math_errhandling},
     {"_simd_pow_f2", mac_simd_pow_f2},
     {"_simd_pow_f4", mac_simd_pow_f4},
     {"_simd_pow_d2", mac_simd_pow_d2},

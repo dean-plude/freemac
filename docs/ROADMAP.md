@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.356 "Beekeeper Studio" (done)
+
+Beekeeper Studio 6.3.5, the database manager built on Electron 39, from its official download (Dean: "improve compatibility"). Its update checks for the app, its plugins and its themes are off in its settings, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `__math_errhandling`. A Mac's math library reports errors through the floating-point exception flags, and Chromium in Electron 39 asks which way it reports them as it starts. Ferry had no such call, so Beekeeper Studio stopped before its first window. It now answers MATH_ERREXCEPT, as on a Mac | Ferry (libSystem) | done |
+| 2 | Ports freed when their messages are thrown away. A port keeps itself alive while messages wait on it, and when its receive right went, Ferry threw the messages away without letting go of the port. Chromium's page process left such a port behind with every key typed, each with an eventfd, until it ran out and crashed with a resource-shortage error part way through a query. Now the port goes with its messages, and typing leaves the count where it was | Ferry (Mach) | done |
+| 3 | Beekeeper Studio's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.355 "Joplin" (done)
 
 Joplin 3.7.24, the note-taking app built on Electron, from its official download (Dean: "improve compatibility"). Its update check is off in its settings, it doesn't send crash reports unless asked, and it was run here with no network.
