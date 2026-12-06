@@ -207,6 +207,21 @@ static void write_int(void *addr, size_t size, int64_t v)
     id a = [self decodeObjectForKey:key];
     return [a isKindOfClass:[NSArray class]] ? a : nil;
 }
+- (NSArray *)decodeArrayOfObjectsOfClasses:(NSSet *)classes forKey:(NSString *)key
+{
+    return [self decodeArrayOfObjectsOfClass:Nil forKey:key];
+}
+/* a dictionary whose keys and values are of the classes named (macOS 11) */
+- (NSDictionary *)decodeDictionaryWithKeysOfClass:(Class)keyCls objectsOfClass:(Class)objCls forKey:(NSString *)key
+{
+    id d = [self decodeObjectForKey:key];
+    return [d isKindOfClass:[NSDictionary class]] ? d : nil;
+}
+- (NSDictionary *)decodeDictionaryWithKeysOfClasses:(NSSet *)keyClasses objectsOfClasses:(NSSet *)objClasses
+                                             forKey:(NSString *)key
+{
+    return [self decodeDictionaryWithKeysOfClass:Nil objectsOfClass:Nil forKey:key];
+}
 - (BOOL)decodeBoolForKey:(NSString *)key { subclass_responsibility(self, _cmd); return NO; }
 - (int)decodeIntForKey:(NSString *)key { return (int)[self decodeInt64ForKey:key]; }
 - (int32_t)decodeInt32ForKey:(NSString *)key { return (int32_t)[self decodeInt64ForKey:key]; }
@@ -1061,6 +1076,38 @@ enum { UNSEEN, DECODING, DONE };
 + (id)unarchivedObjectOfClass:(Class)cls fromData:(NSData *)data error:(NSError **)error
 {
     return [self unarchivedObjectOfClasses:[NSSet setWithObject:cls] fromData:data error:error];
+}
+/* An archived array or dictionary whose items are of the classes named (macOS 11; Vienna,
+ * freemac 1.366). The root must be the container, as on a Mac. */
+static id unarchived_container(Class self, Class container, NSSet *classes, NSData *data, NSError **error)
+{
+    NSMutableSet *all = [NSMutableSet setWithSet:classes ? classes : [NSSet set]];
+    [all addObject:container];
+    id root = [self unarchivedObjectOfClasses:all fromData:data error:error];
+    if (root && ![root isKindOfClass:container]) {
+        FSetError(error, [NSError errorWithDomain:NSCocoaErrorDomain code:4864 userInfo:nil]);
+        return nil;
+    }
+    return root;
+}
++ (NSArray *)unarchivedArrayOfObjectsOfClasses:(NSSet *)classes fromData:(NSData *)data error:(NSError **)error
+{
+    return unarchived_container(self, [NSArray class], classes, data, error);
+}
++ (NSArray *)unarchivedArrayOfObjectsOfClass:(Class)cls fromData:(NSData *)data error:(NSError **)error
+{
+    return unarchived_container(self, [NSArray class], [NSSet setWithObject:cls], data, error);
+}
++ (NSDictionary *)unarchivedDictionaryWithKeysOfClasses:(NSSet *)keyClasses objectsOfClasses:(NSSet *)objClasses
+                                               fromData:(NSData *)data error:(NSError **)error
+{
+    return unarchived_container(self, [NSDictionary class], [keyClasses setByAddingObjectsFromSet:objClasses], data,
+                                error);
+}
++ (NSDictionary *)unarchivedDictionaryWithKeysOfClass:(Class)keyCls objectsOfClass:(Class)objCls
+                                             fromData:(NSData *)data error:(NSError **)error
+{
+    return unarchived_container(self, [NSDictionary class], [NSSet setWithObjects:keyCls, objCls, nil], data, error);
 }
 + (id)unarchiveTopLevelObjectWithData:(NSData *)data error:(NSError **)error
 {

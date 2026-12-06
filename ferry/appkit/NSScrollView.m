@@ -398,6 +398,7 @@ static const CGFloat scroller_width = 15;
     NSClipView *_headerClip;   /* shows the document's header view, if it has one */
     NSRulerView *_hRuler, *_vRuler;
     NSMutableArray *_floating;   /* [view, axis, offset] for each floating subview */
+    NSView *_findBarView;        /* a text finder's bar, shown along the top or bottom */
 }
 
 static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize : NSMakeSize(1, 1); }
@@ -507,6 +508,7 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
 }
 - (void)dealloc
 {
+    [_findBarView release];
     [_floating release];
     [_clip release];
     [_vertical release];
@@ -678,10 +680,33 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
 - (void)setScrollerInsets:(NSEdgeInsets)i { _scrollerInsets = i; }
 - (BOOL)automaticallyAdjustsContentInsets { return _adjustsInsets; }
 - (void)setAutomaticallyAdjustsContentInsets:(BOOL)f { _adjustsInsets = f; }
+/* The scroll view holds a text finder's bar (NSTextFinderBarContainer): shown, it takes its
+ * own height along the top, or along the bottom when placed below the content (Vienna's
+ * article view hands its bar here, freemac 1.366). */
 - (BOOL)isFindBarVisible { return _findBar; }
-- (void)setFindBarVisible:(BOOL)f { _findBar = f; }
+- (void)setFindBarVisible:(BOOL)f
+{
+    _findBar = f;
+    [self tile];
+}
 - (NSInteger)findBarPosition { return _findBarPosition; }
-- (void)setFindBarPosition:(NSInteger)p { _findBarPosition = p; }
+- (void)setFindBarPosition:(NSInteger)p
+{
+    _findBarPosition = p;
+    [self tile];
+}
+- (NSView *)findBarView { return _findBarView; }
+- (void)setFindBarView:(NSView *)view
+{
+    if (view == _findBarView)
+        return;
+    if ([_findBarView superview] == self)
+        [_findBarView removeFromSuperview];
+    [_findBarView release];
+    _findBarView = [view retain];
+    [self tile];
+}
+- (void)findBarViewDidChangeHeight { [self tile]; }
 /* Rulers (Ferry 0.38.0, NSRulerView.m): made of rulerViewClass when asked
  * for, laid out by tile while rulersVisible is YES. */
 static Class ruler_class;
@@ -802,6 +827,21 @@ static Class ruler_class;
     b.size.width = fmax(b.size.width - vRuler, 0);
     b.origin.y += hRuler;
     b.size.height = fmax(b.size.height - hRuler, 0);
+    if (_findBarView) {
+        BOOL shown = _findBar;
+        CGFloat bar = shown ? fmin(NSHeight([_findBarView frame]), b.size.height) : 0;
+        BOOL below = _findBarPosition == 2; /* NSScrollViewFindBarPositionBelowContent */
+        if (shown && [_findBarView superview] != self)
+            [self addSubview:_findBarView];
+        [_findBarView setHidden:!shown];
+        if (shown) {
+            CGFloat y = below ? NSMaxY(b) - bar : b.origin.y;
+            [_findBarView setFrame:NSMakeRect(b.origin.x, y, b.size.width, bar)];
+            if (!below)
+                b.origin.y += bar;
+            b.size.height = fmax(b.size.height - bar, 0);
+        }
+    }
     NSView *header = [self _documentHeader];
     CGFloat headerHeight = [self _headerHeight];
     b.origin.y += headerHeight;

@@ -1,0 +1,30 @@
+swift nib name: ArticleViewer
+nested nib name: Pinned
+dims when disabled: 1 then 0
+selectCell: cell state 1
+pop-up cell: RoundCell
+menu set: selected URL at 0
+container: 0,0 600x300
+web view in it: 0,0 600x300
+address bar: 5,263 590x32
+address width of its own: -1
+container with a link: 0,0 600x300
+address bar with a link: 5,263 590x32
+label has a width: yes
+symbol circlebadge.fill: drawn, corner clear
+symbol circlebadge: drawn, corner clear
+symbol circlebadge.2.fill: drawn, corner clear
+symbol flag: drawn, corner clear
+symbol flag.fill: drawn, corner clear
+symbol paperclip: drawn, corner clear
+H:|-3@750-[a]-(>=0)-[b]|: =3@750 >=0@1000 =0@1000
+H:|->=0-[a]-8-[b]-<=20-|: >=0@1000 =8@1000 <=20@1000
+V:|[a]: =0@1000
+H:|-8@500-[a]: =8@500
+one view, centre-Y: 2 constraints
+array: one,two
+dictionary: width 120
+predicate after allowEvaluation: 1
+find bar: kept, visible 1
+body text style: has a size
+exit=0

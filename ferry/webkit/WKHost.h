@@ -48,6 +48,7 @@ unsigned g_signal_handlers_disconnect_matched(void *instance, int mask, unsigned
 GBytes *g_bytes_new(const void *data, size_t size);
 void g_bytes_unref(GBytes *bytes);
 void g_list_free(GList *list);
+GList *g_list_prepend(GList *list, void *data);
 const char *g_param_spec_get_name(GParamSpec *pspec);
 const char *g_quark_to_string(uint32_t quark);
 gboolean g_source_remove(unsigned tag);
@@ -223,6 +224,7 @@ void webkit_settings_set_enable_tabs_to_links(WebKitSettings *settings, gboolean
 void webkit_settings_set_enable_page_cache(WebKitSettings *settings, gboolean enabled);
 void webkit_settings_set_enable_fullscreen(WebKitSettings *settings, gboolean enabled);
 void webkit_settings_set_enable_developer_extras(WebKitSettings *settings, gboolean enabled);
+gboolean webkit_settings_get_enable_developer_extras(WebKitSettings *settings);
 void webkit_settings_set_enable_write_console_messages_to_stdout(WebKitSettings *settings, gboolean enabled);
 void webkit_settings_set_allow_file_access_from_file_urls(WebKitSettings *settings, gboolean allowed);
 void webkit_settings_set_allow_universal_access_from_file_urls(WebKitSettings *settings, gboolean allowed);
@@ -241,6 +243,21 @@ void webkit_website_data_manager_clear(WebKitWebsiteDataManager *manager, int ty
                                        GCancellable *cancellable, GAsyncReadyCallback callback, void *data);
 gboolean webkit_website_data_manager_clear_finish(WebKitWebsiteDataManager *manager, GAsyncResult *result,
                                                   GError **error);
+typedef struct _WebKitWebsiteData WebKitWebsiteData;
+typedef struct _WebKitCookieManager WebKitCookieManager;
+WebKitCookieManager *webkit_website_data_manager_get_cookie_manager(WebKitWebsiteDataManager *manager);
+void webkit_website_data_manager_fetch(WebKitWebsiteDataManager *manager, int types, GCancellable *cancellable,
+                                       GAsyncReadyCallback callback, void *data);
+GList *webkit_website_data_manager_fetch_finish(WebKitWebsiteDataManager *manager, GAsyncResult *result,
+                                                GError **error);
+void webkit_website_data_manager_remove(WebKitWebsiteDataManager *manager, int types, GList *website_data,
+                                        GCancellable *cancellable, GAsyncReadyCallback callback, void *data);
+gboolean webkit_website_data_manager_remove_finish(WebKitWebsiteDataManager *manager, GAsyncResult *result,
+                                                   GError **error);
+const char *webkit_website_data_get_name(WebKitWebsiteData *website_data);
+int webkit_website_data_get_types(WebKitWebsiteData *website_data);
+WebKitWebsiteData *webkit_website_data_ref(WebKitWebsiteData *website_data);
+void webkit_website_data_unref(WebKitWebsiteData *website_data);
 
 WebKitUserContentManager *webkit_user_content_manager_new(void);
 void webkit_user_content_manager_add_script(WebKitUserContentManager *manager, WebKitUserScript *script);

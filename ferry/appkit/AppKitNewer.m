@@ -361,6 +361,71 @@ static void draw_circle_fill(NSRect r, CGFloat line)
 {
     [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(r, NSWidth(r) * 0.06, NSWidth(r) * 0.06)] fill];
 }
+/* a badge: a dot half the size of a circle, in its middle */
+static NSRect badge_rect(NSRect r, CGFloat inset)
+{
+    return NSInsetRect(r, NSWidth(r) * 0.25 + inset, NSHeight(r) * 0.25 + inset);
+}
+static void draw_circlebadge(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = [NSBezierPath bezierPathWithOvalInRect:badge_rect(r, line / 2)];
+    [p setLineWidth:line];
+    [p stroke];
+}
+static void draw_circlebadge_fill(NSRect r, CGFloat line) { [[NSBezierPath bezierPathWithOvalInRect:badge_rect(r, 0)] fill]; }
+/* two badges: a dot with a smaller one at its top right */
+static void draw_circlebadge_2_fill(NSRect r, CGFloat line)
+{
+    CGFloat w = NSWidth(r), h = NSHeight(r);
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(NSMinX(r) + 0.12 * w, NSMinY(r) + 0.3 * h, 0.58 * w, 0.58 * h)] fill];
+    [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(NSMinX(r) + 0.6 * w, NSMinY(r) + 0.08 * h, 0.32 * w, 0.32 * h)] fill];
+}
+/* a flag on a pole, waving to the right */
+static void flag_shape(NSRect r, CGFloat line, BOOL fill)
+{
+    NSBezierPath *pole = [NSBezierPath bezierPath];
+    [pole moveToPoint:at(r, 0.22, 0.08)];
+    [pole lineToPoint:at(r, 0.22, 0.94)];
+    [pole setLineWidth:line];
+    [pole setLineCapStyle:NSLineCapStyleRound];
+    [pole stroke];
+    NSBezierPath *f = [NSBezierPath bezierPath];
+    [f moveToPoint:at(r, 0.22, 0.12)];
+    [f curveToPoint:at(r, 0.84, 0.14) controlPoint1:at(r, 0.45, 0.0) controlPoint2:at(r, 0.6, 0.26)];
+    [f lineToPoint:at(r, 0.84, 0.56)];
+    [f curveToPoint:at(r, 0.22, 0.56) controlPoint1:at(r, 0.6, 0.66) controlPoint2:at(r, 0.45, 0.44)];
+    [f closePath];
+    [f setLineWidth:line];
+    [f setLineJoinStyle:NSLineJoinStyleRound];
+    if (fill)
+        [f fill];
+    [f stroke];
+}
+static void draw_flag(NSRect r, CGFloat line) { flag_shape(r, line, NO); }
+static void draw_flag_fill(NSRect r, CGFloat line) { flag_shape(r, line, YES); }
+/* a paper clip: a long loop turning back inside itself, tilted */
+static void draw_paperclip(NSRect r, CGFloat line)
+{
+    NSBezierPath *p = [NSBezierPath bezierPath];
+    CGFloat w = NSWidth(r);
+    [p moveToPoint:at(r, 0.62, 0.3)];
+    [p lineToPoint:at(r, 0.62, 0.72)];
+    [p appendBezierPathWithArcWithCenter:at(r, 0.5, 0.72) radius:w * 0.12 startAngle:0 endAngle:180 clockwise:NO];
+    [p lineToPoint:at(r, 0.38, 0.2)];
+    [p appendBezierPathWithArcWithCenter:at(r, 0.55, 0.2) radius:w * 0.17 startAngle:180 endAngle:0 clockwise:NO];
+    [p lineToPoint:at(r, 0.72, 0.8)];
+    [p appendBezierPathWithArcWithCenter:at(r, 0.5, 0.8) radius:w * 0.22 startAngle:0 endAngle:180 clockwise:NO];
+    [p lineToPoint:at(r, 0.28, 0.32)];
+    NSAffineTransform *t = [NSAffineTransform transform];
+    NSPoint c = at(r, 0.5, 0.5);
+    [t translateXBy:c.x yBy:c.y];
+    [t rotateByDegrees:35];
+    [t translateXBy:-c.x yBy:-c.y];
+    [p transformUsingAffineTransform:t];
+    [p setLineWidth:line];
+    [p setLineCapStyle:NSLineCapStyleRound];
+    [p stroke];
+}
 static void draw_ellipsis(NSRect r, CGFloat line)
 {
     CGFloat d = NSWidth(r) * 0.18;
@@ -1142,6 +1207,13 @@ static symbol_drawer symbol_drawer_lookup(NSString *name, BOOL variants)
             @"trash" : [NSValue valueWithPointer:(void *)draw_trash],
             @"circle" : [NSValue valueWithPointer:(void *)draw_circle],
             @"circle.fill" : [NSValue valueWithPointer:(void *)draw_circle_fill],
+            @"circlebadge" : [NSValue valueWithPointer:(void *)draw_circlebadge],
+            @"circlebadge.fill" : [NSValue valueWithPointer:(void *)draw_circlebadge_fill],
+            @"circlebadge.2" : [NSValue valueWithPointer:(void *)draw_circlebadge_2_fill],
+            @"circlebadge.2.fill" : [NSValue valueWithPointer:(void *)draw_circlebadge_2_fill],
+            @"flag" : [NSValue valueWithPointer:(void *)draw_flag],
+            @"flag.fill" : [NSValue valueWithPointer:(void *)draw_flag_fill],
+            @"paperclip" : [NSValue valueWithPointer:(void *)draw_paperclip],
             @"ellipsis" : [NSValue valueWithPointer:(void *)draw_ellipsis],
             @"magnifyingglass" : [NSValue valueWithPointer:(void *)draw_magnifier],
             @"play" : [NSValue valueWithPointer:(void *)draw_play],

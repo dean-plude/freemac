@@ -413,6 +413,9 @@ static void make_room(NSMutableIndexSet *s, NSRange **ranges, NSUInteger *count,
 {
     return [[[self alloc] initWithKey:key ascending:ascending] autorelease];
 }
+/* A sort descriptor read from a secure archive must be allowed before a Mac uses it; here
+ * nothing is held back, so allowing is nothing to do (Vienna, freemac 1.366). */
+- (void)allowEvaluation {}
 + (instancetype)sortDescriptorWithKey:(NSString *)key ascending:(BOOL)ascending selector:(SEL)selector
 {
     return [[[self alloc] initWithKey:key ascending:ascending selector:selector] autorelease];

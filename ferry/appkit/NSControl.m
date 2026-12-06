@@ -1657,8 +1657,11 @@ static BOOL keeps_state(NSButtonType t)
 {
     NSSize s = [self _textSize];
     /* an editable field has no width of its own, as on a Mac: its frame or
-     * its constraints give it one, not what is typed (freemac 1.225) */
-    if (_editable)
+     * its constraints give it one, not what is typed (freemac 1.225); so
+     * has a bezeled or bordered box that clips its line, made read-only after it
+     * loaded: Vienna's article address bar took a long link's width and
+     * widened its pane (freemac 1.366) */
+    if (_editable || ((_bezeled || _bordered) && _lineBreak == NSLineBreakByClipping))
         s.width = -1;
     return s;
 }

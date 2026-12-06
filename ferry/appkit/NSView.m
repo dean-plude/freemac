@@ -955,6 +955,8 @@ static NSHashTable *passesClicks;
 }
 - (NSView *)previousKeyView { return _previousKeyView; }
 - (BOOL)canBecomeKeyView { return [self acceptsFirstResponder] && ![self isHiddenOrHasHiddenAncestor] && _window; }
+/* whether a click may make a view inside this one the first responder; a view lets it */
+- (BOOL)validateProposedFirstResponder:(NSResponder *)responder forEvent:(NSEvent *)event { return YES; }
 - (NSView *)nextValidKeyView
 {
     NSView *v = _nextKeyView;

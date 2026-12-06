@@ -794,6 +794,15 @@ static void snapped(void *source, GAsyncResult *result, void *data)
     }
 }
 
+/* Whether Safari's Web Inspector may look at the page (macOS 13.3). Here that is WebKitGTK's
+ * developer tools, off unless asked for, as on a Mac (Vienna, freemac 1.366). */
+- (BOOL)isInspectable { return _settings && WK(webkit_settings_get_enable_developer_extras)(_settings); }
+- (void)setInspectable:(BOOL)inspectable
+{
+    if (_settings)
+        WK(webkit_settings_set_enable_developer_extras)(_settings, inspectable);
+}
+
 - (NSString *)customUserAgent { return _customUserAgent; }
 - (void)setCustomUserAgent:(NSString *)agent
 {

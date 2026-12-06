@@ -697,7 +697,7 @@ static predicate read_predicate(vfl *p, BOOL views_allowed)
 /* "(pred, pred...)" or a single simple predicate. */
 static NSUInteger read_predicates(vfl *p, predicate *out, NSUInteger max, BOOL views_allowed)
 {
-    NSUInteger n = 0;
+    NSUInteger n = 0, start = p->i;
     if (take(p, '(')) {
         do {
             if (n < max)
@@ -708,10 +708,12 @@ static NSUInteger read_predicates(vfl *p, predicate *out, NSUInteger max, BOOL v
         if (!take(p, ')'))
             vfl_fail(p->s, p->i, @"Expected ')'");
     } else {
-        predicate pr = {NSLayoutRelationEqual, 0, nil, NSLayoutPriorityRequired};
-        if (!read_constant(p, &pr.constant))
+        /* one predicate without brackets: a Mac takes a relation and a priority here too,
+         * "-3@750-" and "->=0-" (Vienna, freemac 1.366) */
+        if (!read_constant(p, &(CGFloat){0}) && peek(p) != '=' && peek(p) != '<' && peek(p) != '>')
             vfl_fail(p->s, p->i, @"Expected a number or metric");
-        out[n++] = pr;
+        p->i = start;
+        out[n++] = read_predicate(p, NO);
     }
     return n;
 }
@@ -841,7 +843,9 @@ static NSUInteger read_predicates(vfl *p, predicate *out, NSUInteger max, BOOL v
     for (NSLayoutAttribute a = NSLayoutAttributeLeft; a <= NSLayoutAttributeFirstBaseline; a++) {
         if (!(align & (1u << a)))
             continue;
-        if (horizontal(a) == !vertical)
+        /* with one view there is nothing to line up, and a Mac doesn't object to the option
+         * (Vienna asks for centre-Y on a vertical format of one label, freemac 1.366) */
+        if (horizontal(a) == !vertical && [chain count] > 1)
             [NSException raise:NSInvalidArgumentException
                         format:@"Unable to parse constraint format: alignment along the format's own direction"];
         for (NSUInteger k = 1; k < [chain count]; k++)
@@ -1331,6 +1335,7 @@ static void sort_terms(pending *r)
 /* coefficient * attribute of an item, added to a row's left side; what isn't
  * an unknown goes to the right. */
 static NSEdgeInsets insets_of(id item);
+static NSView *nearest_common(id a, id b);
 static void add_attr(problem *p, pending *r, id item, NSLayoutAttribute a, double k, BOOL flipped_x)
 {
     int i = item_index(p, item);
@@ -1418,6 +1423,7 @@ static NSEdgeInsets insets_of(id item)
 
 @interface NSView (FerryIntrinsicFrame)
 - (BOOL)_intrinsicSizeIsFrameSize;   /* NSControl.m: Ferry's own push buttons */
+- (NSSize)_leastSize;                /* NSStackView.m: the room its views need */
 @end
 
 /* A view's intrinsic size in alignment-rect terms. Ferry's own controls
@@ -1750,6 +1756,20 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
             add_attr(p, r, i2, a2, -m, rtl);
             if (i2b)
                 add_attr(p, r, i2b, a2b, m, rtl);
+            /* A Mac reads a constraint's places from the corner of the
+             * view that holds both its items, where Ferry reads them from
+             * the root's: the two agree while the places balance, as they
+             * do with a multiplier of 1, but not otherwise. Vienna holds its
+             * article's web view by "superview.top = -1 × webView.top", which
+             * on a Mac puts it at its superview's top, and in the root's
+             * terms put it as far above as the superview was below
+             * (freemac 1.366). */
+            if (!i1b && !i2b && m != 1 && !is_size(a1) && !is_size(a2)) {
+                NSView *common = nearest_common(i1, i2);
+                int ci = common && common != root ? item_index(p, common) : -1;
+                if (ci >= 0)
+                    A(r, 2 * ci) += m - 1;
+            }
         }
         r->rhs += [c constant];
     }
@@ -1930,6 +1950,13 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
                 pending *resist = new_row(p, [(NSView *)item contentCompressionResistancePriorityForOrientation:o],
                                           NSLayoutRelationGreaterThanOrEqual, nil);
                 A(resist, 2 * i + 1) = 1, resist->rhs = want;
+                if ([item respondsToSelector:@selector(_leastSize)]) {
+                    /* a stack resists only down to what its views need */
+                    NSSize least = [(NSView *)item _leastSize];
+                    double l = vertical ? least.height : least.width;
+                    if (l >= 0 && l < want)
+                        resist->rhs = l;
+                }
             }
         }
         BOOL held = !fitting && !tied[i] && [item isKindOfClass:[NSView class]];
@@ -2022,6 +2049,18 @@ static void solve_axis(problem *p, NSArray *constraints, NSView *root, BOOL vert
     free(failed);
     free(let_go);
     el_free(&e);
+}
+
+/* The nearest view that holds both items, either of them included: a guide
+ * stands for the view that owns it. */
+static NSView *nearest_common(id a, id b)
+{
+    NSView *va = [a isKindOfClass:[NSView class]] ? a : [(NSLayoutGuide *)a owningView];
+    NSView *vb = [b isKindOfClass:[NSView class]] ? b : [(NSLayoutGuide *)b owningView];
+    for (NSView *v = va; v; v = [v superview])
+        if (v == vb || [vb isDescendantOf:v])
+            return v;
+    return nil;
 }
 
 static void add_item(problem *p, id item, NSView *root)

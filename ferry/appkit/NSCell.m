@@ -506,7 +506,7 @@ static char tightening_key;
     NSEventModifierFlags _keyMask;
     NSBezelStyle _bezel;
     NSButtonType _type;
-    BOOL _typeKnown, _transparent, _mixed, _imageOnly, _imagePositionKnown;
+    BOOL _typeKnown, _transparent, _mixed, _imageOnly, _imagePositionKnown, _imageUndimmed;
     id _image, _alternateImage;
     NSCellStyleMask _highlightsBy, _showsStateBy;
     NSCellImagePosition _imagePosition;
@@ -693,6 +693,10 @@ static char tightening_key;
 - (void)setHighlightsBy:(NSCellStyleMask)m { _highlightsBy = m; }
 - (NSCellStyleMask)showsStateBy { return _showsStateBy; }
 - (void)setShowsStateBy:(NSCellStyleMask)m { _showsStateBy = m; }
+/* whether a disabled button draws its image faded, as it does unless told
+ * not to (Vienna's tab bar buttons, freemac 1.366) */
+- (BOOL)imageDimsWhenDisabled { return !_imageUndimmed; }
+- (void)setImageDimsWhenDisabled:(BOOL)dims { _imageUndimmed = !dims; }
 - (NSCellImagePosition)imagePosition { return _imagePosition; }
 - (void)setImagePosition:(NSCellImagePosition)p
 {

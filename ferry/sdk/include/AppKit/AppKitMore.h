@@ -219,6 +219,7 @@ typedef NS_OPTIONS(NSUInteger, NSCellHitResult) {
 @interface NSButtonCell (FerryMasks)
 /* set with the button type, as Apple documents for each type */
 @property NSCellStyleMask highlightsBy, showsStateBy;
+@property BOOL imageDimsWhenDisabled;
 @property NSCellImagePosition imagePosition;
 @property (copy) NSAttributedString *attributedTitle;
 @end

@@ -99,7 +99,7 @@ run_one() {
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         appkit_document_presenter|appkit_quicklook|appkit_apps_more|appkit_keycastr|appkit_textmate|\
-        appkit_quicksilver|appkit_netnewswire|appkit_coteditor)
+        appkit_quicksilver|appkit_netnewswire|appkit_coteditor|appkit_vienna)
             # its files in a home of its own
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= TMPDIR="$build/home_$name" \

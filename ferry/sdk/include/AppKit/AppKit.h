@@ -2418,6 +2418,8 @@ typedef NS_ENUM(NSUInteger, NSScrollElasticity) {
 @property BOOL automaticallyAdjustsContentInsets;
 @property (getter=isFindBarVisible) BOOL findBarVisible;
 @property NSInteger findBarPosition;
+@property (retain) NSView *findBarView;
+- (void)findBarViewDidChangeHeight;
 @property BOOL hasVerticalRuler, hasHorizontalRuler, rulersVisible;
 - (void)tile;
 - (void)reflectScrolledClipView:(NSClipView *)clipView;

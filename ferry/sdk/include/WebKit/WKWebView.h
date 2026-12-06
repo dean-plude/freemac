@@ -162,6 +162,19 @@ WK_EXTERN NSString *const WKWebsiteDataTypeServiceWorkerRegistrations;
         completionHandler:(void (^)(void))completionHandler;
 @end
 
+/* What a store keeps for one site: its name (the site's domain) and the kinds of data kept */
+@interface WKWebsiteDataRecord : NSObject
+@property (readonly, copy) NSString *displayName;
+@property (readonly, copy) NSSet<NSString *> *dataTypes;
+@end
+
+@interface WKWebsiteDataStore (Records)
+- (void)fetchDataRecordsOfTypes:(NSSet<NSString *> *)dataTypes
+              completionHandler:(void (^)(NSArray<WKWebsiteDataRecord *> *records))completionHandler;
+- (void)removeDataOfTypes:(NSSet<NSString *> *)dataTypes forDataRecords:(NSArray<WKWebsiteDataRecord *> *)records
+        completionHandler:(void (^)(void))completionHandler;
+@end
+
 /* ---- the program's own URL schemes (macOS 10.13) ---------------------------------------- */
 
 /* One load of a URL whose scheme the program serves: it answers with a
@@ -369,6 +382,7 @@ typedef NS_ENUM(NSInteger, WKNavigationResponsePolicy) {
 
 @property BOOL allowsBackForwardNavigationGestures;
 @property (copy) NSString *customUserAgent;
+@property (getter=isInspectable) BOOL inspectable;
 @property BOOL allowsLinkPreview;
 @property BOOL allowsMagnification;
 @property CGFloat magnification;
