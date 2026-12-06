@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.359 "DB Browser for SQLite" (done)
+
+DB Browser for SQLite 3.13.1, the SQLite editor built with Qt 5, from its official download (Dean: "improve compatibility"). Its update check and remote features are off in its settings, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Tables made, browsed, filtered and edited; SQL run with highlighting, completion and a plot of the results; CSV export and import; reopened from Recent Files; Cmd-Q. No change to Ferry was needed | Ferry | done |
+| 2 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 3 | Compatibility row, guide section, README rows and screenshots | Docs | done |
+
 ## 1.358 "Harbor Mac apps" (done)
 
 Harbor, the app centre, gets a Mac Apps section (Dean: "Add Mac apps to it"). It lists the Mac apps that have been tried with Ferry and work, and installs them from their makers' own downloads.
