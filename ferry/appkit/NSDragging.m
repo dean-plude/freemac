@@ -80,11 +80,29 @@ static NSInteger sequence;
 static id local_source;            /* the source of a drag from within the app, while it moves */
 static NSDragOperation last_op;    /* what the destination last said, within the mask */
 
+/* Whether a pasteboard type is one a view registered for. A view that
+ * registered a tag class, MIME types or file extensions, takes the dynamic
+ * types made from that class's tags: JavaFX registers "public.mime-type"
+ * and drags its own formats under types made from MIME types, so a drag
+ * within the app reaches its views (freemac 1.363, JabRef's entries
+ * dragged onto a group). */
+static BOOL type_matches(NSString *wanted, NSString *have)
+{
+    if ([wanted isEqualToString:have])
+        return YES;
+    if ([wanted isEqualToString:@"public.mime-type"])
+        return [have hasPrefix:@"dyn.mime."];
+    if ([wanted isEqualToString:@"public.filename-extension"])
+        return [have hasPrefix:@"dyn.ext."];
+    return NO;
+}
+
 static BOOL types_match(NSArray *wanted, NSArray *have)
 {
     for (NSString *t in wanted)
-        if ([have containsObject:t])
-            return YES;
+        for (NSString *h in have)
+            if ([t isKindOfClass:[NSString class]] && [h isKindOfClass:[NSString class]] && type_matches(t, h))
+                return YES;
     return NO;
 }
 

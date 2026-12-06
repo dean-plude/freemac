@@ -144,6 +144,30 @@ int main(void)
         ok = [w _dragDropAt:NSMakePoint(250, 100) pasteboard:pb operations:any];
         show("window");
         printf("dropped: %s\n", ok ? "yes" : "no");
+
+        /* (1.363) an app's own format, under a type made from a MIME type,
+         * reaches a view that registered MIME types as a class, as JavaFX's
+         * views do (JabRef's entries dragged onto a group) */
+        [w unregisterDraggedTypes];
+        w.delegate = nil;
+        Plain *mime = [[Plain alloc] initWithFrame:NSMakeRect(200, 0, 200, 200)];
+        [mime registerForDraggedTypes:@[ @"public.mime-type" ]];
+        [[w contentView] addSubview:mime];
+        NSString *type = CFBridgingRelease(UTTypeCreatePreferredIdentifierForTag(
+            kUTTagClassMIMEType, CFSTR("dnd/org.example.entries"), NULL));
+        [pb clearContents];
+        [pb setString:@"two entries" forType:type];
+        op = [w _dragUpdateAt:NSMakePoint(250, 100) pasteboard:pb operations:any];
+        printf("own format, dynamic type: %s, over the view: operation %lu\n",
+               [type hasPrefix:@"dyn."] ? "yes" : "no", (unsigned long)op);
+        [w _dragExit];
+        [log_ removeAllObjects];
+        /* a type of no MIME type doesn't */
+        [pb clearContents];
+        [pb setString:@"elsewhere" forType:@"org.example.private"];
+        op = [w _dragUpdateAt:NSMakePoint(250, 100) pasteboard:pb operations:any];
+        printf("a private type: operation %lu\n", (unsigned long)op);
+        [w _dragExit];
     }
     return 0;
 }

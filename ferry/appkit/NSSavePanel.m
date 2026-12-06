@@ -701,12 +701,13 @@ static gboolean delegate_filter(const GtkFileFilterInfo *info, void *data)
     else
         gtk_file_chooser_set_current_folder(chooser, [default_folder() fileSystemRepresentation]);
     NSArray *patterns = [self _typePatterns];
-    /* An Open panel with the app's own list of formats under it (JavaFX's
-     * file choosers put one there and set the allowed types from what's
-     * picked in it): the files are filtered by the allowed types without
-     * GTK's list of formats too, which a Mac doesn't show, and the filter
-     * follows the app's list (freemac 1.362, PDFsam). */
-    _typesUnlisted = [patterns count] && [choices count] && action == GTK_FILE_CHOOSER_ACTION_OPEN && !_otherTypes;
+    /* An Open or Save panel with the app's own list of formats under it
+     * (JavaFX's file choosers put one there and set the allowed types from
+     * what's picked in it): the files are filtered by the allowed types
+     * without GTK's list of formats too, which a Mac doesn't show, and the
+     * filter follows the app's list (freemac 1.362 and 1.363, PDFsam and JabRef). */
+    _typesUnlisted = [patterns count] && [choices count] && !_otherTypes
+        && (action == GTK_FILE_CHOOSER_ACTION_OPEN || action == GTK_FILE_CHOOSER_ACTION_SAVE);
     if (_typesUnlisted) {
         [self _filterByDelegate:chooser];
         _shownChooser = chooser;
