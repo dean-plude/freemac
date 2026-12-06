@@ -134,6 +134,9 @@ extern const CFStringRef kCTFontFeaturesAttribute;
 /* the keys of a feature setting: an OpenType tag ("liga") and its value */
 extern const CFStringRef kCTFontOpenTypeFeatureTag;
 extern const CFStringRef kCTFontOpenTypeFeatureValue;
+/* and of an AAT feature setting: its type and selector numbers */
+extern const CFStringRef kCTFontFeatureTypeIdentifierKey;
+extern const CFStringRef kCTFontFeatureSelectorIdentifierKey;
 /* a font collection option: one descriptor per font */
 extern const CFStringRef kCTFontCollectionRemoveDuplicatesOption;
 /* the keys of a traits dictionary */
@@ -167,6 +170,10 @@ enum {
 CTFontDescriptorRef CTFontDescriptorCreateWithAttributes(CFDictionaryRef attributes);
 CTFontDescriptorRef CTFontDescriptorCreateWithNameAndSize(CFStringRef name, CGFloat size);
 CTFontDescriptorRef CTFontDescriptorCreateCopyWithAttributes(CTFontDescriptorRef original, CFDictionaryRef attributes);
+CTFontDescriptorRef CTFontDescriptorCreateCopyWithVariation(CTFontDescriptorRef original, CFNumberRef variationIdentifier,
+                                                            CGFloat variationValue);
+CTFontDescriptorRef CTFontDescriptorCreateCopyWithFeature(CTFontDescriptorRef original, CFNumberRef featureTypeIdentifier,
+                                                          CFNumberRef featureSelectorIdentifier);
 CTFontDescriptorRef CTFontDescriptorCreateCopyWithFamily(CTFontDescriptorRef original, CFStringRef family);
 CTFontDescriptorRef CTFontDescriptorCreateCopyWithSymbolicTraits(CTFontDescriptorRef original,
                                                                  CTFontSymbolicTraits value, CTFontSymbolicTraits mask);

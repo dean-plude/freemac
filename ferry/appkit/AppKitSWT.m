@@ -76,6 +76,13 @@ static char kFileWrapperIcon, kTemporaryAttributes, kImageInterpolation, kPatter
 }
 @end
 
+/* A scroll view's document cursor is its clip view's (freemac 1.368: Ghostty
+ * sets it on the scroll view around its terminal). */
+@implementation NSScrollView (FerrySWT)
+- (NSCursor *)documentCursor { return [[self contentView] documentCursor]; }
+- (void)setDocumentCursor:(NSCursor *)cursor { [[self contentView] setDocumentCursor:cursor]; }
+@end
+
 @implementation NSControl (FerrySWT)
 - (NSWritingDirection)baseWritingDirection { return NSWritingDirectionNatural; }
 - (void)setBaseWritingDirection:(NSWritingDirection)direction {}

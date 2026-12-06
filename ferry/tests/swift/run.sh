@@ -98,6 +98,12 @@
 #                      Grid's long text wrapping, a ScrollView as tall as its
 #                      rows under .fixedSize, a Picker of pictures alone and
 #                      its settings toolbar's symbols
+#   ghostty            what Ghostty asks (freemac 1.368): radial and angular
+#                      gradients, Combine's scan, timeout, values and full
+#                      handleEvents, a scroll view's document cursor, a view
+#                      laid out when it resizes or joins a window, no
+#                      occlusion notice after a window closes, and a font
+#                      made bold by its descriptor's weight axis
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -107,7 +113,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ghostty swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -179,6 +185,10 @@ else
     # clipy: a UTF-16 property list, a date's weekday, a formatter's
     # TextField, a wrapping Grid, a fixedSize ScrollView, a picture Picker
     swift_one clipy
+
+    # ghostty: gradients from a centre, more of Combine, a document cursor,
+    # layout on resizing, closed windows' occlusion and a font's weight axis
+    swift_one ghostty
 
     # ice_settings: a sidebar's rows choosing the pane, hidden labels and a
     # Menu whose items are a picker's choices

@@ -1785,7 +1785,7 @@ static char refuses_key, expansion_key, destructive_key, prominence_key, identif
 }
 @end
 
-@implementation NSTextField (FerryNewer)
+@implementation NSControl (FerryNewer) /* any control, as on a Mac (freemac 1.368: Ghostty sets it on a button) */
 - (BOOL)allowsExpansionToolTips { return objc_getAssociatedObject(self, &expansion_key) != nil; }
 - (void)setAllowsExpansionToolTips:(BOOL)a
 {

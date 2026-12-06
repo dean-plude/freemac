@@ -169,7 +169,7 @@ typedef NS_ENUM(NSInteger, NSEventGestureAxis) {
 @interface NSControl (FerryRefusesFirstResponder)
 @property BOOL refusesFirstResponder;
 @end
-@interface NSTextField (FerryNewer)
+@interface NSControl (FerryNewer)
 @property BOOL allowsExpansionToolTips;    /* kept */
 @end
 /* What a text view or field is for (NSTextContent); kept. */

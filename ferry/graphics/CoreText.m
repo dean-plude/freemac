@@ -351,9 +351,10 @@ CTFontRef CTFontCreateUIFontForLanguage(CTFontUIFontType type, CGFloat size, CFS
 CTFontRef CTFontCreateCopyWithAttributes(CTFontRef font, CGFloat size, const CGAffineTransform *matrix,
                                          CTFontDescriptorRef attributes)
 {
-    if (attributes)
-        GWarnOnce("font descriptors");
-    return (CTFontRef)load_font(FONT->loadAs ?: FONT->family, FONT->weight, FONT->style,
+    /* the weight a descriptor asks for; its features change nothing here,
+     * as shaping takes none */
+    int weight = attributes ? GDescriptorWeight(attributes) : 0;
+    return (CTFontRef)load_font(FONT->loadAs ?: FONT->family, weight ? weight : FONT->weight, FONT->style,
                                 size > 0 ? size : FONT->size, matrix ? matrix : &FONT->matrix);
 }
 

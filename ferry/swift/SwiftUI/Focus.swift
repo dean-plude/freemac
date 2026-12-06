@@ -51,6 +51,15 @@ public struct FocusedValue<Value>: DynamicProperty {
     let keyPath: KeyPath<FocusedValues, Value?>
     public init(_ keyPath: KeyPath<FocusedValues, Value?>) { self.keyPath = keyPath }
     public var wrappedValue: Value? { FocusedValues.current[keyPath: keyPath] }
+
+    /// Where the value comes from, for apps built to read it themselves
+    /// (freemac 1.368: Ghostty's views read `content` and take the value
+    /// from its second case). Ferry hands back the value as it stands now.
+    @usableFromInline enum Content {
+        case keyPath(KeyPath<FocusedValues, Value?>)
+        case value(Value?)
+    }
+    @usableFromInline var content: Content { .value(wrappedValue) }
 }
 
 /// A binding a focused view offers, read and written through.

@@ -474,9 +474,13 @@ static char subtitle_key;
  * so the window's notice comes on a later turn of the run loop, not while
  * the window is being ordered in: UTM's VM window controller reads views in
  * windowDidChangeOcclusionState: that are set only after its nib is loaded
- * (freemac 1.310). Several changes in one turn make one notice. */
+ * (freemac 1.310). Several changes in one turn make one notice. A window
+ * closed before then sends none: its delegate may be gone by that turn
+ * (Ghostty's window controller is, after the shell exits; freemac 1.368). */
 - (void)_postOcclusion
 {
+    if (_closed)
+        return;
     [self _post:NSWindowDidChangeOcclusionStateNotification selector:@selector(windowDidChangeOcclusionState:)];
 }
 - (void)_occlusionChanged

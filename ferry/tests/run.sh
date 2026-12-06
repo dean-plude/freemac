@@ -2808,6 +2808,15 @@ if metal_tools > /dev/null 2>&1 && \
     # run every one of the four on the card
     run_one metal_gpu "$here/metal/gpu.m" "$here/metal/gpu.out" -fobjc-arc -fblocks -framework Foundation \
         -framework Metal
+    # what ferry-airc reads from a precompiled library's constant samplers
+    # (freemac 1.368: Ghostty's text is sampled in pixel coordinates)
+    if python3 -I "$here/metal/airc_samplers.py" "$top/metal/ferry-airc" > "$build/airc_samplers.txt" 2>&1 &&
+            cmp -s "$build/airc_samplers.txt" "$here/metal/airc_samplers.out"; then
+        echo "ok   metal_airc_samplers"; pass=$((pass + 1))
+    else
+        echo "FAIL metal_airc_samplers"; diff "$here/metal/airc_samplers.out" "$build/airc_samplers.txt" | sed 's/^/    /'
+        fail=$((fail + 1))
+    fi
     # a precompiled library (a .metallib) built here from LLVM IR written
     # by hand (tests/metal/air, llvm-as), its shaders rebuilt by ferry-airc
     # and run on the processor and, where there is Vulkan, on the card

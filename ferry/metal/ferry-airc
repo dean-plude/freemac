@@ -1167,10 +1167,10 @@ def rewrite(text, lower, mod):
             out.append("}")
             continue
         # constant samplers: Ferry's sampler record in place of the GPU's
-        # encoded state (linear filtering, clamped, normalized coordinates)
+        # encoded state
         m = re.match(r"^(@[\w.\"$-]+) = (internal |private )?(unnamed_addr )?addrspace\(2\) constant i64 (-?\d+)(.*)$", line)
         if m and "__air_sampler_state" in m.group(1):
-            out.append("%s = internal constant %s, align 8" % (m.group(1), SAMPLER_LINEAR))
+            out.append("%s = internal constant %s, align 8" % (m.group(1), constant_sampler(int(m.group(4)))))
             continue
         out.append(line)
     text = "\n".join(out)
@@ -1184,6 +1184,26 @@ def rewrite(text, lower, mod):
 # struct ferry_sampler {normalized, s/t/r address, mag, min, mip, compare, border, aniso, pad[2], lod min/max}
 SAMPLER_T = "{ i8, i8, i8, i8, i8, i8, i8, i8, i8, i8, [2 x i8], float, float }"
 SAMPLER_LINEAR = "%s { i8 1, i8 0, i8 0, i8 0, i8 1, i8 1, i8 0, i8 8, i8 0, i8 1, [2 x i8] zeroinitializer, float 0.0, float 1000.0 }" % SAMPLER_T
+# What a constant sampler's 64-bit state says, as far as the apps' own
+# libraries show it (freemac 1.368): their shader sources, open like the
+# apps, name each sampler's settings, and comparing the two gives the bits.
+# Ghostty's, Zed's and Java's agree on these: three bits of address mode
+# for each of s, t and r from bit 0 (0 clamp to zero, 1 clamp to edge,
+# 2 repeat), the magnifying filter at bit 9 and the minifying one at bit 11
+# (set: linear), and bit 15 set for coordinates in pixels. Modes no app
+# has shown yet are read as clamp to edge.
+AIR_ADDRESS = {0: 4, 1: 0, 2: 2}   # to FERRY_ADDR_*
+
+
+def constant_sampler(value):
+    v = value & 0xFFFFFFFFFFFFFFFF
+    addr = [AIR_ADDRESS.get((v >> (3 * k)) & 7, 0) for k in range(3)]
+    normalized = 0 if v & (1 << 15) else 1
+    mag, mn = (v >> 9) & 1, (v >> 11) & 1
+    return ("%s { i8 %d, i8 %d, i8 %d, i8 %d, i8 %d, i8 %d, i8 0, i8 8, i8 0, i8 1, [2 x i8] zeroinitializer, "
+            "float 0.0, float 1000.0 }" % (SAMPLER_T, normalized, addr[0], addr[1], addr[2], mag, mn))
+
+
 SAMPLER_NEAREST = "%s { i8 1, i8 0, i8 0, i8 0, i8 0, i8 0, i8 0, i8 8, i8 0, i8 1, [2 x i8] zeroinitializer, float 0.0, float 1000.0 }" % SAMPLER_T
 
 

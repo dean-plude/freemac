@@ -49,6 +49,9 @@ typedef NS_ENUM(NSUInteger, NSApplicationDelegateReply) {
 @interface NSClipView (FerrySWT)
 @property (retain) NSCursor *documentCursor;
 @end
+@interface NSScrollView (FerrySWT)
+@property (retain) NSCursor *documentCursor;
+@end
 
 @interface NSControl (FerrySWT)
 @property NSWritingDirection baseWritingDirection;

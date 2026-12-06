@@ -1,0 +1,5 @@
+Ghostty's text: pixel coordinates, clamp_to_edge, nearest
+Ghostty's images: pixel coordinates, clamp_to_edge, linear
+Ghostty's background: pixel coordinates, clamp_to_zero, linear
+Zed's atlas: normalized coordinates, clamp_to_edge, linear
+Java's textures: normalized coordinates, repeat, nearest
