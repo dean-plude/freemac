@@ -83,7 +83,8 @@ struct image {
     int is_bundle;
     int is_go;                          /* a Go program: has __go_buildinfo (goerrno.c) */
     int complete;                       /* loaded, fixed up and protected */
-    int linking;                        /* its fixups are being applied */
+    int linking;                        /* its classes are being set up */
+    int fixing, fixed;                  /* its fixups are being, or have been, applied */
     char *real;                         /* real path, to load each file once */
     const char *id;                     /* LC_ID_DYLIB, the library's own install name */
 };
@@ -1457,17 +1458,34 @@ static void apply_fixups(struct image *im)
  * library loaded after it (freemac 1.267). */
 static struct image *map_image(const char *path);
 
+static void fix_image(struct image *im)
+{
+    if (im->fixed || im->fixing)
+        return;
+    im->fixing = 1;
+    for (int i = 0; i < im->ndylibs; i++)
+        if (im->deps[i])
+            fix_image(im->deps[i]);
+    apply_fixups(im);
+    find_tlv(im);
+    ferry_cxx_image_loaded(im);   /* its unwind tables, once a program uses C++ */
+    im->fixed = 1;
+}
+
+/* Fixups go first for everything the program brings in, and only then are
+ * the classes set up: two libraries can link each other (AppKit's
+ * NSOpenGLLayer is built on QuartzCore's CAOpenGLLayer, and QuartzCore
+ * leads back to AppKit), and a class can only be set up once the library
+ * its superclass is in has its fixups (freemac 1.375). */
 static void link_image(struct image *im)
 {
     if (im->complete || im->linking)
         return;
+    fix_image(im);
     im->linking = 1;
     for (int i = 0; i < im->ndylibs; i++)
         if (im->deps[i])
             link_image(im->deps[i]);
-    apply_fixups(im);
-    find_tlv(im);
-    ferry_cxx_image_loaded(im);   /* its unwind tables, once a program uses C++ */
     im->has_objc = objc_find(im, &im->objc);
     if (im->has_objc) {
         note("setting up Objective-C in %s: %zu classes, %zu categories, %zu selectors", im->path,

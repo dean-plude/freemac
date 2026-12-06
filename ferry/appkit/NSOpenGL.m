@@ -14,6 +14,7 @@
 #import "AInternal.h"
 #import <AppKit/NSOpenGL.h>
 #import <AppKit/NSOpenGLView.h>
+#import <AppKit/NSOpenGLLayer.h>
 #include <objc/runtime.h>
 #include <pthread.h>
 #include <math.h>
@@ -231,21 +232,26 @@ static void flushed(CGLContextObj cgl, void *info);
 }
 
 /* Draws into view from now on; any thread may set it, as OBS does from
- * its graphics thread. */
-- (void)setView:(NSView *)view
+ * its graphics thread. clearDrawable lets go of the view through the same
+ * function, not through setView:, which a subclass may answer by calling
+ * clearDrawable: JOGL's context does (Gephi, freemac 1.375). */
+static void set_view(NSOpenGLContext *self, NSView *view);
+- (void)setView:(NSView *)view { set_view(self, view); }
+
+static void set_view(NSOpenGLContext *self, NSView *view)
 {
-    if (view == _view) {
+    if (view == self->_view) {
         if (view)
             [self update];
         return;
     }
-    NSView *old = _view;
+    NSView *old = self->_view;
     if (old) {
         AGLViewWatch *w = objc_getAssociatedObject(old, &watch_key);
         pthread_mutex_lock(&contexts_lock);
         if (w && w->_context == self)
             w->_context = nil;
-        _view = nil;
+        self->_view = nil;
         AGLViewCount--;
         pthread_mutex_unlock(&contexts_lock);
         if (w && !w->_context)
@@ -260,14 +266,14 @@ static void flushed(CGLContextObj cgl, void *info);
         w->_context = self;
         w->_view = view;
         pthread_mutex_lock(&contexts_lock);
-        _view = view;
+        self->_view = view;
         AGLViewCount++;
         pthread_mutex_unlock(&contexts_lock);
         objc_setAssociatedObject(view, &watch_key, w, OBJC_ASSOCIATION_RETAIN);
         [w release];
         [self update];
     } else {
-        CGLClearDrawable(_cgl);
+        CGLClearDrawable(self->_cgl);
     }
 }
 
@@ -284,7 +290,7 @@ static void flushed(CGLContextObj cgl, void *info);
     FerryCGLSetDrawableSize(_cgl, w > 0 ? w : 1, h > 0 ? h : 1);
 }
 
-- (void)clearDrawable { [self setView:nil]; }
+- (void)clearDrawable { set_view(self, nil); }
 
 - (void)setOffScreen:(void *)baseaddr width:(GLsizei)width height:(GLsizei)height rowbytes:(GLint)rowbytes
 {
@@ -629,4 +635,109 @@ static char best_key, edr_key;
 {
     objc_setAssociatedObject(self, &edr_key, flag ? @YES : nil, OBJC_ASSOCIATION_RETAIN);
 }
+@end
+
+void glFlush(void);
+
+/* ---- NSOpenGLLayer (freemac 1.375, Ferry 0.191.0) ----
+ * A Core Animation OpenGL layer seen through AppKit's objects: the layer
+ * asks for a pixel format and a context as NSOpenGLPixelFormat and
+ * NSOpenGLContext, and draws through them. Each CGL call of CAOpenGLLayer
+ * is answered by its NSOpenGL twin, so a subclass may override either.
+ * JOGL, the Java OpenGL binding that Gephi draws its graph with, shows
+ * every GL canvas through a subclass of it. */
+@implementation NSOpenGLLayer {
+    NSView *_glView; /* not retained */
+    NSOpenGLPixelFormat *_glFormat;
+    NSOpenGLContext *_glContext;
+}
+
+- (void)dealloc
+{
+    [_glFormat release];
+    [_glContext release];
+    [super dealloc];
+}
+
+- (NSView *)view { return _glView; }
+- (void)setView:(NSView *)view { _glView = view; }
+
+- (NSOpenGLPixelFormat *)openGLPixelFormat { return [[_glFormat retain] autorelease]; }
+- (void)setOpenGLPixelFormat:(NSOpenGLPixelFormat *)format
+{
+    [format retain];
+    [_glFormat release];
+    _glFormat = format;
+}
+
+- (NSOpenGLContext *)openGLContext { return [[_glContext retain] autorelease]; }
+- (void)setOpenGLContext:(NSOpenGLContext *)context
+{
+    [context retain];
+    [_glContext release];
+    _glContext = context;
+}
+
+- (NSOpenGLPixelFormat *)openGLPixelFormatForDisplayMask:(uint32_t)mask
+{
+    NSOpenGLPixelFormatAttribute attrs[] = {NSOpenGLPFAScreenMask, mask, NSOpenGLPFAAccelerated,
+                                            NSOpenGLPFAColorSize, 24, NSOpenGLPFAAlphaSize, 8,
+                                            NSOpenGLPFADepthSize, 16, 0};
+    return [[[NSOpenGLPixelFormat alloc] initWithAttributes:attrs] autorelease];
+}
+
+- (NSOpenGLContext *)openGLContextForPixelFormat:(NSOpenGLPixelFormat *)pixelFormat
+{
+    return [[[NSOpenGLContext alloc] initWithFormat:pixelFormat shareContext:nil] autorelease];
+}
+
+- (BOOL)canDrawInOpenGLContext:(NSOpenGLContext *)context pixelFormat:(NSOpenGLPixelFormat *)pixelFormat
+                  forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)ts
+{
+    return YES;
+}
+
+- (void)drawInOpenGLContext:(NSOpenGLContext *)context pixelFormat:(NSOpenGLPixelFormat *)pixelFormat
+               forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)ts
+{
+    glFlush();
+}
+
+/* CAOpenGLLayer's calls, answered with the NSOpenGL objects */
+- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask
+{
+    if (!_glFormat)
+        [self setOpenGLPixelFormat:[self openGLPixelFormatForDisplayMask:mask]];
+    CGLPixelFormatObj pf = [_glFormat CGLPixelFormatObj];
+    return pf ? CGLRetainPixelFormat(pf) : NULL;
+}
+
+- (CGLContextObj)copyCGLContextForPixelFormat:(CGLPixelFormatObj)pf
+{
+    if (!_glContext) {
+        NSOpenGLPixelFormat *format = _glFormat;
+        if (!format || [format CGLPixelFormatObj] != pf)
+            format = [[[NSOpenGLPixelFormat alloc] initWithCGLPixelFormatObj:pf] autorelease];
+        [self setOpenGLContext:[self openGLContextForPixelFormat:format]];
+    }
+    CGLContextObj ctx = [_glContext CGLContextObj];
+    return ctx ? CGLRetainContext(ctx) : NULL;
+}
+
+- (BOOL)canDrawInCGLContext:(CGLContextObj)ctx pixelFormat:(CGLPixelFormatObj)pf
+               forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)ts
+{
+    NSOpenGLContext *context = _glContext;
+    if (!context || [context CGLContextObj] != ctx)
+        return NO;
+    return [self canDrawInOpenGLContext:context pixelFormat:[context pixelFormat] forLayerTime:t displayTime:ts];
+}
+
+- (void)drawInCGLContext:(CGLContextObj)ctx pixelFormat:(CGLPixelFormatObj)pf
+            forLayerTime:(CFTimeInterval)t displayTime:(const CVTimeStamp *)ts
+{
+    NSOpenGLContext *context = [[_glContext retain] autorelease];
+    [self drawInOpenGLContext:context pixelFormat:[context pixelFormat] forLayerTime:t displayTime:ts];
+}
+
 @end

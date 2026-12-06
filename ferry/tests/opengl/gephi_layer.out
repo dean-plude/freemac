@@ -1,0 +1,17 @@
+the view's layer is the subclass: yes
+an OpenGL layer of Core Animation's: yes
+it knows its view: yes
+asked once for a pixel format: yes
+asked once for a context: yes
+the layer keeps both: yes
+drawn: yes
+drawn in the context it made, current: yes
+its drawing is the layer's contents: yes
+green in the view: yes
+drawn again without asking again: yes
+a context subclass on a view: yes
+setView:nil that calls clearDrawable returns: yes
+and the view is let go: yes
+clearDrawable on its own too: yes
+proxy auto discovery is a setting, and off: yes
+exit=0

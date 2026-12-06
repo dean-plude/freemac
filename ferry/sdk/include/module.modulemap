@@ -81,6 +81,7 @@ module AppKit [system] {
         export *
     }
     header "AppKit/NSOpenGL.h"
+    header "AppKit/NSOpenGLLayer.h"
     header "AppKit/NSOpenGLView.h"
     module NSPanel {
         header "AppKit/NSPanel.h"
