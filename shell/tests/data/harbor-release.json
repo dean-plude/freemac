@@ -1,0 +1,18 @@
+{
+ "tag_name": "v2.1.0",
+ "name": "Thing 2.1",
+ "draft": false,
+ "prerelease": false,
+ "assets": [
+  {"name": "Thing-2.1.0-mac-arm64.zip", "size": 10,
+   "browser_download_url": "https://github.com/maker/thing/releases/download/v2.1.0/Thing-2.1.0-mac-arm64.zip",
+   "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"},
+  {"name": "Thing-2.1.0-mac.zip", "size": 20,
+   "browser_download_url": "https://github.com/maker/thing/releases/download/v2.1.0/Thing-2.1.0-mac.zip",
+   "digest": "sha256:ABCDEFabcdef0000000000000000000000000000000000000000000000000000"},
+  {"name": "Thing-2.1.0-mac.zip.sig", "size": 1,
+   "browser_download_url": "https://github.com/maker/thing/releases/download/v2.1.0/Thing-2.1.0-mac.zip.sig"},
+  {"name": "Thing-2.1.0.tar.gz", "size": 30,
+   "browser_download_url": "https://github.com/maker/thing/releases/download/v2.1.0/Thing-2.1.0.tar.gz"}
+ ]
+}

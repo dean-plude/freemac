@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.358 "Harbor Mac apps" (done)
+
+Harbor, the app centre, gets a Mac Apps section (Dean: "Add Mac apps to it"). It lists the Mac apps that have been tried with Ferry and work, and installs them from their makers' own downloads.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A catalogue of 76 Mac apps Ferry runs, each with a summary and description in freemac's own words and where its maker publishes it; no app, icon or other material of the makers is kept in freemac | Harbor | done |
+| 2 | Install fetches the newest Intel or universal build from the maker's GitHub releases over HTTPS, keeps to GitHub's hosts on every redirect, checks it against the maker's published digest, unpacks it with no path leaving its folder, and puts it in Applications with its launcher entry and icon | Harbor | done |
+| 3 | Open, Update and Remove; Remove moves the app to the Trash. Harbor looks once a day for newer builds of the apps installed, and they show under Updates | Harbor | done |
+| 4 | Nothing is downloaded until Install; while browsing Harbor fetches only each maker's GitHub picture for its icon, and sends nothing about the user | Harbor | done |
+| 5 | Tests with a recorded release, docs and screenshots | Docs, tests | done |
+
 ## 1.357 "Bruno" (done)
 
 Bruno 4.4.0, the API client built on Electron, Notesnook 3.4.14, the note-taking app, and Logseq 2.0.4, the outliner, from their official downloads (Dean: "improve compatibility"). Their updates and usage statistics are off in their settings, and they were run here with no network.
