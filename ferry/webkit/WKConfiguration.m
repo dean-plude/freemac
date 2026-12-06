@@ -467,6 +467,11 @@ static void on_script_message(WebKitUserContentManager *manager, WebKitJavascrip
 
 /* ---- data stores -------------------------------------------------------------------- */
 
+@interface WKWebsiteDataRecord ()
+- (instancetype)_initWithData:(WebKitWebsiteData *)data;
+- (WebKitWebsiteData *)_data;
+@end
+
 @implementation WKWebsiteDataStore {
     BOOL _persistent;
     WebKitWebContext *_context;
@@ -527,9 +532,20 @@ static void data_cleared(void *source, GAsyncResult *result, void *data)
     }
 }
 
-- (void)removeDataOfTypes:(NSSet *)types modifiedSince:(NSDate *)date completionHandler:(void (^)(void))done
+/* The context's data manager, ready for use. WebKitGTK sets a manager's storage up only when
+ * something first needs it, such as a web view or its cookie manager, and clearing or listing
+ * before then crashes; Vienna lists its data before it makes a web view (freemac 1.366). */
+static WebKitWebsiteDataManager *data_manager(WebKitWebContext *context)
 {
-    WebKitWebContext *context = [self _context];
+    WebKitWebsiteDataManager *m = WK(webkit_web_context_get_website_data_manager)(context);
+    if (m)
+        WK(webkit_website_data_manager_get_cookie_manager)(m);
+    return m;
+}
+
+/* WebKitGTK's kinds of website data, as bits, for a set of WebKit's names */
+static int data_bits(NSSet *types)
+{
     int bits = 0;
     if ([types containsObject:WKWebsiteDataTypeDiskCache])
         bits |= WEBKIT_WEBSITE_DATA_DISK_CACHE;
@@ -549,6 +565,34 @@ static void data_cleared(void *source, GAsyncResult *result, void *data)
         bits |= WEBKIT_WEBSITE_DATA_DOM_CACHE;
     if ([types containsObject:WKWebsiteDataTypeServiceWorkerRegistrations])
         bits |= WEBKIT_WEBSITE_DATA_SERVICE_WORKER_REGISTRATIONS;
+    return bits;
+}
+
+/* and back */
+static NSSet *data_types(int bits)
+{
+    NSMutableSet *s = [NSMutableSet set];
+    struct { int bit; NSString *name; } map[] = {
+        {WEBKIT_WEBSITE_DATA_DISK_CACHE, WKWebsiteDataTypeDiskCache},
+        {WEBKIT_WEBSITE_DATA_MEMORY_CACHE, WKWebsiteDataTypeMemoryCache},
+        {WEBKIT_WEBSITE_DATA_OFFLINE_APPLICATION_CACHE, WKWebsiteDataTypeOfflineWebApplicationCache},
+        {WEBKIT_WEBSITE_DATA_COOKIES, WKWebsiteDataTypeCookies},
+        {WEBKIT_WEBSITE_DATA_SESSION_STORAGE, WKWebsiteDataTypeSessionStorage},
+        {WEBKIT_WEBSITE_DATA_LOCAL_STORAGE, WKWebsiteDataTypeLocalStorage},
+        {WEBKIT_WEBSITE_DATA_INDEXEDDB_DATABASES, WKWebsiteDataTypeIndexedDBDatabases},
+        {WEBKIT_WEBSITE_DATA_DOM_CACHE, WKWebsiteDataTypeFetchCache},
+        {WEBKIT_WEBSITE_DATA_SERVICE_WORKER_REGISTRATIONS, WKWebsiteDataTypeServiceWorkerRegistrations},
+    };
+    for (size_t i = 0; i < sizeof map / sizeof *map; i++)
+        if (bits & map[i].bit)
+            [s addObject:map[i].name];
+    return s;
+}
+
+- (void)removeDataOfTypes:(NSSet *)types modifiedSince:(NSDate *)date completionHandler:(void (^)(void))done
+{
+    WebKitWebContext *context = [self _context];
+    int bits = data_bits(types);
     if (!context || !bits) {
         if (done)
             dispatch_async(dispatch_get_main_queue(), done);
@@ -557,8 +601,104 @@ static void data_cleared(void *source, GAsyncResult *result, void *data)
     /* WebKitGTK takes how far back to go: 0 for everything */
     NSTimeInterval back = date ? -[date timeIntervalSinceNow] : 0;
     int64_t span = back > 0 && back < 1e9 ? (int64_t)(back * 1e6) : 0;
-    WK(webkit_website_data_manager_clear)(WK(webkit_web_context_get_website_data_manager)(context), bits, span, NULL,
+    WK(webkit_website_data_manager_clear)(data_manager(context), bits, span, NULL,
                                           data_cleared, [done copy]);
+}
+
+/* What the store keeps, site by site (Vienna lists it to offer clearing cookies, freemac 1.366) */
+static void data_fetched(void *source, GAsyncResult *result, void *data)
+{
+    @autoreleasepool {
+        GList *list = WK(webkit_website_data_manager_fetch_finish)(source, result, NULL);
+        NSMutableArray *records = [NSMutableArray array];
+        for (GList *l = list; l; l = l->next) {
+            WKWebsiteDataRecord *r = [[WKWebsiteDataRecord alloc] _initWithData:l->data];
+            [records addObject:r];
+            [r release];
+            WK(webkit_website_data_unref)(l->data);
+        }
+        if (list)
+            g_list_free(list);
+        void (^done)(NSArray *) = data;
+        if (done)
+            done(records);
+        [done release];
+    }
+}
+
+- (void)fetchDataRecordsOfTypes:(NSSet *)types completionHandler:(void (^)(NSArray *))done
+{
+    WebKitWebContext *context = [self _context];
+    int bits = data_bits(types);
+    if (!context || !bits) {
+        if (done) {
+            void (^d)(NSArray *) = [[done copy] autorelease];
+            dispatch_async(dispatch_get_main_queue(), ^{ d(@[]); });
+        }
+        return;
+    }
+    WK(webkit_website_data_manager_fetch)(data_manager(context), bits, NULL,
+                                          data_fetched, [done copy]);
+}
+
+static void data_removed(void *source, GAsyncResult *result, void *data)
+{
+    @autoreleasepool {
+        WK(webkit_website_data_manager_remove_finish)(source, result, NULL);
+        void (^done)(void) = data;
+        if (done)
+            done();
+        [done release];
+    }
+}
+
+- (void)removeDataOfTypes:(NSSet *)types forDataRecords:(NSArray *)records completionHandler:(void (^)(void))done
+{
+    WebKitWebContext *context = [self _context];
+    int bits = data_bits(types);
+    GList *list = NULL;
+    for (WKWebsiteDataRecord *r in records)
+        if ([r isKindOfClass:[WKWebsiteDataRecord class]] && [r _data])
+            list = g_list_prepend(list, [r _data]);
+    if (!context || !bits || !list) {
+        if (list)
+            g_list_free(list);
+        if (done)
+            dispatch_async(dispatch_get_main_queue(), done);
+        return;
+    }
+    WK(webkit_website_data_manager_remove)(data_manager(context), bits, list, NULL,
+                                           data_removed, [done copy]);
+    g_list_free(list); /* WebKitGTK keeps its own references to what it removes */
+}
+@end
+
+@implementation WKWebsiteDataRecord {
+    WebKitWebsiteData *_data;
+    NSString *_name;
+    NSSet *_types;
+}
+- (instancetype)_initWithData:(WebKitWebsiteData *)data
+{
+    if ((self = [super init])) {
+        _data = WK(webkit_website_data_ref)(data);
+        const char *name = WK(webkit_website_data_get_name)(data);
+        _name = [[NSString alloc] initWithUTF8String:name ? name : ""];
+        _types = [data_types(WK(webkit_website_data_get_types)(data)) copy];
+    }
+    return self;
+}
+- (WebKitWebsiteData *)_data { return _data; }
+- (NSString *)displayName { return _name; }
+- (NSSet *)dataTypes { return _types; }
+- (NSString *)description { return [NSString stringWithFormat:@"<WKWebsiteDataRecord %@ %@>", _name, _types]; }
+- (void)dealloc
+{
+    if (_data)
+        WK(webkit_website_data_unref)(_data);
+    [_name release];
+    [_types release];
+    [super dealloc];
 }
 @end
 

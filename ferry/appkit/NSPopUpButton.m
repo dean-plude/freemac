@@ -1145,8 +1145,24 @@ NSString *AMenuShortcut(NSMenuItem *item)
     return YES;
 }
 - (void)selectItemWithTitle:(NSString *)title { [self selectItem:[_menu itemWithTitle:title]]; }
-- (NSMenuItem *)selectedItem { return [_menu indexOfItem:_selected] >= 0 ? _selected : nil; }
-- (NSInteger)indexOfSelectedItem { return _selected ? [_menu indexOfItem:_selected] : -1; }
+/* Items an app put straight into the menu: the first is chosen once there is
+ * one, as it is for items added through the button. Vienna's subscribe sheet
+ * fills its source list's menu and reads the chosen item back (freemac 1.366) */
+- (void)_fixIfMenuChanged
+{
+    if (!_pullsDown && [_menu numberOfItems] > 0 && (!_selected || [_menu indexOfItem:_selected] < 0))
+        [self _fixSelection];
+}
+- (NSMenuItem *)selectedItem
+{
+    [self _fixIfMenuChanged];
+    return [_menu indexOfItem:_selected] >= 0 ? _selected : nil;
+}
+- (NSInteger)indexOfSelectedItem
+{
+    [self _fixIfMenuChanged];
+    return _selected ? [_menu indexOfItem:_selected] : -1;
+}
 - (NSInteger)selectedTag { return [self selectedItem] ? [[self selectedItem] tag] : -1; }
 - (void)synchronizeTitleAndSelectedItem
 {
@@ -1349,7 +1365,12 @@ NSString *AMenuShortcut(NSMenuItem *item)
     [super _setDefaults];
     [super setTitle:@""];
     if (!_loading && ![[self cell] isKindOfClass:[NSPopUpButtonCell class]]) {
-        NSPopUpButtonCell *cell = [[NSPopUpButtonCell alloc] initTextCell:@"" pullsDown:NO];
+        /* a subclass's own cell class, if it names one: MMTabBarView's
+         * overflow menu button draws with its own cell (freemac 1.366) */
+        Class cc = [[self class] cellClass];
+        if (!cc || ![cc isSubclassOfClass:[NSPopUpButtonCell class]])
+            cc = [NSPopUpButtonCell class];
+        NSPopUpButtonCell *cell = [[cc alloc] initTextCell:@"" pullsDown:NO];
         [self setCell:cell];
         [cell release];
     }

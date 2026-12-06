@@ -2409,6 +2409,14 @@ static int button_index(NSEventType t)
             fprintf(stderr, "ferry: mouse down at %.0f,%.0f in %s: %s (key %d, can %d)\n", [e locationInWindow].x,
                     [e locationInWindow].y, object_getClassName(self), v ? object_getClassName(v) : "no view",
                     [self isKeyWindow], [self canBecomeKeyWindow]);
+        /* a view that would become first responder asks the views around it first; one that
+         * says no (a table, for a text field in a row that isn't selected) takes the click */
+        if (v && t == NSEventTypeLeftMouseDown && !_overlay && v != (NSView *)_first && [v acceptsFirstResponder])
+            for (NSView *up = [v superview]; up; up = [up superview])
+                if (![up validateProposedFirstResponder:v forEvent:e]) {
+                    v = up;
+                    break;
+                }
         [_mouseView[b] release];
         _mouseView[b] = [v retain];
         if (!v)

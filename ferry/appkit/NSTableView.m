@@ -508,6 +508,17 @@ static NSColor *cell_text_color(NSCell *cell, NSColor *own)
     NSColor *color = [self textColor] ?: [NSColor headerTextColor];
     if (AViewIsDark(view))   /* a table in a HUD panel: its header is dark, the titles light */
         color = ADarkText(color);
+    NSImage *image = [self image];
+    if (image && [self type] == NSImageCellType) {
+        /* a column headed by a picture alone, centred: Vienna's read, flag
+         * and attachment columns (freemac 1.366) */
+        NSSize s = [image size];
+        CGFloat k = s.height > NSHeight(frame) - 4 && s.height > 0 ? (NSHeight(frame) - 4) / s.height : 1;
+        s = NSMakeSize(round(s.width * k), round(s.height * k));
+        NSRect r = NSMakeRect(round(NSMidX(frame) - s.width / 2), round(NSMidY(frame) - s.height / 2), s.width, s.height);
+        [image _drawInControlRect:r color:[NSColor secondaryLabelColor] fraction:1];
+        return;
+    }
     NSAttributedString *title = AAttributed([self stringValue], [self font] ?: [NSFont systemFontOfSize:11], color);
     id value = [self objectValue];
     if ([value isKindOfClass:[NSAttributedString class]] && [value length]) {
@@ -3403,6 +3414,19 @@ enum {
         if ([_rowViews objectForKey:key] == view)
             return [key integerValue];
     return -1;
+}
+/* A click on a text field in a row that isn't selected selects the row instead of starting to
+ * edit, as on a Mac; once the row is selected the field takes clicks (Vienna's folder names,
+ * freemac 1.366). Buttons and other controls in a row always take their clicks. */
+- (BOOL)validateProposedFirstResponder:(NSResponder *)responder forEvent:(NSEvent *)event
+{
+    if (([responder isKindOfClass:[NSTextField class]] || [responder isKindOfClass:[NSTextView class]]) &&
+        [responder isKindOfClass:[NSView class]]) {
+        NSInteger row = [self rowForView:(NSView *)responder];
+        if (row >= 0 && ![self isRowSelected:row])
+            return NO;
+    }
+    return [super validateProposedFirstResponder:responder forEvent:event];
 }
 - (NSInteger)rowForView:(NSView *)view
 {

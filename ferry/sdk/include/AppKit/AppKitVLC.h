@@ -140,6 +140,12 @@ typedef NS_ENUM(NSUInteger, NSScrollArrowPosition) {
 @interface NSControl (FerryNeedsDisplay)
 /* setNeedsDisplay:YES */
 - (void)setNeedsDisplay;
+/* the control's own cell is drawn again */
+- (void)updateCell:(NSCell *)cell;
+- (void)updateCellInside:(NSCell *)cell;
+- (void)drawCell:(NSCell *)cell;
+- (void)drawCellInside:(NSCell *)cell;
+- (void)selectCell:(NSCell *)cell;
 @end
 
 @interface NSTextField (FerryTextDelegate)

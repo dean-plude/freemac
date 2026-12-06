@@ -1183,6 +1183,24 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.366 "Vienna" (done)
+
+Vienna 3.10.8, the RSS and Atom reader, from its official download (Dean: "improve compatibility"). It is written in Objective-C and Swift, with MMTabBarView for its tabs and WebKit for articles. It was run here with no network, with its update checks turned off, on a feed made for it and read from a local file.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A Swift view controller, nested classes included, finds the nib named after its class only when that nib exists | Ferry AppKit | done |
+| 2 | Typed keyed unarchiving of arrays and dictionaries; predicates and sort descriptors that ask for `allowEvaluation` | Ferry Foundation | done |
+| 3 | A pop-up button keeps its subclass's cell class, and its menu's selection is found when first asked; a cell can dim its image when disabled | Ferry AppKit | done |
+| 4 | Layout: a multiplier other than 1 between views in different branches; format strings with a single predicate and a format of one view; a stack view resists only down to what its views need | Ferry AppKit | done |
+| 5 | An editable or bordered, clipping text field has no width of its own, so a long link no longer widens Vienna's article pane past the window | Ferry AppKit | done |
+| 6 | Tab buttons from MMTabBarView: `updateCell:` and `selectCell:` on a control's own cell | Ferry AppKit | done |
+| 7 | A table column headed by a picture alone draws it centred; the circle badge, flag and paperclip symbols | Ferry AppKit | done |
+| 8 | Web views share a data store; the find bar in a scroll view; the body text style; validating a proposed first responder | Ferry WebKit, AppKit | done |
+| 9 | Subscribe to a feed, read its articles in WebKit, search, filter, mark read and unread with the unread count, Command-Q | Ferry | done |
+| 10 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 11 | Tests, compatibility row, guide section, README screenshot | Docs | done |
+
 ## 1.365 "GitUp" (done)
 
 GitUp 1.5.0, the Git client that draws a repository's history as a map, from its official download (Dean: "improve compatibility"). It is written in Objective-C on its own GitUpKit framework, which carries libgit2. It was run here with no network, with its update checks turned off, and on a test repository made for it.

@@ -3569,6 +3569,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Vienna (freemac 1.366, Ferry 0.182.0)
+
+Vienna 3.10.8, the RSS and Atom reader, works from its official Mac download. It starts with its folder list, smart folders and default subscriptions. Subscribing to a feed (here a test feed read from a local file) lists its articles, and clicking one shows it in the article pane, drawn by WebKit. Searching all articles fills Search Results, the filter bar narrows a folder's list, Command-Option-Shift-U marks an article unread again and the folder's unread count follows, and Command-Q quits.
+
+- **Swift view controllers and their nibs.** A view controller written in Swift, or nested in another class, looks for the nib named after its own class, as on a Mac, and only when such a nib exists; Vienna's tabs had asked for nibs that weren't there.
+- **Unarchiving with classes named.** Keyed unarchiving that names the classes it allows reads arrays and dictionaries, and predicates and sort descriptors read from an archive answer `allowEvaluation`. Vienna keeps its smart folders and column settings this way.
+- **Pop-up buttons and cells.** A pop-up button made from a subclass keeps that subclass's cell class, and its menu's selected item is found when first asked rather than when made. A cell can dim its image when disabled.
+- **Layout.** A constraint with a multiplier other than 1 between views in different branches is placed against their nearest common view. Format strings with a single predicate and no brackets, and with one view, are read. A stack view resists being made smaller only down to what its views need, not to its size in the nib.
+- **The address bar.** A text field that can be edited, or that has a border and clips its text, has no width of its own, as on a Mac. Vienna's read-only address bar had taken the width of a long link and pushed the article pane past the window's edge, hiding the filter bar.
+- **Tab buttons.** MMTabBarView's buttons ask their control to update and select its own cell; `updateCell:` no longer asks the control for its cell again, which had looped in Qt's sliders.
+- **Column pictures.** A table column headed by a picture alone draws it centred, as Vienna's read, flag and attachment columns are. The circle badge, flag and paperclip symbols are drawn.
+- **Web views and the find bar.** Web views made from one configuration share a data store, a scroll view can hold a find bar, and the body text style gives the system font at its body size.
+
+It was run with no network and with its update checks turned off, so online feeds weren't tried. Its default subscriptions show a warning sign because they couldn't be reached. The unread dot is black rather than blue, and the Last Update column is clipped at the window's edge.
+
 ## GitUp (freemac 1.365, Ferry 0.181.0)
 
 GitUp 1.5.0, the Git client, works from its official Mac download. It opens a repository folder and draws its whole history as a map, with branch names and HEAD, and the map follows changes as they happen. Clicking a commit shows its author and date, the space bar opens Quick View with the commit's full diff, and double-clicking checks it out. The commit view lists changed files with their diffs; Stage All, a message and Commit make a commit. The commit menu has GitUp's own one-key shortcuts, and Create Branch makes a branch and checks it out.

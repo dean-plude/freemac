@@ -68,6 +68,12 @@ static CGFloat number_of(id v) { return [v respondsToSelector:@selector(doubleVa
     return [[[self alloc] initWithFontAttributes:attributes] autorelease];
 }
 
+/* the descriptor of the font for a text style, such as body or headline (macOS 11; Vienna's
+ * article list, freemac 1.366) */
++ (NSFontDescriptor *)preferredFontDescriptorForTextStyle:(NSString *)style options:(NSDictionary *)options
+{
+    return [[NSFont preferredFontForTextStyle:style options:options] fontDescriptor];
+}
 + (NSFontDescriptor *)fontDescriptorWithName:(NSString *)name size:(CGFloat)size
 {
     NSMutableDictionary *d = [NSMutableDictionary dictionary];

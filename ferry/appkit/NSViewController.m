@@ -11,6 +11,8 @@
  * leaves the document. Built without ARC. */
 #import "AInternal.h"
 #import <objc/runtime.h>
+#include <stdlib.h>
+#include <string.h>
 
 /* What a window controller tells its document (an NSDocument, or an
  * app's own class) about loading its nib. */
@@ -437,6 +439,24 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
     NSRange dot = [cls rangeOfString:@"." options:NSBackwardsSearch];   /* a Swift module prefix */
     if (dot.location != NSNotFound)
         cls = [cls substringFromIndex:dot.location + 1];
+    else if ([cls hasPrefix:@"_TtC"]) {
+        /* a Swift class keeps its mangled name here, "_TtC6Vienna27Tabbed…":
+         * a run of lengths and names, the last of which is the class's own.
+         * Vienna makes its browser with a bare init and gets its tab bar
+         * from the nib named after the class (freemac 1.366) */
+        const char *n = [cls UTF8String] + 3, *last = NULL;
+        while (*n == 'C')   /* one C for each class it is nested in */
+            n++;
+        size_t lastLen = 0;
+        while (*n >= '0' && *n <= '9') {
+            size_t len = strtoul(n, (char **)&n, 10);
+            if (strlen(n) < len)
+                break;
+            last = n, lastLen = len, n += len;
+        }
+        if (last && !*n)
+            cls = [[[NSString alloc] initWithBytes:last length:lastLen encoding:NSUTF8StringEncoding] autorelease];
+    }
     NSBundle *b = [self nibBundle];
     if ([b pathForResource:cls ofType:@"nib"])
         return cls;

@@ -433,6 +433,11 @@ APPS = [
          "UVtools opens the sliced files of resin 3D printers layer by layer and repairs or changes them, "
          "for example to mirror or resize a print.",
          ["Graphics", "Engineering"], "https://github.com/sn4k3/UVtools", "AGPL-3.0"),
+    _app("vienna", "Vienna", "Vienna.app", "ViennaRSS/vienna-rss", r"^Vienna[\d.]+\.dmg$",
+         "Read the news from sites' RSS and Atom feeds",
+         "Vienna gathers the articles of the feeds you subscribe to, keeps them on your computer and shows "
+         "them in folders, with search, smart folders and flags.",
+         ["Network", "News"], "https://www.vienna-rss.com", "Apache-2.0"),
     _app("vscodium", "VSCodium", "VSCodium.app", "VSCodium/vscodium", r"^VSCodium-darwin-x64-[\d.]+\.zip$",
          "Visual Studio Code without Microsoft's telemetry",
          "VSCodium is the open-source code of Visual Studio Code built without Microsoft's branding and "

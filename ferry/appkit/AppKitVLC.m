@@ -355,7 +355,7 @@ static char border_inside_key;
     }
     NSRect r = NSMakeRect(NSMidX(frame) - s.width / 2, NSMidY(frame) - s.height / 2, s.width, s.height);
     [image drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver
-             fraction:[self isEnabled] ? 1 : 0.5 respectFlipped:YES hints:nil];
+             fraction:[self isEnabled] || ![self imageDimsWhenDisabled] ? 1 : 0.5 respectFlipped:YES hints:nil];
 }
 - (void)drawBezelWithFrame:(NSRect)frame inView:(NSView *)controlView
 {
@@ -451,6 +451,24 @@ static char arrows_key;
 
 @implementation NSControl (FerryNeedsDisplay)
 - (void)setNeedsDisplay { [self setNeedsDisplay:YES]; }
+/* asking for a cell to be drawn again: a control with one cell has only that
+ * one to draw (Vienna's tab bar buttons, freemac 1.366) */
+- (void)updateCell:(NSCell *)cell
+{
+    /* not asking for -cell, which a control may make or update afresh,
+     * telling its cell again (Qt's slider) */
+    [self setNeedsDisplay:YES];
+}
+- (void)updateCellInside:(NSCell *)cell { [self updateCell:cell]; }
+- (void)drawCell:(NSCell *)cell { [self updateCell:cell]; }
+- (void)drawCellInside:(NSCell *)cell { [self updateCell:cell]; }
+- (void)selectCell:(NSCell *)cell
+{
+    if (cell == [self cell] && [cell state] != NSControlStateValueOn) {
+        [cell setState:NSControlStateValueOn];
+        [self setNeedsDisplay:YES];
+    }
+}
 @end
 
 @implementation NSWindow (FerryVLC)

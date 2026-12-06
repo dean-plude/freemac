@@ -26,6 +26,7 @@
 @end
 
 @implementation NSPredicate
+- (void)allowEvaluation {} /* as for a sort descriptor: nothing is held back here */
 + (NSPredicate *)predicateWithFormat:(NSString *)format, ...
 {
     va_list ap;

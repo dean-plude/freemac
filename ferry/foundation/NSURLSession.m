@@ -3102,7 +3102,9 @@ static NSMutableArray *live_sessions; /* kept until invalidated, as a Mac keeps 
     t->_session = [self retain];
     t->_id = ++_nextID;
     t->_kind = kind;
-    t->_original = [request copy];
+    /* a mutable request stays mutable, as a Mac's tasks keep it: Vienna asks a task's original
+     * request for what its own category on NSMutableURLRequest stored (freemac 1.366) */
+    t->_original = [request isKindOfClass:[NSMutableURLRequest class]] ? [request mutableCopy] : [request copy];
     if (!t->_original)
         t->_original = [[NSURLRequest alloc] initWithURL:nil];
     t->_upload = [upload copy];

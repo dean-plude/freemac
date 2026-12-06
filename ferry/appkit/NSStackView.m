@@ -602,6 +602,12 @@ static NSSize least_size(NSView *v)
     return NSMakeSize(ceil(cross + in.left + in.right), ceil(main + in.top + in.bottom));
 }
 
+/* The least room it gives up to its compression resistance: its views'
+ * frames are only where it places views with no length of their own, not
+ * room it holds (freemac 1.366: Vienna's address bar, whose field with no
+ * width of its own kept its nib width and widened the article pane) */
+- (NSSize)_leastSize { return least_size(self); }
+
 /* and as it places it: where it has no length of its own, its frame's */
 static NSSize size_of(NSView *v)
 {
