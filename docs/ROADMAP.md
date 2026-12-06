@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.353 "Pixelorama" (done)
+
+Pixelorama 1.2.4, the pixel-art and animation editor built on the Godot engine, from its official download (Dean: "improve compatibility"). It has no update check, and it was run here with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | System frameworks by path. `NSBundle bundleWithPath:` given a framework under /System/Library/Frameworks that has no folder here, such as OpenGL.framework, now gives a bundle for Ferry's own framework of that name, whose executable is the library Ferry hands out for it, as on a Mac, where that folder is always there. Godot finds OpenGL this way and loads it by the bundle's executable path, so Pixelorama said it could not start OpenGL and stopped before its first window | Ferry (Foundation) | done |
+| 2 | Frameworks by identifier before they load. `bundleWithIdentifier:` with a system framework's identifier, such as com.apple.opengl, now finds Ferry's framework of that name even before anything has loaded it | Ferry (Foundation) | done |
+| 3 | Swap figures. `sysctlbyname("vm.swapusage")` now answers with the swap space's total, available and used bytes, read from Linux, as the documented `xsw_usage` structure. Godot reads it for its memory figures and printed an error at every start | Ferry (libSystem) | done |
+| 4 | Pixelorama's compatibility row, docs, tests and screenshots | Docs, tests | done |
+
 ## 1.352 "MuseScore" (done)
 
 MuseScore Studio 4.7.8, the music notation app written in C++ with Qt 6 and QML, from its official download (Dean: "improve compatibility"). Its update check is off in its Settings, and it was run here with no network.

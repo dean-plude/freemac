@@ -25,6 +25,7 @@ machdep.cpu.extfeatures and leaf7_features: yes, yes
 machdep.cpu.family matches cpuid: yes
 kern.hv_vmm_present matches cpuid: yes
 kern.boottime: 16 bytes, in the past: yes
+vm.swapusage: 32 bytes, used and available add up: yes, page size: yes
 NULL buffer gives the size: yes
 buffer too small: ENOMEM, the start copied: yes
 unknown name: ENOENT

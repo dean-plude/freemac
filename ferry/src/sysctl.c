@@ -467,6 +467,7 @@ static size_t process_arguments(unsigned char *out, size_t size)
 
 #define CTL_SYSCTL 0
 #define CTL_KERN 1
+#define CTL_VM 2
 #define CTL_HW 6
 #define CTL_MACHDEP 7
 #define CTL_USER 8
@@ -529,6 +530,36 @@ static int get_memorystatus_level(struct value *v)
     }
     long level = total > 0 ? (long)((int64_t)avail * 100 / total) : 50;
     return set_int(v, level < 0 ? 0 : level > 100 ? 100 : level);
+}
+/* the swap space in use, as struct xsw_usage: total, available and used bytes,
+ * the page size and whether it is encrypted (freemac 1.353: Godot apps such as
+ * Pixelorama read it for their memory figures, and print an error without it) */
+static int get_swapusage(struct value *v)
+{
+    struct {
+        uint64_t total, avail, used;
+        uint32_t pagesize;
+        int32_t encrypted;
+    } x = {0, 0, 0, (uint32_t)sysconf(_SC_PAGESIZE), 0};
+    FILE *f = fopen("/proc/meminfo", "r");
+    if (f) {
+        char line[128];
+        unsigned long long kb;
+        while (fgets(line, sizeof line, f)) {
+            if (sscanf(line, "SwapTotal: %llu kB", &kb) == 1)
+                x.total = kb * 1024;
+            else if (sscanf(line, "SwapFree: %llu kB", &kb) == 1)
+                x.avail = kb * 1024;
+        }
+        fclose(f);
+    }
+    if (x.avail > x.total)
+        x.avail = x.total;
+    x.used = x.total - x.avail;
+    v->type = T_OPAQUE;
+    memcpy(v->u.raw, &x, sizeof x);
+    v->size = sizeof x;
+    return 0;
 }
 static int get_pagesize(struct value *v) { return set_quad(v, sysconf(_SC_PAGESIZE)); }
 static int get_cacheline(struct value *v) { return set_quad(v, cache_size(_SC_LEVEL1_DCACHE_LINESIZE, 64)); }
@@ -760,6 +791,8 @@ static const struct entry entries[] = {
     {"hw.optional.avx512dq", {CTL_HW, AUTO + 7, 20}, 3, get_avx512dq},
     {"hw.optional.avx512bw", {CTL_HW, AUTO + 7, 21}, 3, get_avx512bw},
     {"hw.optional.avx512vl", {CTL_HW, AUTO + 7, 22}, 3, get_avx512vl},
+    {"vm", {CTL_VM}, 1, NULL},
+    {"vm.swapusage", {CTL_VM, 5}, 2, get_swapusage},
     {"user", {CTL_USER}, 1, NULL},
     {"user.cs_path", {CTL_USER, 1}, 2, get_cs_path},
     {"machdep", {CTL_MACHDEP}, 1, NULL},
