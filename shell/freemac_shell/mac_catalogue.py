@@ -91,7 +91,13 @@ APPS = [
          "the originals. Edits such as exposure, colour and vignetting are kept as a list you can undo at "
          "any time, and the result is exported as JPEG or other formats.",
          ["Graphics", "Photography"], "https://www.darktable.org", "GPL-3.0-or-later"),
-    _app("dbeaver", "DBeaver Community", "DBeaver.app", "dbeaver/dbeaver", r"^dbeaver-ce-[\d.]+-macos-x86_64\.dmg$",
+    _app("db-browser-sqlite", "DB Browser for SQLite", "DB Browser for SQLite.app", "sqlitebrowser/sqlitebrowser",
+         r"^DB\.Browser\.for\.SQLite-v[\d.]+\.dmg$",
+         "Make, browse and edit SQLite databases",
+         "DB Browser for SQLite opens a SQLite file as tables you can browse, filter and edit, runs SQL with "
+         "highlighting, draws simple plots of the results and imports and exports CSV.",
+         ["Development"], "https://sqlitebrowser.org", "MPL-2.0 OR GPL-3.0-or-later"),
+    _app("dbeaver","DBeaver Community", "DBeaver.app", "dbeaver/dbeaver", r"^dbeaver-ce-[\d.]+-macos-x86_64\.dmg$",
          "A database tool for many kinds of database",
          "DBeaver connects to SQLite and most other databases, shows their tables and runs SQL queries. "
          "It brings its own Java runtime.",
