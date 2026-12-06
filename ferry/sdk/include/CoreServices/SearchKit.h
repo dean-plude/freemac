@@ -113,6 +113,60 @@ void SKSearchCancel(SKSearchRef inSearch);
 Boolean SKSearchFindMatches(SKSearchRef inSearch, CFIndex inMaximumCount, SKDocumentID *outDocumentIDsArray,
                             float *outScoresArray, CFTimeInterval maximumTime, CFIndex *outFoundCount);
 
+/* terms: each word an index holds has an id, from one */
+CFIndex SKIndexGetTermIDForTermString(SKIndexRef inIndex, CFStringRef inTermString);
+CFStringRef SKIndexCopyTermStringForTermID(SKIndexRef inIndex, CFIndex inTermID);
+CFIndex SKIndexGetTermDocumentCount(SKIndexRef inIndex, CFIndex inTermID);
+CFArrayRef SKIndexCopyDocumentIDArrayForTermID(SKIndexRef inIndex, CFIndex inTermID);
+CFArrayRef SKIndexCopyTermIDArrayForDocumentID(SKIndexRef inIndex, SKDocumentID inDocumentID);
+CFIndex SKIndexGetDocumentTermFrequency(SKIndexRef inIndex, SKDocumentID inDocumentID, CFIndex inTermID);
+
+/* the older searches, over a group of indexes at once (freemac 1.371, PyObjC
+ * in Spyder): any of the query's words (ranked), its own operators
+ * (boolean), all of its words (required), or any with those holding all
+ * first (prioritized); or documents like some examples */
+typedef struct __SKSearchGroup *SKSearchGroupRef;
+typedef struct __SKSearchResults *SKSearchResultsRef;
+typedef enum {
+    kSKSearchRanked = 0,
+    kSKSearchBooleanRanked = 1,
+    kSKSearchRequiredRanked = 2,
+    kSKSearchPrioritizedRanked = 3,
+} SKSearchType;
+typedef Boolean (*SKSearchResultsFilterCallBack)(SKIndexRef inIndex, SKDocumentRef inDocument, void *inContext);
+CFTypeID SKSearchGroupGetTypeID(void);
+SKSearchGroupRef SKSearchGroupCreate(CFArrayRef inArrayOfInIndexes);
+CFArrayRef SKSearchGroupCopyIndexes(SKSearchGroupRef inSearchGroup);
+CFTypeID SKSearchResultsGetTypeID(void);
+SKSearchResultsRef SKSearchResultsCreateWithQuery(SKSearchGroupRef inSearchGroup, CFStringRef inQuery,
+                                                  SKSearchType inSearchType, CFIndex inMaxFoundDocuments,
+                                                  void *inContext, SKSearchResultsFilterCallBack inFilterCallBack);
+SKSearchResultsRef SKSearchResultsCreateWithDocuments(SKSearchGroupRef inSearchGroup, CFArrayRef inExampleDocuments,
+                                                      CFIndex inMaxFoundDocuments, void *inContext,
+                                                      SKSearchResultsFilterCallBack inFilterCallBack);
+CFIndex SKSearchResultsGetCount(SKSearchResultsRef inSearchResults);
+CFIndex SKSearchResultsGetInfoInRange(SKSearchResultsRef inSearchResults, CFRange inRange,
+                                      SKDocumentRef *outDocumentsArray, SKIndexRef *outIndexesArray,
+                                      float *outScoresArray);
+CFArrayRef SKSearchResultsCopyMatchingTerms(SKSearchResultsRef inSearchResults, CFIndex inItem);
+
+/* summaries: a text's sentences and paragraphs, ranked by how much each
+ * holds of the words the text uses most */
+typedef struct __SKSummary *SKSummaryRef;
+CFTypeID SKSummaryGetTypeID(void);
+SKSummaryRef SKSummaryCreateWithString(CFStringRef inString);
+CFIndex SKSummaryGetSentenceCount(SKSummaryRef summary);
+CFIndex SKSummaryGetParagraphCount(SKSummaryRef summary);
+CFStringRef SKSummaryCopySentenceAtIndex(SKSummaryRef summary, CFIndex i);
+CFStringRef SKSummaryCopyParagraphAtIndex(SKSummaryRef summary, CFIndex i);
+CFStringRef SKSummaryCopySentenceSummaryString(SKSummaryRef summary, CFIndex numSentences);
+CFStringRef SKSummaryCopyParagraphSummaryString(SKSummaryRef summary, CFIndex numParagraphs);
+CFIndex SKSummaryGetSentenceSummaryInfo(SKSummaryRef summary, CFIndex numSentencesInSummary,
+                                        CFIndex *outRankOrderOfSentences, CFIndex *outSentenceIndexOfSentences,
+                                        CFIndex *outParagraphIndexOfSentences);
+CFIndex SKSummaryGetParagraphSummaryInfo(SKSummaryRef summary, CFIndex numParagraphsInSummary,
+                                         CFIndex *outRankOrderOfParagraphs, CFIndex *outParagraphIndexOfParagraphs);
+
 /* Ferry's own (freemac 1.NEXT): where SKIndexAddDocument gets a document's
  * text when it isn't plain text; PDFKit sets one that reads PDFs. Answers a
  * retained string, or NULL. */

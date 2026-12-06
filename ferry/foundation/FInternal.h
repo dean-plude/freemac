@@ -23,6 +23,10 @@ void objc_exception_throw(id exception);
 #define F_EXPORT __attribute__((visibility("default")))
 
 /* Strings */
+/* Whether an object's class is one of Foundation's own (not an app's, nor
+ * one made while the program runs): a collection's -init leaves an app's
+ * subclass to set itself up, as a Mac's does (freemac 1.371, PyObjC). */
+BOOL FIsFoundationClass(id object);
 NSString *FStringFromUTF8(const char *s, NSUInteger len);       /* autoreleased */
 NSString *FStringFromChars(const unichar *c, NSUInteger len);   /* autoreleased */
 NSString *FFormat(NSString *format, va_list ap);                 /* autoreleased */

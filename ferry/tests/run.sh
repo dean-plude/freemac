@@ -37,6 +37,8 @@ run_one() {
         system) "$top/ferry" "$exe" -a -b val file > "$build/$name.got" 2> "$build/$name.err" ;;
         login_env) env -u USER -u LOGNAME "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # this system's data dirs set, as on the desktop (freemac 1.357)
+        # the same test with the case-insensitive lookups turned off (freemac 1.371)
+        case_paths_sensitive) FERRY_CASE_SENSITIVE=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         toolkit_env) XDG_DATA_DIRS=/usr/local/share:/usr/share "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_system)
@@ -567,6 +569,10 @@ fi
 run_one libsystem_sockets "$here/libsystem_sockets.c" "$sockets_out"
 # kqueue and kevent: descriptors, timers, signals, processes and user events.
 run_one libsystem_kqueue "$here/libsystem_kqueue.c" "$here/libsystem_kqueue.out"
+# Names that differ in case from the ones on disk, as on a Mac's disk:
+# open, fopen, stat, access, realpath, opendir, openat and a new file.
+run_one case_paths "$here/case_paths.c" "$here/case_paths.out"
+run_one case_paths_sensitive "$here/case_paths.c" "$here/case_paths_sensitive.out"
 # EVFILT_VNODE and O_EVTONLY, for file watchers such as Gas Mask's: a file's
 # changes, through inotify, and dispatch vnode sources.
 run_one libsystem_kqueue_vnode "$here/libsystem_kqueue_vnode.c" "$here/libsystem_kqueue_vnode.out" -fblocks

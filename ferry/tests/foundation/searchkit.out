@@ -17,5 +17,12 @@ after removing the file: 4 documents, state 0, sorting: cormen.tex,knuth.tex
 its URL: notes.txt
 written: yes
 reopened: 4 documents, sorting: cormen.tex,knuth.tex, max id 5
+term sorting: id found 1, back sorting, in 2 documents (2 ids), unknown 0
+a document with it: has terms 1, sorting there 2 times
+group: 1 index
+type 0 "sorting graphs": cormen.tex,knuth.tex, first matched 2 terms
+type 2 "sorting graphs": cormen.tex, first matched 2 terms
+type 1 "sorting AND NOT graphs": knuth.tex, first matched 1 terms
+summary: 4 sentences, 2 paragraphs, best "Sorting with quicksort is fast, and sorting with heapsort is steady.", second paragraph "Graphs are another matter. Cats are nice."
 junk opens: no
 exit=0

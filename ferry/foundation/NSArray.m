@@ -135,7 +135,18 @@ id FCollectionOwnValue(id collection, NSString *key);
         return [[plist mutableCopy] autorelease];
     return plist;
 }
-- (instancetype)init { return [self initWithObjects:NULL count:0]; }
+BOOL FIsFoundationClass(id object)
+{
+    static const char *own;
+    if (!own)
+        own = class_getImageName([NSObject class]);
+    const char *image = class_getImageName(object_getClass(object));
+    return own && image && !strcmp(own, image);
+}
+/* An app's own subclass calling [super init] gets itself back, its
+ * initWithObjects:count: not called: PyObjC's arrays answer that one from
+ * the Python list they wrap, which isn't set yet (freemac 1.371, Spyder). */
+- (instancetype)init { return FIsFoundationClass(self) ? [self initWithObjects:NULL count:0] : self; }
 - (instancetype)initWithObjects:(const id[])objects count:(NSUInteger)count
 {
     if (!count)

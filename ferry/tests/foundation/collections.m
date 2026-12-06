@@ -28,6 +28,59 @@ static Tracked *tracked(NSString *name, int size)
     return t;
 }
 
+/* An app's own array and dictionary, set up in its -init after [super init]:
+ * Foundation's -init leaves them to it (freemac 1.371, PyObjC in Spyder). */
+static int designated_calls;
+@interface Listy : NSArray {
+    NSArray *backing;
+}
+@end
+@implementation Listy
+- (instancetype)init
+{
+    if ((self = [super init]))
+        backing = [[NSArray alloc] initWithObjects:@"a", @"b", nil];
+    return self;
+}
+- (instancetype)initWithObjects:(const id[])objects count:(NSUInteger)count
+{
+    designated_calls++;
+    return [self init];
+}
+- (NSUInteger)count { return [backing count]; }
+- (id)objectAtIndex:(NSUInteger)i { return [backing objectAtIndex:i]; }
+- (void)dealloc
+{
+    [backing release];
+    [super dealloc];
+}
+@end
+@interface Mappy : NSDictionary {
+    NSDictionary *backing;
+}
+@end
+@implementation Mappy
+- (instancetype)init
+{
+    if ((self = [super init]))
+        backing = [[NSDictionary alloc] initWithObjectsAndKeys:@"one", @"k", nil];
+    return self;
+}
+- (instancetype)initWithObjects:(const id[])objects forKeys:(const id<NSCopying>[])keys count:(NSUInteger)count
+{
+    designated_calls++;
+    return [self init];
+}
+- (NSUInteger)count { return [backing count]; }
+- (id)objectForKey:(id)key { return [backing objectForKey:key]; }
+- (NSEnumerator *)keyEnumerator { return [backing keyEnumerator]; }
+- (void)dealloc
+{
+    [backing release];
+    [super dealloc];
+}
+@end
+
 int main(void)
 {
     @autoreleasepool {
@@ -159,6 +212,13 @@ int main(void)
         printf("array released\n");
         NSDictionary *dd = [[NSDictionary alloc] initWithObjectsAndKeys:tracked(@"in dict", 0), @"k", nil];
         [dd release];
+        Listy *listy = [[Listy alloc] init];
+        Mappy *mappy = [[Mappy alloc] init];
+        printf("own subclasses: %lu items, last %s, %lu key, k = %s, designated calls %d\n",
+               (unsigned long)[listy count], [[listy lastObject] UTF8String], (unsigned long)[mappy count],
+               [[mappy objectForKey:@"k"] UTF8String], designated_calls);
+        [listy release];
+        [mappy release];
     }
     printf("done\n");
     return 0;

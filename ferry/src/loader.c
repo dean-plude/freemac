@@ -576,9 +576,26 @@ static void *missing_string_constant(struct image *im, const char *raw)
 
 static const char *short_name(const char *path);
 
+/* PyObjC 12 as conda ships it was built against an older libffi header and
+ * asks ffi_closure_alloc for 48 bytes, while the libffi 3.4 beside it writes
+ * a 56-byte closure: the last pointer lands on the next block's header and
+ * the heap breaks later. Ferry asks for at least a whole closure, whoever
+ * calls (freemac 1.371, Spyder). */
+static void *(*real_ffi_closure_alloc)(size_t, void **);
+static void *ferry_ffi_closure_alloc(size_t size, void **code)
+{
+    return real_ffi_closure_alloc(size < 64 ? 64 : size, code);
+}
+
 static void *resolve_as(struct image *im, const char *raw, int weak, int ordinal, int is_function)
 {
     void *addr = lookup_symbol(im, raw, ordinal);
+    if (addr && !strcmp(raw, "_ffi_closure_alloc")) {
+        if (!real_ffi_closure_alloc)
+            real_ffi_closure_alloc = (void *(*)(size_t, void **))addr;
+        if (addr == (void *)real_ffi_closure_alloc)
+            return (void *)&ferry_ffi_closure_alloc;
+    }
     if (!addr) {
         if (weak) {
             note("  missing %s (weak, so left NULL, in %s)", raw, short_name(im->path));

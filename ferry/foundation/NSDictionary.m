@@ -241,7 +241,11 @@ extern struct ferry_constant_dictionary __NSDictionary0__struct;
         return [[plist mutableCopy] autorelease];
     return plist;
 }
-- (instancetype)init { return [self initWithObjects:NULL forKeys:NULL count:0]; }
+/* as NSArray's: an app's subclass sets itself up (PyObjC's dictionaries) */
+- (instancetype)init
+{
+    return FIsFoundationClass(self) ? [self initWithObjects:NULL forKeys:NULL count:0] : self;
+}
 - (instancetype)initWithObjects:(const id[])objects forKeys:(const id<NSCopying>[])keys count:(NSUInteger)count
 {
     if (!count)
@@ -775,7 +779,7 @@ __attribute__((constructor)) static void empty_dictionary_init(void)
     va_end(ap);
     return [self setWithArray:tmp];
 }
-- (instancetype)init { return [self initWithObjects:NULL count:0]; }
+- (instancetype)init { return FIsFoundationClass(self) ? [self initWithObjects:NULL count:0] : self; }
 /* The other initialisers, as the class methods (freemac 1.224, Ferry
  * 0.48.0). */
 - (instancetype)initWithObjects:(id)first, ...
