@@ -2720,6 +2720,8 @@ run_one appkit_kap_calls "$here/appkit/kap_calls.m" "$here/appkit/kap_calls.out"
 # main menu is (freemac 1.355)
 run_one appkit_joplin_calls "$here/appkit/joplin_calls.m" "$here/appkit/joplin_calls.out" -fobjc-arc -framework Cocoa
 run_one appkit_notesnook_calls "$here/appkit/notesnook_calls.m" "$here/appkit/notesnook_calls.out" -fobjc-arc -framework Cocoa
+# a window's close, minimise and zoom buttons, which AppFlowy lays out (freemac 1.360)
+run_one appkit_window_buttons "$here/appkit/window_buttons.m" "$here/appkit/window_buttons.out" -fobjc-arc -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa

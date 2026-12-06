@@ -1686,6 +1686,7 @@ static int mac_task_info(mac_port_t task, int flavor, int32_t *info, uint32_t *c
 #define MAC_VM_PROT_WRITE 2
 #define MAC_VM_PROT_EXECUTE 4
 #define MAC_VM_FLAGS_ANYWHERE 1
+#define MAC_VM_FLAGS_OVERWRITE 0x4000
 
 /* Pages come when first touched, as on a Mac, so a large reservation isn't
  * refused for want of memory to back it all at once: GHC's runtime, which
@@ -1899,15 +1900,37 @@ static int mac_vm_remap(mac_port_t task, uintptr_t *addr, uintptr_t size, uintpt
             *addr = at + (src - start);
         return r;
     }
-    if (!(flags & MAC_VM_FLAGS_ANYWHERE))
+    /* A copy can be written, as Ferry's always could (Qt writes to copies
+     * of its resources), and runs if the pages it was made from ran: Dart
+     * copies its callback stubs over pages it reserved, at their address,
+     * and runs them there (freemac 1.360, AppFlowy). */
+    enum { MAX_SEGS = 64 };
+    struct map_seg seg[MAX_SEGS];
+    size_t n = segments(start, start + len, seg, MAX_SEGS);
+    int prot = n ? PROT_READ | PROT_WRITE | PROT_EXEC : PROT_READ | PROT_WRITE;
+    for (size_t i = 0; i < n; i++)
+        prot &= seg[i].prot;
+    if (!(prot & PROT_READ))
         return MAC_KERN_INVALID_ARGUMENT;
-    void *p = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (p == MAP_FAILED)
+    prot |= PROT_WRITE;
+    int anywhere = flags & MAC_VM_FLAGS_ANYWHERE;
+    uintptr_t at = *addr & ~(page - 1);
+    void *p = mmap(anywhere ? NULL : (void *)at, len, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS |
+                       (anywhere ? 0 : (flags & MAC_VM_FLAGS_OVERWRITE) ? MAP_FIXED : MAP_FIXED_NOREPLACE),
+                   -1, 0);
+    if (p == MAP_FAILED || (!anywhere && (uintptr_t)p != at)) {
+        if (p != MAP_FAILED)
+            munmap(p, len);
         return MAC_KERN_NO_SPACE;
+    }
     memcpy(p, (void *)start, len);
+    if (prot != (PROT_READ | PROT_WRITE))
+        mprotect(p, len, prot);
     *addr = (uintptr_t)p + (src - start);
     if (cur)
-        *cur = MAC_VM_PROT_READ | MAC_VM_PROT_WRITE;
+        *cur = (prot & PROT_READ ? MAC_VM_PROT_READ : 0) | (prot & PROT_WRITE ? MAC_VM_PROT_WRITE : 0) |
+               (prot & PROT_EXEC ? MAC_VM_PROT_EXECUTE : 0);
     return 0;
 }
 

@@ -46,6 +46,7 @@ case $request in
     *'"kind": "list"'*) echo '{"items": ["Two"]}' ;;
     *'"kind": "file"'*) echo '{"paths": ["/tmp/picked.txt"]}' ;;
     *'"kind": "folder"'*) echo '{"paths": ["/tmp"]}' ;;
+    *'"kind": "save"'*) echo '{"paths": ["/tmp/Garden plan.md"]}' ;;
     *Quit*) echo '{"cancelled": true}' ;;
     *'"answer"'*) echo '{"button": "OK", "text": "Dean"}' ;;
     *) echo '{"button": "Later"}' ;;
@@ -86,6 +87,9 @@ osa -e 'button returned of (display dialog "Update now?" buttons {"Later", "Now"
 osa -e 'display dialog "Quit?"'
 osa -e 'choose from list {"One", "Two", "Three"} with prompt "Pick one"'
 osa -e 'POSIX path of (choose file with prompt "A file")'
+osa -e 'choose file with prompt "A file"'
+# the Flutter file picker's save dialog (freemac 1.360, AppFlowy)
+osa -e 'choose file name default name "Garden plan.md" default location "/tmp" with prompt "Export"'
 sed 's/"app": "[^"]*"/"app": APP/' "$home/calls.log"
 : > "$home/calls.log"
 

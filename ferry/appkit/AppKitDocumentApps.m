@@ -247,7 +247,42 @@ static char min_width_key, font_key;
 /* ---- windows ------------------------------------------------------------------------- */
 
 static char sharing_key, restorable_key, restoration_class_key, resize_indicator_key, accessories_key,
-    animations_key;
+    animations_key, title_bar_key, title_bar_view_key;
+
+/* The close, minimise and zoom buttons (freemac 1.360). freemac's window
+ * manager draws a window's title bar and its buttons, so these never show;
+ * but many apps ask for them as their window opens, to move them, hide them
+ * or read where the title bar is, and stop when there are none (AppFlowy's
+ * window unwraps all three). Each titled window gets three real buttons in
+ * a title-bar view, itself in a view as wide as the window, laid out as a
+ * Mac's are: 14 by 16 points, 20 apart from 7 points in. Pressed, a button
+ * sends its window performClose:, performMiniaturize: or performZoom:. */
+@interface FerryWindowButton : NSButton
+@end
+@implementation FerryWindowButton
+- (void)drawRect:(NSRect)rect {}
+@end
+
+static const CGFloat title_bar_height = 28;
+
+static NSButton *new_window_button(NSWindowButton which, NSWindowStyleMask mask)
+{
+    SEL action;
+    BOOL enabled;
+    switch (which) {
+    case NSWindowCloseButton: action = @selector(performClose:); enabled = (mask & NSWindowStyleMaskClosable) != 0; break;
+    case NSWindowMiniaturizeButton: action = @selector(performMiniaturize:); enabled = (mask & NSWindowStyleMaskMiniaturizable) != 0; break;
+    case NSWindowZoomButton: action = @selector(performZoom:); enabled = (mask & NSWindowStyleMaskResizable) != 0; break;
+    default: return nil;
+    }
+    NSRect frame = NSMakeRect(7 + 20 * (CGFloat)which, (title_bar_height - 16) / 2, 14, 16);
+    FerryWindowButton *b = [[FerryWindowButton alloc] initWithFrame:frame];
+    [b setTitle:@""];
+    [b setBordered:NO];
+    [b setAction:action];
+    [b setEnabled:enabled];
+    return [b autorelease];
+}
 
 @implementation NSWindow (FerryDocumentApps)
 + (NSArray<NSNumber *> *)windowNumbersWithOptions:(NSWindowNumberListOptions)options
@@ -313,8 +348,36 @@ static char sharing_key, restorable_key, restoration_class_key, resize_indicator
     return n ? [n boolValue] : YES;
 }
 - (void)setShowsResizeIndicator:(BOOL)flag { set_assoc(self, &resize_indicator_key, @(flag)); }
-- (NSButton *)standardWindowButton:(NSWindowButton)button { return nil; }
-+ (NSButton *)standardWindowButton:(NSWindowButton)button forStyleMask:(NSWindowStyleMask)styleMask { return nil; }
+- (NSArray *)_ferryWindowButtons
+{
+    NSArray *buttons = assoc(self, &title_bar_key);
+    if (buttons || !([self styleMask] & NSWindowStyleMaskTitled))
+        return buttons;
+    NSRect frame = [self frame];
+    NSView *container = [[[NSView alloc] initWithFrame:NSMakeRect(0, frame.size.height - title_bar_height,
+                                                                  frame.size.width, title_bar_height)] autorelease];
+    NSView *bar = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, frame.size.width, title_bar_height)] autorelease];
+    [container addSubview:bar];
+    NSMutableArray *made = [NSMutableArray array];
+    for (NSWindowButton which = NSWindowCloseButton; which <= NSWindowZoomButton; which++) {
+        NSButton *b = new_window_button(which, [self styleMask]);
+        [b setTarget:self];
+        [bar addSubview:b];
+        [made addObject:b];
+    }
+    set_assoc(self, &title_bar_view_key, container);   /* a view doesn't keep its superview */
+    set_assoc(self, &title_bar_key, made);
+    return made;
+}
+- (NSButton *)standardWindowButton:(NSWindowButton)button
+{
+    NSArray *buttons = button <= NSWindowZoomButton ? [self _ferryWindowButtons] : nil;
+    return buttons ? buttons[button] : nil;
+}
++ (NSButton *)standardWindowButton:(NSWindowButton)button forStyleMask:(NSWindowStyleMask)styleMask
+{
+    return new_window_button(button, styleMask);
+}
 
 - (NSMutableArray *)_accessories
 {

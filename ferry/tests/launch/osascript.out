@@ -4,6 +4,10 @@ osascript: 0 hello from AppleScript
 do shell script: 0 a|b
 0:21: execution error: nope (7)
 error: 1
+which osascript: 0 /usr/bin/osascript
+which, by fork and execvp: 0 /usr/bin/osascript
+which no-such-tool-here: 1
+through /Volumes/Macintosh HD: written 1, read back kept, there 1, the disk 1
 == the language
 10: a-b
   (exit 0)
@@ -39,6 +43,10 @@ Two
   (exit 0)
 /tmp/picked.txt
   (exit 0)
+alias Macintosh HD:tmp:picked.txt
+  (exit 0)
+file Macintosh HD:tmp:Garden plan.md
+  (exit 0)
 pkexec /bin/sh -c mkdir -p "$HOME/usr-local-bin" && echo made
 [--app-name=osascript] [Espanso] [Ready
 Your text was expanded] 
@@ -49,6 +57,8 @@ dialog {"kind": "dialog", "app": APP, "text": "Update now?", "buttons": ["Later"
 dialog {"kind": "dialog", "app": APP, "text": "Quit?", "buttons": ["Cancel", "OK"], "default": "OK", "cancel": "Cancel"}
 dialog {"kind": "list", "app": APP, "items": ["One", "Two", "Three"], "multiple": false, "empty": false, "prompt": "Pick one"}
 dialog {"kind": "file", "app": APP, "multiple": false, "prompt": "A file"}
+dialog {"kind": "file", "app": APP, "multiple": false, "prompt": "A file"}
+dialog {"kind": "save", "app": APP, "multiple": false, "prompt": "Export", "name": "Garden plan.md", "location": "/tmp"}
 == System Events, with Wayfire
 sleep
   (exit 0)

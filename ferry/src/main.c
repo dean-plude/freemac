@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.175.0"
+#define FERRY_VERSION "0.176.0"
 
 static void usage(FILE *out)
 {
@@ -525,6 +525,16 @@ int main(int argc, char **argv, char **envp)
         } else if (!strcmp(argv[i], "--launchctl")) {
             /* the Mac's launchctl, which this system lacks (launchctl.c) */
             return ferry_launchctl(argc - i - 1, argv + i + 1);
+        } else if (!strcmp(argv[i], "--which")) {
+            /* which, asked by a Mac program for Ferry's own tools: the
+             * Mac's path of each, which a Mac program that starts it gets
+             * Ferry's tool from (libc_apps.c) */
+            for (int a = i + 1; a < argc; a++) {
+                for (int t = 0; ferry_mac_tools[t][0]; t++)
+                    if (!strcmp(argv[a], ferry_mac_tools[t][0]))
+                        puts(ferry_mac_tools[t][1]);
+            }
+            return 0;
         } else if (!strcmp(argv[i], "--osascript")) {
             /* the Mac's osascript, which this system lacks (osascript.c) */
             return ferry_osascript(argc - i - 1, argv + i + 1);

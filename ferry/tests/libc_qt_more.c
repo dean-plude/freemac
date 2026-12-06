@@ -88,6 +88,19 @@ int main(void)
     printf("vm_remap %d copy \"%s\" original \"%s\" writable %d\n", k == KERN_SUCCESS, copy, src,
            (max & VM_PROT_WRITE) != 0);
     munmap(copy, page);
+    /* A copy of code over pages already reserved, at their address, which
+     * then runs (Dart's callback stubs; freemac 1.360) */
+    unsigned char *code = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    static const unsigned char ret42[] = {0xb8, 42, 0, 0, 0, 0xc3};   /* mov eax, 42; ret */
+    memcpy(code, ret42, sizeof ret42);
+    mprotect(code, page, PROT_READ | PROT_EXEC);
+    void *spot = mmap(NULL, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    vm_address_t d = (vm_address_t)spot;
+    cur = max = VM_PROT_READ | VM_PROT_EXECUTE;
+    k = vm_remap(mach_task_self(), &d, page, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE, mach_task_self(),
+                 (vm_address_t)code, 1, &cur, &max, VM_INHERIT_NONE);
+    printf("code copied in place %d, same address %d, runs %d, returns %d\n", k == KERN_SUCCESS,
+           d == (vm_address_t)spot, (cur & VM_PROT_EXECUTE) != 0, k == KERN_SUCCESS ? ((int (*)(void))d)() : -1);
     vm_address_t a = 0;
     printf("vm_allocate %d zeroed %d\n", vm_allocate(mach_task_self(), &a, page, VM_FLAGS_ANYWHERE) == KERN_SUCCESS,
            ((char *)a)[100] == 0);

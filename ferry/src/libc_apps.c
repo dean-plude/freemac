@@ -428,9 +428,40 @@ static char **mac_tar_argv(const char *path, char *const argv[])
  * freemac 1.343). The returned argv is the caller's to
  * free, with the program to run in self; NULL when the tool is this
  * system's own. */
+/* The Mac's own path of each tool Ferry stands in for, as the Mac's which
+ * answers it; the same table serves "ferry --which" (main.c). */
+const char *const ferry_mac_tools[][2] = {
+    {"osascript", "/usr/bin/osascript"},     {"ditto", "/usr/bin/ditto"},
+    {"dscacheutil", "/usr/bin/dscacheutil"}, {"launchctl", "/bin/launchctl"},
+    {"open", "/usr/bin/open"},               {"defaults", "/usr/bin/defaults"},
+    {NULL, NULL},
+};
+
+/* A program that asks which for a Mac tool before it runs it, as the
+ * Flutter file picker asks "which osascript" before a save or open dialog
+ * (freemac 1.360, AppFlowy), would hear from this system's which that the
+ * tool isn't there. When every name asked for is one of Ferry's tools,
+ * "ferry --which" answers instead, with the Mac's path, which Ferry runs. */
+static int asks_for_mac_tools(char *const argv[])
+{
+    if (!argv || !argv[0] || !argv[1])
+        return 0;
+    for (int i = 1; argv[i]; i++) {
+        int known = 0;
+        for (int t = 0; ferry_mac_tools[t][0] && !known; t++)
+            known = !strcmp(argv[i], ferry_mac_tools[t][0]);
+        if (!known)
+            return 0;
+    }
+    return 1;
+}
+
 static char **mac_tool_argv(const char *path, char *const argv[], char *self, size_t size)
 {
     const char *flag = !path ? NULL
+                       : (!strcmp(path, "/usr/bin/which") || !strcmp(path, "/bin/which") || !strcmp(path, "which")) &&
+                               asks_for_mac_tools(argv)
+                           ? "--which"
                        : !strcmp(path, "/usr/bin/ditto") ? "--ditto"
                        : !strcmp(path, "/usr/bin/open")  ? "--open"
                        : !strcmp(path, "/usr/bin/dscacheutil") ? "--dscacheutil"
@@ -442,7 +473,8 @@ static char **mac_tool_argv(const char *path, char *const argv[], char *self, si
      * system's own open (run-mailcap or openvt), where there is one, knows
      * none of the Mac's flags; and defaults always, since GNUstep's, where
      * it is installed, keeps other settings than Ferry's */
-    if (!flag || (strcmp(flag, "--open") && strcmp(flag, "--defaults") && access(path, X_OK) == 0))
+    if (!flag || (strcmp(flag, "--open") && strcmp(flag, "--defaults") && strcmp(flag, "--which") &&
+                  access(path, X_OK) == 0))
         return NULL;
     ssize_t n = readlink("/proc/self/exe", self, size - 1);
     if (n <= 0)
