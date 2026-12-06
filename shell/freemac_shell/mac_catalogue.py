@@ -48,6 +48,11 @@ APPS = [
          "Anki helps you remember facts by showing each card again just before you would forget it. "
          "You make decks of your own cards, with text, pictures and sound, and study a little each day.",
          ["Education"], "https://apps.ankiweb.net", "AGPL-3.0-or-later"),
+    _app("appflowy", "AppFlowy", "AppFlowy.app", "AppFlowy-IO/AppFlowy", r"^AppFlowy-[\d.]+-macos-x86_64\.dmg$",
+         "Notes, docs and tables in one workspace",
+         "AppFlowy keeps pages of notes and documents with tables, boards and calendars inside them, and "
+         "exports them as Markdown or HTML. It works on your own computer without an account.",
+         ["Office"], "https://appflowy.com", "AGPL-3.0"),
     _app("audacity", "Audacity", "Audacity.app", "audacity/audacity",
          r"^audacity-macOS-[\d.]+-(x86_64|universal)\.dmg$",
          "Record and edit sound",

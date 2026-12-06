@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.360 "AppFlowy" (done)
+
+AppFlowy 0.15.1, the notes and docs workspace built with Flutter, from its official download (Dean: "improve compatibility"). It was run here with no network and in its local mode, with no account.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A titled window's close, minimise and zoom buttons (`standardWindowButton:`) | Ferry AppKit | done |
+| 2 | `vm_remap` copies to a fixed address with the source's protection, for Dart's callback stubs | Ferry | done |
+| 3 | `which` answers for Ferry's Mac tools; `choose file name` shows a save panel; `/Volumes/Macintosh HD` reaches the disk | Ferry, script dialog | done |
+| 4 | A Command key a Flutter app hands back goes to its menus (Cmd-Q) | Ferry AppKit | done |
+| 5 | Pages, Markdown shortcuts, an inline grid, Markdown export, dark mode, notes kept after a restart | Ferry | done |
+| 6 | Harbor lists it among the Mac apps, installed from its GitHub releases | Harbor | done |
+| 7 | Compatibility row, guide section, README rows and screenshots | Docs | done |
+
 ## 1.359 "DB Browser for SQLite" (done)
 
 DB Browser for SQLite 3.13.1, the SQLite editor built with Qt 5, from its official download (Dean: "improve compatibility"). Its update check and remote features are off in its settings, and it was run here with no network.

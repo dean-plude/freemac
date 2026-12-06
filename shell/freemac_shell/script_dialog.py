@@ -14,6 +14,7 @@ for each, with the request as JSON on its input:
     {"kind": "list", "items": [...], "prompt", "title", "default_items",
      "multiple": false, "empty": false, "ok", "cancel"}
     {"kind": "file" or "folder", "prompt", "location", "multiple": false}
+    {"kind": "save", "prompt", "location", "name"}   ("choose file name", 1.360)
 
 and prints the answer: {"button": "OK", "text": "Dean", "gave_up": false},
 {"items": [...]}, {"paths": [...]} or {"cancelled": true}. The dialogs look
@@ -143,13 +144,28 @@ def choose_from_list(req, Gtk):
 
 def choose_file(req, Gtk):
     folder = req.get("kind") == "folder"
+    saving = req.get("kind") == "save"
     chooser = Gtk.FileChooserNative(
-        title=str(req.get("prompt") or ("Choose a Folder" if folder else "Choose a File")),
-        action=Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN,
-        accept_label="Choose")
-    chooser.set_select_multiple(bool(req.get("multiple")))
+        title=str(req.get("prompt") or ("Choose a Folder" if folder else "Save As" if saving
+                                        else "Choose a File")),
+        action=(Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.SAVE if saving
+                else Gtk.FileChooserAction.OPEN),
+        accept_label="Save" if saving else "Choose")
+    if saving:
+        # the new file's name, and a question before an old one is replaced
+        chooser.set_do_overwrite_confirmation(True)
+        if req.get("name"):
+            chooser.set_current_name(str(req["name"]))
+    else:
+        chooser.set_select_multiple(bool(req.get("multiple")))
     if req.get("location"):
         chooser.set_current_folder(str(req["location"]))
+    elif saving:
+        # with no folder asked for, a new file goes in Documents, as on a Mac
+        import os
+        home = os.path.expanduser("~")
+        docs = os.path.join(home, "Documents")
+        chooser.set_current_folder(docs if os.path.isdir(docs) else home)
     response = chooser.run()
     paths = chooser.get_filenames() if response == Gtk.ResponseType.ACCEPT else []
     chooser.destroy()
@@ -179,7 +195,7 @@ def main(argv=None):
         return dialog(req, Gtk, GLib, alert)
     if kind == "list":
         return choose_from_list(req, Gtk)
-    if kind in ("file", "folder"):
+    if kind in ("file", "folder", "save"):
         return choose_file(req, Gtk)
     sys.stderr.write("freemac-script-dialog: no such dialog: %s\n" % kind)
     return 2

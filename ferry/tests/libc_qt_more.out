@@ -5,6 +5,7 @@ signal_all woke 3
 none left after signal_all 1
 destroyed 1, then unknown 1
 vm_remap 1 copy "Resource" original "resource" writable 1
+code copied in place 1, same address 1, runs 1, returns 42
 vm_allocate 1 zeroed 1
 flags kept 1
 posix_spawnp 0 exited 0 said "spawned", few descriptors 1

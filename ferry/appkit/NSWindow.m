@@ -2480,11 +2480,18 @@ static int button_index(NSEventType t)
 
 /* The end of the responder chain for keys: Return and Escape press the
  * window's default and cancel buttons (the ones whose key equivalent is
- * Return or Escape), and Tab moves between key views. */
+ * Return or Escape), and Tab moves between key views. A key with Command
+ * that comes this far is offered as a key equivalent again, to the window's
+ * views and then the menus: a Flutter app takes every key first and passes
+ * on the ones it doesn't use by sending them here, so its menus' keys
+ * (Command-Q) work only this way (freemac 1.360, AppFlowy). */
 - (void)keyDown:(NSEvent *)event
 {
     NSString *c = [event charactersIgnoringModifiers];
     unichar ch = [c length] ? [c characterAtIndex:0] : 0;
+    if (([event modifierFlags] & NSEventModifierFlagCommand) &&
+        ([self performKeyEquivalent:event] || [[NSApp mainMenu] performKeyEquivalent:event]))
+        return;
     if (ch == NSCarriageReturnCharacter || ch == NSEnterCharacter || ch == 0x1b) {
         if ([self performKeyEquivalent:event])
             return;

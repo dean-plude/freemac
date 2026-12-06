@@ -45,6 +45,8 @@ class ScriptDialogTest(unittest.TestCase):
             kind = req["kind"]
             if kind in ("dialog", "alert"):
                 script_dialog.dialog(req, Gtk, GLib, alert)
+            elif kind in ("file", "folder", "save"):
+                script_dialog.choose_file(req, Gtk)
             else:
                 script_dialog.choose_from_list(req, Gtk)
         return json.loads(out.getvalue())
@@ -92,6 +94,19 @@ class ScriptDialogTest(unittest.TestCase):
 
     def test_list_cancelled(self):
         got = self.ask({"kind": "list", "items": ["One"]}, lambda d: d.response(Gtk.ResponseType.CANCEL))
+        self.assertEqual(got, {"cancelled": True})
+
+    def test_save_names_a_new_file(self):
+        """"choose file name" (1.360): the save dialog opens where it was
+        asked to with the name it was given, and answers the new file's path."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as where:
+            got = self.ask({"kind": "save", "prompt": "Export", "location": where, "name": "Garden plan.md"},
+                           lambda d: d.response(Gtk.ResponseType.ACCEPT))
+            self.assertEqual(got, {"paths": [os.path.join(where, "Garden plan.md")]})
+
+    def test_save_cancelled(self):
+        got = self.ask({"kind": "save", "name": "x.md"}, lambda d: d.response(Gtk.ResponseType.CANCEL))
         self.assertEqual(got, {"cancelled": True})
 
 

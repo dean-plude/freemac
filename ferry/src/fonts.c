@@ -249,6 +249,15 @@ static void tidy(const char *in, char *out, size_t n)
 
 const char *ferry_font_path(const char *path, char *buf, size_t size)
 {
+    /* "/Volumes/Macintosh HD", the name a Mac gives its own disk under
+     * /Volumes and a link there to /: a program that turns the HFS path
+     * osascript answers ("Macintosh HD:Users:...") into a POSIX one gets
+     * that (the Flutter file picker does, freemac 1.360, AppFlowy) */
+    static const char disk[] = "/Volumes/Macintosh HD";
+    if (path && !strncmp(path, disk, sizeof disk - 1) && (!path[sizeof disk - 1] || path[sizeof disk - 1] == '/')) {
+        snprintf(buf, size, "%s", path[sizeof disk - 1] ? path + sizeof disk - 1 : "/");
+        return buf;
+    }
     if (!path || path[0] != '/' || !strstr(path, "/Fonts"))
         return path;
     char p[PATH_MAX], lib[PATH_MAX], mac[PATH_MAX];

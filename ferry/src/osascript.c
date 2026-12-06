@@ -661,7 +661,7 @@ static char *source_form(val *v)
         bputs(&b, "}");
         return bdone(&b);
     case V_FILE:
-        bprintf(&b, "alias %s", quoted(hfs_path(v->s)));
+        bprintf(&b, "%s %s", v->b ? "file" : "alias", quoted(hfs_path(v->s)));
         return bdone(&b);
     case V_APP:
         bprintf(&b, "application %s", quoted(v->s));
@@ -692,7 +692,7 @@ static char *human_form(val *v)
             bprintf(&b, "%s%s:%s", i ? ", " : "", v->keys[i], human_form(v->items[i]));
         return bdone(&b);
     case V_FILE:
-        bprintf(&b, "alias %s", hfs_path(v->s));
+        bprintf(&b, "%s %s", v->b ? "file" : "alias", hfs_path(v->s));
         return bdone(&b);
     case V_APP:
     case V_PROC:
@@ -2224,19 +2224,23 @@ static val *cmd_choose_file(int folder)
     struct param ps[] = {{"with prompt", 1}, {"default location", 1}, {"of type", 1},
                          {"multiple selections allowed", 1}, {"multiple selections allowed", 0},
                          {"invisibles", 1}, {"invisibles", 0}, {"showing package contents", 1},
-                         {"showing package contents", 0}};
-    if (!folder)
-        take("name");    /* "choose file name" asks for a new file's name */
-    params(ps, 9);
+                         {"showing package contents", 0}, {"default name", 1}};
+    /* "choose file name" asks where to save a new file, and answers a file
+     * (not an alias, since it needn't be there yet) */
+    int saving = !folder && take("name");
+    params(ps, 10);
     if (!run)
         return nothing();
     int multiple = (ps[3].given && as_bool(ps[3].v)) || (ps[4].given && as_bool(ps[4].v));
     struct buf req = {0};
-    bprintf(&req, "{\"kind\": \"%s\", \"app\": %s, \"multiple\": %s", folder ? "folder" : "file",
-            json_quote(script_app_name()), multiple ? "true" : "false");
-    if (opt_text(ps, 9, "with prompt"))
-        bprintf(&req, ", \"prompt\": %s", json_quote(opt_text(ps, 9, "with prompt")));
-    val *loc = param(ps, 9, "default location");
+    bprintf(&req, "{\"kind\": \"%s\", \"app\": %s, \"multiple\": %s",
+            folder ? "folder" : saving ? "save" : "file", json_quote(script_app_name()),
+            multiple && !saving ? "true" : "false");
+    if (opt_text(ps, 10, "with prompt"))
+        bprintf(&req, ", \"prompt\": %s", json_quote(opt_text(ps, 10, "with prompt")));
+    if (saving && opt_text(ps, 10, "default name"))
+        bprintf(&req, ", \"name\": %s", json_quote(opt_text(ps, 10, "default name")));
+    val *loc = param(ps, 10, "default location");
     if (loc)
         bprintf(&req, ", \"location\": %s", json_quote(loc->t == V_FILE ? loc->s : as_text(loc)));
     bputs(&req, "}");
@@ -2248,6 +2252,7 @@ static val *cmd_choose_file(int folder)
     for (int i = 0; i < paths->count; i++) {
         val *f = mk(V_FILE);
         f->s = xstrdup(as_text(paths->items[i]));
+        f->b = saving;
         if (folder && f->s[0] && f->s[strlen(f->s) - 1] != '/') {
             struct buf b = {0};
             bprintf(&b, "%s/", f->s);
@@ -2255,7 +2260,7 @@ static val *cmd_choose_file(int folder)
         }
         push_item(out, f);
     }
-    return multiple ? out : out->items[0];
+    return multiple && !saving ? out : out->items[0];
 }
 
 static val *cmd_do_shell_script(void)
@@ -2881,7 +2886,7 @@ static val *property_of(const char *prop, val *of)
     if (!strcasecmp(prop, "class"))
         return mktext(of->t == V_TEXT ? "text" : of->t == V_NUM ? (of->isint ? "integer" : "real")
                       : of->t == V_BOOL ? "boolean" : of->t == V_LIST ? "list" : of->t == V_REC ? "record"
-                      : of->t == V_FILE ? "alias" : of->t == V_APP ? "application" : "class");
+                      : of->t == V_FILE ? (of->b ? "file" : "alias") : of->t == V_APP ? "application" : "class");
     if (!strcasecmp(prop, "characters"))
         return characters(as_text(of));
     if (!strcasecmp(prop, "paragraphs"))
