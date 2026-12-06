@@ -32,7 +32,8 @@ target triple = "air64-apple-macosx14.0.0"
 
 %O = type { <4 x float>, <2 x float>, <4 x float> }
 
-@__air_sampler_state = internal addrspace(2) constant i64 1234, align 8
+; filter::linear, as a Mac's compiler writes it (freemac 1.368)
+@__air_sampler_state = internal addrspace(2) constant i64 -9188470239253755319, align 8
 
 define %O @vs_air(<2 x float> noundef %pos, <4 x float> noundef %col, ptr addrspace(2) noundef %xf) {
   %x = load <4 x float>, ptr addrspace(2) %xf, align 16

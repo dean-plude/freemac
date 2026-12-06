@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.368 "Ghostty" (done)
+
+Ghostty, the terminal, from its official download (Dean: "improve compatibility"). Its core is written in Zig and its app in Swift with AppKit and SwiftUI; it draws with Metal. The test machine can't reach the site its stable release is on, so the build tried is its official "tip" build from its GitHub releases (1.4.1-main). It was run with no network and with its update checks turned off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A precompiled shader library's constant samplers read from the app's own library: address modes, filters, and coordinates in pixels, which Ghostty samples its glyphs with; they had all been read as linear and normalized, so no text showed | Ferry Metal (ferry-airc) | done |
+| 2 | A view that lays out its own subviews is laid out when its size changes and when it joins a window, so the scroll view around Ghostty's terminal gets its size | Ferry AppKit | done |
+| 3 | A window closed before its occlusion notice goes out sends none, as its delegate may be gone (Ghostty crashed when its shell exited) | Ferry AppKit | done |
+| 4 | A font copied with a descriptor takes the weight its weight axis or weight trait asks for | Ferry Core Text | done |
+| 5 | SwiftUI: `focusedValue` that may be nil, `FocusedValue`'s content, `onMoveCommand`, `accessibilityAdjustableAction`, `RadialGradient` and `AngularGradient` | Ferry SwiftUI | done |
+| 6 | Combine: `scan`, `timeout`, `values` and the full `handleEvents` | Ferry Combine | done |
+| 7 | Core Text's font variation and feature copies; any control's expansion tool tips; a scroll view's document cursor | Ferry | done |
+| 8 | The shell starts, its prompt and colours show, typing works, bold and underline, and the app quits cleanly when the shell exits | Ferry | done |
+| 9 | Test, compatibility row, guide section, README screenshot | Docs | done |
+
 ## 1.367 "Clipy" (done)
 
 Clipy 1.4.2, the clipboard manager, from its official download (Dean: "improve compatibility"). It is written in Swift with SwiftUI, Point-Free's SQLiteData and Sharing over GRDB, and sindresorhus's Settings package. It was run here with no network, with its update checks, crash reports and usage logs turned off.

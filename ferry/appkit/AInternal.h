@@ -183,6 +183,8 @@ void AGTKWindowMade(id window);
 /* the app's main menu in the desktop's menu bar (AMainMenuBar.m) */
 void AMainMenuBarAttach(GdkWindow *window);
 void AMainMenuBarChanged(void);
+/* a view marked for the window's next layout pass, drawing nothing again (NSStackView.m) */
+void AMarkNeedsLayout(NSView *view);
 /* freemac's light or dark appearance (AppKitMore.m, freemac 1.245): whether
  * the desktop is dark, whether drawing is in a dark appearance now, the
  * appearance an object set for itself, and following the desktop's changes */

@@ -41,6 +41,8 @@ const CFStringRef kCTFontFeatureSettingsAttribute = (CFStringRef)@"NSCTFontFeatu
 const CFStringRef kCTFontFeaturesAttribute = (CFStringRef)@"NSCTFontFeaturesAttribute";
 const CFStringRef kCTFontOpenTypeFeatureTag = (CFStringRef)@"CTFeatureOpenTypeTag";
 const CFStringRef kCTFontOpenTypeFeatureValue = (CFStringRef)@"CTFeatureOpenTypeValue";
+const CFStringRef kCTFontFeatureTypeIdentifierKey = (CFStringRef)@"CTFeatureTypeIdentifier";
+const CFStringRef kCTFontFeatureSelectorIdentifierKey = (CFStringRef)@"CTFeatureSelectorIdentifier";
 const CFStringRef kCTFontCollectionRemoveDuplicatesOption = (CFStringRef)@"NSFontCollectionRemoveDuplicatesOption";
 
 const CFStringRef kCTFontSymbolicTrait = (CFStringRef)@"NSCTFontSymbolicTrait";
@@ -185,6 +187,21 @@ CTFontDescriptorRef GFontDescriptorMake(NSDictionary *attrs)
 
 /* A descriptor's attributes; AppKit's NSFontDescriptor passed as one answers too. */
 static NSDictionary *attrs_of(CTFontDescriptorRef descriptor) { return GFontDescriptorAttributes(descriptor); }
+
+/* The weight a descriptor asks for, from 100 to 900: a variable font's
+ * weight axis ('wght', on the same scale), else its weight trait; 0 when it
+ * asks for none (freemac 1.368: Ghostty sets its fonts' weight this way). */
+int GDescriptorWeight(CTFontDescriptorRef descriptor)
+{
+    NSDictionary *a = attrs_of(descriptor);
+    id v = [a[(id)kCTFontVariationAttribute] objectForKey:@(0x77676874)];
+    if ([v respondsToSelector:@selector(doubleValue)] && [v doubleValue] >= 1)
+        return (int)fmin(fmax(lround([v doubleValue]), 100), 900);
+    id w = [a[(id)kCTFontTraitsAttribute] objectForKey:(id)kCTFontWeightTrait];
+    if ([w respondsToSelector:@selector(doubleValue)])
+        return css_weight([w doubleValue]);
+    return 0;
+}
 NSDictionary *GFontDescriptorAttributes(CTFontDescriptorRef descriptor)
 {
     id d = (id)descriptor;
@@ -214,6 +231,36 @@ CTFontDescriptorRef CTFontDescriptorCreateCopyWithAttributes(CTFontDescriptorRef
 {
     NSMutableDictionary *a = [NSMutableDictionary dictionaryWithDictionary:attrs_of(original) ?: @{}];
     [a addEntriesFromDictionary:(NSDictionary *)attributes ?: @{}];
+    return make_descriptor(a);
+}
+
+/* A copy with one variation axis set (freemac 1.368: Ghostty asks for its
+ * font's weight this way). The value is kept in the variation attribute, as
+ * a Mac keeps it; fonts are drawn at their default variation (see the top of
+ * this file), so the font found is the same. */
+CTFontDescriptorRef CTFontDescriptorCreateCopyWithVariation(CTFontDescriptorRef original, CFNumberRef variationIdentifier,
+                                                            CGFloat variationValue)
+{
+    if (!variationIdentifier)
+        return original ? (CTFontDescriptorRef)CFRetain(original) : NULL;
+    NSMutableDictionary *a = [NSMutableDictionary dictionaryWithDictionary:attrs_of(original) ?: @{}];
+    NSMutableDictionary *v = [NSMutableDictionary dictionaryWithDictionary:a[(id)kCTFontVariationAttribute] ?: @{}];
+    v[(NSNumber *)variationIdentifier] = @(variationValue);
+    a[(id)kCTFontVariationAttribute] = v;
+    return make_descriptor(a);
+}
+
+/* A copy with one OpenType feature set, by its tag and value. */
+CTFontDescriptorRef CTFontDescriptorCreateCopyWithFeature(CTFontDescriptorRef original, CFNumberRef featureTypeIdentifier,
+                                                          CFNumberRef featureSelectorIdentifier)
+{
+    if (!featureTypeIdentifier || !featureSelectorIdentifier)
+        return original ? (CTFontDescriptorRef)CFRetain(original) : NULL;
+    NSMutableDictionary *a = [NSMutableDictionary dictionaryWithDictionary:attrs_of(original) ?: @{}];
+    NSMutableArray *f = [NSMutableArray arrayWithArray:a[(id)kCTFontFeatureSettingsAttribute] ?: @[]];
+    [f addObject:@{(id)kCTFontFeatureTypeIdentifierKey: (NSNumber *)featureTypeIdentifier,
+                   (id)kCTFontFeatureSelectorIdentifierKey: (NSNumber *)featureSelectorIdentifier}];
+    a[(id)kCTFontFeatureSettingsAttribute] = f;
     return make_descriptor(a);
 }
 

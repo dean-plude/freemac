@@ -231,9 +231,24 @@ extension Publishers {
         public typealias Failure = Upstream.Failure
         public let upstream: Upstream
         let onOutput: ((Output) -> Void)?
+        var onSubscription: ((Subscription) -> Void)? = nil
+        var onCompletion: ((Subscribers.Completion<Failure>) -> Void)? = nil
+        var onCancel: (() -> Void)? = nil
+        var onRequest: ((Subscribers.Demand) -> Void)? = nil
         public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
             let f = onOutput
-            upstream.subscribe(_Through<S, Output, Failure>(downstream: subscriber, transform: { f?($0); return $0 }))
+            if onSubscription == nil && onCompletion == nil && onCancel == nil && onRequest == nil {
+                upstream.subscribe(_Through<S, Output, Failure>(downstream: subscriber, transform: { f?($0); return $0 }))
+                return
+            }
+            let sub = onSubscription, done = onCompletion, cancel = onCancel, request = onRequest
+            upstream.subscribe(AnySubscriber<Output, Failure>(
+                receiveSubscription: { s in
+                    sub?(s)
+                    subscriber.receive(subscription: _WatchedSubscription(inner: s, onCancel: cancel, onRequest: request))
+                },
+                receiveValue: { f?($0); return subscriber.receive($0) },
+                receiveCompletion: { done?($0); subscriber.receive(completion: $0) }))
         }
     }
 
@@ -357,6 +372,16 @@ extension Publisher {
     public func handleEvents(receiveOutput: ((Output) -> Void)? = nil) -> Publishers.HandleEvents<Self> {
         Publishers.HandleEvents(upstream: self, onOutput: receiveOutput)
     }
+    /// Calls the closures given as the subscription, values, completion,
+    /// cancelling and requests pass through (freemac 1.368, Ghostty).
+    public func handleEvents(receiveSubscription: ((Subscription) -> Void)? = nil,
+                             receiveOutput: ((Output) -> Void)? = nil,
+                             receiveCompletion: ((Subscribers.Completion<Failure>) -> Void)? = nil,
+                             receiveCancel: (() -> Void)? = nil,
+                             receiveRequest: ((Subscribers.Demand) -> Void)? = nil) -> Publishers.HandleEvents<Self> {
+        Publishers.HandleEvents(upstream: self, onOutput: receiveOutput, onSubscription: receiveSubscription,
+                                onCompletion: receiveCompletion, onCancel: receiveCancel, onRequest: receiveRequest)
+    }
     public func replaceError(with output: Output) -> Publishers.ReplaceError<Self> {
         Publishers.ReplaceError(upstream: self, output: output)
     }
@@ -384,4 +409,18 @@ extension Publisher where Failure == Never {
     public func setFailureType<E: Error>(to failureType: E.Type) -> Publishers.SetFailureType<Self, E> {
         Publishers.SetFailureType(upstream: self)
     }
+}
+
+/// A subscription that tells of requests and cancelling before passing them on.
+final class _WatchedSubscription: Subscription {
+    let inner: Subscription
+    let onCancel: (() -> Void)?
+    let onRequest: ((Subscribers.Demand) -> Void)?
+    init(inner: Subscription, onCancel: (() -> Void)?, onRequest: ((Subscribers.Demand) -> Void)?) {
+        self.inner = inner
+        self.onCancel = onCancel
+        self.onRequest = onRequest
+    }
+    func request(_ demand: Subscribers.Demand) { onRequest?(demand); inner.request(demand) }
+    func cancel() { onCancel?(); inner.cancel() }
 }

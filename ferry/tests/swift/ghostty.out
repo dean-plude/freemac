@@ -1,0 +1,12 @@
+radial: red at the centre true, not at a corner true
+angular: red where it starts true, blended halfway true
+scan: [1, 3, 6, 10]
+handleEvents: subscribed, asked for all, got 5, got 6, finished
+timeout ends a quiet publisher: true
+values as an async sequence: 60
+document cursor kept: true
+laid out on joining a window: true true
+laid out again at its new size: true true
+closed window told of occlusion afterwards: false
+weight axis makes it bold: true regular stays regular: true
+exit=0

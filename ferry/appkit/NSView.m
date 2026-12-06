@@ -312,6 +312,18 @@ static __thread int setting_frame; /* inside setFrame:, which posts once at its 
     AConstraintsViewChanged(self);
 }
 
+/* A view of a class that lays out its own subviews (overrides layout) is
+ * laid out again when its size changes and when it joins a window, as on a
+ * Mac: Ghostty's scroll view around its terminal sizes the scroll view in
+ * its layout, and stayed empty otherwise (freemac 1.368). */
+static BOOL lays_out_itself(NSView *v)
+{
+    static IMP plain;
+    if (!plain)
+        plain = class_getMethodImplementation([NSView class], @selector(layout));
+    return class_getMethodImplementation(object_getClass(v), @selector(layout)) != plain;
+}
+
 - (void)setFrameSize:(NSSize)size
 {
     NSSize old = _frame.size;
@@ -328,6 +340,8 @@ static __thread int setting_frame; /* inside setFrame:, which posts once at its 
     [self setNeedsDisplay:YES];
     [self _postFrameChanged];
     AConstraintsViewChanged(self);
+    if (lays_out_itself(self))
+        AMarkNeedsLayout(self);
 }
 
 /* A frame set to what it is already posts nothing (observers that set
@@ -686,6 +700,8 @@ static int layers_drawing;   /* changes made while a view draws its layer don't 
         [self viewDidChangeBackingProperties];
     if (window) {
         AConstraintsViewJoinedWindow(self);
+        if (lays_out_itself(self))
+            AMarkNeedsLayout(self);
         [self setNeedsDisplay:YES];
     }
 }

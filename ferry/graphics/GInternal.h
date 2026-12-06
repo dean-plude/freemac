@@ -20,6 +20,8 @@
 
 /* Says once, on stderr, that something isn't supported yet. */
 void GWarnOnce(const char *what);
+/* the weight, 100 to 900, a font descriptor asks for; 0 for none (CTFontDescriptor.m) */
+int GDescriptorWeight(CTFontDescriptorRef descriptor);
 
 /* ---- colour ------------------------------------------------------------------- */
 

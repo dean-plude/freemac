@@ -58,6 +58,12 @@ static NSLayoutPriority stored_priority(NSView *v, char *key, NSLayoutPriority d
     if (flag)
         [[[self window] contentView] setNeedsDisplay:YES];   /* the pass runs before the window draws */
 }
+/* Marked for the next layout pass without drawing the window again: a view
+ * of its own size changing is drawn again anyway (NSView.m, freemac 1.368). */
+void AMarkNeedsLayout(NSView *view)
+{
+    objc_setAssociatedObject(view, &needs_layout_key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 /* Constraints are solved for the whole window before layout runs (see
  * layoutSubtreeIfNeeded); a stack view arranges its views here. */
 - (void)layout {}
