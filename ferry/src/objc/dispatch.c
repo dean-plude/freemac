@@ -663,10 +663,17 @@ int ferry_dispatch_drain(void)
 {
     if (!on_main_thread())
         return 0;
-    int n = 0;
+    int n = 0, queued = 0;
     pthread_mutex_lock(&dq);
+    /* Only the work already waiting: what it queues runs in the run loop's
+     * next turn, as a Mac's run loop serves the main queue, so the window
+     * system still gets its turn between (freemac 1.352: MuseScore's display
+     * link queued a frame while each frame waited for the screen, the drain
+     * never ended, and GTK never heard the window had grown). */
+    for (struct work *q = MAIN_Q->head; q && queued < 10000; q = q->next)
+        queued++;
     struct work *w;
-    while (n < 10000 && (w = take(MAIN_Q))) {
+    while (n < queued && (w = take(MAIN_Q))) {
         pthread_mutex_unlock(&dq);
         execute(w, MAIN_Q);
         n++;

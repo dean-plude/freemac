@@ -4,4 +4,5 @@ worker released
 the queue was released with its worker: yes
 dispatch_after fired: yes, after at least 0.1 s: yes
 both ran: runloop,dispatch
+frames kept coming: yes, the timer fired among them: yes, the loop came back on time: yes
 exit=0
