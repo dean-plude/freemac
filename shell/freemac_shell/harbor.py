@@ -2,7 +2,8 @@
 """Harbor: freemac's app centre.
 
 Browse, search, install and remove open-source apps from the system's
-package archive, and install system updates.
+package archive, and install system updates. Mac apps that Ferry runs are
+listed too, and installed from their makers' own downloads (harbor_mac.py).
 
   freemac-harbor              open Harbor
   freemac-harbor --updates    open Harbor on the Updates page
@@ -12,7 +13,9 @@ package archive, and install system updates.
 The catalogue is the distribution's AppStream data (names, summaries,
 descriptions, categories and icons). Installing, removing and updating go
 through PackageKit, which asks for an administrator password through
-PolicyKit when it needs one.
+PolicyKit when it needs one. Mac apps aren't AppStream components: they come
+from mac_catalogue.py and have tiles and pages of their own (MacTile,
+MacDetails); they go into ~/Applications and need no password.
 """
 import html
 import os
@@ -39,7 +42,7 @@ try:
 except (ImportError, ValueError):
     PK = None
 
-from . import alert, beacon, menus, style  # noqa: E402
+from . import alert, beacon, harbor_mac, macapps, menus, style  # noqa: E402
 
 APP_ID = "org.freemac.Harbor"
 ICON_SIZE = 48
@@ -301,6 +304,53 @@ def fetch_icon(url, size, on_ready):
     Gio.File.new_for_uri(url).load_contents_async(None, loaded)
 
 
+def generic_mac_icon(size):
+    theme = Gtk.IconTheme.get_default()
+    name = macapps.GENERIC_ICON if theme.has_icon(macapps.GENERIC_ICON) else "application-x-executable"
+    return theme.load_icon(name, size, Gtk.IconLookupFlags.FORCE_SIZE)
+
+
+_mac_icons_waiting = {}     # cache path -> [(size, on_ready)] while it downloads
+_mac_icons_failed = set()
+
+
+def mac_icon(app, size=ICON_SIZE, on_ready=None):
+    """An installed Mac app's own icon (from its bundle, as the launcher
+    shows it); before that, its maker's picture, fetched into Harbor's cache
+    in the background (on_ready(pixbuf) when it arrives); else a generic one."""
+    path = harbor_mac.installed_path(app)
+    if path:
+        pixbuf = macapps.cached_icon(path, size)
+        if pixbuf is not None:
+            return pixbuf
+        return generic_mac_icon(size)
+    cached = harbor_mac.icon_cache_path(app)
+    if cached and os.path.isfile(cached):
+        try:
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(cached, size, size)
+        except GLib.Error:
+            pass
+    elif cached and on_ready and cached not in _mac_icons_failed:
+        waiting = _mac_icons_waiting.setdefault(cached, [])
+        waiting.append((size, on_ready))
+        if len(waiting) == 1:
+            def deliver(got):
+                for want, ready in _mac_icons_waiting.pop(cached, []):
+                    if not got:
+                        continue
+                    try:
+                        ready(GdkPixbuf.Pixbuf.new_from_file_at_size(got, want, want))
+                    except GLib.Error:
+                        pass
+                if not got:
+                    _mac_icons_failed.add(cached)
+                return False
+
+            threading.Thread(target=lambda: GLib.idle_add(deliver, harbor_mac.fetch_icon(app)),
+                             daemon=True).start()
+    return generic_mac_icon(size)
+
+
 # -- widgets -----------------------------------------------------------------
 class AppTile(Gtk.FlowBoxChild):
     def __init__(self, comp, installed):
@@ -319,6 +369,40 @@ class AppTile(Gtk.FlowBoxChild):
         texts.pack_start(summary, False, False, 0)
         box.pack_start(texts, True, True, 0)
         if comp.get_pkgname() in installed:
+            tick = Gtk.Image.new_from_icon_name("object-select-symbolic", Gtk.IconSize.BUTTON)
+            tick.set_tooltip_text("Installed")
+            box.pack_start(tick, False, False, 0)
+        frame = Gtk.EventBox()
+        frame.add(box)
+        frame.get_style_context().add_class("harbor-tile")
+        self.add(frame)
+        self.set_size_request(300, -1)
+
+    def _icon(self, pixbuf):
+        self.image.set_from_pixbuf(pixbuf)
+
+
+class MacTile(Gtk.FlowBoxChild):
+    """A Mac app in a list: like AppTile, with "Mac app" under its name."""
+
+    def __init__(self, app):
+        super().__init__()
+        self.comp = app
+        box = Gtk.Box(spacing=12, margin=10)
+        self.image = Gtk.Image.new_from_pixbuf(mac_icon(app, on_ready=self._icon))
+        box.pack_start(self.image, False, False, 0)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
+        name = Gtk.Label(label=app.name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        name.get_style_context().add_class("harbor-name")
+        summary = Gtk.Label(label=app.summary, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=34)
+        summary.get_style_context().add_class("dim-label")
+        kind = Gtk.Label(label="Mac app", xalign=0)
+        kind.get_style_context().add_class("harbor-kind")
+        texts.pack_start(name, False, False, 0)
+        texts.pack_start(summary, False, False, 0)
+        texts.pack_start(kind, False, False, 0)
+        box.pack_start(texts, True, True, 0)
+        if harbor_mac.installed_path(app):
             tick = Gtk.Image.new_from_icon_name("object-select-symbolic", Gtk.IconSize.BUTTON)
             tick.set_tooltip_text("Installed")
             box.pack_start(tick, False, False, 0)
@@ -474,6 +558,223 @@ class Details(Gtk.Box):
         self.busy(f"Removing {name}…")
 
 
+class MacJob:
+    """Installing or updating one Mac app on a thread of its own: its newest
+    release is looked up, downloaded (cancellable) and installed. Pages that
+    show it listen(callback) and are told as it goes; done(job, error) comes
+    on the main loop when it ends. One runs at a time."""
+
+    def __init__(self, app, done):
+        self.app, self.done = app, done
+        self.cancel = threading.Event()
+        self.fraction, self.text = 0.0, f"Looking for the newest {app.name}…"
+        self.installing = self.finished = False
+        self.error = None
+        self.listeners = []
+        self._sent = 0.0
+
+    def listen(self, callback):
+        self.listeners.append(callback)
+        callback(self)
+
+    def _tell(self):
+        for callback in list(self.listeners):
+            callback(self)
+        return False
+
+    def _say(self, text):
+        self.text = text
+        return self._tell()
+
+    def _progress(self, fraction):
+        now = time.monotonic()
+        if fraction is not None and fraction < 0.85 and now - self._sent < 0.1:
+            return            # a download reports every chunk; the bar needs ten a second
+        self._sent = now
+
+        def apply():
+            if (fraction is None or fraction >= 0.85) and not self.installing:
+                self.installing = True
+                self.text = f"Installing {self.app.name}…"
+            self.fraction = fraction
+            return self._tell()
+        GLib.idle_add(apply)
+
+    def start(self):
+        def work():
+            error = None
+            try:
+                release = harbor_mac.resolve(self.app)
+                version = harbor_mac.display_version(release.version)
+                words = f"Downloading {self.app.name} {version} from its maker…" if version else \
+                    f"Downloading {self.app.name} from its maker…"
+                GLib.idle_add(self._say, words)
+                harbor_mac.install(self.app, release, self._progress, self.cancel)
+            except harbor_mac.MacAppError as err:
+                error = str(err)
+            except OSError as err:
+                error = f"{self.app.name} couldn't be installed: {err.strerror or err}."
+            GLib.idle_add(self._finish, error)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _finish(self, error):
+        self.finished, self.error = True, error
+        self.done(self, error)
+        return self._tell()
+
+
+class MacDetails(Gtk.Box):
+    """One Mac app: what Details shows for a Linux app, with Install, Open,
+    Update and Remove working on ~/Applications."""
+
+    def __init__(self, window, app):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=24)
+        self.window, self.app = window, app
+        self.installing_shown = None
+        top = Gtk.Box(spacing=18)
+        self.image = Gtk.Image.new_from_pixbuf(mac_icon(app, 96, on_ready=self.image_ready))
+        top.pack_start(self.image, False, False, 0)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
+        name = Gtk.Label(label=app.name, xalign=0, wrap=True)
+        name.get_style_context().add_class("harbor-title")
+        texts.pack_start(name, False, False, 0)
+        summary = Gtk.Label(label=app.summary, xalign=0, wrap=True)
+        summary.get_style_context().add_class("dim-label")
+        texts.pack_start(summary, False, False, 0)
+        kind = Gtk.Label(label="Mac app · runs with Ferry", xalign=0)
+        kind.get_style_context().add_class("dim-label")
+        texts.pack_start(kind, False, False, 0)
+        top.pack_start(texts, True, True, 0)
+        self.buttons = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        top.pack_start(self.buttons, False, False, 0)
+        self.pack_start(top, False, False, 0)
+        self.progress = Gtk.ProgressBar(no_show_all=True)
+        self.pack_start(self.progress, False, False, 0)
+        self.message = Gtk.Label(xalign=0, wrap=True, no_show_all=True)
+        self.pack_start(self.message, False, False, 0)
+        body = Gtk.Label(label=app.description, xalign=0, yalign=0, wrap=True, selectable=True, max_width_chars=90)
+        self.pack_start(body, False, False, 0)
+        where = Gtk.Label(label="Install downloads the newest Intel or universal build from its maker and puts it "
+                                "in your Applications folder, where Ferry runs it. That may be a newer version "
+                                "than the one tried with Ferry. Remove moves it to the Trash.",
+                          xalign=0, wrap=True, max_width_chars=90)
+        where.get_style_context().add_class("dim-label")
+        self.pack_start(where, False, False, 0)
+        self.facts = Gtk.Grid(column_spacing=18, row_spacing=4)
+        self.pack_start(self.facts, False, False, 0)
+        self.fill_facts()
+        if not harbor_mac.ferry_available():
+            self.say("Mac apps run with Ferry, which isn't on this computer. Dials > Software Update adds it.")
+        self.refresh()
+        job = window.mac_job
+        if job is not None and job.app is app:
+            job.listen(self.follow)
+
+    def image_ready(self, pixbuf):
+        self.image.set_from_pixbuf(pixbuf)
+
+    def say(self, text):
+        self.message.set_text(text)
+        self.message.show()
+
+    def fill_facts(self):
+        for child in self.facts.get_children():
+            self.facts.remove(child)
+        version = harbor_mac.installed_version(self.app)
+        rows = [("Installed", version and f"Version {version}"), ("Licence", self.app.licence),
+                ("Download from", self.app.maker)]
+        rows = [r for r in rows if r[1]]
+        for i, (label, value) in enumerate(rows):
+            key = Gtk.Label(label=label, xalign=1)
+            key.get_style_context().add_class("dim-label")
+            self.facts.attach(key, 0, i, 1, 1)
+            self.facts.attach(Gtk.Label(label=value, xalign=0, selectable=True, wrap=True), 1, i, 1, 1)
+        if self.app.homepage.startswith(("https://", "http://")):
+            self.facts.attach(Gtk.LinkButton(uri=self.app.homepage, label="Website", halign=Gtk.Align.START),
+                              0, len(rows), 2, 1)
+        self.facts.show_all()
+
+    def update_offered(self):
+        return next((v for a, v in harbor_mac.pending_updates() if a is self.app), None)
+
+    def refresh(self):
+        for child in self.buttons.get_children():
+            self.buttons.remove(child)
+        job = self.window.mac_job
+        mine = job is not None and job.app is self.app
+        path = harbor_mac.installed_path(self.app)
+        if mine:
+            cancel = Gtk.Button(label="Cancel", sensitive=not job.installing)
+            cancel.connect("clicked", lambda _b: job.cancel.set())
+            self.buttons.pack_start(cancel, False, False, 0)
+        elif path:
+            open_button = Gtk.Button(label="Open")
+            open_button.connect("clicked", lambda _b: harbor_mac.open_app(path))
+            self.buttons.pack_start(open_button, False, False, 0)
+            newer = self.update_offered()
+            if newer:
+                update = Gtk.Button(label="Update", sensitive=job is None and harbor_mac.ferry_available())
+                update.set_tooltip_text(f"Version {harbor_mac.display_version(newer)} is out")
+                update.get_style_context().add_class("suggested-action")
+                update.connect("clicked", self.on_install)
+                self.buttons.pack_start(update, False, False, 0)
+            remove = Gtk.Button(label="Remove", sensitive=job is None)
+            remove.get_style_context().add_class("destructive-action")
+            remove.connect("clicked", self.on_remove)
+            self.buttons.pack_start(remove, False, False, 0)
+        else:
+            install = Gtk.Button(label="Install", sensitive=job is None and harbor_mac.ferry_available())
+            install.get_style_context().add_class("suggested-action")
+            install.connect("clicked", self.on_install)
+            self.buttons.pack_start(install, False, False, 0)
+        self.buttons.show_all()
+
+    def follow(self, job):
+        if job.finished:
+            self.progress.hide()
+            self.say(job.error or f"{self.app.name} is installed. It's in your Applications folder and the app grid.")
+            self.image.set_from_pixbuf(mac_icon(self.app, 96, on_ready=self.image_ready))
+            self.fill_facts()
+            self.refresh()
+            return
+        self.say(job.text)
+        self.progress.show()
+        if job.fraction is None:
+            self.progress.pulse()
+        else:
+            self.progress.set_fraction(job.fraction)
+        if self.installing_shown != job.installing:
+            self.installing_shown = job.installing
+            self.refresh()        # Cancel goes grey once the download is in
+
+    def on_install(self, _button):
+        job = self.window.start_mac_job(self.app)
+        if job is not None:
+            job.listen(self.follow)
+        self.refresh()
+
+    def on_remove(self, _button):
+        name = self.app.name
+        answer = alert.ask(self.get_toplevel(), f"Remove {name}?",
+                           "It goes to the Trash, so you can put it back. Your own files made with it are kept.",
+                           [("Cancel", Gtk.ResponseType.CANCEL), ("Remove", Gtk.ResponseType.OK)],
+                           default=Gtk.ResponseType.OK, destructive=Gtk.ResponseType.OK,
+                           icon=self.image.get_pixbuf())
+        if answer != Gtk.ResponseType.OK:
+            return
+        try:
+            harbor_mac.remove(self.app)
+        except (harbor_mac.MacAppError, OSError) as err:
+            self.say(str(err))
+            return
+        self.say(f"{name} was moved to the Trash.")
+        self.image.set_from_pixbuf(mac_icon(self.app, 96, on_ready=self.image_ready))
+        self.window.reload_installed()
+        self.window.updates.show_mac()
+        self.fill_facts()
+        self.refresh()
+
+
 class UpdatesPage(Gtk.Box):
     def __init__(self, window):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=24)
@@ -499,10 +800,28 @@ class UpdatesPage(Gtk.Box):
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
         self.list.get_style_context().add_class("frame")
         self.list.set_no_show_all(True)
-        self.pack_start(scrolled(self.list), True, True, 0)
+        # Newer official builds of the Mac apps in ~/Applications, each with
+        # an Update button of its own.
+        self.mac_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, no_show_all=True)
+        self.mac_box.pack_start(section("Mac apps"), False, False, 0)
+        self.mac_note = Gtk.Label(xalign=0, wrap=True)
+        self.mac_note.get_style_context().add_class("dim-label")
+        self.mac_box.pack_start(self.mac_note, False, False, 0)
+        self.mac_progress = Gtk.ProgressBar(no_show_all=True)
+        self.mac_box.pack_start(self.mac_progress, False, False, 0)
+        self.mac_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.mac_list.get_style_context().add_class("frame")
+        self.mac_box.pack_start(self.mac_list, False, False, 0)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        content.pack_start(self.list, False, False, 0)
+        content.pack_start(self.mac_box, False, False, 0)
+        self.pack_start(scrolled(content), True, True, 0)
         self.loaded = False
+        self.pk_count, self.pk_checked = 0, False
+        self.mac_updates = []
 
     def load(self, refresh=False):
+        self.load_mac(refresh)
         if not self.window.packages.available:
             self.status.set_text("Updates need PackageKit, which isn't installed.")
             return
@@ -527,13 +846,13 @@ class UpdatesPage(Gtk.Box):
             return
         result = result or []
         self.ids = [r[0] for r in result]
+        self.pk_count, self.pk_checked = len(result), True
+        self.update_headline()
         if not result:
-            self.headline.set_text("Up to date")
             self.status.set_text("Everything on this computer has its latest updates.")
             self.list.hide()
             self.install.hide()
             return
-        self.headline.set_text(f"{len(result)} update{'s' if len(result) != 1 else ''}")
         self.status.set_text("Security fixes and improvements from the archive. Some may need a restart.")
         for _pid, name, version, summary in sorted(result, key=lambda r: r[1]):
             row = Gtk.Box(spacing=12, margin=8)
@@ -555,6 +874,87 @@ class UpdatesPage(Gtk.Box):
         self.progress.set_fraction(0)
         self.progress.show()
         self.window.packages.update(self.ids, self.installed_updates, self.progress.set_fraction)
+
+    def update_headline(self):
+        total = self.pk_count + len(self.mac_updates)
+        if total:
+            self.headline.set_text(f"{total} update{'s' if total != 1 else ''}")
+        elif self.pk_checked or not self.window.packages.available:
+            self.headline.set_text("Up to date")
+
+    # Mac apps ----------------------------------------------------------------
+    def load_mac(self, refresh):
+        """What the daily look found, or (Check Now) a new look straight away."""
+        if not refresh or not harbor_mac.installed_apps():
+            self.show_mac()
+            return
+        if self.window.mac_job is not None:
+            return
+        self.mac_note.set_text("Looking for newer versions of your Mac apps…")
+        self.reveal_mac()
+
+        def work():
+            try:
+                found = harbor_mac.check_updates(force=True)
+            except (OSError, harbor_mac.MacAppError):
+                found = None
+            GLib.idle_add(self.show_mac, found)
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_mac(self, found=None):
+        self.mac_updates = harbor_mac.pending_updates() if found is None else found
+        for row in self.mac_list.get_children():
+            self.mac_list.remove(row)
+        self.update_headline()
+        if not self.mac_updates:
+            self.mac_box.hide()
+            return False
+        busy = self.window.mac_job is not None
+        for app, version in self.mac_updates:
+            row = Gtk.Box(spacing=12, margin=8)
+            row.pack_start(Gtk.Image.new_from_pixbuf(mac_icon(app, 32)), False, False, 0)
+            row.pack_start(Gtk.Label(label=app.name, xalign=0), False, False, 0)
+            sub = Gtk.Label(label=f"{harbor_mac.display_version(harbor_mac.current_version(app))} → "
+                                  f"{harbor_mac.display_version(version)}", xalign=0)
+            sub.get_style_context().add_class("dim-label")
+            row.pack_start(sub, True, True, 0)
+            button = Gtk.Button(label="Update", sensitive=not busy and harbor_mac.ferry_available())
+            button.connect("clicked", lambda _b, a=app: self.on_mac_update(a))
+            row.pack_start(button, False, False, 0)
+            self.mac_list.add(row)
+        self.mac_note.set_text("Newer official builds from the apps' makers.")
+        self.reveal_mac()
+        return False
+
+    def reveal_mac(self):
+        # The box has no_show_all (the window's show_all leaves it hidden), so
+        # show_all on it would do nothing: its children are shown one by one,
+        # and the progress bar, which has no_show_all too, stays as it is.
+        for child in self.mac_box.get_children():
+            child.show_all()
+        self.mac_box.show()
+
+    def on_mac_update(self, app):
+        job = self.window.start_mac_job(app)
+        if job is not None:
+            job.listen(self.follow_mac)
+            self.show_mac(self.mac_updates)    # the other Update buttons wait
+
+    def follow_mac(self, job):
+        if job.finished:
+            self.mac_progress.hide()
+            if job.error:
+                self.mac_note.set_text(job.error)
+                self.reveal_mac()
+            elif self.mac_updates:
+                self.mac_note.set_text(f"{job.app.name} is up to date.")
+            return
+        self.mac_note.set_text(job.text)
+        self.mac_progress.show()
+        if job.fraction is None:
+            self.mac_progress.pulse()
+        else:
+            self.mac_progress.set_fraction(job.fraction)
 
     def installed_updates(self, _result, error):
         self.progress.hide()
@@ -579,6 +979,7 @@ class HarborWindow(Gtk.ApplicationWindow):
         self.installed = installed_packages()
         self.history = []
         self.result_apps = []
+        self.mac_job = None        # the Mac app being installed or updated, if any
 
         header = Gtk.HeaderBar(show_close_button=True)
         self.set_titlebar(header)
@@ -632,6 +1033,7 @@ class HarborWindow(Gtk.ApplicationWindow):
             .harbor-title { font-size: 22px; font-weight: bold; }
             .harbor-section { font-size: 16px; font-weight: bold; margin-top: 6px; }
             .harbor-category { padding: 14px; border-radius: 12px; }
+            .harbor-kind { font-size: smaller; opacity: 0.6; }
         """)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
@@ -671,7 +1073,7 @@ class HarborWindow(Gtk.ApplicationWindow):
         grid = tile_grid()
         grid.connect("child-activated", lambda _g, tile: self.open_app(tile.comp))
         for comp in apps[:limit]:
-            grid.add(AppTile(comp, self.installed))
+            grid.add(MacTile(comp) if isinstance(comp, harbor_mac.MacApp) else AppTile(comp, self.installed))
         if not apps:
             label = Gtk.Label(label=empty_text, xalign=0, wrap=True)
             label.get_style_context().add_class("dim-label")
@@ -700,26 +1102,58 @@ class HarborWindow(Gtk.ApplicationWindow):
             self.explore.pack_start(self.fetch_status, False, False, 0)
             if self.catalogue.error not in (None, "empty"):
                 self.fetch_status.set_text(self.catalogue.error)
+            self.add_mac_section()     # Mac apps don't need the archive's catalogue
             self.explore.show_all()
             return
         self.explore.pack_start(section("Categories"), False, False, 0)
         cats = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                            min_children_per_line=2, max_children_per_line=4, row_spacing=8, column_spacing=8)
-        for name, icon, cat_names in CATEGORIES:
+
+        def category(name, icon, clicked):
             button = Gtk.Button()
             inner = Gtk.Box(spacing=10)
             inner.pack_start(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.LARGE_TOOLBAR), False, False, 0)
             inner.pack_start(Gtk.Label(label=name, xalign=0), True, True, 0)
             button.add(inner)
             button.get_style_context().add_class("harbor-category")
-            button.connect("clicked", lambda _b, n=name, c=cat_names: self.show_category(n, c))
+            button.connect("clicked", lambda _b: clicked())
             cats.add(button)
+
+        for name, icon, cat_names in CATEGORIES:
+            category(name, icon, lambda n=name, c=cat_names: self.show_category(n, c))
+        if harbor_mac.catalogue():
+            category("Mac Apps", "application-x-executable-symbolic", self.show_mac_apps)
         self.explore.pack_start(cats, False, False, 0)
         picks = self.catalogue.picks()
         if picks:
             self.explore.pack_start(section("Popular open-source apps"), False, False, 0)
             self.fill(self.explore, picks, "")
+        self.add_mac_section()
         self.explore.show_all()
+
+    def add_mac_section(self):
+        """A few Mac apps on Explore, with a way to all of them."""
+        featured = harbor_mac.featured()
+        if not featured:
+            return
+        row = Gtk.Box(spacing=12)
+        row.pack_start(section("Mac apps"), True, True, 0)
+        every = Gtk.Button(label=f"See All {len(harbor_mac.catalogue())}", valign=Gtk.Align.END)
+        every.connect("clicked", lambda _b: self.show_mac_apps())
+        row.pack_start(every, False, False, 0)
+        self.explore.pack_start(row, False, False, 0)
+        self.explore.pack_start(self.mac_note(), False, False, 0)
+        self.fill(self.explore, featured, "")
+
+    @staticmethod
+    def mac_note():
+        note = Gtk.Label(label="Apps made for the Mac that Ferry, freemac's Mac app runner, is known to run. "
+                               "Each one is downloaded from its maker.", xalign=0, wrap=True)
+        note.get_style_context().add_class("dim-label")
+        return note
+
+    def show_mac_apps(self):
+        self.show_list("Mac Apps", [], "", mac=harbor_mac.catalogue())
 
     def on_fetch(self, button):
         button.set_sensitive(False)
@@ -743,13 +1177,26 @@ class HarborWindow(Gtk.ApplicationWindow):
         apps = self.catalogue.by_package(self.installed)
         self.installed_box.pack_start(section(f"Installed apps ({len(apps)})"), False, False, 0)
         self.fill(self.installed_box, apps, "No apps from the catalogue are installed.")
+        mac = harbor_mac.installed_apps()
+        if mac:
+            self.installed_box.pack_start(section(f"Mac apps ({len(mac)})"), False, False, 0)
+            self.fill(self.installed_box, mac, "")
         self.installed_box.show_all()
 
-    def show_list(self, title, apps, empty):
+    def show_list(self, title, apps, empty, mac=()):
+        """A list of apps; Mac apps (mac) in a section of their own after them."""
         self.clear(self.results)
         self.results.pack_start(section(title), False, False, 0)
-        self.fill(self.results, apps, empty, limit=300)
-        self.result_apps = apps
+        mac = list(mac)
+        if apps or not mac:
+            self.fill(self.results, apps, empty, limit=300)
+        if mac:
+            if apps:
+                self.results.pack_start(section("Mac apps"), False, False, 0)
+            else:
+                self.results.pack_start(self.mac_note(), False, False, 0)
+            self.fill(self.results, mac, "")
+        self.result_apps = list(apps) + mac
         self.results.show_all()
         self.navigate("results")
 
@@ -761,7 +1208,7 @@ class HarborWindow(Gtk.ApplicationWindow):
             self.open_app(self.result_apps[0])
 
     def show_category(self, name, cats):
-        self.show_list(name, self.catalogue.category(cats), "Nothing here yet.")
+        self.show_list(name, self.catalogue.category(cats), "Nothing here yet.", mac=harbor_mac.in_categories(cats))
 
     def on_search(self, entry):
         text = self.searched = entry.get_text().strip()
@@ -769,11 +1216,13 @@ class HarborWindow(Gtk.ApplicationWindow):
             if self.page_name() == "results":
                 self.go_back()
             return
-        self.show_list(f"Results for “{text}”", self.catalogue.search(text), "No apps match that search.")
+        self.show_list(f"Results for “{text}”", self.catalogue.search(text), "No apps match that search.",
+                       mac=harbor_mac.search(text))
 
     def open_app(self, comp):
         self.clear(self.detail_holder)
-        self.details = Details(self, comp)
+        page = MacDetails if isinstance(comp, harbor_mac.MacApp) else Details
+        self.details = page(self, comp)
         self.detail_holder.pack_start(scrolled(self.details), True, True, 0)
         self.detail_holder.show_all()
         self.navigate("details")
@@ -820,6 +1269,23 @@ class HarborWindow(Gtk.ApplicationWindow):
     def reload_installed(self):
         self.installed = installed_packages()
         self.build_installed()
+
+    def start_mac_job(self, app):
+        """Install (or update) a Mac app; None while another one is going."""
+        if self.mac_job is not None:
+            return None
+        self.mac_job = MacJob(app, self.mac_job_done)
+        self.mac_job.start()
+        self.updates.show_mac(self.updates.mac_updates)   # its Update buttons wait
+        return self.mac_job
+
+    def mac_job_done(self, _job, _error):
+        self.mac_job = None
+        self.reload_installed()
+        self.updates.show_mac()
+        details = getattr(self, "details", None)
+        if isinstance(details, MacDetails):
+            details.refresh()      # another app's page: its Install comes back
 
 
 def menubar():
@@ -868,17 +1334,19 @@ DAY = 24 * 3600
 
 
 def check_loop():
-    """Look for updates once a day and say so with a notification."""
-    if PK is None:
-        return 1
+    """Look for updates once a day and say so with a notification: the
+    archive's, through PackageKit, and newer official builds of the Mac apps
+    in ~/Applications (harbor_mac keeps its own day, and asks GitHub only
+    about apps that are installed)."""
     time.sleep(600)   # let the session settle after login
-    client = PK.Client()
+    client = PK.Client() if PK is not None else None
     while True:
+        count = 0
         try:
             last = os.path.getmtime(STAMP)
         except OSError:
             last = 0
-        if time.time() - last >= DAY:
+        if client is not None and time.time() - last >= DAY:
             try:
                 client.refresh_cache(False, None, lambda *a: None, None)
                 updates = client.get_updates(PK.filter_bitfield_from_string("none"), None,
@@ -886,12 +1354,17 @@ def check_loop():
                 os.makedirs(CACHE, exist_ok=True)
                 with open(STAMP, "w"):
                     pass
-                if updates:
-                    count = len(updates)
-                    beacon.send(f"{count} update{'s' if count != 1 else ''} available",
-                                "Open Harbor to install them.", icon="freemac-harbor", app="Harbor")
+                count += len(updates)
             except GLib.Error:
                 pass   # offline or busy: try again in an hour
+        if time.time() - harbor_mac.last_check() >= DAY:
+            try:
+                count += len(harbor_mac.check_updates())
+            except (OSError, harbor_mac.MacAppError):
+                pass
+        if count:
+            beacon.send(f"{count} update{'s' if count != 1 else ''} available",
+                        "Open Harbor to install them.", icon="freemac-harbor", app="Harbor")
         time.sleep(3600)
 
 

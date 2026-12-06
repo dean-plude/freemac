@@ -427,15 +427,26 @@ def install(source, system=False, copy=True):
     return target
 
 
-def remove(path, system=False):
+def unlist(path, system=False, item=None):
+    """Take an app out of the app grid (its .desktop file and icon) and leave
+    the app itself where it is. Harbor moves the app to the Trash first, so it
+    passes the entry's name (item_name), read while the app was still there."""
     path = os.path.abspath(path.rstrip("/"))
-    apps_folder, data = places(system)
-    item = item_name(path) if is_bundle(path) else None
+    _apps_folder, data = places(system)
+    if item is None:
+        item = item_name(path) if is_bundle(path) else None
     if item:
         for leftover in (os.path.join(data, "applications", item + ".desktop"),
                          os.path.join(data, "icons", "hicolor", "512x512", "apps", item + ".png")):
             if os.path.exists(leftover):
                 os.remove(leftover)
+    return data
+
+
+def remove(path, system=False):
+    path = os.path.abspath(path.rstrip("/"))
+    apps_folder = places(system)[0]
+    data = unlist(path, system)
     if os.path.dirname(path) == apps_folder and os.path.isdir(path):
         shutil.rmtree(path)
     refresh(data)

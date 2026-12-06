@@ -380,7 +380,7 @@ one of them will be reverted.
 | Backups: your home folder copied to a drive every hour, earlier backups kept with unchanged files shared, and any file or folder brought back from a backup chosen by date | **Lifeboat** | 1.27 |
 | Recovery: hold Ctrl as the computer starts to bring back a backup, reset a password, check a disk or reinstall | **Recovery** | 1.40 |
 | Runs simple Intel Mac command-line programs (optional add-on) | **Ferry** | 0.5: first version |
-| App centre for open-source apps, with system updates | **Harbor** | 0.6 |
+| App centre for open-source apps, with system updates; also lists the Mac apps Ferry is known to run and installs one in a click from its maker's own official download, with Open, Update and Remove (to the Trash) | **Harbor** | 0.6; Mac apps: not yet released |
 | Lock screen (Ctrl+Command+Q, idle and before sleep) | **Latch** | 0.6; 1.3: laid out like the login screen; 1.43: waits for the screen saver to end, then asks for the password; 1.136: Now Playing, notifications, battery and a message |
 | Screen savers: Drift, Clock and Album (your photos) | **Screen Saver** | 1.43: chosen in Dials > Screen Saver, starts after a few idle minutes or from a hot corner |
 | Calculator | **Tally** | 0.6 |
@@ -460,6 +460,16 @@ behind the scenes) have what they need for that too.
 
 For apps that matter, the dependable route is the Linux or web version of the
 app, or a free alternative; Harbor, the app centre, lists those.
+
+Harbor also has a Mac Apps section: the Mac apps that have been tried with
+Ferry and work (OBS Studio, Obsidian, KeePassXC, HandBrake, IINA and about
+seventy more). Install fetches the newest Intel or universal build from the
+app maker's own GitHub releases, checks it against the checksum the maker
+published, and puts it in your Applications folder with its icon in the app
+grid. Harbor looks once a day for newer builds of the ones you have installed,
+and Remove moves an app to the Trash. No app is downloaded until you click
+Install (while you browse, Harbor fetches only each maker's GitHub picture),
+and it sends nothing about you or your computer.
 
 ## Building
 
