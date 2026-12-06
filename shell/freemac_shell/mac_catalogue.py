@@ -139,6 +139,11 @@ APPS = [
          "Gaphor is a modelling tool for UML, SysML and other diagram languages. Its diagrams are kept in "
          "a model, so a change to a class shows wherever that class is drawn.",
          ["Development", "Graphics"], "https://gaphor.org", "Apache-2.0"),
+    _app("gitup", "GitUp", "GitUp.app", "git-up/GitUp", r"^GitUp\.zip$",
+         "See and change a Git repository's history",
+         "GitUp draws a repository's whole history as a map that updates as you work. You can stage changes, "
+         "commit, look at any commit's diff, and make, check out and move branches.",
+         ["Development"], "https://gitup.co", "GPL-3.0"),
     _app("gnucash", "GnuCash", "Gnucash.app", "Gnucash/gnucash", r"^Gnucash-Intel-[\d.]+-\d+\.dmg$",
          "Accounting for your household or small business",
          "GnuCash keeps your accounts with double-entry bookkeeping: bank accounts, expenses, income and "

@@ -44,5 +44,16 @@ int main(void)
     libiconv_close(cd);
 
     printf("unknown set: %d, EINVAL %d\n", iconv_open("UTF-8", "NO-SUCH-SET") == (iconv_t)-1, errno == EINVAL);
+
+    /* (1.365) the Mac's own name for its file names' UTF-8, as GitUp's git
+     * library asks for it; and closing nothing is harmless */
+    cd = iconv_open("UTF-8", "UTF-8-MAC");
+    printf("UTF-8-MAC: %d\n", cd != (iconv_t)-1);
+    char name[] = "seeds.txt", got[16];
+    ip = name, il = strlen(name), op = got, ol = sizeof got;
+    r = iconv(cd, &ip, &il, &op, &ol);
+    show("  converted", got, sizeof got - ol);
+    iconv_close(cd);
+    printf("closing nothing: %d\n", iconv_close(NULL));
     return 0;
 }

@@ -614,12 +614,27 @@ static void mac_backtrace_symbols_fd(void *const *addrs, int n, int fd)
  * WCHAR_T, ISO-8859-x...) and a 4-byte wchar_t, as a Mac has. errno comes
  * back in the Mac's numbers (EILSEQ, E2BIG, EINVAL) as for any other call.
  * GNU libiconv's own names (libiconv_open and so on) are the same calls. */
-static iconv_t mac_iconv_open(const char *to, const char *from) { return iconv_open(to, from); }
+/* A Mac's libiconv also knows UTF-8-MAC, the decomposed UTF-8 that HFS+
+ * gave file names. libgit2 asks for it to turn names it reads from a folder
+ * into the composed form (GitUp, freemac 1.365). Names on a Linux disk come
+ * back as they were written, so here it is plain UTF-8. */
+static const char *mac_charset(const char *name)
+{
+    if (name && (!strcasecmp(name, "UTF-8-MAC") || !strcasecmp(name, "UTF8-MAC")))
+        return "UTF-8";
+    return name;
+}
+static iconv_t mac_iconv_open(const char *to, const char *from)
+{
+    return iconv_open(mac_charset(to), mac_charset(from));
+}
 static size_t mac_iconv(iconv_t cd, char **in, size_t *inleft, char **out, size_t *outleft)
 {
     return iconv(cd, in, inleft, out, outleft);
 }
-static int mac_iconv_close(iconv_t cd) { return iconv_close(cd); }
+/* libiconv frees what it's given, so closing NULL is harmless on a Mac;
+ * glibc would read through it. */
+static int mac_iconv_close(iconv_t cd) { return cd ? iconv_close(cd) : 0; }
 /* iconvctl: only "is this conversion trivial" has an answer here; the other
  * requests (transliteration and discarding on the fly) aren't offered. */
 static int mac_iconvctl(iconv_t cd, int request, void *arg)

@@ -1401,6 +1401,26 @@ static int mac_regcomp(struct mac_regex *preg, const char *pattern, int cflags)
     return 0;
 }
 
+/* ---- malloc (freemac 1.365) ----
+ * A Mac's heap clears small blocks as they are freed, so a new small block
+ * reads as zeros. Programs come to count on it: GitUp's commit graph reads
+ * the first slot of a fresh, still empty list of commits and retains what
+ * it finds there, which is nil on a Mac and was old heap data here. Small
+ * blocks are cleared here as they are handed out. Bigger ones are left as
+ * they come, since clearing them costs time and nothing has needed it. */
+static void *mac_malloc(size_t n)
+{
+    return n <= 1024 ? calloc(1, n ? n : 1) : malloc(n);
+}
+
+/* regcomp_l takes a locale as well; libgit2 passes the C locale (GitUp,
+ * freemac 1.365), and patterns here are read in the host's own. */
+static int mac_regcomp_l(struct mac_regex *preg, const char *pattern, int cflags, void *locale)
+{
+    (void)locale;
+    return mac_regcomp(preg, pattern, cflags);
+}
+
 static int mac_regexec(const struct mac_regex *preg, const char *string, size_t nmatch,
                        struct mac_regmatch *pmatch, int eflags)
 {
@@ -1814,6 +1834,8 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"posix2time", mac_posix2time},
     {"time2posix", mac_time2posix},
     {"regcomp", mac_regcomp},
+    {"malloc", mac_malloc},
+    {"regcomp_l", mac_regcomp_l},
     {"regexec", mac_regexec},
     {"regfree", mac_regfree},
     {"regerror", mac_regerror},

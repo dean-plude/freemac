@@ -103,6 +103,12 @@ int main(void)
                [@"5 €" dataUsingEncoding:NSISOLatin1StringEncoding] ? "data" : "nil",
                [@"café" dataUsingEncoding:NSASCIIStringEncoding] ? "data" : "nil",
                4, (const char *)[[@"café" dataUsingEncoding:NSASCIIStringEncoding allowLossyConversion:YES] bytes]);
+        /* a mutable string's C string stays good when asked for again, and after a change */
+        NSMutableString *held = [NSMutableString stringWithString:@"2024-07-04"];
+        const char *first = [held UTF8String];
+        const char *again = [held UTF8String];
+        [held appendString:@"T15:05"];
+        printf("C strings held: %s, %s, now %s\n", first, again, [held UTF8String]);
     }
     return 0;
 }

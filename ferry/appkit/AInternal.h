@@ -61,6 +61,7 @@ void ASendMenuItemAction(NSMenuItem *item);
 void ALayoutConstraintsIfNeeded(NSView *view);
 void ALayoutWindowIfNeeded(NSView *contentView);   /* constraints, then views marked as needing layout */
 BOOL AConstraintFittingSize(NSView *view, NSSize *size);
+void AViewAdoptLayoutGuide(NSView *view, NSLayoutGuide *guide);   /* AppKitNewer.m */
 BOOL AConstraintStretches(NSView *view, BOOL vertical, NSLayoutPriority priority);
 /* Where a view's baseline sits as its size changes (-_baselineRule:offset:). */
 enum { ABaselineAboveBottom, ABaselineBelowTop, ABaselineBelowMiddle };
@@ -733,3 +734,11 @@ BOOL ACursorMouseMoved(void);
 NSString *AMenuShortcut(NSMenuItem *item);
 
 #endif
+
+@interface NSViewController (FerryAppearance)
+- (void)_noteAppear:(BOOL)did;
+- (void)_noteDisappear:(BOOL)did;
+@end
+/* Tells the view controllers of a window's views they appear (phase 0
+ * will, 1 did) or disappear (2 will, 3 did); NSView.m. */
+void AViewTreeAppearance(NSView *root, int phase);

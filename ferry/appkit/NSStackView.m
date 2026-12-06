@@ -455,6 +455,35 @@ static id coded(NSCoder *c, NSString *key)
     return n ? [n doubleValue] : NSStackViewSpacingUseDefault;
 }
 
+/* A view put in an arranged view's place takes its place in the list, with
+ * its gravity, visibility and spacing: GitUp swaps a placeholder in its
+ * window's stack for the commit graph this way (freemac 1.365). */
+- (void)replaceSubview:(NSView *)old with:(NSView *)replacement
+{
+    NSUInteger i = old && replacement ? [_views indexOfObjectIdenticalTo:old] : NSNotFound;
+    if (i == NSNotFound || [_views indexOfObjectIdenticalTo:replacement] != NSNotFound) {
+        [super replaceSubview:old with:replacement];
+        return;
+    }
+    NSNumber *g = [[_gravities[i] retain] autorelease];
+    NSNumber *pr = [[[_priorities objectForKey:key_of(old)] retain] autorelease];
+    NSNumber *sp = [[[_custom objectForKey:key_of(old)] retain] autorelease];
+    [[old retain] autorelease];
+    _detaching = YES;   /* keep the list as it is while the old view leaves */
+    [super replaceSubview:old with:replacement];
+    _detaching = NO;
+    [_dropped removeObjectIdenticalTo:old];
+    [_priorities removeObjectForKey:key_of(old)];
+    [_custom removeObjectForKey:key_of(old)];
+    [_views replaceObjectAtIndex:i withObject:replacement];
+    [_gravities replaceObjectAtIndex:i withObject:g];
+    if (pr)
+        [_priorities setObject:pr forKey:key_of(replacement)];
+    if (sp)
+        [_custom setObject:sp forKey:key_of(replacement)];
+    [replacement setTranslatesAutoresizingMaskIntoConstraints:NO];
+    [self _arrangedChanged];
+}
 /* An arranged view taken out of the view some other way leaves the list. */
 - (void)willRemoveSubview:(NSView *)view
 {
@@ -811,11 +840,24 @@ static NSSize size_of(NSView *v)
                                : [shown[i] contentCompressionResistancePriorityForOrientation:o];
             best = fmin(best, pr[i]);
         }
+        /* among those, room to spare goes first to views with no length
+         * of their own (no intrinsic size, nothing inside to fit), as
+         * on a Mac, where a view whose constraints fit its content keeps
+         * that length: GitUp's status bar under its commit graph stays
+         * as tall as its controls (freemac 1.365) */
+        BOOL loose[n ? n : 1], anyLoose = NO;
+        for (NSUInteger i = 0; i < n; i++) {
+            NSSize ns = natural_size(shown[i]), fit;
+            loose[i] = extra > 0 && pr[i] == best && (h ? ns.width : ns.height) < 0 &&
+                       ![shown[i] isKindOfClass:[NSStackView class]] &&
+                       (!AConstraintFittingSize(shown[i], &fit) || (h ? fit.width : fit.height) <= 0);
+            anyLoose |= loose[i];
+        }
         NSUInteger k = 0;
         for (NSUInteger i = 0; i < n; i++)
-            k += pr[i] == best;
+            k += pr[i] == best && (!anyLoose || loose[i]);
         for (NSUInteger i = 0; i < n && k; i++)
-            if (pr[i] == best)
+            if (pr[i] == best && (!anyLoose || loose[i]))
                 len[i] = fmax(len[i] + extra / k, 0);
         break;
     }

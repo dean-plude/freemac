@@ -342,11 +342,20 @@ static const CGFloat scroller_width = 15;
 {
     /* keep the top of the view where it is in an unflipped document */
     CGFloat top = NSMaxY([self bounds]);
+    NSSize old = [self frame].size;
     [super setFrameSize:size];
     if (_document && ![self isFlipped])
         [self setBoundsOrigin:NSMakePoint([self bounds].origin.x, top - size.height)];
     if ([_document respondsToSelector:@selector(_clipViewResized:)])
         [_document _clipViewResized:self];
+    /* A document view that sizes itself as its superview's size changes
+     * (one of the program's own that overrides resizeWithOldSuperviewSize:)
+     * is told, as on a Mac: GitUp's commit graph is at least as big as the
+     * room it is shown in (freemac 1.365). */
+    else if (_document && !NSEqualSizes(old, size) &&
+             [_document methodForSelector:@selector(resizeWithOldSuperviewSize:)] !=
+                 [NSView instanceMethodForSelector:@selector(resizeWithOldSuperviewSize:)])
+        [_document resizeWithOldSuperviewSize:old];
     [self viewFrameChanged:nil];
 }
 - (BOOL)autoscroll:(NSEvent *)e

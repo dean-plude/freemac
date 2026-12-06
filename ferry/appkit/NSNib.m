@@ -28,6 +28,7 @@
 
 typedef struct {
     NSMutableDictionary *namedMenus;   /* "_NSMainMenu" -> menu */
+    NSBundle *bundle;                  /* where the nib came from */
 } ANibLoad;
 
 static ANibLoad *current_load;
@@ -217,6 +218,11 @@ static int parse_components(NSData *d, CGFloat *out, int max)
     NSImage *image = symbol ? [NSImage imageWithSystemSymbolName:_name accessibilityDescription:nil] : nil;
     if (!image)
         image = [NSImage imageNamed:_name];
+    /* A framework's nib names the framework's own images, as on a Mac:
+     * GitUpKit's diff views show its file and gear icons (freemac 1.365). */
+    NSBundle *from = current_load ? current_load->bundle : nil;
+    if (!image && !symbol && from && from != [NSBundle mainBundle])
+        image = [from imageForResource:_name];
     if (!image && !symbol)
         image = [NSImage imageWithSystemSymbolName:_name accessibilityDescription:nil];
     if (image)
@@ -474,6 +480,16 @@ static id resolve(id obj, NSDictionary *map)
         return;
     [src setTarget:dst];
     [src setAction:NSSelectorFromString(_label)];
+    /* A connection made on a control's cell is the control's too: here a
+     * button took its cell's settings when it was read, so it is told as
+     * well. GitUp's Commit button is wired this way (freemac 1.365). */
+    if ([src isKindOfClass:[NSCell class]]) {
+        NSView *cv = [(NSCell *)src controlView];
+        if ([cv isKindOfClass:[NSControl class]] && [(NSControl *)cv cell] == src) {
+            [(NSControl *)cv setTarget:dst];
+            [(NSControl *)cv setAction:NSSelectorFromString(_label)];
+        }
+    }
 }
 @end
 
@@ -631,6 +647,7 @@ __thread NSMutableArray *ANibDeferredVisibleWindows;
     NSMutableArray *_placeholders; /* its stand-ins, kept */
     id *_reals;                /* weak: what each stand-in stood for */
     NSArray *_connectors;      /* the places of the connections */
+    NSBundle *_bundle;         /* the nib's, for the images it names */
 }
 @end
 @implementation ANibPrototype
@@ -646,6 +663,7 @@ __thread NSMutableArray *ANibDeferredVisibleWindows;
     [_data release];
     [_placeholders release];
     [_connectors release];
+    [_bundle release];
     [super dealloc];
 }
 @end
@@ -685,7 +703,8 @@ static id connector_object(id conn)
 
 /* After a nib is loaded: for each collection view item in it, what copying
  * it takes (see above). */
-static void record_prototypes(NSIBObjectData *nib, NSDictionary *map, NSCoder *u, NSData *data, BOOL nibArchive)
+static void record_prototypes(NSIBObjectData *nib, NSDictionary *map, NSCoder *u, NSData *data, BOOL nibArchive,
+                              NSBundle *bundle)
 {
     Class itemClass = NSClassFromString(@"NSCollectionViewItem");
     if (!itemClass || ![u respondsToSelector:@selector(_ferryObjectCount)])
@@ -744,6 +763,7 @@ static void record_prototypes(NSIBObjectData *nib, NSDictionary *map, NSCoder *u
         t->_nibArchive = nibArchive;
         t->_item = [at unsignedIntegerValue];
         t->_connectors = [connectors copy];
+        t->_bundle = [bundle retain];
         t->_seeds = calloc([others count] + 1, sizeof(id));
         t->_seedAt = calloc([others count] + 1, sizeof(NSUInteger));
         t->_placeholders = [[NSMutableArray alloc] init];
@@ -818,7 +838,8 @@ static NSData *read_nib(NSString *path)
         [self release];
         return nil;
     }
-    return [self initWithNibData:data bundle:nil];
+    /* the outer nib's bundle, so the images the inner one names are found */
+    return [self initWithNibData:data bundle:current_load ? current_load->bundle : nil];
 }
 - (void)encodeWithCoder:(NSCoder *)coder { [coder encodeObject:_data forKey:@"NSNibFileData"]; }
 - (instancetype)initWithNibNamed:(NSString *)name bundle:(NSBundle *)bundle
@@ -870,7 +891,7 @@ static id instantiate(NSCustomObject *placeholder, BOOL isRoot, id owner)
 {
     if (topLevelObjects)
         *topLevelObjects = nil;
-    ANibLoad load = {[NSMutableDictionary dictionary]};
+    ANibLoad load = {[NSMutableDictionary dictionary], _bundle};
     ANibLoad *outer = current_load;
     current_load = &load;
     /* Both readers answer _decodeArrayKeepingNullsForKey:, which NSIBObjectData uses. */
@@ -1010,7 +1031,7 @@ static id instantiate(NSCustomObject *placeholder, BOOL isRoot, id owner)
             [w makeKeyAndOrderFront:nil];
     }
 
-    record_prototypes(nib, map, u, _data, nibArchive);
+    record_prototypes(nib, map, u, _data, nibArchive, _bundle);
     [u release];
 
     if (topLevelObjects)
@@ -1047,7 +1068,7 @@ id ANibCopyItemPrototype(id item)
         if (obj)
             [u _ferrySeedObject:obj atIndex:t->_seedAt[i]];
     }
-    ANibLoad load = {[NSMutableDictionary dictionary]};
+    ANibLoad load = {[NSMutableDictionary dictionary], t->_bundle};
     ANibLoad *outer = current_load;
     current_load = &load;
     id made = [u _ferryDecodeObjectAtIndex:t->_item];

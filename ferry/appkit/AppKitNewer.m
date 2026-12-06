@@ -48,6 +48,30 @@ static void fit_safe_area(NSView *v, NSLayoutGuide *g)
     }
     return g;
 }
+/* A guide a nib gives the view: its safe area (or layout margins, which are
+ * none here) follows the view's edges as the one made on demand does;
+ * any other is the program's own. */
+void AViewAdoptLayoutGuide(NSView *v, NSLayoutGuide *g)
+{
+    NSString *ident = [g identifier];
+    BOOL safe = [ident isEqualToString:@"NSViewSafeAreaLayoutGuide"];
+    BOOL margins = [ident isEqualToString:@"NSViewLayoutMarginsGuide"];
+    if (safe && objc_getAssociatedObject(v, &safe_area_key))
+        return;
+    [v addLayoutGuide:g];
+    if (!safe && !margins)
+        return;
+    if (safe)
+        objc_setAssociatedObject(v, &safe_area_key, g, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [NSLayoutConstraint activateConstraints:@[
+        [[g leadingAnchor] constraintEqualToAnchor:[v leadingAnchor]],
+        [[g trailingAnchor] constraintEqualToAnchor:[v trailingAnchor]],
+        [[g topAnchor] constraintEqualToAnchor:[v topAnchor]],
+        [[g bottomAnchor] constraintEqualToAnchor:[v bottomAnchor]],
+    ]];
+    if (safe)
+        fit_safe_area(v, g);
+}
 - (void)_safeAreaInsetsChanged
 {
     NSLayoutGuide *g = objc_getAssociatedObject(self, &safe_area_key);

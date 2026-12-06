@@ -7,4 +7,7 @@ bad: 1, EILSEQ 1 (92), stopped at 1
 utf-16le: 61 00
 trivial: 0 0
 unknown set: 1, EINVAL 1
+UTF-8-MAC: 1
+  converted: 73 65 65 64 73 2e 74 78 74
+closing nothing: 0
 exit=0

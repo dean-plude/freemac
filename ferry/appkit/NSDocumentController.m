@@ -269,9 +269,29 @@ static NSArray *parse_types(void)
         }
     return any ? any->name : nil;
 }
+/* A type that names a kind of item rather than a file extension: an app
+ * that opens folders lists public.directory, as GitUp does for a git
+ * repository (freemac 1.365); one that opens anything lists public.data or
+ * public.item. The types the app edits come first. */
+- (NSString *)_typeByKind:(NSURL *)url
+{
+    BOOL dir = NO;
+    if (![url isFileURL] || ![[NSFileManager defaultManager] fileExistsAtPath:[url path] isDirectory:&dir])
+        return nil;
+    NSArray *kinds = dir ? @[ @"public.directory", @"public.folder", @"public.item" ]
+                         : @[ @"public.data", @"public.content", @"public.item" ];
+    for (NSString *k in kinds)
+        for (int pass = 0; pass < 2; pass++)
+            for (ADocumentType *t in [self _types])
+                if ((pass == 1 || [t edits]) && [t->name isEqualToString:k])
+                    return t->name;
+    return nil;
+}
 - (NSString *)typeForContentsOfURL:(NSURL *)url error:(NSError **)error
 {
     NSString *type = [self typeFromFileExtension:[[url path] pathExtension]];
+    if (!type)
+        type = [self _typeByKind:url];
     if (!type && error) {
         NSString *app = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"] ?: @"This app";
         *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileReadUnknownError userInfo:@{
