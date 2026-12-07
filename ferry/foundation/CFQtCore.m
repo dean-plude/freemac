@@ -275,6 +275,13 @@ NF_KEY(kCFNumberFormatterGroupingSize, "kCFNumberFormatterGroupingSizeKey")
 NF_KEY(kCFNumberFormatterMinusSign, "kCFNumberFormatterMinusSignKey")
 NF_KEY(kCFNumberFormatterPlusSign, "kCFNumberFormatterPlusSignKey")
 NF_KEY(kCFNumberFormatterPercentSymbol, "kCFNumberFormatterPercentSymbolKey")
+/* the rest of the symbols, which Java's runtime reads for its number formats (freemac 1.378, OpenRocket) */
+NF_KEY(kCFNumberFormatterCurrencyDecimalSeparator, "kCFNumberFormatterCurrencyDecimalSeparatorKey")
+NF_KEY(kCFNumberFormatterInternationalCurrencySymbol, "kCFNumberFormatterInternationalCurrencySymbolKey")
+NF_KEY(kCFNumberFormatterPerMillSymbol, "kCFNumberFormatterPerMillSymbolKey")
+NF_KEY(kCFNumberFormatterExponentSymbol, "kCFNumberFormatterExponentSymbolKey")
+NF_KEY(kCFNumberFormatterNaNSymbol, "kCFNumberFormatterNaNSymbolKey")
+NF_KEY(kCFNumberFormatterInfinitySymbol, "kCFNumberFormatterInfinitySymbolKey")
 #undef NF_KEY
 
 @implementation NSNumberFormatter (FerryCFNumberFormatter)
@@ -317,6 +324,18 @@ CFTypeRef CFNumberFormatterCopyProperty(CFNumberFormatterRef formatter, CFNumber
         v = [f plusSign];
     else if (nf_is(key, kCFNumberFormatterPercentSymbol))
         v = [f percentSymbol];
+    else if (nf_is(key, kCFNumberFormatterCurrencyDecimalSeparator))
+        v = [f currencyDecimalSeparator];
+    else if (nf_is(key, kCFNumberFormatterInternationalCurrencySymbol))
+        v = [f internationalCurrencySymbol];
+    else if (nf_is(key, kCFNumberFormatterPerMillSymbol))
+        v = [f perMillSymbol];
+    else if (nf_is(key, kCFNumberFormatterExponentSymbol))
+        v = [f exponentSymbol];
+    else if (nf_is(key, kCFNumberFormatterNaNSymbol))
+        v = [f notANumberSymbol];
+    else if (nf_is(key, kCFNumberFormatterInfinitySymbol))
+        v = [f positiveInfinitySymbol];
     return (CFTypeRef)[v retain];
 }
 
@@ -342,6 +361,18 @@ void CFNumberFormatterSetProperty(CFNumberFormatterRef formatter, CFNumberFormat
         [f setPlusSign:v];
     else if (nf_is(key, kCFNumberFormatterPercentSymbol))
         [f setPercentSymbol:v];
+    else if (nf_is(key, kCFNumberFormatterCurrencyDecimalSeparator))
+        [f setCurrencyDecimalSeparator:v];
+    else if (nf_is(key, kCFNumberFormatterInternationalCurrencySymbol))
+        [f setInternationalCurrencySymbol:v];
+    else if (nf_is(key, kCFNumberFormatterPerMillSymbol))
+        [f setPerMillSymbol:v];
+    else if (nf_is(key, kCFNumberFormatterExponentSymbol))
+        [f setExponentSymbol:v];
+    else if (nf_is(key, kCFNumberFormatterNaNSymbol))
+        [f setNotANumberSymbol:v];
+    else if (nf_is(key, kCFNumberFormatterInfinitySymbol))
+        [f setPositiveInfinitySymbol:v];
 }
 
 CFStringRef CFNumberFormatterGetFormat(CFNumberFormatterRef formatter)

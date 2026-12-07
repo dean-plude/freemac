@@ -3580,6 +3580,28 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## TeXstudio (freemac 1.378, Ferry 0.194.0)
+
+TeXstudio 4.9.10, the LaTeX editor, works from its official Mac download, a zip with the app inside. It is a Qt 6 app, built for macOS 15 on Intel. On first start it says no LaTeX is installed, which is so here, and OK carries on. File > New opens a document; LaTeX typed into it is coloured as it goes, \begin is closed for you, and the Structure panel lists its sections. File > Save As writes it as a .tex file through the GTK save dialog, and File > Open reads it back. The tabs down the left side open its panels, among them the maths symbols, drawn as LaTeX sets them. It was run with no network, and the MacTeX link in its first notice was not followed. Compiling and the PDF viewer weren't tried, as there is no LaTeX here.
+
+<img src="screenshots/ferry-texstudio.png" alt="TeXstudio 4.9.10 running through Ferry: hello.tex open, its documentclass, begin and section commands in colour, the section Hello from freemac listed in the Structure panel, and the toolbar's own icons above" width="600">
+
+<img src="screenshots/ferry-texstudio-symbols.png" alt="TeXstudio's Symbols panel: operators, big operators, integrals and function names such as sin, cos and lim" width="600">
+
+- **Waiting on an address.** Apps built for macOS 15 can wait on their threads with os_sync_wait_on_address and wake them with os_sync_wake_by_address_any and _all. Ferry has these now, on Linux's futex, with their timeouts and deadlines.
+- **Icons by name.** Qt 6 asks the Mac's symbols for every icon name an app gives, its own ("compile", "bookmark1", "viewlog") among them, and draws the app's own picture where the Mac has none. Ferry drew its dashed stand-in for each, so TeXstudio's toolbar and side tabs were rows of empty boxes. A dotless name that is none of the Mac's symbols now gives nil, as on a Mac, so Qt draws the app's own icons. The names Qt gives the desktop's themed icons, such as "document.on.clipboard" for paste, draw the theme's picture.
+
+## OpenRocket (freemac 1.378, Ferry 0.194.0)
+
+OpenRocket 24.12, the model rocket designer and flight simulator, works from its official Mac disk image. It is a Java app with its own Java runtime inside, started by an install4j launcher. File > Open example opens one of its example designs, with its parts in a tree and the rocket drawn from the side. The Flight simulations tab runs the simulations and lists each one's apogee, speed and flight time, and Plot / export draws the flight as a chart of altitude, speed and acceleration against time. View Type > 3D Finished draws the rocket in 3D with its paint and decals through OpenGL, and dragging turns it. It was run with no network, and its release-note links, Help menu and update and bug reports were not used.
+
+<img src="screenshots/ferry-openrocket.png" alt="OpenRocket 24.12 running through Ferry: the simple model rocket example in its 3D Finished view, a black nose cone, a white body with an orange band and four grey fins, with the parts tree and the add-component buttons above" width="600">
+
+<img src="screenshots/ferry-openrocket-plot.png" alt="OpenRocket's plot of a simulated flight: altitude rising to about 317 metres and falling back, with the vertical speed and acceleration, against time" width="600">
+
+- **A library no run path reaches.** The 3D views said "Unable to load 3d libraries". JOGL unpacks its native libraries to /tmp and loads them from there; one of them links the Java runtime's libjawt through @rpath and has no run paths of its own. dyld finds it in the runtime's lib folder, next to the libraries already loaded through @rpath. Ferry now looks there too, beside each library it loaded through @rpath and one folder above it, where their own run paths point.
+- **What Java's runtime asks of the system.** It reads the number formatter's other symbols and a locale's calendar by Core Foundation's names, asks what kind of item each file is for its file dialogs, resolves aliases with mount flags, disconnects datagram sockets with disconnectx, and asks a bundle for its architectures. These are all there now, for every Java app.
+
 ## Veusz (freemac 1.377, Ferry 0.193.0)
 
 Veusz 4.2.1, the app for scientific plots, works from its official Mac disk image. It is a Python 3.13 app on Qt 6, packed with PyInstaller. Insert > Add function draws a function, Data > Create makes datasets from a range and an expression with error bars, and Insert > Add xy plots them as points with their error bars. File > Save As writes a .vsz document through the GTK save dialog, File > Open reads it back, and File > Export writes the plot as PDF or PNG. The print dialog lists Print to File, as there are no printers here. The app menu has About, Preferences and Quit. It was run with no network, with its update check and usage feedback turned off.

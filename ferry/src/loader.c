@@ -1283,6 +1283,32 @@ static struct image *load_library(struct image *loader, const char *install_name
             for (int i = 0; i < nimages; i++)
                 if (images[i] && images[i]->id && !strcmp(images[i]->id, install_name))
                     return images[i];
+        /* An @rpath name that neither the rpaths nor a loaded image's id
+         * answers: look beside the libraries already loaded through @rpath, and
+         * one folder up, where their own @loader_path/.. rpaths point. JOGL
+         * unpacks libnativewindow_awt.dylib to /tmp with no rpaths, and it
+         * links @rpath/libjawt.dylib, which sits in the JRE's lib folder next
+         * to libjava (freemac 1.378, OpenRocket's 3D view). */
+        if (!found && !strncmp(install_name, "@rpath/", 7)) {
+            const char *leaf = install_name + 7;
+            for (int i = 0; i < nimages && !found; i++) {
+                if (!images[i] || !images[i]->id || !images[i]->path ||
+                    strncmp(images[i]->id, "@rpath/", 7))
+                    continue;
+                const char *slash = strrchr(images[i]->path, '/');
+                if (!slash) continue;
+                int dirlen = (int)(slash - images[i]->path);
+                snprintf(path, sizeof path, "%.*s/%s", dirlen, images[i]->path, leaf);
+                found = file_exists(path);
+                if (!found) {
+                    snprintf(path, sizeof path, "%.*s/../%s", dirlen, images[i]->path, leaf);
+                    found = file_exists(path);
+                    char real[4096];       /* named as the file is, not by way of .. */
+                    if (found && realpath(path, real) && strlen(real) < sizeof path)
+                        strcpy(path, real);
+                }
+            }
+        }
         /* A full path that isn't there: dyld looks for the file's own name in
          * ~/lib, /usr/local/lib and /usr/lib. LMMS's FFTW names Homebrew's
          * /usr/local/lib/gcc/10/libgcc_s.1.dylib, which a Mac without Homebrew

@@ -293,6 +293,16 @@ static int mac_connect(int s, const void *addr, socklen_t len)
     return connect(s, (struct sockaddr *)&a, alen);
 }
 
+/* Ends a socket's connection without closing it. Java's runtime calls it to
+ * disconnect a datagram socket; Linux does that by connecting to an address
+ * of no family (freemac 1.378, OpenRocket). */
+static int mac_disconnectx(int s, uint32_t association, uint32_t connection)
+{
+    (void)association; (void)connection;
+    struct sockaddr none = {.sa_family = AF_UNSPEC};
+    return connect(s, &none, sizeof none);
+}
+
 /* As on BSD, an accepted socket keeps the listening one's O_NONBLOCK. */
 static int mac_accept(int s, void *addr, socklen_t *len)
 {
@@ -1372,6 +1382,7 @@ const struct ferry_symbol ferry_socket_symbols[] = {
     {"socketpair", mac_socketpair},
     {"bind", mac_bind},
     {"connect", mac_connect},
+    {"disconnectx", mac_disconnectx},
     {"listen", listen},
     {"accept", mac_accept},
     {"getsockname", mac_getsockname},

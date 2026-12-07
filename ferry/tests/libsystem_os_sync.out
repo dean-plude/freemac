@@ -1,0 +1,7 @@
+changed already: 0
+timeout: -1, timed out: yes
+deadline passed: -1, timed out: yes
+size 3: -1, invalid: yes
+wake with no one waiting: -1, none: yes
+woken: 7 and 9
+exit=0

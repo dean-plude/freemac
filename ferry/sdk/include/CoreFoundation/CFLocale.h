@@ -21,6 +21,18 @@ extern const CFLocaleKey kCFLocaleDecimalSeparator;
 extern const CFLocaleKey kCFLocaleGroupingSeparator;
 extern const CFLocaleKey kCFLocaleUsesMetricSystem;
 extern const CFLocaleKey kCFLocaleCalendar;
+extern const CFLocaleKey kCFLocaleCalendarIdentifier;
+extern const CFStringRef kCFGregorianCalendar;
+extern const CFStringRef kCFBuddhistCalendar;
+extern const CFStringRef kCFChineseCalendar;
+extern const CFStringRef kCFHebrewCalendar;
+extern const CFStringRef kCFIslamicCalendar;
+extern const CFStringRef kCFIslamicCivilCalendar;
+extern const CFStringRef kCFJapaneseCalendar;
+extern const CFStringRef kCFRepublicOfChinaCalendar;
+extern const CFStringRef kCFPersianCalendar;
+extern const CFStringRef kCFIndianCalendar;
+extern const CFStringRef kCFISO8601Calendar;
 extern const CFLocaleKey kCFLocaleCurrencyCode;
 extern const CFLocaleKey kCFLocaleCurrencySymbol;
 /* "Metric" or "U.S." (freemac 1.232) */

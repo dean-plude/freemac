@@ -352,6 +352,14 @@ CFBundleRef CFBundleCreate(CFAllocatorRef allocator, CFURLRef bundleURL);
 CFBundleRef CFBundleGetBundleWithIdentifier(CFStringRef bundleID);
 CFURLRef CFBundleCopyBundleURL(CFBundleRef bundle);
 CFURLRef CFBundleCopyExecutableURL(CFBundleRef bundle);
+/* a bundle's program's architectures: Ferry runs Intel ones (freemac 1.378) */
+enum {
+    kCFBundleExecutableArchitectureI386 = 0x00000007, kCFBundleExecutableArchitecturePPC = 0x00000012,
+    kCFBundleExecutableArchitectureX86_64 = 0x01000007, kCFBundleExecutableArchitecturePPC64 = 0x01000012,
+    kCFBundleExecutableArchitectureARM64 = 0x0100000c
+};
+CFArrayRef CFBundleCopyExecutableArchitectures(CFBundleRef bundle) CF_RETURNS_RETAINED;
+CFArrayRef CFBundleCopyExecutableArchitecturesForURL(CFURLRef url) CF_RETURNS_RETAINED;
 CFURLRef CFBundleCopyResourcesDirectoryURL(CFBundleRef bundle);
 CFURLRef CFBundleCopyBuiltInPlugInsURL(CFBundleRef bundle);
 CFDictionaryRef CFBundleGetInfoDictionary(CFBundleRef bundle);

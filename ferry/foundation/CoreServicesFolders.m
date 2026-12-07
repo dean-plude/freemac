@@ -250,6 +250,14 @@ OSErr FSGetVolumeInfo(FSVolumeRefNum volume, long volumeIndex, FSVolumeRefNum *a
     return nsvErr;
 }
 
+/* The same, with flags about mounting a volume the alias is on, which there
+ * is nothing to mount for here (freemac 1.378, OpenRocket's Java runtime). */
+OSErr FSResolveAliasFileWithMountFlags(FSRef *ref, Boolean resolveChains, Boolean *targetIsFolder,
+                                       Boolean *wasAliased, unsigned long mountFlags)
+{
+    return FSResolveAliasFile(ref, resolveChains, targetIsFolder, wasAliased);
+}
+
 /* An alias file here is a symbolic link, which the reference follows. */
 OSErr FSResolveAliasFile(FSRef *ref, Boolean resolveChains, Boolean *targetIsFolder, Boolean *wasAliased)
 {
@@ -393,6 +401,55 @@ CFArrayRef CFBundleCopyExecutableArchitecturesForURL(CFURLRef url)
     return (CFArrayRef)[@[ @0x01000007 ] retain]; /* kCFBundleExecutableArchitectureX86_64 */
 }
 
+/* What kind of item a file is, from what is on disk: a folder whose name ends
+ * in .app is an application and a package, a folder with Contents/Info.plist
+ * a package, and a name starting with a dot is hidden. Files have no type or
+ * creator codes here (freemac 1.378, OpenRocket's Java runtime asks for its
+ * file dialogs). */
+OSStatus LSCopyItemInfoForRef(const FSRef *ref, LSRequestedInfo which, LSItemInfoRecord *info)
+{
+    if (!ref || !info)
+        return paramErr;
+    UInt8 path[PATH_MAX];
+    OSStatus e = FSRefMakePath(ref, path, sizeof path);
+    if (e != noErr)
+        return e;
+    struct stat st, lst;
+    if (lstat((const char *)path, &lst) != 0)
+        return fnfErr;
+    BOOL ok = stat((const char *)path, &st) == 0;
+    NSString *p = [NSString stringWithUTF8String:(const char *)path];
+    NSString *name = [p lastPathComponent], *ext = [name pathExtension];
+    LSItemInfoFlags flags = 0;
+    if (S_ISLNK(lst.st_mode))
+        flags |= kLSItemInfoIsSymlink | kLSItemInfoIsAliasFile;
+    if (ok && S_ISDIR(st.st_mode)) {
+        flags |= kLSItemInfoIsContainer;
+        BOOL app = [ext caseInsensitiveCompare:@"app"] == NSOrderedSame;
+        if (app)
+            flags |= kLSItemInfoIsApplication | kLSItemInfoIsNativeApp;
+        if (app || access([[p stringByAppendingPathComponent:@"Contents/Info.plist"] fileSystemRepresentation], F_OK) == 0)
+            flags |= kLSItemInfoIsPackage;
+        if (!strcmp((const char *)path, "/"))
+            flags |= kLSItemInfoIsVolume;
+    } else if (ok) {
+        flags |= kLSItemInfoIsPlainFile;
+    }
+    if ([name hasPrefix:@"."])
+        flags |= kLSItemInfoIsInvisible;
+    info->flags = flags;
+    info->filetype = 0;
+    info->creator = 0;
+    info->extension = (which & kLSRequestExtension) && [ext length] ? (CFStringRef)[ext copy] : NULL;
+    return noErr;
+}
+
+/* the same for a bundle already open (freemac 1.378, OpenRocket's Java runtime) */
+CFArrayRef CFBundleCopyExecutableArchitectures(CFBundleRef bundle)
+{
+    return CFBundleCopyExecutableArchitecturesForURL(NULL);
+}
+
 /* Resource Manager forks don't exist here. */
 SInt32 CFBundleOpenBundleResourceMap(CFBundleRef bundle) { return -1; }
 void CFBundleCloseBundleResourceMap(CFBundleRef bundle, SInt32 refNum) {}
@@ -409,6 +466,16 @@ SInt32 CFUserNotificationDisplayAlert(CFTimeInterval timeout, CFOptionFlags flag
     NSLog(@"%@: %@", alertHeader ? (NSString *)alertHeader : @"", alertMessage ? (NSString *)alertMessage : @"");
     if (responseFlags)
         *responseFlags = 0; /* kCFUserNotificationDefaultResponse */
+    return 0;
+}
+
+/* A notice with one button, which needs no answer: written to the log as the
+ * alert above is (freemac 1.378, OpenRocket's Java runtime). */
+SInt32 CFUserNotificationDisplayNotice(CFTimeInterval timeout, CFOptionFlags flags, CFURLRef iconURL,
+                                       CFURLRef soundURL, CFURLRef localizationURL, CFStringRef alertHeader,
+                                       CFStringRef alertMessage, CFStringRef defaultButtonTitle)
+{
+    NSLog(@"%@: %@", alertHeader ? (NSString *)alertHeader : @"", alertMessage ? (NSString *)alertMessage : @"");
     return 0;
 }
 
