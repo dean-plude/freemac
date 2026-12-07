@@ -1027,6 +1027,28 @@ void CFRunLoopAddCommonMode(CFRunLoopRef rl, CFRunLoopMode mode) {}
     [[NSRunLoop currentRunLoop] addTimer:t forMode:NSDefaultRunLoopMode];
     return t;
 }
+/* Timers that send an invocation when they fire, as SolveSpace's are
+ * (freemac 1.382): the invocation is the target and invoke the message. */
++ (NSTimer *)timerWithTimeInterval:(NSTimeInterval)ti invocation:(NSInvocation *)invocation repeats:(BOOL)repeats
+{
+    [invocation retainArguments];
+    return [self timerWithTimeInterval:ti target:invocation selector:@selector(invoke) userInfo:nil repeats:repeats];
+}
++ (NSTimer *)scheduledTimerWithTimeInterval:(NSTimeInterval)ti invocation:(NSInvocation *)invocation
+                                    repeats:(BOOL)repeats
+{
+    NSTimer *t = [self timerWithTimeInterval:ti invocation:invocation repeats:repeats];
+    [[NSRunLoop currentRunLoop] addTimer:t forMode:NSDefaultRunLoopMode];
+    return t;
+}
+- (instancetype)initWithFireDate:(NSDate *)date interval:(NSTimeInterval)ti repeats:(BOOL)repeats
+                           block:(void (^)(NSTimer *))block
+{
+    [self release];
+    NSTimer *t = [[NSTimer timerWithTimeInterval:ti repeats:repeats block:block] retain];
+    t->_fire = [date timeIntervalSinceReferenceDate];
+    return t;
+}
 - (instancetype)initWithFireDate:(NSDate *)date interval:(NSTimeInterval)ti target:(id)target selector:(SEL)sel
                         userInfo:(id)info repeats:(BOOL)repeats
 {

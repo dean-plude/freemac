@@ -2893,6 +2893,7 @@ FOUNDATION_EXPORT NSRunLoopMode const NSRunLoopCommonModes;
 @property (readonly) uint32_t machPort;
 @end
 
+@class NSInvocation;
 @interface NSTimer : NSObject
 + (NSTimer *)timerWithTimeInterval:(NSTimeInterval)ti target:(id)target selector:(SEL)sel userInfo:(id)info
                            repeats:(BOOL)repeats;
@@ -2903,6 +2904,11 @@ FOUNDATION_EXPORT NSRunLoopMode const NSRunLoopCommonModes;
                                       block:(void (^)(NSTimer *timer))block;
 - (instancetype FERRY_SWIFT_NONNULL)initWithFireDate:(NSDate *)date interval:(NSTimeInterval)ti target:(id)target selector:(SEL)sel
                         userInfo:(id)info repeats:(BOOL)repeats;
++ (NSTimer *)timerWithTimeInterval:(NSTimeInterval)ti invocation:(NSInvocation *)invocation repeats:(BOOL)repeats;
++ (NSTimer *)scheduledTimerWithTimeInterval:(NSTimeInterval)ti invocation:(NSInvocation *)invocation
+                                    repeats:(BOOL)repeats;
+- (instancetype)initWithFireDate:(NSDate *)date interval:(NSTimeInterval)ti repeats:(BOOL)repeats
+                           block:(void (^)(NSTimer *timer))block;
 - (void)fire;
 - (void)invalidate;
 @property (readonly, getter=isValid) BOOL valid;
