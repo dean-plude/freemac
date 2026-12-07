@@ -1044,6 +1044,8 @@ if command -v weston > /dev/null 2>&1; then
     weston_pid=$!
     for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$xdg/ferry-test" ] && break; sleep 0.5; done
     run_one appkit_window "$here/appkit/window.m" "$here/appkit/window.out" -framework Cocoa
+    # showing a window leaves the program's locale alone (GTK's start-up set it; Meld, 1.376)
+    run_one appkit_window_locale "$here/appkit/window_locale.m" "$here/appkit/window_locale.out" -fobjc-arc -framework Cocoa
     # The app's icon for the dock (M7): an app bundle with an icon, on the display
     app="$build/IconApp.app"
     rm -rf "$app" "$build/home_icon"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$build/home_icon"
@@ -1374,6 +1376,8 @@ run_one appkit_java_menu "$here/appkit/java_menu.m" "$here/appkit/java_menu.out"
 # Qt's lists: a cell's click tracks its menu until it closes, keyless pop-up
 # windows, a number read as a pointer (freemac 1.246, Ferry 0.69.0).
 run_one appkit_qt_popups "$here/appkit/qt_popups.m" "$here/appkit/qt_popups.out" -fobjc-arc -framework Cocoa
+# a window with its own header bar zooms when it asks (GTK 3, Meld; 1.376)
+run_one appkit_gtk_zoom "$here/appkit/gtk_zoom.m" "$here/appkit/gtk_zoom.out" -fobjc-arc -framework Cocoa
 # Auto Layout: constraints, anchors, the visual format and the solver
 run_one appkit_constraints "$here/appkit/constraints.m" "$here/appkit/constraints.out" -fobjc-arc -framework Cocoa
 run_one appkit_alignment_rects "$here/appkit/alignment_rects.m" "$here/appkit/alignment_rects.out" -fobjc-arc -framework Cocoa
@@ -2514,6 +2518,8 @@ run_one vlc_threads "$here/vlc_threads.c" "$here/vlc_threads.out" -fblocks -fram
 run_one setjmp "$here/setjmp.c" "$here/setjmp.out"
 # OSByteOrder.h, which a Mac's CoreFoundation brings in (VLC's fonts).
 run_one byteorder "$here/byteorder.c" "$here/byteorder.out" -framework CoreFoundation
+# a Mac takes any language and region for a locale (Meld; 1.376)
+run_one locale_names "$here/locale_names.c" "$here/locale_names.out"
 # -lm, -ldl, -lpthread and -lc, as a ported program's build asks for them, link libSystem.
 run_one sdk_std_libs "$here/byteorder.c" "$here/byteorder.out" -framework CoreFoundation -lm -ldl -lpthread -lc
 # GNU libiconv's calls, linked as on a Mac (freemac 1.238, VLC's subtitles)

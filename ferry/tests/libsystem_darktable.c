@@ -81,7 +81,8 @@ int main(void)
     char buf[64];
     vprint(buf, sizeof buf, cl, "%.2f|%d", 3.25, 7);
     printf("vsnprintf_l C: %s\n", buf);
-    if (de) {
+    /* where this computer has no German locale, Ferry stands C.UTF-8 in for it (1.376) */
+    if (de && strcmp(localeconv_l(de)->decimal_point, ",") == 0) {
         vprint(buf, sizeof buf, de, "%.2f", 3.25);
         printf("vsnprintf_l decimal comma: %s\n", strcmp(buf, "3,25") == 0 ? "yes" : buf);
     } else {

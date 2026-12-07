@@ -32,6 +32,7 @@ void *ferry_lookup_libsystem(const char *name); /* Ferry's own and the passthrou
 const char *ferry_symbol_name(const void *addr); /* the name a table gives an address, for dladdr */
 const char *ferry_objc_method_near(const void *addr, const void **start); /* objc/runtime.c */
 void *ferry_missing_stub(const char *raw_name);
+const char *ferry_host_locale(const char *name); /* a locale glibc has, for a Mac name (wchar.c) */
 const char *ferry_program_path(void);           /* the Mac program's real path */
 void ferry_program_args(int *argc, char ***argv);
 

@@ -431,6 +431,9 @@ static BOOL export_menus(void)
  * menus are, as a GTK app's windows do. */
 void AMainMenuBarAttach(GdkWindow *window)
 {
+    if (getenv("FERRY_WINDOW_TRACE"))
+        fprintf(stderr, "menu bar: a window is on screen, the app's policy is %ld\n",
+                (long)[NSApp activationPolicy]);
     if (!window || [NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
         return;
     if (!g_type_check_instance_is_a(window, gdk_wayland_window_get_type())) {
