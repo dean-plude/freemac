@@ -1,0 +1,7 @@
+principal class without NSPrincipalClass: Nil
+window content grown to 640: document 640 x 161
+a scrolling panel inside it: its document stays 200 x 100
+one click on the selected row's name: it takes it
+a double click on it: it goes to the table
+an item after a second initWithFrame: made
+exit=0

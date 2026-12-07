@@ -360,10 +360,18 @@ static const CGFloat scroller_width = 15;
     /* A document view that sizes itself as its superview's size changes
      * (one of the program's own that overrides resizeWithOldSuperviewSize:)
      * is told, as on a Mac: GitUp's commit graph is at least as big as the
-     * room it is shown in (freemac 1.365). */
+     * room it is shown in (freemac 1.365). So is the document of a scroll
+     * view that is a window's whole content, when its autoresizing mask says
+     * it grows with the room: a Lazarus window is built that way, and
+     * PeaZip's dialogs kept their first size when the window grew. Lazarus's
+     * own scrolling panels size theirs, and resizing them too sent its
+     * layout round in circles (freemac 1.384). */
     else if (_document && !NSEqualSizes(old, size) &&
-             [_document methodForSelector:@selector(resizeWithOldSuperviewSize:)] !=
-                 [NSView instanceMethodForSelector:@selector(resizeWithOldSuperviewSize:)])
+             ((([_document autoresizingMask] & (NSViewWidthSizable | NSViewHeightSizable)) &&
+               [self superview] && [[self superview] window] &&
+               [[[self superview] window] contentView] == [self superview]) ||
+              [_document methodForSelector:@selector(resizeWithOldSuperviewSize:)] !=
+                  [NSView instanceMethodForSelector:@selector(resizeWithOldSuperviewSize:)]))
         [_document resizeWithOldSuperviewSize:old];
     [self viewFrameChanged:nil];
 }

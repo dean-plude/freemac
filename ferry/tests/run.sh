@@ -2824,6 +2824,9 @@ run_one appkit_solvespace_calls "$here/appkit/solvespace_calls.m" "$here/appkit/
 # What OpenSCAD asks (freemac 1.383): window depth, cursor updates to the view
 # under the pointer, function-key menu items, keyless windows keeping key.
 run_one appkit_openscad_calls "$here/appkit/openscad_calls.m" "$here/appkit/openscad_calls.out" -fobjc-arc -framework Cocoa
+# What PeaZip asks (freemac 1.384): no principal class, a window-content
+# scroll document that grows, double clicks on a row's name, collection reinit.
+run_one appkit_peazip_calls "$here/appkit/peazip_calls.m" "$here/appkit/peazip_calls.out" -fobjc-arc -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa
