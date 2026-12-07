@@ -196,6 +196,9 @@ int ferry_virtual_stat(const char *path, struct stat *s);  /* 1 if it was one of
  * to this system's fonts (in buf), or the path itself */
 const char *ferry_font_path(const char *path, char *buf, size_t size);
 const char *ferry_mac_tool_path(const char *path);
+/* fonts.c: a path under /Applications, taken to ~/Applications when what it
+ * names is there and not in /Applications (in buf), or the path itself */
+const char *ferry_apps_path(const char *path, char *buf, size_t size);
 
 /* socket.c: a socket's pending error, which Linux forgets once it is read
  * and a Mac keeps until the program reads it with getsockopt (SO_ERROR) */

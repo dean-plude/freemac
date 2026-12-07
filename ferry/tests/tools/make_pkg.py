@@ -9,7 +9,7 @@
 # scripts (a gzip'd odc cpio Scripts member). Nothing here comes from Apple.
 #
 #   make_pkg.py OUT.pkg [failing]   (failing: the postinstall script exits 3)
-import gzip, hashlib, lzma, struct, sys, zlib
+import bz2, gzip, hashlib, io, lzma, struct, sys, tarfile, zlib
 
 def odc(entries):
     out = b""
@@ -77,10 +77,26 @@ distribution = b"""<?xml version="1.0" encoding="utf-8"?>
 welcome = b"<html><body><h1>Hello</h1><p>This installs <b>Tiny</b>.</p></body></html>"
 license_rtf = rb"{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0 Tiny licence: do as you like.\par}"
 
-def package_info(ident, version, location, kbytes, files):
+def package_info(ident, version, location, kbytes, files, scripts=b""):
     return (b'<?xml version="1.0" encoding="utf-8"?>\n<pkg-info format-version="2" identifier="%s" version="%s" '
-            b'install-location="%s" auth="root">\n    <payload installKBytes="%d" numberOfFiles="%d"/>\n</pkg-info>\n'
-            % (ident.encode(), version.encode(), location.encode(), kbytes, files))
+            b'install-location="%s" auth="root">\n    <payload installKBytes="%d" numberOfFiles="%d"/>\n%s</pkg-info>\n'
+            % (ident.encode(), version.encode(), location.encode(), kbytes, files, scripts))
+
+# The tool's PackageInfo names its postinstall script, which has another name
+# in the Scripts archive, as packages made with pkgbuild's --scripts can.
+script_names = (b'    <scripts>\n        <preinstall file="./preinstall"/>\n'
+                b'        <postinstall file="./tiny-post.sh"/>\n    </scripts>\n')
+
+# A bzip2'd tar archive among the scripts, which the postinstall unpacks with
+# "tar xzf" as a Mac's tar allows (it finds the compression itself).
+def bz2_tar():
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as t:
+        data = b"unpacked from a bzip2 tar\n"
+        info = tarfile.TarInfo("stuff/stuff.txt")
+        info.size, info.mode, info.uid, info.gid, info.mtime = len(data), 0o644, 501, 20, 0
+        t.addfile(info, io.BytesIO(data))
+    return bz2.compress(raw.getvalue())
 
 # preinstall and postinstall get the package, where it installs, the volume and
 # "/"; the postinstall reports what it saw into a file beside the tool.
@@ -98,14 +114,17 @@ out="$2/share/tiny/post.txt"
   echo "preinstall ran first: $([ -e "$INSTALLER_TEMP/pre-ran" ] && echo yes)"
   echo "tool installed: $([ -x "$2/bin/tiny-tool" ] && echo yes)"
   echo "from the command line: $COMMAND_LINE_INSTALL"
-  echo "in the scripts folder: $([ -e ./postinstall ] && echo yes)"
+  echo "in the scripts folder: $([ -e ./tiny-post.sh ] && echo yes)"
   echo "osascript says $(osascript -e 'return 6 * 7')"
+  tar xzf stuff.tar.bz2 -C "$2/share/tiny" && echo "tar: $(cat "$2/share/tiny/stuff/stuff.txt")"
+  echo "the app by its Mac path: $([ -e /Applications/Tiny.app/Contents/Info.plist ] && echo found)"
 } > "$out"
 """ + (b"exit 3\n" if sys.argv[2:] == ["failing"] else b"")
 scripts = [
     (".", DIR, b""),
     ("./preinstall", 0o100755, preinstall),
-    ("./postinstall", 0o100755, postinstall),
+    ("./tiny-post.sh", 0o100755, postinstall),
+    ("./stuff.tar.bz2", FILE, bz2_tar()),
     ("../climbed-out", FILE, b"should stay inside"),
 ]
 
@@ -119,7 +138,7 @@ members = [
     ("app.pkg/PackageInfo", package_info("org.freemac.tiny.app", "1.0", "/Applications", 4, 7), None),
     ("app.pkg/Payload", gzip.compress(app_payload, mtime=0), None),
     ("tool.pkg", None, None),
-    ("tool.pkg/PackageInfo", package_info("org.freemac.tiny.tool", "2.0", "/usr/local", 2, 3), None),
+    ("tool.pkg/PackageInfo", package_info("org.freemac.tiny.tool", "2.0", "/usr/local", 2, 3, script_names), None),
     ("tool.pkg/Scripts", gzip.compress(odc(scripts), mtime=0), None),
     ("tool.pkg/Payload", pbzx(tool_payload), None),
 ]

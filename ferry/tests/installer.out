@@ -26,6 +26,8 @@ root/usr/local/share
 root/usr/local/share/tiny
 root/usr/local/share/tiny/README
 root/usr/local/share/tiny/post.txt
+root/usr/local/share/tiny/stuff
+root/usr/local/share/tiny/stuff/stuff.txt
 link: MacOS
 echo tiny
 package: tiny.pkg
@@ -36,6 +38,8 @@ tool installed: yes
 from the command line: 1
 in the scripts folder: yes
 osascript says 42
+tar: unpacked from a bzip2 tar
+the app by its Mac path: found
 == preinstall of org.freemac.tiny.tool
 preinstall of org.freemac.tiny.tool
 == postinstall of org.freemac.tiny.tool

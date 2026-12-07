@@ -50,6 +50,9 @@
 /* where its preinstall and postinstall scripts are: a member of the flat
  * package (a cpio archive), or a bundle package's folder */
 @property (copy) NSString *scriptsMember, *scriptsFolder;
+/* the scripts' own names, when PackageInfo names them ("./pkg-script.sh"
+ * for "postinstall"), by phase; unnamed phases use the phase's name */
+@property (copy) NSDictionary<NSString *, NSString *> *scriptNames;
 @property unsigned scriptTimeout;   /* seconds; 600 when the package doesn't say */
 @end
 

@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.391 "OpenToonz" (done)
+
+OpenToonz 1.7.1, the 2D animation studio, from its official Mac installer package (Dean: "improve compatibility"). It is a Qt 5 app in C++ with OpenGL viewers, and its installer's own script unpacks the studio's shared files (brushes, palettes, rooms, sample projects) beside it. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Install scripts named in the package's own description (OpenToonz's is `pkg-script.sh`) run as its postinstall; Ferry had only looked for files called preinstall and postinstall | Ferry Installer | done |
+| 2 | Install scripts get a `tar` that, like a Mac's, finds an archive's compression itself and leaves its owners alone; OpenToonz's ran `tar xzvf` on a bzip2 file | Ferry Installer | done |
+| 3 | An install script that names /Applications, where the Installer puts apps in a person's own Applications folder because /Applications can't be written, works on that folder | Ferry Installer | done |
+| 4 | An app that keeps files beside itself under /Applications finds them in ~/Applications, where freemac installs apps: opening, making, renaming, removing and changing files, folders and C++ file streams | Ferry | done |
+| 5 | ImageCaptureCore's device browser and TWAIN's manager, which find no cameras or scanners; OpenToonz's camera capture links them | Ferry AppKit | done |
+| 6 | GLUT's stroke fonts, in Ferry's own lettering; OpenToonz labels its cameras and pegbars with them | Ferry OpenGL | done |
+| 7 | Tests: a package naming its scripts and unpacking a bzip2 tar; files under /Applications kept in ~/Applications; the device browser; the stroke font | Ferry tests | done |
+| 8 | OpenToonz used: the startup dialog; a new scene; brush strokes and a fill; a second frame; the scene saved; the Animation room with its Xsheet, Function Editor and Stage Schematic | Ferry | done |
+
 ## 1.390 "Lite XL" (done)
 
 Lite XL 2.1.8, the text editor, from its official Mac disk image (Dean: "improve compatibility"). It is written in C and Lua and draws its whole window itself, with SDL 3 (through SDL's compatibility layer for SDL 2 apps) showing each frame through Metal. It was run with no network.

@@ -313,8 +313,14 @@ static int no_link_in_folders(int fd, const char *path)
     close(d);
     return 0;
 }
+/* A path under /Applications reaches ~/Applications where the program is
+ * (fonts.c, freemac 1.391): what open and stat find there, the calls that
+ * make, rename, remove and change files find there too. */
+#define APPS(p) char p##_buf[PATH_MAX]; p = ferry_apps_path(p, p##_buf, sizeof p##_buf)
 static int mac_renameatx_np(int fromfd, const char *from, int tofd, const char *to, unsigned flags)
 {
+    APPS(from);
+    APPS(to);
     if (flags & ~(unsigned)(MAC_RENAME_SWAP | MAC_RENAME_EXCL | MAC_RENAME_NOFOLLOW_ANY)) {
         errno = EINVAL;
         return -1;
@@ -342,6 +348,7 @@ static const struct timeval *linux_times(const struct mac_timeval *m, struct tim
 }
 static int mac_utimes(const char *path, const struct mac_timeval *m)
 {
+    APPS(path);
     struct timeval t[2];
     return utimes(path, linux_times(m, t));
 }
@@ -352,6 +359,7 @@ static int mac_futimes(int fd, const struct mac_timeval *m)
 }
 static int mac_lutimes(const char *path, const struct mac_timeval *m)
 {
+    APPS(path);
     struct timeval t[2];
     return lutimes(path, linux_times(m, t));
 }
@@ -414,11 +422,13 @@ static int flags_settable(int found, unsigned flags)
 }
 static int mac_chflags(const char *path, unsigned flags)
 {
+    APPS(path);
     struct stat st;
     return flags_settable(stat(path, &st), flags);
 }
 static int mac_lchflags(const char *path, unsigned flags)
 {
+    APPS(path);
     struct stat st;
     return flags_settable(lstat(path, &st), flags);
 }
@@ -429,6 +439,8 @@ static int mac_fchflags(int fd, unsigned flags)
 }
 static int mac_renameat(int fromfd, const char *from, int tofd, const char *to)
 {
+    APPS(from);
+    APPS(to);
     return renameat(at_fd(fromfd), from, at_fd(tofd), to);
 }
 static int mac_renamex_np(const char *from, const char *to, unsigned flags)
@@ -436,14 +448,33 @@ static int mac_renamex_np(const char *from, const char *to, unsigned flags)
     return mac_renameatx_np(MAC_AT_FDCWD, from, MAC_AT_FDCWD, to, flags);
 }
 
-static int mac_creat(const char *path, mode_t mode) { return creat(path, mode); }
+static int mac_creat(const char *path, mode_t mode) { APPS(path); return creat(path, mode); }
+static int mac_chmod(const char *path, mode_t mode) { APPS(path); return chmod(path, mode); }
+static int mac_chown(const char *path, uid_t u, gid_t g) { APPS(path); return chown(path, u, g); }
+static int mac_lchown(const char *path, uid_t u, gid_t g) { APPS(path); return lchown(path, u, g); }
+static int mac_truncate(const char *path, off_t n) { APPS(path); return truncate(path, n); }
 
 static int mac_unlinkat(int fd, const char *path, int flags)
 {
+    APPS(path);
     return unlinkat(at_fd(fd), path, (flags & MAC_AT_REMOVEDIR) ? AT_REMOVEDIR : 0);
 }
 
-static int mac_mkdirat(int fd, const char *path, mode_t mode) { return mkdirat(at_fd(fd), path, mode); }
+static int mac_mkdirat(int fd, const char *path, mode_t mode) { APPS(path); return mkdirat(at_fd(fd), path, mode); }
+
+/* Making, renaming and removing under /Applications, in ~/Applications
+ * where the folder is: see APPS above. */
+static int mac_mkdir(const char *path, mode_t mode) { APPS(path); return mkdir(path, mode); }
+static int mac_rmdir(const char *path) { APPS(path); return rmdir(path); }
+static int mac_unlink(const char *path) { APPS(path); return unlink(path); }
+static int mac_chdir(const char *path) { APPS(path); return chdir(path); }
+static int mac_rename(const char *from, const char *to)
+{
+    APPS(from);
+    APPS(to);
+    return rename(from, to);
+}
+static int mac_remove(const char *path) { APPS(path); return remove(path); }
 
 /* faccessat(2) and fchmodat(2) with a Mac's AT_FDCWD and flag numbers
  * (AT_EACCESS 0x10, AT_SYMLINK_NOFOLLOW 0x20), as Go programs use them
@@ -1863,6 +1894,7 @@ static char *mac_setlocale(int c, const char *name)
 /* Mac paths are at most 1024 bytes, and callers size their buffers to that. */
 static char *mac_realpath(const char *path, char *out)
 {
+    APPS(path);
     char *full = realpath(path, NULL);
     CASE_AGAIN(full, NULL, AT_FDCWD, path, 0, realpath(path_, NULL));
     if (!full || !out)
@@ -2197,6 +2229,12 @@ const struct ferry_symbol ferry_posix_symbols[] = {
     {"OSAtomicCompareAndSwapLong", mac_OSAtomicCompareAndSwap64},
     {"OSAtomicCompareAndSwapLongBarrier", mac_OSAtomicCompareAndSwap64},
     {"open", mac_open},
+    {"mkdir", mac_mkdir},
+    {"rmdir", mac_rmdir},
+    {"unlink", mac_unlink},
+    {"chdir", mac_chdir},
+    {"rename", mac_rename},
+    {"remove", mac_remove},
     {"shm_open", mac_shm_open},
     {"qsort_r", mac_qsort_r},
     {"mergesort", mac_mergesort},
@@ -2217,6 +2255,10 @@ const struct ferry_symbol ferry_posix_symbols[] = {
     {"lutimes", mac_lutimes},
     {"renameatx_np", mac_renameatx_np},
     {"creat", mac_creat},
+    {"chmod", mac_chmod},
+    {"chown", mac_chown},
+    {"lchown", mac_lchown},
+    {"truncate", mac_truncate},
     {"fchown", mac_fchown},
     {"access", mac_access},
     {"unlinkat", mac_unlinkat},
