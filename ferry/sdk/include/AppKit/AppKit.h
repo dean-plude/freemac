@@ -658,6 +658,16 @@ typedef NS_ENUM(NSUInteger, NSImageCacheMode) {
 typedef NSString *NSImageHintKey;
 APPKIT_EXTERN NSImageHintKey const NSImageHintCTM, NSImageHintInterpolation, NSImageHintUserInterfaceLayoutDirection;
 APPKIT_EXTERN NSString *const NSImageCompressionFactor;
+/* (freemac 1.380) a bitmap's properties, by name */
+typedef NSString *NSBitmapImageRepPropertyKey;
+APPKIT_EXTERN NSBitmapImageRepPropertyKey const NSImageColorSyncProfileData, NSImageCompressionMethod,
+    NSImageDitherTransparency, NSImageRGBColorTable, NSImageInterlaced, NSImageFrameCount, NSImageCurrentFrame,
+    NSImageCurrentFrameDuration, NSImageLoopCount, NSImageGamma, NSImageProgressive, NSImageEXIFData,
+    NSImageIPTCData, NSImageFallbackBackgroundColor;
+@interface NSBitmapImageRep (FerryProperties)
+- (void)setProperty:(NSBitmapImageRepPropertyKey)property withValue:(id)value;
+- (id)valueForProperty:(NSBitmapImageRepPropertyKey)property;
+@end
 
 /* Images: read from PNG, JPEG, GIF, TIFF, BMP, ICO and ICNS files (by this
  * system's GdkPixbuf) and from PDF files (vector, by Poppler), drawn by a

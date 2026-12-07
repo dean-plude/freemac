@@ -341,6 +341,13 @@ static char border_inside_key;
     }
     r.origin.y = NSMidY(frame) - s.height / 2;
     r.size = s;
+    /* A title wider than its frame stays inside it, cut short as its
+     * paragraph style says (freemac 1.380: ONLYOFFICE's document tabs leave
+     * room for their close button, and the name ran under it). */
+    if (s.width > frame.size.width) {
+        r.origin.x = frame.origin.x;
+        r.size.width = MAX(frame.size.width, 0);
+    }
     [title drawInRect:r];
     return r;
 }

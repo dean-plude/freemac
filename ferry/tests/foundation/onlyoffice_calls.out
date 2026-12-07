@@ -1,0 +1,15 @@
+profiles status: 0
+Enrolled via DEP: No
+MDM enrollment: No
+profiles list: 0, There are no configuration profiles installed
+system_profiler -xml: 0, 1 type, SPConfigurationProfileDataType, 0 items
+system_profiler plain: 0, 0 bytes
+gcvt: 360 0.25 1.23e+06
+ecvt: 3500 point 1 sign 1
+fcvt: 212 point 1 sign 0
+/proc/self/exe is the program: yes
+local info dictionary: yes
+font files: yes, each once: yes
+frames: 1, current 0
+gamma 0.5, interlaced cleared
+exit=0

@@ -16,6 +16,8 @@
 #include <unistd.h>
 #include <ctype.h>
 #include <signal.h>
+
+ssize_t ferry_self_exe(char *buf, size_t size); /* Ferry's own path (src/libc_apps.c) */
 int execlp(const char *file, const char *arg, ...);
 int kill(pid_t pid, int sig);
 
@@ -1547,7 +1549,7 @@ static BOOL extract_scripts(id<IStream> s, NSString *dir)
     _temp = [[NSString alloc] initWithUTF8String:t];
     /* the Mac's tools a script calls by name, which Ferry provides */
     char self_path[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", self_path, sizeof self_path - 1);
+    ssize_t n = ferry_self_exe(self_path, sizeof self_path - 1);
     NSString *bin = [_temp stringByAppendingPathComponent:@"bin"];
     mkdir([bin fileSystemRepresentation], 0700);
     if (n > 0 && !memchr(self_path, '\'', (size_t)n)) {

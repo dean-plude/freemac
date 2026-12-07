@@ -1,0 +1,14 @@
+item made in code has a view: yes
+editor kept in it: 1
+plain push button after a click: state 0, 1 action
+a button made in code: "Button"
+given a cell with no title: ""
+its cell's title: Document
+tab with its own cell after a click: state 1
+after another: state 0, 3 actions
+mask was mouse-up: yes
+mouse-down tab: 1 action on the press, state 1
+title-bar view drawn: yes, in the window: yes
+title-bar view clicked: 1
+a click below it isn't: 1
+exit=0

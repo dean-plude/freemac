@@ -443,6 +443,17 @@ __attribute__((noreturn)) static void mac_exit(int status)
         __atomic_store_n(&exiting, self, __ATOMIC_RELEASE);
     }
     ferry_tlv_exit();
+    /* A child forked from a process with other threads has only this one,
+     * and may only make calls that are safe in a signal handler until it
+     * starts a program (POSIX fork(2)). This system's exit runs the
+     * toolkit's exit handlers too, and GLib's waits for its D-Bus thread,
+     * which the fork left behind: ONLYOFFICE's save forks a child that exits
+     * at once, and waited for ever (freemac 1.380). Such a child writes out
+     * what it printed and ends without them. */
+    if (ferry_forked_from_threads()) {
+        fflush(NULL);
+        _exit(status);
+    }
     exit(status);
 }
 

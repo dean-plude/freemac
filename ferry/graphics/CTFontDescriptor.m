@@ -868,6 +868,36 @@ CFArrayRef CTFontManagerCopyAvailablePostScriptNames(void)
     return (CFArrayRef)[[names sortedArrayUsingSelector:@selector(compare:)] copy];
 }
 
+/* The files of every font there is, as file URLs, each once (freemac
+ * 1.380, ONLYOFFICE, which lists the fonts its documents may use by their
+ * files and reads each one itself). The fonts are fontconfig's, through
+ * the configuration Pango's font map reads, with those an app added. */
+CFArrayRef CTFontManagerCopyAvailableFontURLs(void)
+{
+    NSMutableArray *urls = [NSMutableArray array];
+    FcConfig *config = pango_fc_font_map_get_config(GPangoFontMap());
+    FcPattern *all = FcPatternCreate();
+    FcObjectSet *want = FcObjectSetBuild("file", (char *)0);
+    FcFontSet *set = FcFontList(config, all, want);
+    NSMutableSet *seen = [NSMutableSet set];
+    for (int i = 0; set && i < set->nfont; i++) {
+        unsigned char *file = NULL;
+        if (FcPatternGetString(set->fonts[i], "file", 0, &file) != 0 /* FcResultMatch */ || !file)
+            continue;
+        NSString *path = [NSString stringWithUTF8String:(const char *)file];
+        if (!path || [seen containsObject:path])
+            continue;
+        [seen addObject:path];
+        [urls addObject:[NSURL fileURLWithPath:path]];
+    }
+    if (set)
+        FcFontSetDestroy(set);
+    FcObjectSetDestroy(want);
+    FcPatternDestroy(all);
+    [urls sortUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) { return [a.path compare:b.path]; }];
+    return (CFArrayRef)[urls copy];
+}
+
 /* A font file's face as a descriptor's attributes, from its own tables:
  * names 16 and 17 (or 1 and 2) for the family and style, 6 for the
  * PostScript name; OS/2's weight class and selection bits; post's fixed

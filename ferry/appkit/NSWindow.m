@@ -1222,6 +1222,7 @@ static BOOL places_own_windows(void)
     CGContextRestoreGState(ctx);
     [_contentView _drawInContext:ctx dirty:all screen:screen];
     [_toolbarView _drawInContext:ctx dirty:all screen:screen];
+    [[self _ferryTitleBarRoot] _drawInContext:ctx dirty:all screen:screen];
     [_sheetHost _drawInContext:ctx dirty:all screen:screen];
     [_overlay _drawInContext:ctx dirty:all screen:screen];
 }
@@ -1298,9 +1299,9 @@ static void draw_stats(int whole, double points)
      * view (NSView.m, freemac 1.296) */
     if (AGLViewCount > 0 && !_needsDisplay && !_sheet) {
         NSMutableArray *frames = [NSMutableArray array];
-        NSView *roots[] = {_contentView, _toolbarView, _sheetHost, _overlay};
+        NSView *roots[] = {_contentView, _toolbarView, _sheetHost, _overlay, [self _ferryTitleBarRoot]};
         BOOL only = YES;
-        for (int i = 0; i < 4 && only; i++)
+        for (int i = 0; i < 5 && only; i++)
             only = !roots[i] || [roots[i] _dirtyOnlyGLFrames:frames];
         if (only && [frames count]) {
             for (NSView *v in frames)
@@ -1315,8 +1316,8 @@ static void draw_stats(int whole, double points)
     NSRect rects[MAXDIRTY];
     int n = 0;
     BOOL full = _needsDisplay || _sheet;
-    NSView *roots[] = {_contentView, _toolbarView, _sheetHost, _overlay};
-    for (int i = 0; i < 4 && !full; i++)
+    NSView *roots[] = {_contentView, _toolbarView, _sheetHost, _overlay, [self _ferryTitleBarRoot]};
+    for (int i = 0; i < 5 && !full; i++)
         full = roots[i] && ![roots[i] _collectDirty:rects count:&n max:MAXDIRTY];
     _needsDisplay = NO;
     /* FERRY_VIEW_TREE=1 dumps the first 12 full redraws; any other value,
@@ -1327,6 +1328,13 @@ static void draw_stats(int whole, double points)
     if (tree && ((full && !strcmp(tree, "1") && dumps++ < 12) || titled)) {
         fprintf(stderr, "window %p frame %gx%g:\n", (void *)self, _frame.size.width, _frame.size.height);
         dump_view(_contentView, 1);
+        if (_toolbarView)
+            dump_view(_toolbarView, 1);
+        for (NSView *v in [_frameView subviews])
+            if (v != _contentView)
+                dump_view(v, 1);
+        if ([self _ferryTitleBarRoot])
+            dump_view([self _ferryTitleBarRoot], 1);
     }
     if (full) {
         draw_stats(1, _frame.size.width * _frame.size.height);
@@ -1378,6 +1386,7 @@ static void draw_stats(int whole, double points)
 - (BOOL)_rootViewsNeedDisplay
 {
     return _needsDisplay || [_contentView _needsDisplayAnywhere] || [_toolbarView _needsDisplayAnywhere] ||
+           [[self _ferryTitleBarRoot] _needsDisplayAnywhere] ||
            [_overlay _needsDisplayAnywhere] || (_hostedSheet && [_sheetHost _needsDisplayAnywhere]);
 }
 
@@ -2042,6 +2051,7 @@ static void raise_gtk(NSWindow *w)
     _needsDisplay = NO;
     [_contentView _drawInContext:ctx dirty:all screen:screen];
     [_toolbarView _drawInContext:ctx dirty:all screen:screen];
+    [[self _ferryTitleBarRoot] _drawInContext:ctx dirty:all screen:screen];
     /* a sheet of its own, as an alert a sheet shows (UTM's new-machine
      * wizard, freemac 1.309), is drawn over it the same way */
     [_sheetHost _drawInContext:ctx dirty:all screen:screen];
@@ -2375,6 +2385,17 @@ static int button_index(NSEventType t)
         return [_overlay hitTest:p] ?: _overlay;
     if (_sheetHost)
         return _sheetHost;
+    NSView *bar = [self _ferryTitleBarRoot];
+    if (bar) {
+        /* the app's own views there; the title bar's plain views and
+         * Ferry's buttons, which the desktop's title bar stands in for,
+         * let the click through */
+        NSView *v = [bar hitTest:p];
+        if (getenv("FERRY_HIT_TRACE"))
+            fprintf(stderr, "title bar hit (%g,%g): %s %p\n", p.x, p.y, v ? object_getClassName(v) : "-", (void *)v);
+        if (v && [v class] != [NSView class] && ![NSStringFromClass([v class]) isEqualToString:@"FerryWindowButton"])
+            return v;
+    }
     if (_toolbarView && _toolbarHeight > 0 && ![_toolbarView isHidden]) {
         NSView *v = [_toolbarView hitTest:p];
         if (v)

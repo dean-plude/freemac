@@ -45,6 +45,10 @@ unsigned long strtoul(const char *, char **, int);
 long long strtoll(const char *, char **, int);
 unsigned long long strtoull(const char *, char **, int);
 double strtod(const char *, char **);
+/* the old number-to-text calls (freemac 1.380) */
+char *gcvt(double, int, char *);
+char *ecvt(double, int, int *, int *);
+char *fcvt(double, int, int *, int *);
 float strtof(const char *, char **);
 int abs(int);
 long labs(long);

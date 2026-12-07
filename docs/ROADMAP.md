@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.380 "ONLYOFFICE" (done)
+
+ONLYOFFICE Desktop Editors 9.4, the office suite for documents, spreadsheets and presentations, from its official Mac disk image (Dean: "improve compatibility"). It is a large app: Chromium's embedded framework draws its editors, and its own Objective-C code makes the window, the tabs and the start page. It tests a busy Mac app end to end: child processes, tabs made of buttons with their own cells, and files written by a helper process. It was run with no network, its update checks and usage reports were turned off, and its cloud, sign-in and plugin features were not used.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | profiles and system_profiler where a Mac keeps them: Chromium runs both at start to learn whether the machine is managed, and Ferry now answers that it is not, with no profiles installed | Ferry | done |
+| 2 | A process forked from a program with many threads leaves with _exit when it is done, as a Mac child does, so it no longer stops in a library's exit handler; saving over an existing file had hung at "Saving" | libSystem | done |
+| 3 | gcvt, ecvt and fcvt, which the spreadsheet uses to write numbers, so .xlsx files save | libSystem | done |
+| 4 | Tabs: a button with an app-made cell turns on and off as the Mac's does when clicked, a button takes its title from the cell it is given, a title too wide for its button stays inside it, a tab view item has a view of its own, and views an app puts in the title bar are drawn and clicked | AppKit | done |
+| 5 | readlink of /proc/self/exe gives the Mac program's own path; CFBundleGetLocalInfoDictionary, localizedInfoDictionary, CTFontManagerCopyAvailableFontURLs and bitmap image properties | libSystem, Core Foundation, Core Text, AppKit | done |
+| 6 | ONLYOFFICE used: a document typed, saved as .docx and opened again; a spreadsheet with a formula saved as .xlsx and saved again over itself; a presentation saved as .pptx; moving between documents in tabs | Ferry | done |
+| 7 | Tests for the stand-in tools, number conversions, tabs and buttons, and forked children leaving; guide, compatibility row and screenshots | Tests, Docs | done |
+
 ## 1.379 "Sloth" (done)
 
 Sloth 3.6, the app that lists the files, folders and network sockets every running program has open, from its official download (Dean: "improve compatibility"). It is an Objective-C app that runs the Mac's lsof and reads its answer, so it tests how a Mac program sees the system it runs on: its processes, its disks and its users. It was run with no network, its update checks were turned off, and Kill Process, Show in Finder and its donation and GitHub links were not used.

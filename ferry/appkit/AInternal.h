@@ -429,6 +429,10 @@ SEL AKeyBindingCommand(unichar c, NSEventModifierFlags f);
  * much, keeping its content view's size (NSToolbar.m). */
 - (void)_toolbarLayoutChanged;
 - (NSView *)_toolbarView;
+/* The title bar's view, as a root drawn at the window's top over the
+ * toolbar's strip, once the app has put views of its own in it; nil
+ * otherwise (AppKitDocumentApps.m). */
+- (NSView *)_ferryTitleBarRoot;
 @end
 
 /* Sheets (NSWindow.m). A sheet begun by NSApp's old call tells its

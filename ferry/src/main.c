@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.195.0"
+#define FERRY_VERSION "0.196.0"
 
 static void usage(FILE *out)
 {
@@ -254,7 +254,9 @@ static int helpers_have_renderer(const char *helpers)
     int found = 0;
     struct dirent *e;
     while (!found && (e = readdir(d)))
-        found = has_suffix(e->d_name, " helper (renderer).app"); /* (has_suffix ignores case) */
+        /* (has_suffix ignores case) "Brave Browser Helper (Renderer).app",
+         * or a CEF app's "editors_helper (Renderer).app" (freemac 1.380) */
+        found = has_suffix(e->d_name, "helper (renderer).app");
     closedir(d);
     return found;
 }
@@ -263,6 +265,10 @@ static int chromium_bundle(const char *bundle)
 {
     char frameworks[PATH_MAX];
     snprintf(frameworks, sizeof frameworks, "%s/Contents/Frameworks", bundle);
+    /* A Chromium Embedded Framework app (ONLYOFFICE) keeps its helper apps
+     * beside its frameworks, not inside one (freemac 1.380). */
+    if (helpers_have_renderer(frameworks))
+        return 1;
     DIR *d = opendir(frameworks);
     if (!d)
         return 0;
@@ -522,6 +528,12 @@ int main(int argc, char **argv, char **envp)
         } else if (!strcmp(argv[i], "--dscacheutil")) {
             /* the Mac's dscacheutil, which this system lacks (dscacheutil.c) */
             return ferry_dscacheutil(argc - i - 1, argv + i + 1);
+        } else if (!strcmp(argv[i], "--profiles")) {
+            /* the Mac's profiles, which this system lacks (macadmin.c) */
+            return ferry_profiles(argc - i - 1, argv + i + 1);
+        } else if (!strcmp(argv[i], "--system_profiler")) {
+            /* the Mac's system_profiler, which this system lacks (macadmin.c) */
+            return ferry_system_profiler(argc - i - 1, argv + i + 1);
         } else if (!strcmp(argv[i], "--lsof")) {
             /* the Mac's /usr/sbin/lsof, with processes only and the
              * Mac's device numbers (lsof.c) */

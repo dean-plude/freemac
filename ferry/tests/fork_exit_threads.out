@@ -1,0 +1,4 @@
+child: exited
+its status: 7
+its output: printed by the child, no newline
+exit=0

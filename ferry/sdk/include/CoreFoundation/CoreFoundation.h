@@ -363,6 +363,7 @@ CFArrayRef CFBundleCopyExecutableArchitecturesForURL(CFURLRef url) CF_RETURNS_RE
 CFURLRef CFBundleCopyResourcesDirectoryURL(CFBundleRef bundle);
 CFURLRef CFBundleCopyBuiltInPlugInsURL(CFBundleRef bundle);
 CFDictionaryRef CFBundleGetInfoDictionary(CFBundleRef bundle);
+CFDictionaryRef CFBundleGetLocalInfoDictionary(CFBundleRef bundle);
 /* A bundle folder's Info.plist, read afresh from the disk (Contents/Info.plist,
  * Resources/Info.plist or Info.plist), and a folder's or file's
  * (freemac 1.223, Ferry 0.47.0). */

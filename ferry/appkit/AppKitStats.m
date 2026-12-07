@@ -94,3 +94,54 @@ static char concurrent_key;
     }
 }
 @end
+
+/* ---- a bitmap's properties (freemac 1.380, ONLYOFFICE) ------------------------------------ *
+ * The settings a program gives a bitmap (its colour profile, how to save it,
+ * the frame of an animation it shows), each kept by name and given back as
+ * set. A frame count of one is what a still picture answers. */
+
+NSBitmapImageRepPropertyKey const NSImageColorSyncProfileData = @"NSImageColorSyncProfileData";
+NSBitmapImageRepPropertyKey const NSImageCompressionMethod = @"NSImageCompressionMethod";
+NSBitmapImageRepPropertyKey const NSImageDitherTransparency = @"NSImageDitherTransparency";
+NSBitmapImageRepPropertyKey const NSImageRGBColorTable = @"NSImageRGBColorTable";
+NSBitmapImageRepPropertyKey const NSImageInterlaced = @"NSImageInterlaced";
+NSBitmapImageRepPropertyKey const NSImageFrameCount = @"NSImageFrameCount";
+NSBitmapImageRepPropertyKey const NSImageCurrentFrame = @"NSImageCurrentFrame";
+NSBitmapImageRepPropertyKey const NSImageCurrentFrameDuration = @"NSImageCurrentFrameDuration";
+NSBitmapImageRepPropertyKey const NSImageLoopCount = @"NSImageLoopCount";
+NSBitmapImageRepPropertyKey const NSImageGamma = @"NSImageGamma";
+NSBitmapImageRepPropertyKey const NSImageProgressive = @"NSImageProgressive";
+NSBitmapImageRepPropertyKey const NSImageEXIFData = @"NSImageEXIFData";
+NSBitmapImageRepPropertyKey const NSImageIPTCData = @"NSImageIPTCData";
+NSBitmapImageRepPropertyKey const NSImageFallbackBackgroundColor = @"NSImageFallbackBackgroundColor";
+
+static const char bitmap_properties_key;
+
+@implementation NSBitmapImageRep (FerryProperties)
+- (void)setProperty:(NSBitmapImageRepPropertyKey)property withValue:(id)value
+{
+    if (!property)
+        return;
+    NSMutableDictionary *d = objc_getAssociatedObject(self, &bitmap_properties_key);
+    if (!d) {
+        if (!value)
+            return;
+        d = [NSMutableDictionary dictionary];
+        objc_setAssociatedObject(self, &bitmap_properties_key, d, OBJC_ASSOCIATION_RETAIN);
+    }
+    if (value)
+        [d setObject:value forKey:property];
+    else
+        [d removeObjectForKey:property];
+}
+- (id)valueForProperty:(NSBitmapImageRepPropertyKey)property
+{
+    NSDictionary *d = objc_getAssociatedObject(self, &bitmap_properties_key);
+    id v = property ? [d objectForKey:property] : nil;
+    if (!v && [property isEqualToString:NSImageFrameCount])
+        return [NSNumber numberWithInt:1];
+    if (!v && [property isEqualToString:NSImageCurrentFrame])
+        return [NSNumber numberWithInt:0];
+    return v;
+}
+@end
