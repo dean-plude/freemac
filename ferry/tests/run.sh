@@ -599,6 +599,9 @@ run_one libsystem_available "$here/libsystem_available.m" "$here/libsystem_avail
 # Waiting on an address the public way, as libc++'s atomic waits do in apps
 # built with a recent Xcode (freemac 1.378, TeXstudio 4.9).
 run_one libsystem_os_sync "$here/libsystem_os_sync.c" "$here/libsystem_os_sync.out"
+# lsof at /usr/sbin, the Mac's device numbers and process names, user and
+# group names, and a file's kind, for Sloth (freemac 1.379)
+run_one libsystem_sloth "$here/libsystem_sloth.m" "$here/libsystem_sloth.out" -fobjc-arc -framework Cocoa
 # Plug-in bundles through NSBundle and CFBundle: one naming its principal
 # class, one not, and one whose program is missing.
 plugins="$build/plugin_bundles"
@@ -1060,6 +1063,8 @@ run_one appkit_handbrake_calls "$here/appkit/handbrake_calls.m" "$here/appkit/ha
 run_one appkit_viewer_launch "$here/appkit/viewer_launch.m" "$here/appkit/viewer_launch.out" -framework Cocoa
 run_one appkit_toolbar_symbols "$here/appkit/toolbar_symbols.m" "$here/appkit/toolbar_symbols.out" -framework Cocoa
 run_one appkit_qt_icon_names "$here/appkit/qt_icon_names.m" "$here/appkit/qt_icon_names.out" -framework Cocoa
+# a panel that may not keep the app from quitting, and the images Sloth draws (freemac 1.379)
+run_one appkit_sloth_ui "$here/appkit/sloth_ui.m" "$here/appkit/sloth_ui.out" -framework Cocoa
 run_one appkit_views_appkit "$here/appkit/views.m" "$here/appkit/views.out" -fblocks \
     -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreText
 # Then on a real Wayland display: a headless Weston compositor, when installed.

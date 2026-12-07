@@ -591,7 +591,7 @@ struct mac_stat {
 _Static_assert(sizeof(struct mac_stat) == 144, "Mac struct stat is 144 bytes");
 _Static_assert(__builtin_offsetof(struct mac_stat, size) == 96, "st_size offset");
 
-static int32_t mac_dev(dev_t d) { return (int32_t)((major(d) << 24) | (minor(d) & 0xffffff)); }
+#define mac_dev ferry_mac_dev
 
 static void to_mac_stat(const struct stat *s, struct mac_stat *m)
 {
@@ -1611,6 +1611,32 @@ static struct mac_passwd *to_mac_passwd(struct passwd *p)
 }
 
 static struct mac_passwd *mac_getpwuid(uid_t uid) { return to_mac_passwd(getpwuid(uid)); }
+
+/* BSD's names for a user's and a group's id, as ls -l prints them: the
+ * name, or the number when there is none and nomatch is 0, or NULL when
+ * nomatch isn't (Sloth, freemac 1.379). */
+static const char *mac_user_from_uid(uid_t uid, int nomatch)
+{
+    static __thread char number[24];
+    struct passwd *p = getpwuid(uid);
+    if (p && p->pw_name)
+        return p->pw_name;
+    if (nomatch)
+        return NULL;
+    snprintf(number, sizeof number, "%u", (unsigned)uid);
+    return number;
+}
+static const char *mac_group_from_gid(gid_t gid, int nomatch)
+{
+    static __thread char number[24];
+    struct group *g = getgrgid(gid);
+    if (g && g->gr_name)
+        return g->gr_name;
+    if (nomatch)
+        return NULL;
+    snprintf(number, sizeof number, "%u", (unsigned)gid);
+    return number;
+}
 static struct mac_passwd *mac_getpwnam(const char *name) { return to_mac_passwd(getpwnam(name)); }
 /* The user list in turn (Vim completes ~user names with it). */
 static struct mac_passwd *mac_getpwent(void) { return to_mac_passwd(getpwent()); }
@@ -2225,6 +2251,8 @@ const struct ferry_symbol ferry_posix_symbols[] = {
     {"sysconf", mac_sysconf},
     {"uname", mac_uname},
     {"getpwuid", mac_getpwuid},
+    {"user_from_uid", mac_user_from_uid},
+    {"group_from_gid", mac_group_from_gid},
     {"getpwnam", mac_getpwnam},
     {"getpwent", mac_getpwent},
     {"setpwent", mac_setpwent},

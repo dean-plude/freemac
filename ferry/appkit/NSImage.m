@@ -392,6 +392,10 @@ static NSImage *themed_standard_image(NSString *name)
             @"NSDotMac" : @[ @"folder-remote", @"network-server" ],
             @"NSFolderBurnable" : @[ @"media-optical", @"folder" ],
             @"NSFolderSmart" : @[ @"folder-saved-search", @"folder" ],
+            /* a plain document, and an app with no icon of its own (Sloth's
+             * file and process rows, freemac 1.379) */
+            @"NSGenericDocument" : @[ @"text-x-generic", @"application-x-generic", @"unknown" ],
+            @"NSDefaultApplicationIcon" : @[ @"application-x-executable", @"application-x-generic" ],
         } retain];
     NSArray *names = [icons objectForKey:name];
     if (!names)
@@ -411,6 +415,11 @@ static NSImage *standard_image(NSString *name)
     if (!as_symbol)
         as_symbol = [@{
             @"NSShareTemplate" : @"square.and.arrow.up",
+            @"NSBookmarksTemplate" : @"book",
+            @"NSSmartBadgeTemplate" : @"gearshape",
+            @"NSTouchBarBookmarksTemplate" : @"book",
+            @"NSRevealFreestandingTemplate" : @"arrow.right.circle.fill",
+            @"NSFollowLinkFreestandingTemplate" : @"arrow.right.circle.fill",
             @"NSMultipleDocuments" : @"doc.on.doc",
             @"NSTrashEmpty" : @"trash",
             @"NSTrashFull" : @"trash",

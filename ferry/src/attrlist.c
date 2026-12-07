@@ -143,7 +143,7 @@ static uint32_t object_type(mode_t m)
     return 0;
 }
 
-static int32_t mac_dev(dev_t d) { return (int32_t)(major(d) << 24 | (minor(d) & 0xffffff)); }
+#define mac_dev ferry_mac_dev
 
 /* The attributes packed in order, or only measured (fixed and variable
  * sizes) when p is NULL. */

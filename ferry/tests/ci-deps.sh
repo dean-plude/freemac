@@ -12,7 +12,7 @@ sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   clang lld llvm make python3 python3-gi gir1.2-glib-2.0 \
   libc++-dev libc++1 libc++abi1 \
-  7zip openssl dbus weston xvfb imagemagick \
+  7zip openssl dbus weston xvfb imagemagick lsof \
   libgtk-3-0t64 libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libharfbuzz0b \
   libgdk-pixbuf-2.0-0 librsvg2-common libpoppler-glib8t64 libheif1 libheif-plugin-libde265 libturbojpeg libxml2 libsqlite3-0 \
   zlib1g libbz2-1.0 liblzma5 libcurl4-openssl-dev \

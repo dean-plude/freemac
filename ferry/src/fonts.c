@@ -247,8 +247,37 @@ static void tidy(const char *in, char *out, size_t n)
     out[j] = 0;
 }
 
+/* Tools a Mac keeps in another folder than this system does, which take
+ * the same options and write the same output on both: a program that
+ * names the Mac's path finds this system's tool there. Sloth runs
+ * /usr/sbin/lsof, which Debian keeps in /usr/bin (freemac 1.379). NULL
+ * when the path is no such tool, or is there already. */
+const char *ferry_mac_tool_path(const char *path)
+{
+    static const char *const tools[][4] = {
+        {"/usr/sbin/lsof", "/usr/bin/lsof", "/bin/lsof", "/sbin/lsof"},
+        {"/usr/sbin/chown", "/usr/bin/chown", "/bin/chown", NULL},
+    };
+    if (!path || strncmp(path, "/usr/sbin/", 10))
+        return NULL;
+    for (size_t t = 0; t < sizeof tools / sizeof tools[0]; t++) {
+        if (strcmp(path, tools[t][0]))
+            continue;
+        if (access(path, F_OK) == 0)
+            return NULL;
+        for (int i = 1; i < 4 && tools[t][i]; i++)
+            if (access(tools[t][i], X_OK) == 0)
+                return tools[t][i];
+        return NULL;
+    }
+    return NULL;
+}
+
 const char *ferry_font_path(const char *path, char *buf, size_t size)
 {
+    const char *tool = ferry_mac_tool_path(path);
+    if (tool)
+        return tool;
     /* "/Volumes/Macintosh HD", the name a Mac gives its own disk under
      * /Volumes and a link there to /: a program that turns the HFS path
      * osascript answers ("Macintosh HD:Users:...") into a POSIX one gets

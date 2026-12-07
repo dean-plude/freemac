@@ -4,6 +4,19 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/sysmacros.h>
+#include <sys/types.h>
+
+/* A device number in the Mac's form: the major number in the top byte, the
+ * minor below, as stat's st_dev, getfsstat's volume ids and lsof give it.
+ * The top bit is left clear, as no Mac device number is negative and a
+ * program may hold one in a signed int and another in an unsigned one
+ * (Sloth matches lsof's to getfsstat's): this system's disks have majors
+ * as high as 259, which keep their low seven bits (freemac 1.379). */
+static inline int32_t ferry_mac_dev(dev_t d)
+{
+    return (int32_t)(((major(d) & 0x7f) << 24) | (minor(d) & 0xffffff));
+}
 
 /* One function or variable a Mac program can import. Names are written the
  * way C code spells them, without the leading underscore Mach-O adds. */
@@ -24,6 +37,7 @@ int ferry_find_app(const char *name, const char *id, char *out, size_t size);  /
 int ferry_osascript(int argc, char **argv);   /* ferry --osascript ARGS (osascript.c) */
 int ferry_dscacheutil(int argc, char **argv); /* ferry --dscacheutil ARGS (dscacheutil.c) */
 int ferry_launchctl(int argc, char **argv);   /* ferry --launchctl ARGS (launchctl.c) */
+int ferry_lsof(int argc, char **argv);        /* ferry --lsof ARGS (lsof.c) */
 
 /* lookup.c */
 int ferry_library_supported(const char *install_name);
@@ -178,6 +192,7 @@ int ferry_virtual_stat(const char *path, struct stat *s);  /* 1 if it was one of
 /* fonts.c: a path into a Mac Fonts folder, taken to Ferry's folder of links
  * to this system's fonts (in buf), or the path itself */
 const char *ferry_font_path(const char *path, char *buf, size_t size);
+const char *ferry_mac_tool_path(const char *path);
 
 /* socket.c: a socket's pending error, which Linux forgets once it is read
  * and a Mac keeps until the program reads it with getsockopt (SO_ERROR) */

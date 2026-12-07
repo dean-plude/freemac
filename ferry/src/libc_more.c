@@ -649,7 +649,7 @@ static struct mac_ftsent *shadow_of(struct mac_fts *f, FTSENT *e)
     m->pathlen = e->fts_pathlen;
     m->namelen = e->fts_namelen;
     m->ino = e->fts_ino;
-    m->dev = (int32_t)((major(e->fts_dev) << 24) | (minor(e->fts_dev) & 0xffffff));
+    m->dev = ferry_mac_dev(e->fts_dev);
     m->nlink = e->fts_nlink > 0xffff ? 0xffff : (uint16_t)e->fts_nlink;
     m->level = e->fts_level;
     m->info = e->fts_info;
@@ -773,6 +773,11 @@ _Static_assert(sizeof(struct mac_statfs) == 2168, "Mac struct statfs is 2168 byt
  * point is the longest start of the path, when there is a path. */
 static void fill_mount(struct mac_statfs *m, dev_t dev, const char *path)
 {
+    /* the volume's id, as a Mac gives it: the device number its files'
+     * st_dev hold, in the Mac's form (posix.c), which a program matches to
+     * what stat or lsof says of a file (freemac 1.379, Sloth) */
+    m->fsid[0] = ferry_mac_dev(dev);
+    m->fsid[1] = 0;
     FILE *f = fopen("/proc/self/mountinfo", "re");
     if (!f)
         return;

@@ -9,7 +9,8 @@
 # libheif's HEVC reader reads the .heic pictures apps now ship (AltTab's,
 # freemac 1.299). OpenCL.framework is served by the OpenCL ICD loader and
 # PoCL's OpenCL on the processor, which every Mac's OpenCL also has (Wings
-# 3D's lighting, freemac 1.346).
+# 3D's lighting, freemac 1.346). lsof answers Mac apps that ask which
+# files are open, as Sloth does at /usr/sbin/lsof (freemac 1.379).
 # Installed with Ferry's own package (FERRY_DEB);
 # Ferry carries on without any of them, so a missing one only turns off what
 # it does.
@@ -25,3 +26,4 @@ fluid-soundfont-gm
 libheif-plugin-libde265
 ocl-icd-libopencl1
 pocl-opencl-icd
+lsof

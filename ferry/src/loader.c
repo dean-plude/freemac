@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -2001,6 +2002,11 @@ int ferry_run(const char *path, int argc, char **argv, char **envp)
                 missing_classes == 1 ? "" : "es", missing_classes == 1 ? "it is" : "they are");
     mac_main entry = (mac_main)(image_base(im) + im->entryoff);
     ferry_program_started(path, argc, argv);
+    /* the process goes by the program's own name, as on a Mac, where ps,
+     * top and lsof show it, and apps that list processes (Activity Monitor
+     * kinds, Sloth) find "Sloth" rather than "ferry" (freemac 1.379); the
+     * kernel keeps the first 15 letters */
+    prctl(PR_SET_NAME, short_name(path), 0, 0, 0);
     initialize_image(im, argc, argv, envp, apple);
     if (im->unixthread)
         start_unixthread(im->thread_pc + im->slide, argc, argv, envp);

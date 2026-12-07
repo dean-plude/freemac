@@ -1,0 +1,13 @@
+process named after the program: yes
+root volume found: yes
+its id is st_dev: yes
+device numbers are positive: yes
+user 0: root, group 0: root
+no such user, as a number: 54321
+no such user, asked for nothing: NULL
+/usr/sbin/lsof there: yes
+lsof lists this process once, threads and all: yes
+its files' device is st_dev: yes
+content type: public.plain-text
+attributes: public.plain-text
+exit=0
