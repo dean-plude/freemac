@@ -44,6 +44,9 @@ run_one() {
         # the same test with the case-insensitive lookups turned off (freemac 1.371)
         case_paths_sensitive) FERRY_CASE_SENSITIVE=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         toolkit_env) XDG_DATA_DIRS=/usr/local/share:/usr/share "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # a launcher's toolkit settings reach the program it runs (freemac 1.385)
+        exec_toolkit_env) env -u GTK_PATH -u GDK_PIXBUF_MODULE_FILE XDG_DATA_DIRS=/usr/local/share:/usr/share \
+            "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         exit_threads|fork_exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_system)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -375,6 +378,7 @@ run_one pthread_handle "$here/pthread_handle.c" "$here/pthread_handle.out"
 # program changes for itself (Gaphor, freemac 1.330)
 run_one libffi_closures "$here/libffi_closures.c" "$here/libffi_closures.out"
 run_one toolkit_env "$here/toolkit_env.c" "$here/toolkit_env.out"
+run_one exec_toolkit_env "$here/exec_toolkit_env.c" "$here/exec_toolkit_env.out"
 # The plumbing the nine apps' sources needed first (freemac 1.221, Ferry
 # 0.45.0): the SDK's availability, target and BSD headers, zlib's and
 # Mach-O's, and malloc zones, basename, extended attributes and scandir.

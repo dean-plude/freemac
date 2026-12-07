@@ -1661,8 +1661,14 @@ char ***ferry_program_environ(void)
 
 /* A program hands the programs it starts the list it reads, which has its
  * own toolkit variables and not this system's; the programs it starts get
- * this system's, as before the list was the program's own. Returns NULL
- * when ENVP needs no change; the result is one block, freed with free. */
+ * this system's, as before the list was the program's own. The program's
+ * own values go along too, each under its name with FERRY_MAC_ in front, so
+ * that a Mac program it starts reads them as its own (RawTherapee, freemac
+ * 1.385, Ferry 0.201.0): its launcher points GTK at the image loaders in
+ * the bundle and then starts the program proper, which found no loader for
+ * its SVG icons. Returns NULL when ENVP needs no change; the result is one
+ * block, freed with free. */
+#define MAC_PREFIX "FERRY_MAC_"
 char **ferry_child_env(char *const envp[])
 {
     if (!envp)
@@ -1671,8 +1677,10 @@ char **ferry_child_env(char *const envp[])
     int change = 0;
     for (; envp[n]; n++) {
         const char *eq = strchr(envp[n], '=');
-        if (eq && toolkit_var(envp[n], (size_t)(eq - envp[n])) >= 0)
+        if (eq && toolkit_var(envp[n], (size_t)(eq - envp[n])) >= 0) {
             change = 1;
+            extra += sizeof MAC_PREFIX + strlen(envp[n]);
+        }
     }
     for (int i = 0; toolkit_vars[i]; i++) {
         const char *v = getenv(toolkit_vars[i]);
@@ -1683,7 +1691,7 @@ char **ferry_child_env(char *const envp[])
     }
     if (!change)
         return NULL;
-    size_t slots = n + sizeof toolkit_vars / sizeof toolkit_vars[0] + 1;
+    size_t slots = 2 * n + sizeof toolkit_vars / sizeof toolkit_vars[0] + 1;
     char **list = malloc(slots * sizeof *list + extra);
     if (!list)
         return NULL;
@@ -1693,6 +1701,10 @@ char **ferry_child_env(char *const envp[])
         const char *eq = strchr(envp[j], '=');
         if (!eq || toolkit_var(envp[j], (size_t)(eq - envp[j])) < 0)
             list[k++] = envp[j];
+        else {
+            list[k++] = text;
+            text += sprintf(text, MAC_PREFIX "%s", envp[j]) + 1;
+        }
     }
     for (int i = 0; toolkit_vars[i]; i++) {
         const char *v = getenv(toolkit_vars[i]);
@@ -1703,6 +1715,21 @@ char **ferry_child_env(char *const envp[])
     }
     list[k] = NULL;
     return list;
+}
+
+/* At start, the toolkit variables the program that started this one had
+ * set become this program's own, and leave this system's list. */
+void ferry_take_mac_env(void)
+{
+    char name[64];
+    for (int i = 0; toolkit_vars[i]; i++) {
+        snprintf(name, sizeof name, MAC_PREFIX "%s", toolkit_vars[i]);
+        const char *v = getenv(name);
+        if (!v)
+            continue;
+        toolkit_set(i, v);
+        unsetenv(name);
+    }
 }
 
 /* nftw: a Mac numbers the walk's options and the kinds of entry it reports

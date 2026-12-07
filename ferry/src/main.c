@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.200.0"
+#define FERRY_VERSION "0.201.0"
 
 static void usage(FILE *out)
 {
@@ -590,6 +590,7 @@ int main(int argc, char **argv, char **envp)
     }
     if (getenv("FERRY_VERBOSE"))
         ferry_verbose = 1;
+    ferry_take_mac_env();
     /* Every Intel Mac had at least a Core 2 processor, and Mac programs are
      * built to use its instructions (SSSE3). Some older PCs, and virtual
      * machines set to a plain processor, lack them; such a program stops

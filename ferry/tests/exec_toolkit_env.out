@@ -1,0 +1,15 @@
+execv: GTK_PATH /Applications/App.app/Contents/Resources/lib/gtk-3.0
+execv: GDK_PIXBUF_MODULE_FILE /tmp/app-loaders.cache
+execv: XDG_DATA_DIRS /Applications/App.app/Contents/Resources/share
+execv: carried name left no
+execv: other plain
+this system keeps its own values
+this system sees a carried name: no
+execvp: GTK_PATH /Applications/App.app/Contents/Resources/lib/gtk-3.0
+execvp: GDK_PIXBUF_MODULE_FILE /tmp/app-loaders.cache
+execvp: XDG_DATA_DIRS /Applications/App.app/Contents/Resources/share
+execvp: carried name left no
+execvp: other plain
+this system keeps its own values
+this system sees a carried name: no
+exit=0
