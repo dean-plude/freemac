@@ -24,6 +24,9 @@ clicked the other well: active 1, panel shown 1
 clicked again: active 0
 panel closed: well active 0
 no answer: (nothing)
+modal panel, picked: OK, colour 0.00 0.50 0.25 1.00; OK pressed; will close, shown 0
+modal panel, cancelled: Cancel, should close; will close, shown 0
+modal panel, no buttons: OK, colour 1.00 1.00 0.00 1.00
 date picker: cell NSDatePickerCell, style 0, elements 0xee, mode 0, bezeled 1
 shown: "1/31/2025, 11:59:30 PM", size 198x27
 month and day: date 2/28/2025, 11:59:30 PM; date 2/1/2025, 11:59:30 PM; date 2/2/2025, 11:59:30 PM

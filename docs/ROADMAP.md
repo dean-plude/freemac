@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.388 "Qucs-S" (done)
+
+Qucs-S 26.2.0, the circuit simulator, from its official Mac disk image (Dean: "improve compatibility"). It is a Qt 6 app that runs its qucsator_rf simulator as a child process and carries its filter and line design tools as small apps inside its own bundle. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The colour panel ends a modal run. Qt on a Mac shows its colour dialog by running the system colour panel modally, with its own OK and Cancel buttons added. Ferry's panel picked the colour and hid itself, but never pressed that OK button or ended the modal run, so Qucs-S stopped responding after a graph colour was chosen. Choosing now presses the panel's default button, closes the panel with the will-close notice, and ends the modal run; cancelling asks the delegate whether to close, as a Mac does | Ferry | done |
+| 2 | A test of a modal colour panel run the way Qt runs it, picked, cancelled and with no buttons of its own | Ferry tests | done |
+| 3 | Qucs-S used: an example schematic opened; simulated, with gain and phase plotted; a capacitor's value changed and the circuit simulated again; saved; a second schematic pasted in from its filter design tool; a graph's colour changed | Ferry | done |
+
 ## 1.387 "Blockbench" (done)
 
 Blockbench 5.2.4, the 3D model editor, from its official Mac disk image (Dean: "improve compatibility"). It is an Electron 43 app that draws its model view and paint view with WebGL (three.js). It was run with no network, with its automatic updates and plugin updates turned off in its settings.

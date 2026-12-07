@@ -215,6 +215,33 @@ static const char *color_text(NSColor *c)
 @end
 
 /* A view that takes the colour panel's changeColor:. */
+/* Runs the colour panel modally the way Qt's colour dialog does on a Mac:
+ * its own OK and Cancel buttons in the panel, OK the default button, the
+ * modal loop stopped from the buttons or from windowShouldClose: */
+@interface PanelRunner : NSObject <NSWindowDelegate>
+@property (strong) NSMutableArray *heard;
+@property (strong) NSButton *ok;
+@end
+@implementation PanelRunner
+- (void)okClicked:(id)sender
+{
+    [self.heard addObject:@"OK pressed"];
+    [[NSColorPanel sharedColorPanel] close];
+    [NSApp stopModalWithCode:NSModalResponseOK];
+}
+- (void)colorChanged:(NSNotification *)n
+{
+    [self.heard addObject:[NSString stringWithFormat:@"colour %s", color_text([[n object] color])]];
+}
+- (void)willClose:(NSNotification *)n { [self.heard addObject:@"will close"]; }
+- (BOOL)windowShouldClose:(NSWindow *)w
+{
+    [self.heard addObject:@"should close"];
+    [NSApp stopModalWithCode:NSModalResponseCancel];
+    return YES;
+}
+@end
+
 @interface ColorTaker : NSView
 @property (strong) Log *log;
 @end
@@ -458,6 +485,42 @@ int main(void)
         [panel close];
         printf("panel closed: well active %d\n", [cw isActive]);
         [log dump:"no answer"];
+        [panel setTarget:nil];
+        [panel setAction:NULL];
+
+        /* the panel run modally with buttons of the program's own, as Qt's
+         * colour dialog does: the chooser's Select presses the default
+         * button, its Cancel goes through windowShouldClose: */
+        PanelRunner *runner = [PanelRunner new];
+        runner.heard = [NSMutableArray array];
+        NSView *buttons = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 230, 40)];
+        runner.ok = [NSButton buttonWithTitle:@"OK" target:runner action:@selector(okClicked:)];
+        [buttons addSubview:runner.ok];
+        [panel setContentView:buttons];
+        [panel setDefaultButtonCell:[runner.ok cell]];
+        [panel setDelegate:runner];
+        NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+        [center addObserver:runner selector:@selector(colorChanged:) name:NSColorPanelColorDidChangeNotification object:panel];
+        [center addObserver:runner selector:@selector(willClose:) name:NSWindowWillCloseNotification object:panel];
+        setenv("FERRY_COLOR_ANSWER", "0 0.5 0.25", 1);
+        NSModalResponse r = [NSApp runModalForWindow:panel];
+        printf("modal panel, picked: %s, %s, shown %d\n", r == NSModalResponseOK ? "OK" : "not OK",
+               [[runner.heard componentsJoinedByString:@"; "] UTF8String], [panel isVisible]);
+        [runner.heard removeAllObjects];
+        setenv("FERRY_COLOR_ANSWER", "cancel", 1);
+        r = [NSApp runModalForWindow:panel];
+        printf("modal panel, cancelled: %s, %s, shown %d\n", r == NSModalResponseCancel ? "Cancel" : "not Cancel",
+               [[runner.heard componentsJoinedByString:@"; "] UTF8String], [panel isVisible]);
+        /* with no buttons and no delegate, Select still ends the loop */
+        [center removeObserver:runner];
+        [panel setDelegate:nil];
+        [panel setDefaultButtonCell:nil];
+        [panel setContentView:[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 230, 320)]];
+        setenv("FERRY_COLOR_ANSWER", "1 1 0", 1);
+        r = [NSApp runModalForWindow:panel];
+        printf("modal panel, no buttons: %s, colour %s\n", r == NSModalResponseOK ? "OK" : "not OK",
+               color_text([panel color]));
+        unsetenv("FERRY_COLOR_ANSWER");
         draw(cw, "well");
 
         /* ---- date pickers ---- */
