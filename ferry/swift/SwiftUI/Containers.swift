@@ -275,13 +275,66 @@ extension View {
     }
 }
 
-/// Calls back when the pointer comes over a view, or leaves it; taken, not
-/// yet called.
+/// Calls back when the pointer comes over a view, or leaves it (freemac
+/// 1.389).
 @frozen public struct _HoverRegionModifier: ViewModifier, _PrimitiveModifier {
     public typealias Body = Never
     public let callback: (Bool) -> Void
     @inlinable public init(callback: @escaping (Bool) -> Void) { self.callback = callback }
-    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let callback = self.callback
+        // only the crossings, as on a Mac
+        return _hoverNode(cx.resolve(content, at: 0), cx) { at, crossed in
+            if crossed { callback(at != nil) }
+        }
+    }
+}
+
+/// A view laid over another that tells where the pointer is over it: a
+/// point as it comes in or moves, nil as it leaves, and whether it has just
+/// come in or gone out (freemac 1.389). It takes
+/// no clicks; Ferry's tracking areas go by where they are, not by which
+/// view is on top, so the views under it keep theirs.
+final class _HoverView: NSView {
+    var onPointer: ((CGPoint?, Bool) -> Void)?
+    private var area: NSTrackingArea?
+    private var inside = false
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func updateTrackingAreas() {
+        if let area { removeTrackingArea(area) }
+        let a = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                               owner: self, userInfo: nil)
+        addTrackingArea(a)
+        area = a
+        super.updateTrackingAreas()
+    }
+    private func tell(_ e: NSEvent) {
+        let p = convert(e.locationInWindow, from: nil)
+        let crossed = !inside
+        inside = true
+        onPointer?(CGPoint(x: p.x, y: p.y), crossed)
+    }
+    override func mouseEntered(_ e: NSEvent) { tell(e) }
+    override func mouseMoved(_ e: NSEvent) { if bounds.contains(convert(e.locationInWindow, from: nil)) { tell(e) } }
+    override func mouseExited(_ e: NSEvent) {
+        guard inside else { return }
+        inside = false
+        onPointer?(nil, true)
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // a view taken away while the pointer is over it is left
+        if window == nil, inside { inside = false; onPointer?(nil, true) }
+    }
+}
+
+/// The view's nodes with a hover view over them, told where the pointer is.
+func _hoverNode(_ n: RNode, _ cx: ResolveContext, _ tell: @escaping (CGPoint?, Bool) -> Void) -> RNode {
+    let area = RNode(.hosted(make: { _HoverView(frame: .zero) },
+                             update: { v in (v as? _HoverView)?.onPointer = tell }))
+    area.path = cx.path + "/hover"
+    return RNode(.layered(primary: 0, alignment: .center), children: [n, area])
 }
 
 extension Text {

@@ -1410,6 +1410,18 @@ static BOOL keeps_state(NSButtonType t)
     CGFloat _scroll;                /* how far the text is scrolled left */
 }
 
+/* A field being edited is its own field editor (see currentEditor), so to
+ * a program that asks whether the first responder is an NSText, to send
+ * it the field editor's cut, copy, paste and select all, it says yes while
+ * it is editing: Pika's ⌘A, ⌘C and ⌘V in its colour fields (freemac 1.389).
+ * It takes those calls, and the selection's and the string's. */
+- (BOOL)isKindOfClass:(Class)cls
+{
+    if (_editing && cls == [NSText class])
+        return YES;
+    return [super isKindOfClass:cls];
+}
+
 + (instancetype)labelWithString:(NSString *)string
 {
     NSTextField *f = [[[self alloc] initWithFrame:NSZeroRect] autorelease];

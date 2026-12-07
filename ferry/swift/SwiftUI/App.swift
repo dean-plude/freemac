@@ -719,23 +719,39 @@ public struct Menu<Label: View, Content: View>: View, _PrimitiveView {
     let title: String
     let content: Content
     let primaryAction: (() -> Void)?
+    var label: (any View)?
     init(_title title: String, content: Content, primaryAction: (() -> Void)?) {
         self.title = title
         self.content = content
         self.primaryAction = primaryAction
     }
     func _resolve(_ cx: ResolveContext) -> RNode {
+        var title = self.title
+        var labelNode: RNode?
+        if let label {
+            // a label with no words (Pika's ⋯ image) is drawn as its own
+            // views, the pull-down over them and clear, as on a Mac
+            // (freemac 1.389); a label with words keeps the pop-up look
+            let words = titleOf(label, in: cx)
+            if words.isEmpty || cx.environment[_ButtonStyleKey.self] == "plain" {
+                labelNode = cx.child("label").resolve(label)
+            }
+            if title.isEmpty { title = words }
+        }
         let n = RNode(.menu(title), children: [cx.resolve(content, at: 0)])
         n.menuIndicator = cx.environment.menuIndicatorVisibility != .hidden
         n.borderless = cx.environment[_MenuStyleKey.self] == "borderless"
+        n.menuLabel = labelNode
         return n
     }
 
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label) {
         self.init(_title: titleOf(label()), content: content(), primaryAction: nil)
+        self.label = label()
     }
     public init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> Label, primaryAction: @escaping () -> Void) {
         self.init(_title: titleOf(label()), content: content(), primaryAction: primaryAction)
+        self.label = label()
     }
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) where Label == Text {
         self.init(_title: titleKey.resolved(table: nil, bundle: Bundle.main), content: content(), primaryAction: nil)
@@ -838,6 +854,11 @@ func _fillMenu(_ menu: NSMenu, from n: RNode, target: (@escaping () -> Void) -> 
         let i = NSMenuItem(title: s, action: nil, keyEquivalent: "")
         i.isEnabled = false
         menu.addItem(i)
+    case .layered where n.children.contains(where: { if case .clickArea = $0.kind { true } else { false } }):
+        // a plain-style button is its label with a click area over it; in a
+        // menu it is one item, not its words and then the item (Pika's ⋯
+        // menu, whose buttons take the plain style from the menu's own label)
+        for c in n.children { if case .clickArea = c.kind { _fillMenu(menu, from: c, target: target) } }
     case .menu(let title):
         let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         let sub = NSMenu(title: title)

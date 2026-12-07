@@ -1156,10 +1156,22 @@ static BOOL layer_stays_inside(CALayer *layer)
     }
     if (NSIsEmptyRect(dirty))
         return;
+    /* a view no one can see draws nothing, its subviews neither */
+    if (_alpha <= 0)
+        return;
     CGContextSaveGState(ctx);
     CGContextClipToRect(ctx, _bounds);
-    if (_alpha < 1)
+    /* A see-through view is drawn on its own and laid on at its alpha, as
+     * a Mac does with the view's layer: an image drawn in it at full
+     * strength (an SF Symbol in a SwiftUI view faded out) or a see-through
+     * subview set their own alpha, which replaced the view's, so a view
+     * at opacity 0 still showed its icons (Pika's "Copied" toast, freemac
+     * 1.389). */
+    BOOL faded = _alpha < 1;
+    if (faded) {
         CGContextSetAlpha(ctx, _alpha);
+        CGContextBeginTransparencyLayerWithRect(ctx, NSRectToCGRect(_bounds), NULL);
+    }
     NSGraphicsContext *saved = [[NSGraphicsContext currentContext] retain];
     NSGraphicsContext *gc = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:[self isFlipped]];
     [gc _setDrawingToScreen:screen];
@@ -1176,6 +1188,8 @@ static BOOL layer_stays_inside(CALayer *layer)
         [v _drawInContext:ctx dirty:dirty screen:screen];
     [NSGraphicsContext setCurrentContext:saved];
     [saved release];
+    if (faded)
+        CGContextEndTransparencyLayer(ctx);
     CGContextRestoreGState(ctx);
 }
 

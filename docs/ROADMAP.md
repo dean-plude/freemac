@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.389 "Pika" (done)
+
+Pika 2.1.1, the colour picker, from its official Mac disk image (Dean: "improve compatibility"). It is a SwiftUI app built for macOS 14 with the macOS 15 SDK, keeps its settings with the Defaults library, and draws its animated background with a Metal compute shader. It was run with no network, with its update checks turned off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | SwiftUI names that apps built with the macOS 15 SDK use: move, slide and combined transitions, symbol content transitions, the display scale, tracking, continuous hover, alerts with any title, pointer styles and scroll geometry | Ferry SwiftUI | done |
+| 2 | Stroked shapes and stroke borders are stored the way apps built for macOS 14 lay them out, so the app's inline code reads them right | Ferry SwiftUI | done |
+| 3 | A property wrapper made of other property wrappers, such as a setting kept with a `@StateObject` inside, is hooked up, so its view redraws when the setting changes anywhere | Ferry SwiftUI | done |
+| 4 | A Menu with its own label shows that label; clear colours and stroked outlines no longer catch clicks meant for a button under them; a frame lets a child taller than itself keep its height | Ferry SwiftUI | done |
+| 5 | Pull-down buttons are as wide as their title, not their widest item, and borderless ones leave room for their words | Ferry AppKit | done |
+| 6 | A text field being edited counts as a text view, as on a Mac; title-bar accessory views belong to the window | Ferry AppKit | done |
+| 7 | A faded view fades its pictures and subviews too; clear text stays clear; Metal kernels can write to a texture | Ferry graphics | done |
+| 8 | A test of these, with a setting changed elsewhere, a labelled menu, a click through a clear overlay, pull-down widths, an edited text field and title-bar accessories | Ferry tests | done |
+| 9 | Pika used: colours shown in Hex, RGB, HSB, HSL and LAB; a hex value typed in; Copy As; colours swapped; its menu and toolbar | Ferry | done |
+
 ## 1.388 "Qucs-S" (done)
 
 Qucs-S 26.2.0, the circuit simulator, from its official Mac disk image (Dean: "improve compatibility"). It is a Qt 6 app that runs its qucsator_rf simulator as a child process and carries its filter and line design tools as small apps inside its own bundle. It was run with no network.
