@@ -130,16 +130,20 @@ declare void @air.discard_fragment()
 !11 = !{!40}
 !12 = !{!41, !42, !43, !13, !14}
 !13 = !{i32 3, !"air.texture", !"air.location_index", i32 0, i32 1, !"air.sample", !"air.arg_type_name", !"texture2d<float, sample>", !"air.arg_name", !"t"}
+; (fs_air_ring's result is described as older libraries do, with no
+; dual-source index after the colour number: SDL 3's, freemac 1.390)
+!15 = !{!44}
 !14 = !{i32 4, !"air.sampler", !"air.location_index", i32 0, i32 1, !"air.arg_type_name", !"sampler", !"air.arg_name", !"s"}
 
 !20 = !{ptr @fs_air_lod, !11, !21}
 !21 = !{!41, !42, !22}
 !22 = !{i32 2, !"air.texture", !"air.location_index", i32 1, i32 1, !"air.sample", !"air.arg_type_name", !"texture2d<float, sample>", !"air.arg_name", !"t"}
 
-!30 = !{ptr @fs_air_ring, !11, !31}
+!30 = !{ptr @fs_air_ring, !15, !31}
 !31 = !{!41, !42, !43}
 
 !40 = !{!"air.render_target", i32 0, i32 0, !"air.arg_type_name", !"float4", !"air.arg_name", !"color"}
+!44 = !{!"air.render_target", i32 0, !"air.arg_type_name", !"float4", !"air.arg_name", !"color"}
 !41 = !{i32 0, !"air.position", !"air.center", !"air.no_perspective", !"air.arg_type_name", !"float4", !"air.arg_name", !"position"}
 !42 = !{i32 1, !"air.fragment_input", !"generated(2uvDv2_f)", !"air.center", !"air.perspective", !"air.arg_type_name", !"float2", !"air.arg_name", !"uv"}
 !43 = !{i32 2, !"air.fragment_input", !"generated(3colDv4_f)", !"air.center", !"air.perspective", !"air.arg_type_name", !"float4", !"air.arg_name", !"col"}

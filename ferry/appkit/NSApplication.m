@@ -803,6 +803,7 @@ static BOOL matches(NSMenuItem *item, NSEvent *event)
     NSMenu *_windowsMenu, *_servicesMenu, *_helpMenu;
     id _servicesProvider;
     BOOL _running, _launched, _active;
+    BOOL _launchFilesWaiting;   /* for the delegate set after finishLaunching */
     BOOL _activationPending;    /* the activation that follows the launch */
     BOOL _finishing;            /* in finishLaunching */
     BOOL _activationAsked;      /* the pending activation was asked for by the app */
@@ -876,9 +877,19 @@ static void register_bundle_fonts(NSDictionary *info)
  * it reads as nil rather than as freed memory (freemac 1.NEXT: Avalonia
  * releases the delegate it sets, then asks NSApp for it again on quitting). */
 - (id)delegate { return objc_loadWeak(&_delegate); }
+- (void)_openWaitingLaunchFiles
+{
+    if (!_launchFilesWaiting)
+        return;
+    _launchFilesWaiting = NO;
+    [self _openLaunchFiles];
+}
+
 - (void)setDelegate:(id)delegate
 {
     objc_storeWeak(&_delegate, delegate);
+    if (delegate && _launchFilesWaiting)
+        [self _openWaitingLaunchFiles];
     if (!_relaying) {
         _relaying = YES;
         [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(_relayToDelegate:) name:nil
@@ -1401,7 +1412,19 @@ static void listen_for_open_requests(void)
     if (_activationPending)
         [self performSelector:@selector(_activateAfterLaunch) withObject:nil afterDelay:0
                       inModes:@[ NSRunLoopCommonModes ]];
-    [self _openLaunchFiles];
+    /* An app with its own event loop that calls finishLaunching before it
+     * has a delegate (SDL sets its delegate just after) gets its launch
+     * files when the delegate is set, or else once its loop runs, as on a
+     * Mac, where they come as an event of their own before the app's first
+     * frame; opened now, they went to the document controller and a folder
+     * named on Lite XL's command line was refused (freemac 1.390). */
+    if (!_running && ![self delegate]) {
+        _launchFilesWaiting = YES;
+        [self performSelector:@selector(_openWaitingLaunchFiles) withObject:nil afterDelay:0
+                      inModes:@[ NSRunLoopCommonModes ]];
+    } else {
+        [self _openLaunchFiles];
+    }
     if (_policy == NSApplicationActivationPolicyRegular)
         listen_for_open_requests();
     /* No windows are restored, so restoring them is done at once

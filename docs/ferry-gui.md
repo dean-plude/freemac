@@ -3580,6 +3580,15 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Lite XL (freemac 1.390, Ferry 0.206.0)
+
+Lite XL 2.1.8, the text editor, works from its official Mac disk image. It is written in C and Lua and draws its whole window itself; SDL 3, which it carries through SDL's compatibility layer for SDL 2 apps, shows each frame through Metal. A folder named when it starts opens as its project, with the folder's files in a tree at its side. A file opens from the tree, takes typing and saves with ⌘S, and ⌘F finds text in it. ⇧⌘P opens its command palette, which narrows its commands as you type. It was run with no network.
+
+<img src="screenshots/ferry-lite-xl.png" alt="Lite XL 2.1.8 running through Ferry: a notes folder in its tree, hello.lua open with its Lua code coloured, and the command palette listing Doc commands with their shortcuts" width="600">
+
+- **Older precompiled shaders.** SDL ships its Metal shaders already compiled, by an older Metal compiler than most apps use. That compiler describes a fragment shader's colour without the blending index newer ones add, and Ferry took the next word for that index and sent the colour to a second, unused output. Every drawing came out black. Ferry now reads the index only when it is there.
+- **Files named at launch, for a late delegate.** SDL finishes launching the app before it sets its own delegate, so the folder Lite XL was started with went to the document system, which answered that a folder can't be opened as a document. Ferry now holds those files until the delegate is set and hands them over then, before the app's first frame, which is when Lite XL opens a folder as its project.
+
 ## Pika (freemac 1.389, Ferry 0.205.0)
 
 Pika 2.1.1, the colour picker, works from its official Mac disk image. It is a SwiftUI app built for macOS 14 with the macOS 15 SDK. It shows a foreground and a background colour, each with a readout in the format chosen from its toolbar (Hex, RGB, HSB, HSL or LAB) and the colour space beside it. A hex value can be typed into a readout, and its ⋯ menu copies a colour in another format. Its settings are kept with the Defaults library, and its animated background is drawn by a Metal compute shader. It was run with no network, with its update checks turned off.

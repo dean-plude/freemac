@@ -1120,7 +1120,10 @@ class Module:
                     # (invariant and others carry nothing)
                 elif stage == "fragment":
                     if role == "air.render_target":
-                        n, idx = o[1][1], o[2][1]
+                        # air.render_target, colour, [index for dual-source blending];
+                        # older libraries leave the index out (SDL 3's, freemac 1.390)
+                        n = o[1][1]
+                        idx = o[2][1] if len(o) > 2 and o[2][0] == "i" else 0
                         if idx:
                             self.store_out("%out", FS_RESULTS + 4 * n, v, t, kind)
                             slots.append(("color", W["color"], n + 8, FS_RESULTS + 4 * n, self.ncomp(t), kind, 0))

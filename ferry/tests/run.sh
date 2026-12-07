@@ -39,6 +39,8 @@ run_one() {
             > "$build/$name.got" 2> "$build/$name.err" ;;
         rpath_sibling) "$top/ferry" "$exe" "$build/rpath_sibling_libs/unpacked/libplug_sib.dylib" \
             > "$build/$name.got" 2> "$build/$name.err" ;;
+        # a file named at launch, for a delegate set after finishLaunching (freemac 1.390)
+        appkit_late_delegate) "$top/ferry" "$exe" "$src" > "$build/$name.got" 2> "$build/$name.err" ;;
         login_env) env -u USER -u LOGNAME "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # this system's data dirs set, as on the desktop (freemac 1.357)
         # the same test with the case-insensitive lookups turned off (freemac 1.371)
@@ -1057,6 +1059,7 @@ run_one quartzcore_animations "$here/quartzcore/animations.m" "$here/quartzcore/
 run_one appkit_views "$here/appkit/views.m" "$here/appkit/views.out" -fblocks -framework Cocoa
 run_one appkit_swapped_init "$here/appkit/swapped_init.m" "$here/appkit/swapped_init.out" -framework Cocoa
 run_one appkit_hidden_redraw "$here/appkit/hidden_redraw.m" "$here/appkit/hidden_redraw.out" -framework Cocoa
+run_one appkit_late_delegate "$here/appkit/late_delegate.m" "$here/appkit/late_delegate.out" -fobjc-arc -framework Cocoa
 # Idle windows that drew themselves again (freemac 1.293, Hex Fiend): a
 # table's pop-up cells; NSThread's call stack; FERRY_PROFILE
 run_one appkit_idle_redraw "$here/appkit/idle_redraw.m" "$here/appkit/idle_redraw.out" -fobjc-arc -framework Cocoa

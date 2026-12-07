@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.390 "Lite XL" (done)
+
+Lite XL 2.1.8, the text editor, from its official Mac disk image (Dean: "improve compatibility"). It is written in C and Lua and draws its whole window itself, with SDL 3 (through SDL's compatibility layer for SDL 2 apps) showing each frame through Metal. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Precompiled Metal shaders from older Metal compilers, which describe a fragment's colour without a blending index, now write their colour to the right attachment; SDL 3's drawings had come out black | Ferry Metal (ferry-airc) | done |
+| 2 | Files named when an app starts reach an app that sets its delegate only after finishLaunching, as SDL apps do, as soon as the delegate is set; Lite XL had been told it could not open a folder as a document | Ferry AppKit | done |
+| 3 | Tests: a hand-written precompiled shader described the older way, and an app whose delegate is set after it finishes launching | Ferry tests | done |
+| 4 | Lite XL used: a folder opened as its project from the command line; a file opened from its tree, edited and saved; find; the command palette; the tree's context menu | Ferry | done |
+
 ## 1.389 "Pika" (done)
 
 Pika 2.1.1, the colour picker, from its official Mac disk image (Dean: "improve compatibility"). It is a SwiftUI app built for macOS 14 with the macOS 15 SDK, keeps its settings with the Defaults library, and draws its animated background with a Metal compute shader. It was run with no network, with its update checks turned off.
@@ -1197,7 +1208,7 @@ Pika 2.1.1, the colour picker, from its official Mac disk image (Dean: "improve 
 | 6 | A text field being edited counts as a text view, as on a Mac; title-bar accessory views belong to the window | Ferry AppKit | done |
 | 7 | A faded view fades its pictures and subviews too; clear text stays clear; Metal kernels can write to a texture | Ferry graphics | done |
 | 8 | A test of these, with a setting changed elsewhere, a labelled menu, a click through a clear overlay, pull-down widths, an edited text field and title-bar accessories | Ferry tests | done |
-| 9 | Pika used: colours shown in Hex, RGB, HSB, HSL and LAB; a hex value typed in; Copy As; colours swapped; its menu and toolbar | Ferry | done |
+| 9 | Pika used: colours shown in Hex, RGB, HSB, HSL and LAB; a hex value typed in; Copy As; its menu and toolbar | Ferry | done |
 
 ## 1.388 "Qucs-S" (done)
 

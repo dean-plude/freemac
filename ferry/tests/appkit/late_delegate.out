@@ -1,0 +1,5 @@
+launched, no delegate yet
+opened late_delegate.m before its loop
+delegate set
+loop done
+exit=0
