@@ -778,7 +778,7 @@ static NSBundle *system_framework_bundle(NSString *identifier)
     if ([ext hasPrefix:@"."])
         ext = [ext substringFromIndex:1];
     if ([ext length])
-        file = [name stringByAppendingPathExtension:ext];
+        file = [name length] ? [name stringByAppendingPathExtension:ext] : [@"." stringByAppendingString:ext];
     NSString *base = subpath ? [_resources stringByAppendingPathComponent:subpath] : _resources;
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *p = [base stringByAppendingPathComponent:file];

@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.382 "SolveSpace" (done)
+
+SolveSpace 3.1, the parametric 3D CAD app, from its official Mac disk image (Dean: "improve compatibility"). It is C++ with a thin Objective-C layer of its own: two windows, a 3D view drawn with OpenGL and a property browser drawn as text, both its own drawing. It tests an app that runs its own timers through invocations and solves geometry as you draw. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Timers that send an invocation when they fire, and a timer made from a fire date and a block. SolveSpace stopped at start, asking for one | Foundation | done |
+| 2 | An empty path takes no extension, as on a Mac, so SolveSpace's save panel offers "untitled" rather than ".slvs" | Foundation | done |
+| 3 | An overlay scroller draws no track, only a see-through knob, light or dark as the app asks; the property browser had a white bar down its side | AppKit | done |
+| 4 | SolveSpace used: a rectangle and a circle sketched with their constraints solved, each extruded into a solid, the nearest isometric view, the part saved as .slvs through the save dialog and opened again | Ferry | done |
+| 5 | A test for SolveSpace's timers, the path and the scrollers; guide, compatibility row and screenshots | Tests, docs | done |
+
 ## 1.381 "ImHex" (done)
 
 ImHex 1.38.1, the hex editor for programmers and reverse engineers of file formats, from its official Mac disk image (Dean: "improve compatibility"). Its whole window is drawn by Dear ImGui on GLFW with OpenGL 3, it is C++ with its own copies of libc++ and libunwind, and it loads its features as plugins. It tests a program that draws everything itself and asks the system for low-level things: its own memory, unwind tables and 128-bit numbers. It was run with no network; on its first start it was told not to contact its server, and its update checks and online features were not used.

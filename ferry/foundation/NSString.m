@@ -737,6 +737,10 @@ static const char *case_locale(id locale)
 }
 - (NSString *)stringByAppendingPathExtension:(NSString *)ext
 {
+    /* An empty path takes no extension: the Mac gives nil (freemac 1.382:
+     * SolveSpace's save panel then names the file "untitled"). */
+    if (![self length])
+        return nil;
     return [NSString stringWithFormat:@"%@.%@", [self trimmedPath], ext];
 }
 - (NSString *)stringByExpandingTildeInPath

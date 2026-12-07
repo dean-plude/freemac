@@ -3580,6 +3580,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## SolveSpace (freemac 1.382, Ferry 0.198.0)
+
+SolveSpace 3.1, the parametric 3D CAD app, works from its official Mac disk image. It opens two windows: the 3D view, drawn with OpenGL, and the property browser, which it draws as text of its own. Pressing R and clicking twice sketches a rectangle, and SolveSpace adds its horizontal and vertical constraints and counts what is left free; C sketches a circle. Shift+X extrudes the sketch into a solid, and F3 turns the view to the nearest isometric one, shaded. Ctrl+S saves the part as a .slvs file through the save dialog, which offers the name "untitled", and the part opens again from that file with its groups. It was run with no network.
+
+<img src="screenshots/ferry-solvespace-sketch.png" alt="SolveSpace 3.1 running through Ferry: a rectangle sketched in the XY plane, H and V marking its constraints, with the toolbar on the left and the property browser listing the references and the sketch with 4 degrees of freedom" width="600">
+
+<img src="screenshots/ferry-solvespace.png" alt="SolveSpace with a circle extruded into a smoothly shaded cylinder in the isometric view, and the property browser showing the extrude group's settings with a see-through scroller" width="600">
+
+- **Timers that send an invocation.** SolveSpace runs its timers through NSTimer with an NSInvocation, and stopped at start as that call was missing. A timer now sends its invocation when it fires, once or over and over, and a timer can also be made from a fire date and a block.
+- **"untitled" in the save panel.** SolveSpace gives the panel the file's name with the chosen format's extension. For a new part the name is empty, and on a Mac an empty path takes no extension, so the name stays empty and SolveSpace puts "untitled" in its place. Ferry gave ".slvs"; it now behaves as the Mac does.
+- **See-through scrollers.** The property browser has an overlay scroller with a light knob. An overlay scroller now draws no track, only its knob, see-through and light or dark as the app asks, so the browser no longer has a white bar down its side.
+
 ## ImHex (freemac 1.381, Ferry 0.197.0)
 
 ImHex 1.38.1, the hex editor, works from its official Mac disk image. Its whole window is drawn by Dear ImGui on GLFW with OpenGL 3, so the hex view, panels and menus are all its own drawing; its features come as plugins. On first start it shows a welcome tour and asks whether it may contact its server, which was refused. File > Open File opens a file through the open dialog. A PNG picture opened this way is recognised as a PNG, and ImHex's own PNG pattern reads it: the hex view colours each part of the file, the pattern data lists the signature and chunks, and selecting a byte shows it in the data inspector as every size of number, as a float and as a double. It was run with no network, and its update checks, online features and plugin store were not used.

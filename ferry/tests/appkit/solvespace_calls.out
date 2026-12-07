@@ -1,0 +1,10 @@
+invocation timer: fired 1, still valid no
+repeating invocation timer: more than once yes, interval 0.02
+fire date kept: yes
+block timer from a date: fired 1
+empty path with an extension: nil
+a name with an extension: part.slvs
+a resource with no name: none
+overlay scroller's track: clear
+legacy scroller's track: drawn
+exit=0

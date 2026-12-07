@@ -126,11 +126,20 @@ static const CGFloat scroller_width = 15;
         return;
     k = NSInsetRect(k, 3.5, 3.5);
     CGFloat r = fmin(k.size.width, k.size.height) / 2;
-    AFillRoundedRect(k, r, [NSColor colorWithCalibratedWhite:_hit == NSScrollerKnob ? 0.45 : 0.62 alpha:1], nil);
+    NSColor *c = [NSColor colorWithCalibratedWhite:_hit == NSScrollerKnob ? 0.45 : 0.62 alpha:1];
+    /* An overlay scroller's knob floats over the content, so it is see-through,
+     * light over dark content and dark over light (freemac 1.382: SolveSpace's
+     * dark property browser). */
+    if (_style == NSScrollerStyleOverlay)
+        c = [NSColor colorWithCalibratedWhite:_knobStyle == 2 ? 1 : _knobStyle == 1 ? 0 : 0.5
+                                        alpha:_hit == NSScrollerKnob ? 0.7 : 0.45];
+    AFillRoundedRect(k, r, c, nil);
 }
 - (void)drawRect:(NSRect)dirty
 {
-    [self drawKnobSlotInRect:[self bounds] highlight:NO];
+    /* An overlay scroller has no track: only its knob shows over the content. */
+    if (_style != NSScrollerStyleOverlay)
+        [self drawKnobSlotInRect:[self bounds] highlight:NO];
     if ([self isEnabled])
         [self drawKnob];
 }
