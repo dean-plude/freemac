@@ -20,7 +20,8 @@
  *
  * With no display there is no chooser: the colour in FERRY_COLOR_ANSWER
  * ("red green blue [alpha]", each 0 to 1) is picked a moment after the
- * panel is shown, if it is set, as FERRY_PANEL_ANSWER answers Open panels.
+ * panel is shown, if it is set, as FERRY_PANEL_ANSWER answers Open panels;
+ * any other words there are the chooser's Cancel.
  *
  * A nib's colour well keeps its colour under "NSColor" and its border
  * under "NSIsBordered", the names given in developers' descriptions of the
@@ -28,6 +29,11 @@
 #import "AInternal.h"
 
 NSNotificationName const NSColorPanelColorDidChangeNotification = @"NSColorPanelColorDidChangeNotification";
+
+/* NSWindow.m's: tells the delegate, then posts the notification */
+@interface NSWindow (FerryWindowPost)
+- (void)_post:(NSNotificationName)name selector:(SEL)sel;
+@end
 
 @interface NSColorWell (FerryColorPanel)
 - (void)_panelPicked:(NSColor *)color;
@@ -150,6 +156,43 @@ static NSColorPanelMode picker_mode = NSColorPanelModeWheel;
     [self release];
 }
 
+/* The chooser's Select: the colour is picked, then the panel is done with
+ * as its own buttons would have it. A program that runs the panel modally
+ * puts buttons of its own in it, with OK as the default button, and ends
+ * its modal loop from that button's action (Qt's colour dialog does, and
+ * QColorDialog::getColor took nothing and Qucs-S hung in the loop, freemac
+ * 1.388): Select presses that button. With none, the panel closes, and a
+ * modal loop still running for it stops with OK. */
+- (void)_chooserAccepted:(NSColor *)color
+{
+    [self retain];
+    [self _picked:color];
+    NSButtonCell *cell = [self defaultButtonCell];
+    NSControl *button = (NSControl *)[cell controlView];
+    if (_shown && [button isKindOfClass:[NSControl class]] && [button isEnabled])
+        [button performClick:nil];
+    else if (_shown && cell)
+        [cell performClick:nil];
+    if (_shown)
+        [self close];
+    if ([NSApp modalWindow] == self)
+        [NSApp stopModalWithCode:NSModalResponseOK];
+    [self release];
+}
+/* The chooser's Cancel or its close box: the panel's close button, so its
+ * delegate is asked first (Qt ends its modal loop with Cancel there); a
+ * modal loop still running for it stops with Cancel. */
+- (void)_chooserCancelled
+{
+    [self retain];
+    [self performClose:nil];
+    if (_shown)
+        [self close];
+    if ([NSApp modalWindow] == self)
+        [NSApp stopModalWithCode:NSModalResponseCancel];
+    [self release];
+}
+
 static void on_response(GtkWidget *dialog, int response, void *data)
 {
     NSColorPanel *panel = data;
@@ -157,14 +200,15 @@ static void on_response(GtkWidget *dialog, int response, void *data)
         if (response == GTK_RESPONSE_OK) {
             GdkRGBA c;
             gtk_color_chooser_get_rgba(dialog, &c);
-            [panel _picked:[NSColor colorWithSRGBRed:c.red green:c.green blue:c.blue alpha:c.alpha]];
+            [panel _chooserAccepted:[NSColor colorWithSRGBRed:c.red green:c.green blue:c.blue alpha:c.alpha]];
+        } else {
+            [panel _chooserCancelled];
         }
-        [panel orderOut:nil];
     })
 }
 static int on_delete(GtkWidget *dialog, GdkEvent *event, void *data)
 {
-    A_REPORTING([(NSColorPanel *)data orderOut:nil];)
+    A_REPORTING([(NSColorPanel *)data _chooserCancelled];)
     return 1;
 }
 
@@ -177,8 +221,9 @@ static int on_delete(GtkWidget *dialog, GdkEvent *event, void *data)
     double c[4] = {0, 0, 0, 1};
     int n = sscanf(answer, "%lf %lf %lf %lf", &c[0], &c[1], &c[2], &c[3]);
     if (n >= 3)
-        [self _picked:[NSColor colorWithSRGBRed:c[0] green:c[1] blue:c[2] alpha:c[3]]];
-    [self orderOut:nil];
+        [self _chooserAccepted:[NSColor colorWithSRGBRed:c[0] green:c[1] blue:c[2] alpha:c[3]]];
+    else
+        [self _chooserCancelled];
 }
 
 - (void)orderFront:(id)sender
@@ -212,8 +257,22 @@ static int on_delete(GtkWidget *dialog, GdkEvent *event, void *data)
     for (NSColorWell *w in [[active_wells() copy] autorelease])
         [w _panelClosed];
 }
-- (void)close { [self orderOut:nil]; }
-- (void)performClose:(id)sender { [self orderOut:nil]; }
+/* Closing posts NSWindowWillCloseNotification, as any window's does, and
+ * hides the panel; the shared panel stays, to be shown again. */
+- (void)close
+{
+    if (!_shown)
+        return;
+    [self _post:NSWindowWillCloseNotification selector:@selector(windowWillClose:)];
+    [self orderOut:nil];
+}
+- (void)performClose:(id)sender
+{
+    id delegate = [self delegate];
+    if ([delegate respondsToSelector:@selector(windowShouldClose:)] && ![delegate windowShouldClose:self])
+        return;
+    [self close];
+}
 @end
 
 /* ---- NSColorWell ---------------------------------------------------------------------- */
