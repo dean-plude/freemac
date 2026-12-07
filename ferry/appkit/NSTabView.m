@@ -25,6 +25,11 @@ static const CGFloat TAB_HEIGHT = 24, TAB_PAD = 22, TAB_MIN = 44;
     if ((self = [super init])) {
         _identifier = [identifier retain];
         _label = [@"" copy];
+        /* freemac 1.380: an item made in code comes with an empty view of
+         * its own, so an app can add its content to [item view] straight
+         * away; ONLYOFFICE puts each document's editor into a new tab that
+         * way */
+        _view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 100, 100)];
     }
     return self;
 }

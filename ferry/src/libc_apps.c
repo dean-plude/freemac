@@ -481,7 +481,9 @@ static char **mac_tar_argv(const char *path, char *const argv[])
  * osascript, also with or without its folder, "ferry --osascript ARGS"
  * (osascript.c, freemac 1.326), and /usr/bin/defaults "ferry --defaults
  * ARGS", which runs Ferry's own defaults command (commands/defaults.m,
- * freemac 1.343). The returned argv is the caller's to
+ * freemac 1.343), and /usr/bin/profiles and /usr/sbin/system_profiler
+ * "ferry --profiles ARGS" and "ferry --system_profiler ARGS" (macadmin.c,
+ * freemac 1.380). The returned argv is the caller's to
  * free, with the program to run in self; NULL when the tool is this
  * system's own. */
 /* The Mac's own path of each tool Ferry stands in for, as the Mac's which
@@ -490,6 +492,7 @@ const char *const ferry_mac_tools[][2] = {
     {"osascript", "/usr/bin/osascript"},     {"ditto", "/usr/bin/ditto"},
     {"dscacheutil", "/usr/bin/dscacheutil"}, {"launchctl", "/bin/launchctl"},
     {"open", "/usr/bin/open"},               {"defaults", "/usr/bin/defaults"},
+    {"profiles", "/usr/bin/profiles"},       {"system_profiler", "/usr/sbin/system_profiler"},
     {NULL, NULL},
 };
 
@@ -521,6 +524,8 @@ static char **mac_tool_argv(const char *path, char *const argv[], char *self, si
                        : !strcmp(path, "/usr/bin/ditto") ? "--ditto"
                        : !strcmp(path, "/usr/bin/open")  ? "--open"
                        : !strcmp(path, "/usr/bin/dscacheutil") ? "--dscacheutil"
+                       : !strcmp(path, "/usr/bin/profiles") ? "--profiles"
+                       : !strcmp(path, "/usr/sbin/system_profiler") ? "--system_profiler"
                        : !strcmp(path, "/bin/launchctl") || !strcmp(path, "launchctl") ? "--launchctl"
                        : !strcmp(path, "/usr/bin/osascript") || !strcmp(path, "osascript") ? "--osascript"
                        : !strcmp(path, "/usr/bin/defaults") ? "--defaults"
@@ -1701,9 +1706,52 @@ static int mac_mb_cur_max_variable = 6;
 
 static int at_dir(int fd) { return fd == MAC_AT_FDCWD ? AT_FDCWD : fd; }
 
+/* A Mac has no /proc. Portable code that asks /proc/self/exe for its own
+ * program first and falls back to the Mac's call when that fails would get
+ * Ferry here, and look for its helper apps beside Ferry (ONLYOFFICE did):
+ * the link to this process's program is the Mac program's path, as
+ * _NSGetExecutablePath gives it (freemac 1.380). */
+static int own_exe_link(int fd, const char *path)
+{
+    if (!path)
+        return 0;
+    if (fd != MAC_AT_FDCWD && path[0] != '/')
+        return 0;
+    if (!strcmp(path, "/proc/self/exe") || !strcmp(path, "/proc/thread-self/exe"))
+        return 1;
+    char mine[64];
+    snprintf(mine, sizeof mine, "/proc/%d/exe", (int)getpid());
+    return !strcmp(path, mine);
+}
+
+static ssize_t own_exe(char *buf, size_t size)
+{
+    const char *p = ferry_program_path();
+    size_t n = strlen(p);
+    if (n > size)
+        n = size; /* readlink cuts it short, with no zero byte */
+    memcpy(buf, p, n);
+    return (ssize_t)n;
+}
+
+/* Ferry's own frameworks still need Ferry itself, to run it again or to
+ * name it in a login item's or a script's command: they ask here, and the
+ * Mac program's readlink of /proc/self/exe gives the app (freemac 1.380). */
+ssize_t ferry_self_exe(char *buf, size_t size)
+{
+    return readlink("/proc/self/exe", buf, size);
+}
+
 static ssize_t mac_readlinkat(int fd, const char *path, char *buf, size_t size)
 {
+    if (own_exe_link(fd, path) && ferry_program_path()[0])
+        return own_exe(buf, size);
     return readlinkat(at_dir(fd), path, buf, size);
+}
+
+static ssize_t mac_readlink(const char *path, char *buf, size_t size)
+{
+    return mac_readlinkat(MAC_AT_FDCWD, path, buf, size);
 }
 
 static int mac_symlinkat(const char *target, int fd, const char *path) { return symlinkat(target, at_dir(fd), path); }
@@ -1846,6 +1894,7 @@ const struct ferry_symbol ferry_libc_apps_symbols[] = {
     {"issetugid", mac_issetugid},
     {"pthread_atfork", mac_pthread_atfork},
     {"readlinkat", mac_readlinkat},
+    {"readlink", mac_readlink},
     {"symlinkat", mac_symlinkat},
     {"linkat", mac_linkat},
     {"fchownat", mac_fchownat},

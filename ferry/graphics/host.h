@@ -292,6 +292,16 @@ FcFontSet *FcConfigGetFonts(FcConfig *config, int set);
 int FcFontSetAdd(FcFontSet *s, FcPattern *font);
 int FcPatternGetString(const FcPattern *p, const char *object, int n, unsigned char **s);
 int FcConfigAppFontAddDir(FcConfig *config, const unsigned char *dir);
+/* (freemac 1.380) every font file fontconfig knows, for
+ * CTFontManagerCopyAvailableFontURLs (ONLYOFFICE lists them at start). A
+ * font set's layout is fontconfig's own: a count, room for more, the faces. */
+typedef struct _FcObjectSet FcObjectSet;
+struct _FcFontSet { int nfont; int sfont; FcPattern **fonts; };
+FcPattern *FcPatternCreate(void);
+FcObjectSet *FcObjectSetBuild(const char *first, ...);
+void FcObjectSetDestroy(FcObjectSet *os);
+FcFontSet *FcFontList(FcConfig *config, FcPattern *p, FcObjectSet *os);
+void FcFontSetDestroy(FcFontSet *s);
 
 /* ---- HarfBuzz ---------------------------------------------------------------- */
 

@@ -44,7 +44,7 @@ run_one() {
         # the same test with the case-insensitive lookups turned off (freemac 1.371)
         case_paths_sensitive) FERRY_CASE_SENSITIVE=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         toolkit_env) XDG_DATA_DIRS=/usr/local/share:/usr/share "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
-        exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        exit_threads|fork_exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_system)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
@@ -367,6 +367,8 @@ run_one login_env "$here/login_env.c" "$here/login_env.out"
 for k in 1 2 3; do
     run_one exit_threads "$here/exit_threads.c" "$here/exit_threads.out"
 done
+# exit in a child forked from a process with two threads (freemac 1.380)
+run_one fork_exit_threads "$here/fork_exit_threads.c" "$here/fork_exit_threads.out"
 run_one pthread_handle "$here/pthread_handle.c" "$here/pthread_handle.out"
 # libffi closures, whose cif, function and user data sit where a Mac
 # keeps them; and the GTK_PATH and GDK_PIXBUF_MODULE_FILE settings a
@@ -742,6 +744,10 @@ run_one corefoundation_socket "$here/foundation/cfsocket.c" "$here/foundation/cf
 run_one foundation_constant_literals "$here/foundation/constant_literals.m" "$here/foundation/constant_literals.out" -framework Foundation
 # dscacheutil as Gas Mask starts it (freemac 1.317): Ferry's stand-in
 run_one foundation_dscacheutil "$here/foundation/dscacheutil.m" "$here/foundation/dscacheutil.out" -fobjc-arc -framework Foundation
+# What ONLYOFFICE asks outside its windows (freemac 1.380): profiles and
+# system_profiler, gcvt, /proc/self/exe, local info, font files, bitmap properties
+run_one foundation_onlyoffice_calls "$here/foundation/onlyoffice_calls.m" "$here/foundation/onlyoffice_calls.out" \
+    -fobjc-arc -framework AppKit -framework Foundation -framework CoreText
 # The Mac's defaults command, as Gramps runs it (freemac 1.343): Ferry's own
 run_one foundation_defaults_command "$here/foundation/defaults_command.m" "$here/foundation/defaults_command.out" \
     -fobjc-arc -framework Foundation
@@ -2805,6 +2811,8 @@ run_one appkit_joplin_calls "$here/appkit/joplin_calls.m" "$here/appkit/joplin_c
 run_one appkit_notesnook_calls "$here/appkit/notesnook_calls.m" "$here/appkit/notesnook_calls.out" -fobjc-arc -framework Cocoa
 # a window's close, minimise and zoom buttons, which AppFlowy lays out (freemac 1.360)
 run_one appkit_window_buttons "$here/appkit/window_buttons.m" "$here/appkit/window_buttons.out" -fobjc-arc -framework Cocoa
+# ONLYOFFICE's tabs and title bar (freemac 1.380)
+run_one appkit_onlyoffice_tabs "$here/appkit/onlyoffice_tabs.m" "$here/appkit/onlyoffice_tabs.out" -fobjc-arc -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa

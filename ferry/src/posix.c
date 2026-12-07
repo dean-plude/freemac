@@ -2110,15 +2110,38 @@ static int mac_ptrace(int request, int pid, void *addr, int data)
     return -1;
 }
 
+/* Whether this process is a child forked from a process that had other
+ * threads (freemac 1.380). Such a child has only the thread that forked;
+ * exit handlers that wait for one of the others, as GLib's does for its
+ * D-Bus thread, wait for ever (tlv.c's mac_exit). */
+static int forked_from_threads;
+int ferry_forked_from_threads(void) { return forked_from_threads; }
+
+static int thread_count(void)
+{
+    DIR *d = opendir("/proc/self/task");
+    int n = 0;
+    if (!d)
+        return 1;
+    for (struct dirent *e; (e = readdir(d));)
+        if (e->d_name[0] != '.')
+            n++;
+    closedir(d);
+    return n;
+}
+
 /* vfork as fork: a vfork child may only exec or _exit, and fork serves that too
  * without the parent's stack being shared through a call of Ferry's. */
 static pid_t mac_fork(void)
 {
+    int threads = thread_count();
     pid_t pid = fork();
-    if (pid == 0)
+    if (pid == 0) {
         memset(mac_children, 0, sizeof mac_children);
-    else
+        forked_from_threads = threads > 1;
+    } else {
         ferry_note_child(pid);
+    }
     return pid;
 }
 static pid_t mac_vfork(void) { return mac_fork(); }

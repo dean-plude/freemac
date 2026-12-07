@@ -24,6 +24,9 @@ SRC += src/ditto.c
 # dscacheutil, for Mac programs that start it (Gas Mask flushes the name
 # cache with it; freemac 1.317)
 SRC += src/dscacheutil.c
+# profiles and system_profiler, which Chromium-based apps such as ONLYOFFICE
+# run at start to ask whether the machine is managed (freemac 1.380)
+SRC += src/macadmin.c
 # launchctl, for Mac programs that start it (apps that run a background
 # service, as Espanso does; freemac 1.325)
 SRC += src/launchctl.c

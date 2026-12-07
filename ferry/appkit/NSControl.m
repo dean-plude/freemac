@@ -288,9 +288,22 @@ static void to_apps_cell(NSControl *control, NSCell *cell, void (^set)(NSCell *)
 - (void)setTarget:(id)target { _target = target; }
 - (SEL)action { return _action; }
 - (void)setAction:(SEL)action { _action = action; }
-/* Which mouse events send the action. A Ferry control sends it on mouse-up
- * whatever the mask, so that is what it says it did before. */
-- (NSInteger)sendActionOn:(NSInteger)mask { return 1 << 2; /* NSEventMaskLeftMouseUp */ }
+/* Which mouse events send the action: mouse-up unless the app asks
+ * otherwise. A button asked to send it on mouse-down does so (freemac 1.380,
+ * ONLYOFFICE's document tabs, whose action follows the mouse itself until
+ * it goes up, to drag the tab); other controls keep sending on mouse-up. */
+static char send_mask_key;
+- (NSInteger)sendActionOn:(NSInteger)mask
+{
+    NSNumber *old = objc_getAssociatedObject(self, &send_mask_key);
+    objc_setAssociatedObject(self, &send_mask_key, @(mask), OBJC_ASSOCIATION_RETAIN);
+    return old ? [old integerValue] : NSEventMaskLeftMouseUp;
+}
+- (NSInteger)_sendActionMask
+{
+    NSNumber *mask = objc_getAssociatedObject(self, &send_mask_key);
+    return mask ? [mask integerValue] : NSEventMaskLeftMouseUp;
+}
 - (NSInteger)tag { return _tag; }
 - (void)setTag:(NSInteger)tag { _tag = tag; }
 - (BOOL)isEnabled { return _enabled; }
@@ -643,6 +656,22 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
     [super dealloc];
 }
 
+/* A cell of the app's own given to a button: on a Mac the title is the
+ * cell's, so the button's title is now the one the cell was made with
+ * (freemac 1.380: ONLYOFFICE's tab close buttons, made with initWithFrame:
+ * and then given a cell with no title, showed "Button" squeezed into them). */
+- (void)setCell:(NSCell *)cell
+{
+    [super setCell:cell];
+    if (!ACellSyncing && AIsAppsCell(cell)) {
+        id wasTitle = _title;
+        _title = [[cell title] ?: @"" copy];
+        [wasTitle release];
+        [_attributedTitle release];
+        _attributedTitle = nil;
+        [self setNeedsDisplay:YES];
+    }
+}
 - (NSString *)title { return _attributedTitle ? [_attributedTitle string] : _title; }
 - (void)setTitle:(NSString *)t
 {
@@ -815,6 +844,17 @@ static BOOL keeps_state(NSButtonType t)
 
 - (void)setNextState
 {
+    /* A button drawn by the app's own cell class keeps its state as a Mac
+     * cell does, moving to the next state at each click whatever the
+     * button's type (freemac 1.380: ONLYOFFICE's document tabs, push
+     * buttons with a cell of their own, select a tab only once its click
+     * has turned it on). */
+    NSCell *own = [super cell];
+    if (!keeps_state(_type) && own && [own class] != [NSButtonCell class] &&
+        !objc_getAssociatedObject(self, &made_cell_key)) {
+        [self setState:_state == NSControlStateValueOff ? NSControlStateValueOn : NSControlStateValueOff];
+        return;
+    }
     if (!keeps_state(_type))
         return;
     if (_type == NSButtonTypeRadio) {
@@ -859,6 +899,11 @@ static BOOL keeps_state(NSButtonType t)
 {
     if (!_enabled)
         return;
+    if ([self _sendActionMask] & NSEventMaskLeftMouseDown) {
+        /* the action now; what follows the mouse is the action's own */
+        [self performClick:self];
+        return;
+    }
     _tracking = _inside = YES;
     [self highlight:YES];
 }

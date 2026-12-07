@@ -102,10 +102,11 @@ static NSString *exec_arg(NSString *s)
     [m appendString:@"\""];
     return m;
 }
+ssize_t ferry_self_exe(char *buf, size_t size); /* src/libc_apps.c */
 static NSString *ferry_program(void)
 {
     char buf[4096];
-    ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
+    ssize_t n = ferry_self_exe(buf, sizeof buf - 1);
     if (n <= 0)
         return @"ferry";
     buf[n] = 0;

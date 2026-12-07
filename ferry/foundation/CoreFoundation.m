@@ -379,6 +379,20 @@ CFURLRef CFBundleCopyBuiltInPlugInsURL(CFBundleRef bundle)
     return bundle ? FerryBundleRelativeURL(bundle, [OBJ(bundle) builtInPlugInsURL]) : NULL;
 }
 CFDictionaryRef CFBundleGetInfoDictionary(CFBundleRef bundle) { return (CFDictionaryRef)[OBJ(bundle) infoDictionary]; }
+/* (freemac 1.380) the info dictionary in the user's language, kept by the
+ * bundle so the caller doesn't own it */
+CFDictionaryRef CFBundleGetLocalInfoDictionary(CFBundleRef bundle)
+{
+    if (!bundle)
+        return NULL;
+    static const char key;
+    NSDictionary *d = objc_getAssociatedObject(OBJ(bundle), &key);
+    if (!d) {
+        d = [OBJ(bundle) localizedInfoDictionary];
+        objc_setAssociatedObject(OBJ(bundle), &key, d, OBJC_ASSOCIATION_RETAIN);
+    }
+    return (CFDictionaryRef)d;
+}
 CFDictionaryRef CFBundleCopyInfoDictionaryInDirectory(CFURLRef bundleURL)
 {
     NSString *dir = [OBJ(bundleURL) path];

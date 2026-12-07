@@ -751,7 +751,20 @@ static NSBundle *system_framework_bundle(NSString *identifier)
 - (NSURL *)resourceURL { return [NSURL fileURLWithPath:_resources isDirectory:YES]; }
 - (NSString *)bundleIdentifier { return [_info objectForKey:@"CFBundleIdentifier"]; }
 - (NSDictionary *)infoDictionary { return _info ?: [NSDictionary dictionary]; }
-- (NSDictionary *)localizedInfoDictionary { return [self infoDictionary]; }
+/* The Info.plist with the InfoPlist.strings of the language in use laid over
+ * it: the app's name and copyright line as the user's language words them
+ * (freemac 1.380, for ONLYOFFICE). */
+- (NSDictionary *)localizedInfoDictionary
+{
+    NSString *p = [self pathForResource:@"InfoPlist" ofType:@"strings"];
+    NSData *d = p ? [NSData dataWithContentsOfFile:p] : nil;
+    NSDictionary *strings = d ? FParsePlist(d, NSPropertyListImmutable, NULL) : nil;
+    if (![strings isKindOfClass:[NSDictionary class]] || ![strings count])
+        return [self infoDictionary];
+    NSMutableDictionary *m = [[self infoDictionary] mutableCopy];
+    [m addEntriesFromDictionary:strings];
+    return [m copy];
+}
 - (id)objectForInfoDictionaryKey:(NSString *)key { return [_info objectForKey:key]; }
 - (NSString *)description
 {

@@ -28,6 +28,9 @@ const char *const ferry_passthrough[] = {
     "rand", "srand", "rand_r", "random", "srandom", "drand48", "erand48", "lrand48", "mrand48",
     "srand48", "initstate", "setstate", "arc4random", "arc4random_buf", "arc4random_uniform", "getentropy",
     "qsort", "bsearch", "lsearch", "lfind",
+    /* freemac 1.380: number to text in the old style (ONLYOFFICE writes a
+     * spreadsheet's number cells with gcvt); the same calls on both */
+    "gcvt", "ecvt", "fcvt",
     /* message catalogs (catopen(3)): the same calls and flags */
     "catopen", "catgets", "catclose",
     /* formatted text that doesn't involve a FILE */
@@ -55,7 +58,7 @@ const char *const ferry_passthrough[] = {
     "read", "write", "pread", "pwrite", "readv", "writev", "close", "lseek", "dup", "dup2",
     "pipe", "fsync", "fdatasync", "ftruncate", "truncate", "unlink", "rmdir", "mkdir", "mkfifo",
     "chdir", "fchdir", "getcwd", "chmod", "fchmod", "chown", "lchown",
-    "link", "symlink", "readlink", "isatty", "ttyname", "ttyname_r", "mkstemp", "mkstemps", "mkdtemp",
+    "link", "symlink", "isatty", "ttyname", "ttyname_r", "mkstemp", "mkstemps", "mkdtemp",
     "mktemp", "select", "poll", "gethostname", "getpagesize",
     "getdtablesize", "flock", "times",
     /* reads and writes at a position into several buffers, and the NIS domain

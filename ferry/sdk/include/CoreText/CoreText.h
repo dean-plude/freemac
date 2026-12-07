@@ -212,6 +212,7 @@ typedef CF_ENUM(uint32_t, CTFontManagerScope) {
 };
 CFArrayRef CTFontManagerCopyAvailableFontFamilyNames(void);
 CFArrayRef CTFontManagerCopyAvailablePostScriptNames(void);
+CFArrayRef CTFontManagerCopyAvailableFontURLs(void);
 CFArrayRef CTFontManagerCreateFontDescriptorsFromURL(CFURLRef fileURL);
 CTFontDescriptorRef CTFontManagerCreateFontDescriptorFromData(CFDataRef data);
 CFArrayRef CTFontManagerCreateFontDescriptorsFromData(CFDataRef data);

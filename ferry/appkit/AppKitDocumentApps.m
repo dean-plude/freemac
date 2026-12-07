@@ -369,6 +369,47 @@ static NSButton *new_window_button(NSWindowButton which, NSWindowStyleMask mask)
     set_assoc(self, &title_bar_key, made);
     return made;
 }
+/* Whether a title-bar view holds a view the app put there: anything but
+ * Ferry's own buttons and the plain views that hold them. */
+static BOOL holds_app_views(NSView *view)
+{
+    for (NSView *v in [view subviews]) {
+        if ([v isKindOfClass:[FerryWindowButton class]])
+            continue;
+        if ([v class] != [NSView class] || holds_app_views(v))
+            return YES;
+    }
+    return NO;
+}
+/* The title bar's view, drawn (freemac 1.380, ONLYOFFICE). Apps that make
+ * their title bar their own put views beside the window's buttons, in the
+ * buttons' superview: ONLYOFFICE's home button and document tabs are there.
+ * freemac's window manager draws the title bar itself, so Ferry shows these
+ * views across the top of the window, over the strip the app's toolbar
+ * keeps there (or, in a window whose content runs under its title bar, over
+ * the content's top), where they sit on a Mac. A window whose title bar
+ * holds only Ferry's buttons gets nothing drawn. */
+- (NSView *)_ferryTitleBarRoot
+{
+    NSView *container = assoc(self, &title_bar_view_key);
+    if (!container)
+        return nil;
+    NSView *toolbar = [self _toolbarView];
+    BOOL strip = toolbar && ![toolbar isHidden] && [toolbar frame].size.height > 0;
+    if (!strip && !([self styleMask] & NSWindowStyleMaskFullSizeContentView))
+        return nil;
+    if (!holds_app_views(container))
+        return nil;
+    NSSize size = [[self contentView] frame].size;
+    if (strip)
+        size.height += [toolbar frame].size.height;
+    NSRect want = NSMakeRect(0, size.height - title_bar_height, size.width, title_bar_height);
+    if (!NSEqualRects([container frame], want))
+        [container setFrame:want];
+    if ([container window] != self)
+        [container _setWindow:self];
+    return container;
+}
 - (NSButton *)standardWindowButton:(NSWindowButton)button
 {
     NSArray *buttons = button <= NSWindowZoomButton ? [self _ferryWindowButtons] : nil;

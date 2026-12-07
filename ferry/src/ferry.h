@@ -36,6 +36,8 @@ int ferry_open(int argc, char **argv);    /* ferry --open ARGS (open.c) */
 int ferry_find_app(const char *name, const char *id, char *out, size_t size);  /* an app by name or bundle id (open.c) */
 int ferry_osascript(int argc, char **argv);   /* ferry --osascript ARGS (osascript.c) */
 int ferry_dscacheutil(int argc, char **argv); /* ferry --dscacheutil ARGS (dscacheutil.c) */
+int ferry_profiles(int argc, char **argv);        /* ferry --profiles ARGS (macadmin.c) */
+int ferry_system_profiler(int argc, char **argv); /* ferry --system_profiler ARGS (macadmin.c) */
 int ferry_launchctl(int argc, char **argv);   /* ferry --launchctl ARGS (launchctl.c) */
 int ferry_lsof(int argc, char **argv);        /* ferry --lsof ARGS (lsof.c) */
 
@@ -48,6 +50,7 @@ const char *ferry_objc_method_near(const void *addr, const void **start); /* obj
 void *ferry_missing_stub(const char *raw_name);
 const char *ferry_host_locale(const char *name); /* a locale glibc has, for a Mac name (wchar.c) */
 const char *ferry_program_path(void);           /* the Mac program's real path */
+ssize_t ferry_self_exe(char *buf, size_t size); /* Ferry's own program, as readlink gives it */
 void ferry_program_args(int *argc, char ***argv);
 
 /* loader.c: the Mach-O images loaded, for dlopen, dlsym, dladdr and the
@@ -278,6 +281,7 @@ struct sigaction;
 int ferry_sigaction(int linux_signal, const struct sigaction *act, struct sigaction *old);
 /* a child the program started itself (posix.c: reaped when it ignores SIGCHLD) */
 void ferry_note_child(int pid);
+int ferry_forked_from_threads(void);
 /* Mac struct kevent64_s calls, for libdispatch's sources */
 struct kevent64_s {
     uint64_t ident;
