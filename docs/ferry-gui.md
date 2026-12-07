@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## ImHex (freemac 1.381, Ferry 0.197.0)
+
+ImHex 1.38.1, the hex editor, works from its official Mac disk image. Its whole window is drawn by Dear ImGui on GLFW with OpenGL 3, so the hex view, panels and menus are all its own drawing; its features come as plugins. On first start it shows a welcome tour and asks whether it may contact its server, which was refused. File > Open File opens a file through the open dialog. A PNG picture opened this way is recognised as a PNG, and ImHex's own PNG pattern reads it: the hex view colours each part of the file, the pattern data lists the signature and chunks, and selecting a byte shows it in the data inspector as every size of number, as a float and as a double. It was run with no network, and its update checks, online features and plugin store were not used.
+
+<img src="screenshots/ferry-imhex.png" alt="ImHex 1.38.1 running through Ferry: the bytes of picture.png coloured by what each part is, the PNG pattern's source on the right, and the pattern's result, struct Png of 48275 bytes, below" width="600">
+
+<img src="screenshots/ferry-imhex-inspector.png" alt="ImHex with the byte at 0x16 selected: the data inspector lists it as binary, 8 to 64 bit integers, half float, float and double, and the pattern tree is open at the PNG's signature and chunks" width="600">
+
+- **A menu bar made at the right moment.** GLFW makes its menu bar while the app finishes launching, and it starts the app's run loop only once the app says it has finished. Ferry said it had finished from the start, so the run loop started before the menu bar existed, and ImHex crashed when it went to add its menus. An app now says it has finished launching only after it has, as on a Mac.
+- **fmtcheck.** ImHex finds a file's type with libmagic, which checks each description's format against the one it expects with fmtcheck. It was missing; it is there now.
+- **128-bit numbers.** ImHex reads values up to 128 bits wide, and the compiler turns their conversions to and from floating point into calls to its runtime. Those calls are there now.
+- **What else it asks for.** Lower and upper case in a given locale, the unwind tables of a loaded library for its own libunwind, which file an address belongs to, writing to its own memory and walking its own memory regions. These are all there now.
+
 ## ONLYOFFICE (freemac 1.380, Ferry 0.196.0)
 
 ONLYOFFICE Desktop Editors 9.4, the office suite, works from its official Mac disk image. Its editors are web pages drawn by Chromium's embedded framework, and its window, tabs and start page are its own Objective-C. The start page makes a new document, spreadsheet or presentation, and each opens in a tab of its own. A document typed in it saves as .docx through the save dialog and opens again; a spreadsheet works out its formulas and saves as .xlsx, and saves again over the same file; a presentation saves as .pptx. Clicking a tab brings its document forward. It was run with no network, with its update checks and usage reports turned off, and its cloud, sign-in and plugin features were not used.

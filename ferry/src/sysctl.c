@@ -1027,6 +1027,45 @@ static int mac_proc_pidpath(int pid, void *buffer, uint32_t size)
     return (int)len;
 }
 
+/* The file mapped at an address of a process's memory, from its maps
+ * (ImHex names the regions of a process it shows, freemac 1.381). */
+static int mac_proc_regionfilename(int pid, uint64_t address, void *buffer, uint32_t size)
+{
+    char maps[64], line[PATH_MAX + 128];
+    if (!buffer || !size) {
+        errno = EINVAL;
+        return 0;
+    }
+    snprintf(maps, sizeof maps, "/proc/%d/maps", pid);
+    FILE *f = fopen(maps, "re");
+    if (!f) {
+        errno = errno == ENOENT ? ESRCH : errno;
+        return 0;
+    }
+    int len = 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned long long lo, hi;
+        int at = 0;
+        if (sscanf(line, "%llx-%llx %*s %*s %*s %*s %n", &lo, &hi, &at) < 2 || !at)
+            continue;
+        if (address < lo || address >= hi)
+            continue;
+        char *path = line + at;
+        path[strcspn(path, "\n")] = 0;
+        if (path[0] == '/') {
+            size_t n = strlen(path);
+            if (n >= size)
+                n = size - 1;
+            memcpy(buffer, path, n);
+            ((char *)buffer)[n] = 0;
+            len = (int)n;
+        }
+        break;
+    }
+    fclose(f);
+    return len;
+}
+
 /* A process's name, as Activity Monitor shows it. */
 static int mac_proc_name(int pid, void *buffer, uint32_t size)
 {
@@ -2344,6 +2383,7 @@ const struct ferry_symbol ferry_sysctl_symbols[] = {
     {"sysctlbyname", mac_sysctlbyname},
     {"sysctlnametomib", mac_sysctlnametomib},
     {"proc_pidpath", mac_proc_pidpath},
+    {"proc_regionfilename", mac_proc_regionfilename},
     {"proc_name", mac_proc_name},
     {"proc_listpids", mac_proc_listpids},
     {"proc_listallpids", mac_proc_listallpids},

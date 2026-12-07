@@ -1,5 +1,5 @@
 current: the same each time yes, our process yes, a name yes, no bundle identifier yes
-its program: this one, launched in the last minute: yes, terminated no, finished launching yes
+its program: this one, launched in the last minute: yes, terminated no, finished launching no
 by process: the current one, process 0: none
 among the workspace's running applications: yes
 frontmost while inactive: none

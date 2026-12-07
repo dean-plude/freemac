@@ -838,5 +838,7 @@ const struct ferry_symbol ferry_libc_electron_symbols[] = {
     {"posix_spawnattr_set_csm_np", mac_posix_spawnattr_set_csm_np},
     {"NDR_record", (void *)mac_NDR_record},
     {"mach_vm_region_recurse", mac_mach_vm_region_recurse},
+    /* the same walk under its older name (ImHex, freemac 1.381) */
+    {"vm_region_recurse_64", mac_mach_vm_region_recurse},
     {NULL, NULL},
 };

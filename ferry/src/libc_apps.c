@@ -1824,7 +1824,123 @@ static unsigned __int128 mac_udivmodti4(unsigned __int128 a, unsigned __int128 b
     return a / b;
 }
 
+/* fmtcheck, from the BSD C library: a format string that came from
+ * outside (a translation, a file) is used only when it takes the same
+ * arguments as the one the program meant; otherwise the program's own is
+ * used. libmagic checks its descriptions this way (ImHex, freemac 1.381).
+ * Our own code, from the BSD manual page. */
+enum { FMT_END, FMT_INT, FMT_LONG, FMT_LLONG, FMT_SIZE, FMT_DOUBLE, FMT_LDOUBLE, FMT_STRING, FMT_WSTRING,
+       FMT_WINT, FMT_POINTER, FMT_COUNT, FMT_BAD };
+
+/* The next argument a format takes: each '*' of a width or precision takes
+ * an int before the conversion's own argument. */
+struct fmt_walk {
+    const char *s;
+    int stars, pending;
+};
+
+static int fmt_conversion(struct fmt_walk *w)
+{
+    const char *s = w->s;
+    for (;;) {
+        s = strchr(s, '%');
+        if (!s) {
+            w->s = NULL;
+            return FMT_END;
+        }
+        s++;
+        if (*s != '%')
+            break;
+        s++;
+    }
+    size_t digits = strspn(s, "0123456789");
+    if (digits && s[digits] == '$')
+        return FMT_BAD; /* numbered arguments aren't checked */
+    s += strspn(s, "#0- +'");
+    if (*s == '*')
+        w->stars++, s++;
+    s += strspn(s, "0123456789");
+    if (*s == '.') {
+        s++;
+        if (*s == '*')
+            w->stars++, s++;
+        s += strspn(s, "0123456789");
+    }
+    int len = 0; /* 1 long, 2 long long, 3 size, 4 long double */
+    if (s[0] == 'h')
+        s += s[1] == 'h' ? 2 : 1;
+    else if (s[0] == 'l' && s[1] == 'l')
+        len = 2, s += 2;
+    else if (s[0] == 'l')
+        len = 1, s++;
+    else if (s[0] == 'q' || s[0] == 'j')
+        len = 2, s++;
+    else if (s[0] == 'z' || s[0] == 't')
+        len = 3, s++;
+    else if (s[0] == 'L')
+        len = 4, s++;
+    char c = *s;
+    w->s = c ? s + 1 : s;
+    switch (c) {
+    case 'd': case 'i': case 'o': case 'u': case 'x': case 'X':
+        return len == 1 ? FMT_LONG : len == 2 ? FMT_LLONG : len == 3 ? FMT_SIZE : len == 4 ? FMT_BAD : FMT_INT;
+    case 'c':
+        return len == 1 ? FMT_WINT : len ? FMT_BAD : FMT_INT;
+    case 'C':
+        return FMT_WINT;
+    case 'e': case 'E': case 'f': case 'F': case 'g': case 'G': case 'a': case 'A':
+        return len == 4 ? FMT_LDOUBLE : len <= 1 ? FMT_DOUBLE : FMT_BAD;
+    case 's':
+        return len == 1 ? FMT_WSTRING : len ? FMT_BAD : FMT_STRING;
+    case 'S':
+        return FMT_WSTRING;
+    case 'p':
+        return FMT_POINTER;
+    case 'n':
+        return FMT_COUNT;
+    default:
+        return FMT_BAD;
+    }
+}
+
+static int fmt_next(struct fmt_walk *w)
+{
+    if (w->stars) {
+        w->stars--;
+        return FMT_INT;
+    }
+    if (w->pending) {
+        int t = w->pending;
+        w->pending = 0;
+        return t;
+    }
+    if (!w->s)
+        return FMT_END;
+    int t = fmt_conversion(w);
+    if (w->stars) {
+        w->pending = t;
+        w->stars--;
+        return FMT_INT;
+    }
+    return t;
+}
+
+static const char *mac_fmtcheck(const char *suspect, const char *wanted)
+{
+    if (!suspect)
+        return wanted;
+    struct fmt_walk a = {suspect, 0, 0}, b = {wanted, 0, 0};
+    for (;;) {
+        int ta = fmt_next(&a), tb = fmt_next(&b);
+        if (ta == FMT_END)
+            return suspect; /* it may take fewer arguments than the program passes */
+        if (ta == FMT_BAD || ta != tb)
+            return wanted;
+    }
+}
+
 const struct ferry_symbol ferry_libc_apps_symbols[] = {
+    {"fmtcheck", mac_fmtcheck},
     {"uuid_clear", mac_uuid_clear},
     {"uuid_compare", mac_uuid_compare},
     {"uuid_copy", mac_uuid_copy},

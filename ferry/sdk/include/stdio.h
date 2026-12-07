@@ -46,6 +46,7 @@ int vfprintf(FILE *, const char *, va_list);
 int vsprintf(char *, const char *, va_list);
 int vsnprintf(char *, size_t, const char *, va_list);
 int vasprintf(char **, const char *, va_list);
+const char *fmtcheck(const char *, const char *) __attribute__((format_arg(2)));
 int scanf(const char *, ...);
 int fscanf(FILE *, const char *, ...);
 int sscanf(const char *, const char *, ...);

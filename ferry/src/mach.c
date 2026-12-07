@@ -3992,6 +3992,17 @@ static kern_return_t mac_mach_vm_read_overwrite(mac_port_t task, uint64_t addr, 
     return KERN_SUCCESS;
 }
 
+/* Writing into a task's memory: this process's own, as vm_read_overwrite
+ * reads it. ImHex links it for its process memory view (freemac 1.381). */
+static kern_return_t mac_vm_write(mac_port_t task, uint64_t addr, const void *data, uint32_t count)
+{
+    if (task != MAC_TASK_SELF)
+        return KERN_INVALID_ARGUMENT;
+    if (count)
+        memmove((void *)(uintptr_t)addr, data, count);
+    return KERN_SUCCESS;
+}
+
 /* A file port carries a file descriptor in a message: the port holds a
  * copy of the descriptor, and fileport_makefd makes another from it. */
 static int mac_fileport_makeport(int fd, mac_port_t *port)
@@ -4085,6 +4096,8 @@ const struct ferry_symbol ferry_mach_symbols[] = {
     {"vm_read", mac_mach_vm_read},
     {"mach_vm_read_overwrite", mac_mach_vm_read_overwrite},
     {"vm_read_overwrite", mac_mach_vm_read_overwrite},
+    {"vm_write", mac_vm_write},
+    {"mach_vm_write", mac_vm_write},
     {"bootstrap_port", &mac_bootstrap_port},
     {"mach_port_allocate", mac_mach_port_allocate},
     {"mach_port_construct", mac_mach_port_construct},

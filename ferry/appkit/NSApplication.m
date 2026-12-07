@@ -1373,6 +1373,10 @@ static void listen_for_open_requests(void)
     FerryRunLoopAddDescriptor(fd, open_request, NULL);
 }
 
+/* Whether the app has finished launching, for NSRunningApplication: not
+ * until finishLaunching has told its delegate so (freemac 1.381). */
+- (BOOL)_ferryFinishedLaunching { return _launched && !_finishing; }
+
 - (void)finishLaunching
 {
     if (_launched)

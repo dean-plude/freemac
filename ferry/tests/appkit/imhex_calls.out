@@ -1,0 +1,19 @@
+before run: finished 0
+will finish: finished yet 0
+after run: finished 1, menu items 1
+index of a missing title: -1
+fmtcheck same: theirs
+fmtcheck swapped: ours
+fmtcheck fewer: theirs
+fmtcheck more: ours
+fmtcheck star: theirs
+fmtcheck long: ours
+128-bit: negative, back -2.5e+20, unsigned 3e+30, long double 1e+25
+ctype: q Q
+unwind tables: found 1, header 1, tables 1
+not code: 0
+a library's code is in a file: yes
+the stack is in no file: 0
+vm_write: 0, now "xyz"
+region walk ends: 1
+exit=0
