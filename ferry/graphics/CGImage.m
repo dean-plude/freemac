@@ -134,6 +134,7 @@ void GFromCairo(const struct gfmt *f, const uint32_t *src, uint8_t *dst, size_t 
     const void *bytes;
     size_t size;
     CGDataProviderReleaseDataCallback releaseData;
+    CGDataProviderReleaseInfoCallback releaseInfo;
 }
 @end
 
@@ -144,6 +145,8 @@ void GFromCairo(const struct gfmt *f, const uint32_t *src, uint8_t *dst, size_t 
     [data release];
     if (releaseData)
         releaseData(info, bytes, size);
+    if (releaseInfo)
+        releaseInfo(info);
     [super dealloc];
 }
 
@@ -158,6 +161,58 @@ CGDataProviderRef CGDataProviderCreateWithData(void *info, const void *bytes, si
     p->bytes = bytes;
     p->size = size;
     p->releaseData = releaseData;
+    return (CGDataProviderRef)p;
+}
+
+/* A provider that hands its bytes over in order, or one read from any
+ * position (Apple's CGDataProvider documentation): the bytes are all read
+ * when it's made, as the rest of Ferry wants them in one piece. Qt's HEIF
+ * and JPEG 2000 image plugins read images this way (freemac 1.377). */
+CGDataProviderRef CGDataProviderCreateSequential(void *info, const CGDataProviderSequentialCallbacks *callbacks)
+{
+    if (!callbacks || !callbacks->getBytes)
+        return NULL;
+    if (callbacks->rewind)
+        callbacks->rewind(info);
+    NSMutableData *all = [[NSMutableData alloc] init];
+    char buf[65536];
+    size_t n;
+    while ((n = callbacks->getBytes(info, buf, sizeof buf)) > 0 && n <= sizeof buf)
+        [all appendBytes:buf length:n];
+    GDataProvider *p = [[GDataProvider alloc] init];
+    p->data = all;
+    p->info = info;
+    p->releaseInfo = callbacks->releaseInfo;
+    return (CGDataProviderRef)p;
+}
+
+CGDataProviderRef CGDataProviderCreateDirect(void *info, off_t size, const CGDataProviderDirectCallbacks *callbacks)
+{
+    if (!callbacks || size < 0)
+        return NULL;
+    NSMutableData *all = nil;
+    const void *ptr = callbacks->getBytePointer ? callbacks->getBytePointer(info) : NULL;
+    if (ptr) {
+        all = [[NSMutableData alloc] initWithBytes:ptr length:(NSUInteger)size];
+        if (callbacks->releaseBytePointer)
+            callbacks->releaseBytePointer(info, ptr);
+    } else if (callbacks->getBytesAtPosition) {
+        all = [[NSMutableData alloc] initWithLength:(NSUInteger)size];
+        size_t done = 0;
+        while (done < (size_t)size) {
+            size_t n = callbacks->getBytesAtPosition(info, (char *)[all mutableBytes] + done, (off_t)done,
+                                                     (size_t)size - done);
+            if (!n || n > (size_t)size - done)
+                break;
+            done += n;
+        }
+        [all setLength:done];
+    } else
+        return NULL;
+    GDataProvider *p = [[GDataProvider alloc] init];
+    p->data = all;
+    p->info = info;
+    p->releaseInfo = callbacks->releaseInfo;
     return (CGDataProviderRef)p;
 }
 

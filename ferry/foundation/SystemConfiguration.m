@@ -96,9 +96,30 @@ CFStringRef SCDynamicStoreCopyLocalHostName(SCDynamicStoreRef store)
     return (CFStringRef)[(dot.location == NSNotFound ? name : [name substringToIndex:dot.location]) copy];
 }
 
+/* The names of the proxy settings (freemac 1.377: Qt's network code reads
+ * them all, Veusz first). */
+const CFStringRef kSCPropNetProxiesHTTPEnable = (CFStringRef)@"HTTPEnable";
+const CFStringRef kSCPropNetProxiesHTTPProxy = (CFStringRef)@"HTTPProxy";
+const CFStringRef kSCPropNetProxiesHTTPPort = (CFStringRef)@"HTTPPort";
+const CFStringRef kSCPropNetProxiesHTTPSEnable = (CFStringRef)@"HTTPSEnable";
+const CFStringRef kSCPropNetProxiesHTTPSProxy = (CFStringRef)@"HTTPSProxy";
+const CFStringRef kSCPropNetProxiesHTTPSPort = (CFStringRef)@"HTTPSPort";
+const CFStringRef kSCPropNetProxiesFTPEnable = (CFStringRef)@"FTPEnable";
+const CFStringRef kSCPropNetProxiesFTPProxy = (CFStringRef)@"FTPProxy";
+const CFStringRef kSCPropNetProxiesFTPPort = (CFStringRef)@"FTPPort";
+const CFStringRef kSCPropNetProxiesGopherEnable = (CFStringRef)@"GopherEnable";
+const CFStringRef kSCPropNetProxiesGopherProxy = (CFStringRef)@"GopherProxy";
+const CFStringRef kSCPropNetProxiesGopherPort = (CFStringRef)@"GopherPort";
+const CFStringRef kSCPropNetProxiesSOCKSEnable = (CFStringRef)@"SOCKSEnable";
+const CFStringRef kSCPropNetProxiesSOCKSProxy = (CFStringRef)@"SOCKSProxy";
+const CFStringRef kSCPropNetProxiesSOCKSPort = (CFStringRef)@"SOCKSPort";
+const CFStringRef kSCPropNetProxiesExceptionsList = (CFStringRef)@"ExceptionsList";
+const CFStringRef kSCPropNetProxiesExcludeSimpleHostnames = (CFStringRef)@"ExcludeSimpleHostnames";
+
 /* The proxies the system is set to use (freemac 1.263, for Audacity's
  * network code): those the environment names (http_proxy, https_proxy),
- * as freemac's network settings set them, in SystemConfiguration's keys. */
+ * as freemac's network settings set them, in SystemConfiguration's keys,
+ * with the hosts no_proxy names reached directly (freemac 1.377). */
 CFDictionaryRef SCDynamicStoreCopyProxies(SCDynamicStoreRef store)
 {
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
@@ -116,6 +137,19 @@ CFDictionaryRef SCDynamicStoreCopyProxies(SCDynamicStoreRef store)
         d[kinds[i].enable] = @1;
         d[kinds[i].host] = u.host;
         d[kinds[i].port] = u.port ? u.port : @80;
+    }
+    const char *skip = getenv("no_proxy") ?: getenv("NO_PROXY");
+    if ([d count] && skip && *skip) {
+        NSMutableArray *hosts = [NSMutableArray array];
+        for (NSString *h in [[NSString stringWithUTF8String:skip] componentsSeparatedByString:@","]) {
+            h = [h stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+            if ([h hasPrefix:@"."])
+                h = [@"*" stringByAppendingString:h];
+            if ([h length])
+                [hosts addObject:h];
+        }
+        if ([hosts count])
+            d[@"ExceptionsList"] = hosts;
     }
     return (CFDictionaryRef)[d copy];
 }

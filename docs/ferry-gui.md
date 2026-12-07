@@ -3580,6 +3580,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Veusz (freemac 1.377, Ferry 0.193.0)
+
+Veusz 4.2.1, the app for scientific plots, works from its official Mac disk image. It is a Python 3.13 app on Qt 6, packed with PyInstaller. Insert > Add function draws a function, Data > Create makes datasets from a range and an expression with error bars, and Insert > Add xy plots them as points with their error bars. File > Save As writes a .vsz document through the GTK save dialog, File > Open reads it back, and File > Export writes the plot as PDF or PNG. The print dialog lists Print to File, as there are no printers here. The app menu has About, Preferences and Quit. It was run with no network, with its update check and usage feedback turned off.
+
+<img src="screenshots/ferry-veusz.png" alt="Veusz 4.2.1 running through Ferry: a red sine curve and blue points with error bars on one graph, with the Editing, Properties and Formatting panels on the left and the Data panel listing xs and ys on the right" width="600">
+
+<img src="screenshots/ferry-veusz-export.png" alt="The same plot as Veusz exported it to a PNG file through Ferry" width="360">
+
+Veusz needed no change to Ferry, but Qt looked for calls Ferry didn't have, and they're there now for every Qt app:
+
+- **Pictures through providers.** Qt's HEIF and JPEG 2000 image plugins read pictures from a data provider that hands its bytes over in order, write them through a data consumer, and ask a source for its main image. Ferry now has both kinds of provider and the consumer, so a Qt app can open a .heic picture with the HEIF reader this system has.
+- **Proxy settings by name.** Qt's network code reads every proxy setting by SystemConfiguration's names. They are all there, and the hosts no_proxy names are listed to be reached directly.
+- **What a printer is.** Qt's print support asks each printer where it is, what make it is, whether it's ready and what files it takes. Every printer here is a local one that's ready and takes PDF.
+- **Wide colour spaces.** Qt 6 names the extended linear Display P3 and HDR colour spaces. They are drawn as sRGB, as the other wide spaces are.
+
 ## Meld (freemac 1.376, Ferry 0.192.0)
 
 Meld 3.22.3, the app for comparing and merging files and folders, works from its official Mac disk image. It is a Python app on GTK 3, built for the Mac, with its own Python 3.10 inside, and it draws its own header bar with the window's buttons in it, so it has no menu bar of its own beyond the app menu. Two files opened from the command line are shown side by side, with changed lines in blue, added lines in green and curved links between them. The arrows copy a change from one side to the other, and Ctrl+S saves it. New Comparison > Folder picks two folders with GTK's folder choosers and lists their files with the ones that differ, are new or are missing marked in colour. The maximize button fills the screen and gives the window back its size. It was run with no network.

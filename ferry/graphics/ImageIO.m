@@ -13,6 +13,9 @@ const CFStringRef kCGImagePropertyPixelHeight = (CFStringRef)@"PixelHeight";
 const CFStringRef kCGImagePropertyHasAlpha = (CFStringRef)@"HasAlpha";
 const CFStringRef kCGImagePropertyDPIWidth = (CFStringRef)@"DPIWidth";
 const CFStringRef kCGImagePropertyDPIHeight = (CFStringRef)@"DPIHeight";
+/* Qt's HEIF and JPEG 2000 image plugins read an image's orientation by this
+ * name (freemac 1.377, Veusz). */
+const CFStringRef kCGImagePropertyOrientation = (CFStringRef)@"Orientation";
 const CFStringRef kCGImageSourceShouldCache = (CFStringRef)@"kCGImageSourceShouldCache";
 const CFStringRef kCGImageSourceShouldAllowFloat = (CFStringRef)@"kCGImageSourceShouldAllowFloat";
 const CFStringRef kCGImageSourceTypeIdentifierHint = (CFStringRef)@"kCGImageSourceTypeIdentifierHint";
@@ -38,6 +41,7 @@ const CFStringRef kCGImageDestinationBackgroundColor = (CFStringRef)@"kCGImageDe
 @public
     NSMutableData *data;
     NSURL *url;
+    CGDataConsumerRef consumer;
     NSString *type;
     NSMutableArray *images;
     NSNumber *quality;
@@ -50,6 +54,7 @@ const CFStringRef kCGImageDestinationBackgroundColor = (CFStringRef)@"kCGImageDe
 {
     [data release];
     [url release];
+    CGDataConsumerRelease(consumer);
     [type release];
     [images release];
     [quality release];
@@ -104,6 +109,18 @@ CGImageDestinationRef CGImageDestinationCreateWithURL(CFURLRef url, CFStringRef 
     GImageDestination *d = (GImageDestination *)destination_for((NSString *)type, count);
     if (d)
         d->url = [(NSURL *)url retain];
+    return (CGImageDestinationRef)d;
+}
+/* The file goes to the app's consumer when the destination is finalized
+ * (freemac 1.377: Qt's HEIF and JPEG 2000 image plugins write this way). */
+CGImageDestinationRef CGImageDestinationCreateWithDataConsumer(CGDataConsumerRef consumer, CFStringRef type,
+                                                               size_t count, CFDictionaryRef options)
+{
+    if (!consumer)
+        return NULL;
+    GImageDestination *d = (GImageDestination *)destination_for((NSString *)type, count);
+    if (d)
+        d->consumer = CGDataConsumerRetain(consumer);
     return (CGImageDestinationRef)d;
 }
 static void take_properties(GImageDestination *d, CFDictionaryRef properties)
@@ -206,6 +223,10 @@ bool CGImageDestinationFinalize(CGImageDestinationRef dest)
         [d->data appendData:file];
         return true;
     }
+    if (d->consumer) {
+        GDataConsumerPut(d->consumer, [file bytes], [file length]);
+        return true;
+    }
     return [file writeToURL:d->url atomically:YES];
 }
 
@@ -270,6 +291,8 @@ CFStringRef CGImageSourceGetType(CGImageSourceRef source)
 {
     return source ? (CFStringRef)((GImageSource *)source)->type : NULL;
 }
+/* A file's main image: the one this source reads, the first. */
+size_t CGImageSourceGetPrimaryImageIndex(CGImageSourceRef source) { return 0; }
 size_t CGImageSourceGetCount(CGImageSourceRef source) { return source && ((GImageSource *)source)->image ? 1 : 0; }
 CGImageSourceStatus CGImageSourceGetStatus(CGImageSourceRef source)
 {
