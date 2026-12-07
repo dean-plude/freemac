@@ -894,6 +894,12 @@ GRID_PROP(NSSize, maximumItemSize, setMaximumItemSize, _max)
 
 - (void)_setUpCollection
 {
+    /* Lazarus makes its collection view with +new, registers its item class
+     * and sets its layout, then sends it -initWithFrame: again. A second
+     * set-up threw all of that away and no item could be made (PeaZip's
+     * icon view, freemac 1.384): what is already set up stays. */
+    if (_itemClasses)
+        return;
     _selectable = NO;
     _allowsEmpty = YES;
     _selection = [[NSMutableSet alloc] init];

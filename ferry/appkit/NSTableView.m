@@ -3417,13 +3417,15 @@ enum {
 }
 /* A click on a text field in a row that isn't selected selects the row instead of starting to
  * edit, as on a Mac; once the row is selected the field takes clicks (Vienna's folder names,
- * freemac 1.366). Buttons and other controls in a row always take their clicks. */
+ * freemac 1.366). Buttons and other controls in a row always take their clicks.
+ * The second click of a double click is the table's too, so it opens the row
+ * rather than starting to edit its name (PeaZip's folders, freemac 1.384). */
 - (BOOL)validateProposedFirstResponder:(NSResponder *)responder forEvent:(NSEvent *)event
 {
     if (([responder isKindOfClass:[NSTextField class]] || [responder isKindOfClass:[NSTextView class]]) &&
         [responder isKindOfClass:[NSView class]]) {
         NSInteger row = [self rowForView:(NSView *)responder];
-        if (row >= 0 && ![self isRowSelected:row])
+        if (row >= 0 && (![self isRowSelected:row] || [event clickCount] > 1))
             return NO;
     }
     return [super validateProposedFirstResponder:responder forEvent:event];

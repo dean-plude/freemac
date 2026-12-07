@@ -694,7 +694,11 @@ static NSBundle *system_framework_bundle(NSString *identifier)
         return dlopen(NULL, RTLD_LAZY);
     return [self load] ? _handle : NULL;
 }
-/* NSPrincipalClass from Info.plist, or else the first class the program defines. */
+/* NSPrincipalClass from Info.plist, or else, for a plug-in, the first class
+ * its program defines. The app's own bundle without the key has none:
+ * Lazarus apps (PeaZip) ask for it and fall back to their NSApplication
+ * subclass when it's Nil, and the first class there is an ordinary helper
+ * (freemac 1.384). */
 - (Class)principalClass
 {
     if (![self load])
@@ -705,6 +709,8 @@ static NSBundle *system_framework_bundle(NSString *identifier)
         if (cls)
             return cls;
     }
+    if (_main)
+        return Nil;
     return (Class)ferry_dl_first_class([self _ferryHandle]);
 }
 - (Class)classNamed:(NSString *)name

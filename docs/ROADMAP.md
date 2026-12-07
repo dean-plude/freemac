@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.384 "PeaZip" (done)
+
+PeaZip 10.7.0, the archive manager, from its official Mac disk image (Dean: "improve compatibility"). It is written in Free Pascal with the Lazarus widgets for Cocoa, and runs its own copy of 7-Zip for the archive work. It is the second Lazarus app after Double Commander, and tests how Lazarus builds its windows: a scroll view as each window's content, collection views for icons, and tables of views. It was run with no network; it has no update check of its own.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The app's bundle has no principal class when its Info.plist names none, as on a Mac. Lazarus asks for it and uses its own application class when there is none; Ferry gave the first class in the program, so PeaZip stopped at start | Foundation | done |
+| 2 | A scroll view that is a window's whole content grows its document with the window when the document's autoresizing says so. Lazarus builds every window that way, so PeaZip's dialogs kept their first size and their right edge went unpainted. Lazarus's own scrolling panels size their documents themselves and are left alone | AppKit | done |
+| 3 | The second click of a double click on a name in a selected row goes to the table, which opens the row, rather than to the name's text field. PeaZip's folders started a rename instead of opening | AppKit | done |
+| 4 | A collection view sent -initWithFrame: a second time keeps its registered item classes and layout. Lazarus makes one that way, and no icon could be made for the icon view | AppKit | done |
+| 5 | PeaZip used: the file system browsed; a zip opened through its 7-Zip helper and browsed into its folders with a double click; its files extracted and compared with the originals; a new zip made from a folder through its create-archive screen and tested with 7-Zip | Ferry | done |
+| 6 | A test for the principal class, the window content's document, double clicks on a row's name and a collection view set up twice; guide, compatibility row and screenshots | Tests, docs | done |
+
 ## 1.383 "OpenSCAD" (done)
 
 OpenSCAD 2021.01, the 3D modeller where shapes are written as code, from its official Mac disk image (Dean: "improve compatibility"). It is a Qt 5 app with a code editor (QScintilla), a 3D view drawn with OpenGL and CGAL for exact rendering. It tests modal dialogs before the app's main loop, a code editor's pop-up lists and keyboard shortcuts on function keys. It was run with no network, with update checks declined.
