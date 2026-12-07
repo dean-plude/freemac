@@ -38,6 +38,7 @@ NSNotificationName const NSWorkspaceSessionDidResignActiveNotification =
 NSNotificationName const NSWorkspaceDidMountNotification = @"NSWorkspaceDidMountNotification";
 NSNotificationName const NSWorkspaceWillUnmountNotification = @"NSWorkspaceWillUnmountNotification";
 NSNotificationName const NSWorkspaceDidUnmountNotification = @"NSWorkspaceDidUnmountNotification";
+NSNotificationName const NSWorkspaceDidRenameVolumeNotification = @"NSWorkspaceDidRenameVolumeNotification";
 NSNotificationName const NSWorkspaceActiveSpaceDidChangeNotification = @"NSWorkspaceActiveSpaceDidChangeNotification";
 NSString *const NSWorkspaceApplicationKey = @"NSWorkspaceApplicationKey";
 

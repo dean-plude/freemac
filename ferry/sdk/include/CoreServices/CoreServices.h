@@ -85,6 +85,7 @@ __FERRY_END
 #include <CoreServices/TextEncodingConverter.h>
 /* full-text indexes and searches (freemac 1.NEXT, BibDesk) */
 #include <CoreServices/SearchKit.h>
+#include <CoreServices/MDItem.h>
 /* On a Mac CoreServices brings in the POSIX calls (usleep and the like),
  * and Cocoa programs rely on it; its file calls bring in open and its
  * flags (freemac 1.223, Ferry 0.47.0). */

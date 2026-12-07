@@ -250,6 +250,9 @@ static const char *mac_shell_path(const char *path)
 {
     if (!path || access(path, X_OK) == 0)
         return path;
+    const char *tool = ferry_mac_tool_path(path);   /* /usr/sbin/chown (fonts.c) */
+    if (tool && strcmp(path, "/usr/sbin/lsof"))     /* lsof runs as "ferry --lsof" */
+        return tool;
     if (!strcmp(path, "/bin/zsh") || !strcmp(path, "/usr/bin/zsh") || !strcmp(path, "/bin/ksh") ||
         !strcmp(path, "/bin/tcsh") || !strcmp(path, "/bin/csh"))
         return access("/bin/bash", X_OK) == 0 ? "/bin/bash" : "/bin/sh";
@@ -521,12 +524,14 @@ static char **mac_tool_argv(const char *path, char *const argv[], char *self, si
                        : !strcmp(path, "/bin/launchctl") || !strcmp(path, "launchctl") ? "--launchctl"
                        : !strcmp(path, "/usr/bin/osascript") || !strcmp(path, "osascript") ? "--osascript"
                        : !strcmp(path, "/usr/bin/defaults") ? "--defaults"
+                       : !strcmp(path, "/usr/sbin/lsof")     ? "--lsof"
                                                           : NULL;
     /* ditto only where this system has none; open always, since this
      * system's own open (run-mailcap or openvt), where there is one, knows
      * none of the Mac's flags; and defaults always, since GNUstep's, where
      * it is installed, keeps other settings than Ferry's */
     if (!flag || (strcmp(flag, "--open") && strcmp(flag, "--defaults") && strcmp(flag, "--which") &&
+                  strcmp(flag, "--lsof") &&
                   access(path, X_OK) == 0))
         return NULL;
     ssize_t n = readlink("/proc/self/exe", self, size - 1);

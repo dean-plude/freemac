@@ -27,6 +27,8 @@ SRC += src/dscacheutil.c
 # launchctl, for Mac programs that start it (apps that run a background
 # service, as Espanso does; freemac 1.325)
 SRC += src/launchctl.c
+# lsof, for Mac programs that start /usr/sbin/lsof (Sloth; freemac 1.379)
+SRC += src/lsof.c
 # osascript, for Mac programs that run AppleScript (Espanso adds itself to the
 # PATH with it; installers show dialogs; freemac 1.326)
 SRC += src/osascript.c

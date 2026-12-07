@@ -12,6 +12,7 @@ struct passwd {
     time_t pw_expire;
 };
 struct passwd *getpwuid(uid_t);
+const char *user_from_uid(uid_t, int);   /* BSD: the name, or the number unless nomatch */
 struct passwd *getpwnam(const char *);
 /* freemac 1.232 (VLC) */
 int getpwuid_r(uid_t, struct passwd *, char *, size_t, struct passwd **);

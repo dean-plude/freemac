@@ -64,7 +64,7 @@ NSString *const NSMetadataItemContentTypeKey = @"kMDItemContentType";
 {
     return [NSArray arrayWithObjects:NSMetadataItemFSNameKey, NSMetadataItemDisplayNameKey, NSMetadataItemURLKey,
                                      NSMetadataItemPathKey, NSMetadataItemFSSizeKey, NSMetadataItemFSCreationDateKey,
-                                     NSMetadataItemFSContentChangeDateKey, nil];
+                                     NSMetadataItemFSContentChangeDateKey, NSMetadataItemContentTypeKey, nil];
 }
 - (id)valueForAttribute:(NSString *)key
 {
@@ -81,6 +81,15 @@ NSString *const NSMetadataItemContentTypeKey = @"kMDItemContentType";
     /* what an app list asks of each app (Pearcleaner, freemac 1.304): its
      * bundle id, and when it was put there and last opened, as near as the
      * file system knows (its creation and last access) */
+    /* the file's type, and the kind a Finder shows for it, as its URL tells
+     * them (Sloth, freemac 1.379) */
+    if ([key isEqual:NSMetadataItemContentTypeKey] || [key isEqual:@"kMDItemKind"]) {
+        id v = nil;
+        [_url getResourceValue:&v
+                        forKey:[key isEqual:@"kMDItemKind"] ? NSURLLocalizedTypeDescriptionKey : NSURLTypeIdentifierKey
+                         error:NULL];
+        return v;
+    }
     if ([key isEqual:@"kMDItemCFBundleIdentifier"]) return [[NSBundle bundleWithPath:path] bundleIdentifier];
     if ([key isEqual:@"kMDItemDateAdded"]) return [a objectForKey:NSFileCreationDate];
     if ([key isEqual:@"kMDItemLastUsedDate"]) {
@@ -624,13 +633,12 @@ FCOPY(searchItems, setSearchItems, _searchItems)
 /* ---- Spotlight's C items (Pearcleaner, freemac 1.304) --------------------------------
  * An MDItem here is a metadata item for the file at a path, answering from
  * the file itself as NSMetadataItem does: nil for a path that isn't there. */
-typedef const void *MDItemRef;
 
 MDItemRef MDItemCreate(CFAllocatorRef allocator, CFStringRef path)
 {
     (void)allocator;
     if (!path) return NULL;
-    return [[NSMetadataItem alloc] initWithURL:[NSURL fileURLWithPath:(NSString *)path]];
+    return (MDItemRef)[[NSMetadataItem alloc] initWithURL:[NSURL fileURLWithPath:(NSString *)path]];
 }
 
 CFTypeRef MDItemCopyAttribute(MDItemRef item, CFStringRef name)
@@ -638,3 +646,37 @@ CFTypeRef MDItemCopyAttribute(MDItemRef item, CFStringRef name)
     if (!item || !name) return NULL;
     return [[(NSMetadataItem *)item valueForAttribute:(NSString *)name] retain];
 }
+
+/* The item for a file URL, and several of its attributes at once, by
+ * name, as a dictionary that leaves out the ones it has none of (Sloth,
+ * freemac 1.379). */
+MDItemRef MDItemCreateWithURL(CFAllocatorRef allocator, CFURLRef url)
+{
+    (void)allocator;
+    if (!url) return NULL;
+    return (MDItemRef)[[NSMetadataItem alloc] initWithURL:(NSURL *)url];
+}
+
+CFDictionaryRef MDItemCopyAttributes(MDItemRef item, CFArrayRef names)
+{
+    if (!item || !names) return NULL;
+    return (CFDictionaryRef)[[(NSMetadataItem *)item valuesForAttributes:(NSArray *)names] retain];
+}
+
+CFArrayRef MDItemCopyAttributeNames(MDItemRef item)
+{
+    if (!item) return NULL;
+    return (CFArrayRef)[[(NSMetadataItem *)item attributes] retain];
+}
+
+const CFStringRef kMDItemContentType = (CFStringRef)@"kMDItemContentType";
+const CFStringRef kMDItemKind = (CFStringRef)@"kMDItemKind";
+const CFStringRef kMDItemDisplayName = (CFStringRef)@"kMDItemDisplayName";
+const CFStringRef kMDItemFSName = (CFStringRef)@"kMDItemFSName";
+const CFStringRef kMDItemPath = (CFStringRef)@"kMDItemPath";
+const CFStringRef kMDItemFSSize = (CFStringRef)@"kMDItemFSSize";
+const CFStringRef kMDItemFSCreationDate = (CFStringRef)@"kMDItemFSCreationDate";
+const CFStringRef kMDItemFSContentChangeDate = (CFStringRef)@"kMDItemFSContentChangeDate";
+const CFStringRef kMDItemCFBundleIdentifier = (CFStringRef)@"kMDItemCFBundleIdentifier";
+const CFStringRef kMDItemDateAdded = (CFStringRef)@"kMDItemDateAdded";
+const CFStringRef kMDItemLastUsedDate = (CFStringRef)@"kMDItemLastUsedDate";

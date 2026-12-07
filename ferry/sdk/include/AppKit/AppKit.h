@@ -1388,6 +1388,11 @@ APPKIT_EXTERN void NSEnableScreenUpdates(void);
 @property BOOL worksWhenModal;
 @end
 
+@interface NSWindow (NSPreventsTermination)
+/* whether a modal session in this window keeps the app from quitting; YES */
+@property BOOL preventsApplicationTerminationWhenModal;
+@end
+
 /* ---- screens ---------------------------------------------------------------------- */
 
 @interface NSScreen : NSObject
@@ -4215,6 +4220,7 @@ APPKIT_EXTERN NSNotificationName const NSWorkspaceSessionDidResignActiveNotifica
 APPKIT_EXTERN NSNotificationName const NSWorkspaceDidMountNotification;
 APPKIT_EXTERN NSNotificationName const NSWorkspaceWillUnmountNotification;
 APPKIT_EXTERN NSNotificationName const NSWorkspaceDidUnmountNotification;
+APPKIT_EXTERN NSNotificationName const NSWorkspaceDidRenameVolumeNotification;
 APPKIT_EXTERN NSNotificationName const NSWorkspaceActiveSpaceDidChangeNotification;
 APPKIT_EXTERN NSString *const NSWorkspaceApplicationKey;
 @interface NSWorkspaceOpenConfiguration : NSObject <NSCopying>

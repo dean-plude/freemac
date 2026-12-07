@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.194.0"
+#define FERRY_VERSION "0.195.0"
 
 static void usage(FILE *out)
 {
@@ -522,6 +522,10 @@ int main(int argc, char **argv, char **envp)
         } else if (!strcmp(argv[i], "--dscacheutil")) {
             /* the Mac's dscacheutil, which this system lacks (dscacheutil.c) */
             return ferry_dscacheutil(argc - i - 1, argv + i + 1);
+        } else if (!strcmp(argv[i], "--lsof")) {
+            /* the Mac's /usr/sbin/lsof, with processes only and the
+             * Mac's device numbers (lsof.c) */
+            return ferry_lsof(argc - i - 1, argv + i + 1);
         } else if (!strcmp(argv[i], "--launchctl")) {
             /* the Mac's launchctl, which this system lacks (launchctl.c) */
             return ferry_launchctl(argc - i - 1, argv + i + 1);

@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.379 "Sloth" (done)
+
+Sloth 3.6, the app that lists the files, folders and network sockets every running program has open, from its official download (Dean: "improve compatibility"). It is an Objective-C app that runs the Mac's lsof and reads its answer, so it tests how a Mac program sees the system it runs on: its processes, its disks and its users. It was run with no network, its update checks were turned off, and Kill Process, Show in Finder and its donation and GitHub links were not used.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | lsof where a Mac keeps it, at /usr/sbin/lsof: Ferry runs this system's lsof for it and gives its answer as a Mac's lsof would, with processes and not each of their threads, a file's device number in the Mac's form, and without the files it may not look at; lsof now comes with Ferry on the ISO | Ferry, build | done |
+| 2 | A disk's id from getfsstat and statfs is the device number its files' st_dev hold, as on a Mac, so an app finds which disk a file is on; device numbers are kept positive, as a Mac's are | libSystem | done |
+| 3 | A Mac program's process goes by its own name, so ps, top, lsof and apps that list processes show "Sloth" rather than "ferry" | Loader | done |
+| 4 | user_from_uid and group_from_gid; a file's kind and type through MDItemCreateWithURL and MDItemCopyAttributes; whether a panel keeps the app from quitting; the volume-renamed notice; the generic document and app icons, and the bookmarks, smart badge and follow-link images | libSystem, Core Services, AppKit | done |
+| 5 | Sloth used: all processes listed with their files and sockets, the list filtered by a search, and Get Info shown for a file with its size, who uses it, its disk, permissions, type and what the file command says of it | Ferry | done |
+| 6 | Tests for lsof, the disk ids, process names, user names and file kinds, and for Sloth's panel and images; guide, compatibility row and screenshots | Tests, Docs | done |
+
 ## 1.378 "OpenRocket" (done)
 
 OpenRocket 24.12, the model rocket designer and flight simulator, from its official Mac disk image (Dean: "improve compatibility"). It is a Java app with its own Java runtime, started by an install4j launcher, and it draws its 3D views with JOGL, Java's OpenGL library. It ran without change except for the 3D views; those needed a fix to how Ferry finds libraries. It was run with no network, and its release-note links, Help menu and update and bug reports were not used. TeXstudio, the LaTeX editor, came next, and needed a newer threading call and a change to how Ferry answers for system symbols. It was run with no network, and its MacTeX link was not followed.

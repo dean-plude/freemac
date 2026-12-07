@@ -3010,6 +3010,22 @@ void AWindowsDisplayIfNeeded(void)
 - (void)setWorksWhenModal:(BOOL)flag { _worksWhenModal = flag; }
 @end
 
+/* Whether a modal session in the window keeps the app from quitting: YES,
+ * unless the app says otherwise. Ferry quits as asked either way; the
+ * setting is kept for the app to read back (freemac 1.379, Sloth). */
+static char prevents_termination_key;
+@implementation NSWindow (NSPreventsTermination)
+- (BOOL)preventsApplicationTerminationWhenModal
+{
+    NSNumber *n = objc_getAssociatedObject(self, &prevents_termination_key);
+    return n ? [n boolValue] : YES;
+}
+- (void)setPreventsApplicationTerminationWhenModal:(BOOL)flag
+{
+    objc_setAssociatedObject(self, &prevents_termination_key, @(flag), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+@end
+
 /* ---- a sheet shown in its window ------------------------------------------------------- */
 
 @interface NSWindow (FerrySheetHosting)

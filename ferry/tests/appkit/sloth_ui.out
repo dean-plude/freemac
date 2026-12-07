@@ -1,0 +1,9 @@
+keeps the app from quitting at first: yes
+after it is told not to: no
+NSGenericDocument: an image
+NSDefaultApplicationIcon: an image
+NSBookmarksTemplate: an image
+NSSmartBadgeTemplate: an image
+NSFollowLinkFreestandingTemplate: an image
+NSWorkspaceDidRenameVolumeNotification: NSWorkspaceDidRenameVolumeNotification
+exit=0
