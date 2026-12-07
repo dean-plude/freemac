@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Blockbench (freemac 1.387, Ferry 0.203.0)
+
+Blockbench 5.2.4, the 3D model editor, works from its official Mac disk image. It is an Electron app whose model view and paint view are drawn with WebGL. Its start screen makes a new model or reopens a recent one. In Edit mode, shapes are added from the Outliner and moved, turned and sized in the 3D view with the mouse. Paint mode makes a texture for the model and paints it with the brush, and the texture sheet beside the view shows each stroke. The model saves as a .bbmodel, the texture as a PNG, and File > Export writes other formats such as STL. It was run with no network, with its automatic updates and plugin updates turned off in its settings.
+
+<img src="screenshots/ferry-blockbench.png" alt="Blockbench 5.2.4 running through Ferry: a model with a painted texture reopened in Edit mode, the Outliner on the right and the 3D view in the middle" width="600">
+
+<img src="screenshots/ferry-blockbench-paint.png" alt="Blockbench in Paint mode, with the texture sheet on the left and red strokes painted on the model in the 3D view" width="600">
+
+- **WebGL in software.** With no graphics card to use, Ferry starts Electron apps with the GPU turned off. Older Chromium then drew WebGL in software by itself; Chromium in Electron 35 and newer only does so when asked, so Blockbench could not make a WebGL context and showed no model view. Ferry now asks it to, for Electron apps only, which show their own pages. Web browsers built on Chromium are not given that switch, since its software drawing isn't hardened against hostile web pages.
+
 ## Hugin (freemac 1.386, Ferry 0.202.0)
 
 Hugin 2019.2, the panorama stitcher, works from its official Mac disk image, whose Hugin folder goes in Applications. It is a wxWidgets app, and does the real work with Mac command-line helpers in its bundle, which Ferry runs as child processes. Load images adds photos, Align finds control points between them with cpfind and lines them up with the optimizer, and the fast preview draws the result with OpenGL. Create panorama saves the project and hands it to PTBatcherGUI, a second app in the same folder, which stitches it with nona and blends the seams with enblend into a TIFF. It was run with no network.

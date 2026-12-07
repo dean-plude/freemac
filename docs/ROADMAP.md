@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.387 "Blockbench" (done)
+
+Blockbench 5.2.4, the 3D model editor, from its official Mac disk image (Dean: "improve compatibility"). It is an Electron 43 app that draws its model view and paint view with WebGL (three.js). It was run with no network, with its automatic updates and plugin updates turned off in its settings.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | WebGL in Electron apps drawn in software again. Since Electron 35, Chromium with the GPU turned off no longer falls back to software WebGL by itself, so Blockbench showed "Error creating WebGL context" and no model view. Ferry now starts Electron apps with the switch that turns that software drawing on. It is not added for web browsers built on Chromium, which show pages from anywhere | Ferry | done |
+| 2 | Blockbench used: a new model; a cuboid added; saved as a .bbmodel and exported as an STL that was checked; a texture made and painted in Paint mode and saved as a PNG; the model reopened from its start screen with its texture | Ferry | done |
+| 3 | The Electron switches test now expects the software WebGL switch; guide, compatibility row and screenshots | Tests, docs | done |
+
 ## 1.386 "Hugin" (done)
 
 Hugin 2019.2, the panorama stitcher, from its official Mac disk image (Dean: "improve compatibility"). It is a wxWidgets app with an OpenGL fast preview, and does its work with a dozen Mac command-line helpers in its bundle (cpfind, autooptimiser, nona, enblend and others), run as child processes, plus a second app, PTBatcherGUI, that stitches in the background. It was run with no network.

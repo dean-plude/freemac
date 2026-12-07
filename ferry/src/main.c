@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.202.0"
+#define FERRY_VERSION "0.203.0"
 
 static void usage(FILE *out)
 {
@@ -646,25 +646,35 @@ int main(int argc, char **argv, char **envp)
                 fprintf(stderr, "ferry: a Gecko app; Ferry has no Mac app sandbox, so its helpers run without one\n");
         }
         if (chromium) {
-            int sandbox = 0, gpu = 0;
+            int sandbox = 0, gpu = 0, swiftshader = 0;
             for (int k = i + 1; k < argc; k++) {
                 sandbox |= !strcmp(argv[k], "--no-sandbox");
                 gpu |= !strcmp(argv[k], "--disable-gpu");
+                swiftshader |= !strcmp(argv[k], "--enable-unsafe-swiftshader");
             }
             /* Chromium composites a page on the graphics card into shared
              * surfaces that Ferry's OpenGL can't fill in yet, so the window
              * would stay empty; drawn in software instead, it shows (WebGL
-             * still runs, in software). FERRY_ELECTRON_GPU=1 keeps the
+             * too, in software; see below). FERRY_ELECTRON_GPU=1 keeps the
              * card (freemac 1.266). */
             const char *keep = getenv("FERRY_ELECTRON_GPU");
             if (keep && *keep && strcmp(keep, "0"))
                 gpu = 1;
-            const char *add[2];
+            const char *add[3];
             int n = 0;
             if (!sandbox)
                 add[n++] = "--no-sandbox";
             if (!gpu)
                 add[n++] = "--disable-gpu";
+            /* Without the card, newer Chromium (Electron 35 and on) no
+             * longer falls back to drawing WebGL in software by itself: it
+             * wants this switch, named "unsafe" because SwiftShader isn't
+             * hardened against hostile web pages. An Electron app shows its
+             * own pages, so it gets it and its 3D views work again
+             * (Blockbench's model view, freemac 1.387); a browser built on
+             * Chromium does not */
+            if (!gpu && !swiftshader && is_dir(electron))
+                add[n++] = "--enable-unsafe-swiftshader";
             if (n) {
                 /* after the app's own arguments (before a "--" that ends
                  * them): an app's parser takes a word after --disable-gpu
