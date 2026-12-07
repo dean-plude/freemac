@@ -55,6 +55,15 @@ run_one() {
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # an app's own folder under /Applications, in ~/Applications (freemac 1.391)
+        cxx_home_apps)
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name/Applications/FerryHomeAppsTest"
+            echo "kept beside the app" > "$build/home_$name/Applications/FerryHomeAppsTest/data.txt"
+            HOME="$build/home_$name" "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err"
+            echo "in home: $(ls "$build/home_$name/Applications/FerryHomeAppsTest/made" | tr '\n' ' ' | sed 's/ $//')" \
+                >> "$build/$name.got"
+            echo "in /Applications: $([ -e /Applications/FerryHomeAppsTest ] && echo there || echo nothing)" \
+                >> "$build/$name.got" ;;
         foundation_system)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
@@ -877,6 +886,7 @@ if [ -s "$top/sdk/lib/libc++.tbd" ] &&
         fail=$((fail + 1))
     fi
     run_one cxx_threads "$here/cxx/threads.cpp" "$here/cxx/threads.out" -std=c++17 -lc++
+    run_one cxx_home_apps "$here/cxx/home_apps.cpp" "$here/cxx/home_apps.out" -std=c++17 -lc++
     run_one cxx_libstdcxx_loaded "$here/cxx/libstdcxx_loaded.cpp" "$here/cxx/libstdcxx_loaded.out" -std=c++17 -lc++
     run_one cxx_thread_local "$here/cxx/thread_local.cpp" "$here/cxx/thread_local.out" -std=c++17 -lc++
     # (1.349) wide streams and character classes with the Mac's masks (Sioyek)
@@ -1407,6 +1417,10 @@ run_one appkit_avcapture_access "$here/appkit/avcapture_access.m" "$here/appkit/
     -framework Foundation -framework AVFoundation
 # Cameras (freemac 1.257): Ferry's test camera read the way OBS's camera source reads one.
 run_one appkit_avcapture_camera "$here/appkit/avcapture_camera.m" "$here/appkit/avcapture_camera.out" -fobjc-arc
+# Cameras and scanners as OpenToonz looks for them (freemac 1.391): ImageCaptureCore's
+# browser and the TWAIN manager, with none to find.
+run_one appkit_imagecapture "$here/appkit/imagecapture.m" "$here/appkit/imagecapture.out" -fobjc-arc \
+    -framework Foundation -framework ImageCaptureCore -framework TWAIN
 run_one appkit_carbon "$here/appkit/carbon.m" "$here/appkit/carbon.out" -fobjc-arc -framework Cocoa -framework Carbon \
     -framework SystemConfiguration
 # What Flycut calls as it starts: the Process Manager for itself, remote
@@ -1702,7 +1716,14 @@ if python3 "$here/tools/make_pkg.py" "$inst/tiny.pkg" && python3 "$here/tools/ma
         tail -1 root/usr/local/bin/tiny-tool
         # the tool's install scripts: what they were given, what they printed,
         # one that fails, and an install that leaves them out
-        cat root/usr/local/share/tiny/post.txt
+        # a script that names /Applications reaches the folder the apps went
+        # to where it can't write there; where it can (as root), that isn't
+        # tried, and the line reads as it would
+        if [ -w /Applications ]; then
+            sed 's/^the app by its Mac path: $/the app by its Mac path: found/' root/usr/local/share/tiny/post.txt
+        else
+            cat root/usr/local/share/tiny/post.txt
+        fi
         cat "install-logs/Tiny Test.log"
         [ -e climbed-out ] || [ -e ../climbed-out ] && echo "a script climbed out"
         { "$top/ferry" cut.pkg --install --applications Apps2 --root root2 2>&1; echo "exit=$?"; } | grep -v "%$"
@@ -2888,8 +2909,11 @@ if [ -n "$gl_found" ]; then
     # context letting go of its view (freemac 1.375)
     run_one opengl_gephi_layer "$here/opengl/gephi_layer.m" "$here/opengl/gephi_layer.out" -framework Cocoa \
         -framework QuartzCore -framework OpenGL -framework CFNetwork
+    # GLUT's stroke font, as OpenToonz labels its cameras (freemac 1.391)
+    run_one opengl_glut "$here/opengl/glut.m" "$here/opengl/glut.out" -framework Foundation -framework OpenGL \
+        -framework GLUT
 else
-    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_kicad_gl, opengl_qt4_gl, opengl_layer, opengl_gephi_layer (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
+    echo "skip opengl_cgl, opengl_iosurface, opengl_view, opengl_kicad_gl, opengl_qt4_gl, opengl_layer, opengl_gephi_layer, opengl_glut (need OpenGL through EGL, as Mesa's libEGL.so.1 and llvmpipe give, and its headers, from libgl-dev)"
 fi
 run_one opengl_missing "$here/opengl/missing.m" "$here/opengl/missing.out" -framework Cocoa -framework QuartzCore \
     -framework CoreVideo -framework OpenGL

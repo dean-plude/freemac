@@ -1406,6 +1406,30 @@ static int make_fstream_class(struct fstream_class *k, void *d1, void *d0, void 
     return 1;
 }
 
+/* ---- opening a file stream by name (freemac 1.391, OpenToonz): this system's
+ * libc++ opens with this system's C library, past Ferry's open, so a path under
+ * /Applications that Ferry finds in ~/Applications (fonts.c) is turned here
+ * before the library sees it. */
+typedef void *(*filebuf_open_fn)(void *, const char *, unsigned);
+typedef void (*stream_open_fn)(void *, const char *, unsigned);
+static filebuf_open_fn host_filebuf_open;
+static stream_open_fn host_ifstream_open, host_ofstream_open;
+static void *filebuf_open(void *self, const char *path, unsigned mode)
+{
+    char buf[PATH_MAX];
+    return host_filebuf_open(self, ferry_apps_path(path, buf, sizeof buf), mode);
+}
+static void ifstream_open(void *self, const char *path, unsigned mode)
+{
+    char buf[PATH_MAX];
+    host_ifstream_open(self, ferry_apps_path(path, buf, sizeof buf), mode);
+}
+static void ofstream_open(void *self, const char *path, unsigned mode)
+{
+    char buf[PATH_MAX];
+    host_ofstream_open(self, ferry_apps_path(path, buf, sizeof buf), mode);
+}
+
 static int fstreams_ready;
 
 /* the tables in the Mac's form, for the names a program imports */
@@ -1514,6 +1538,10 @@ const struct ferry_symbol ferry_cxx_overrides[] = {
     S("_ZNSt3__115basic_streambufIwNS_11char_traitsIwEEE7seekposENS_4fposI11__mbstate_tEEj", seekpos_1),
     S("_ZNSt3__113basic_filebufIcNS_11char_traitsIcEEE7seekposENS_4fposI11__mbstate_tEEj", seekpos_3),
     S("_ZNSt3__112strstreambuf7seekposENS_4fposI11__mbstate_tEEj", seekpos_4),
+    /* file streams opened by name */
+    S("_ZNSt3__113basic_filebufIcNS_11char_traitsIcEEE4openEPKcj", filebuf_open),
+    S("_ZNSt3__114basic_ifstreamIcNS_11char_traitsIcEEE4openEPKcj", ifstream_open),
+    S("_ZNSt3__114basic_ofstreamIcNS_11char_traitsIcEEE4openEPKcj", ofstream_open),
     {NULL, NULL},
 };
 
@@ -1592,6 +1620,9 @@ void ferry_cxx_threads_init(void)
     if (!missing)
         redirect_seeks();
     GET(filebuf_dtor, "_ZNSt3__113basic_filebufIcNS_11char_traitsIcEEED1Ev");
+    GET(host_filebuf_open, "_ZNSt3__113basic_filebufIcNS_11char_traitsIcEEE4openEPKcj");
+    GET(host_ifstream_open, "_ZNSt3__114basic_ifstreamIcNS_11char_traitsIcEEE4openEPKcj");
+    GET(host_ofstream_open, "_ZNSt3__114basic_ofstreamIcNS_11char_traitsIcEEE4openEPKcj");
     GET(basic_ios_dtor, "_ZNSt3__19basic_iosIcNS_11char_traitsIcEEED2Ev");
     GET(operator_delete, "_ZdlPv");
     if (!missing) {

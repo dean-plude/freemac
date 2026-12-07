@@ -35,7 +35,7 @@ const char *const ferry_passthrough[] = {
     "catopen", "catgets", "catclose",
     /* formatted text that doesn't involve a FILE */
     "sprintf", "vsprintf", "snprintf", "vsnprintf", "asprintf",
-    "vasprintf", "dprintf", "vdprintf", "sscanf", "vsscanf", "remove", "rename",
+    "vasprintf", "dprintf", "vdprintf", "sscanf", "vsscanf",
     /* (printf, puts, putchar, getchar and scanf are in stdio.c: they keep
      * the program's own stdout buffer in order, freemac 1.328) */
     /* character classes as functions */
@@ -56,8 +56,8 @@ const char *const ferry_passthrough[] = {
     "getgrent", "setgrent", "endgrent", "getgrouplist", "initgroups",
     /* files */
     "read", "write", "pread", "pwrite", "readv", "writev", "close", "lseek", "dup", "dup2",
-    "pipe", "fsync", "fdatasync", "ftruncate", "truncate", "unlink", "rmdir", "mkdir", "mkfifo",
-    "chdir", "fchdir", "getcwd", "chmod", "fchmod", "chown", "lchown",
+    "pipe", "fsync", "fdatasync", "ftruncate", "mkfifo",
+    "fchdir", "getcwd", "fchmod",
     "link", "symlink", "isatty", "ttyname", "ttyname_r", "mkstemp", "mkstemps", "mkdtemp",
     "mktemp", "select", "poll", "gethostname", "getpagesize",
     "getdtablesize", "flock", "times",

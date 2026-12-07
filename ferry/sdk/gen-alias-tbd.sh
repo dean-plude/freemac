@@ -43,6 +43,11 @@ case $framework in
     CoreMedia) pattern='^_(CM|kCM)' ;;
     CoreMediaIO) pattern='^_CMIO' ;;
     VideoToolbox) pattern='^_(VT|kVT)' ;;
+    # Image Capture's device browser and TWAIN's entry, with no devices, in AppKit's
+    # file, and GLUT's start and stroke fonts in OpenGL's (freemac 1.391, OpenToonz)
+    ImageCaptureCore) pattern='^_(OBJC_(METACLASS|CLASS)_\$_IC|IC|kIC|_ICInitialize$)' ;;
+    TWAIN) pattern='^_DSM_Entry$' ;;
+    GLUT) pattern='^_glut' ;;
     PIP) pattern='^_OBJC_(METACLASS|CLASS)_\$_PIPViewController$'; kind=PrivateFrameworks ;;
     # Security's file serves Local Authentication: LAContext, with no Touch ID here
     LocalAuthentication) pattern='^_(OBJC_(METACLASS|CLASS)_\$_LAContext$|LAErrorDomain$)' ;;

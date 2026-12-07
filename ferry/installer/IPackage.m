@@ -733,6 +733,7 @@ static NSData *inflate_all(NSData *in, unsigned long long expected)
     [_installLocation release];
     [_scriptsMember release];
     [_scriptsFolder release];
+    [_scriptNames release];
     [super dealloc];
 }
 @end
@@ -827,6 +828,23 @@ static NSAttributedString *text_document(NSData *data, NSString *name, NSString 
     return text_document([self _resource:file], file, [node attr:@"mime-type"]);
 }
 
+/* A script PackageInfo names, as a path inside the scripts folder ("./pkg-script.sh"
+ * is "pkg-script.sh"); nil for one that would leave the folder. */
+static NSString *script_name(NSString *file)
+{
+    if (![file length] || [file isAbsolutePath])
+        return nil;
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSString *p in [file pathComponents]) {
+        if ([p isEqualToString:@"."] || ![p length])
+            continue;
+        if ([p isEqualToString:@".."])
+            return nil;
+        [parts addObject:p];
+    }
+    return [parts count] ? [NSString pathWithComponents:parts] : nil;
+}
+
 - (IComponent *)_componentAt:(NSString *)dir pkgRef:(IXMLNode *)ref
 {
     NSString *payload = [dir length] ? [dir stringByAppendingPathComponent:@"Payload"] : @"Payload";
@@ -846,8 +864,15 @@ static NSAttributedString *text_document(NSData *data, NSString *name, NSString 
     if ([_xar entry:scripts])
         c.scriptsMember = scripts;
     unsigned timeout = 0;
-    for (IXMLNode *n in [[info child:@"scripts"] children])
+    NSMutableDictionary *names = [NSMutableDictionary dictionary];
+    for (IXMLNode *n in [[info child:@"scripts"] children]) {
         timeout = MAX(timeout, (unsigned)strtoul([[n attr:@"timeout"] ?: @"0" UTF8String], NULL, 10));
+        NSString *file = script_name([n attr:@"file"]);
+        if (file && ([n.name isEqualToString:@"preinstall"] || [n.name isEqualToString:@"postinstall"]))
+            [names setObject:file forKey:n.name];
+    }
+    if ([names count])
+        c.scriptNames = names;
     c.scriptTimeout = timeout ?: 600;
     return c;
 }
@@ -1538,6 +1563,48 @@ static BOOL extract_scripts(id<IStream> s, NSString *dir)
 }
 
 /* A folder of our own for the scripts, the Mac tools they may call and their temporary files. */
+static const char mac_tar[] =
+    "#!/bin/sh\n"
+    "# A Mac's tar reads an archive whatever compression -z or -j names;\n"
+    "# GNU tar believes the flag, so reading drops it and lets tar look.\n"
+    "real=/usr/bin/tar\n"
+    "[ -x \"$real\" ] || real=/bin/tar\n"
+    "read=0 file=0 stdin=0 i=0\n"
+    "for a in \"$@\"; do\n"
+    "    i=$((i + 1))\n"
+    "    case \"$a\" in\n"
+    "    --extract|--get|--list|-x*|-t*) read=1 ;;\n"
+    "    --file=-|-) stdin=1 ;;\n"
+    "    --file=*|--file|-f*) file=1 ;;\n"
+    "    esac\n"
+    "    if [ $i = 1 ]; then\n"
+    "        case \"$a\" in\n"
+    "        --*) ;;\n"
+    "        -*|*)\n"
+    "            case \"$a\" in *x*|*t*) read=1 ;; esac\n"
+    "            case \"$a\" in *f*) file=1 ;; esac ;;\n"
+    "        esac\n"
+    "    fi\n"
+    "done\n"
+    "# and files keep the person's own owner, as a Mac's tar gives them unless it runs as root\n"
+    "[ $read = 1 ] && TAR_OPTIONS=\"--no-same-owner${TAR_OPTIONS:+ $TAR_OPTIONS}\" && export TAR_OPTIONS\n"
+    "if [ $read = 1 ] && [ $file = 1 ] && [ $stdin = 0 ]; then\n"
+    "    n=$# i=0\n"
+    "    while [ $i -lt $n ]; do\n"
+    "        a=$1\n"
+    "        shift\n"
+    "        i=$((i + 1))\n"
+    "        case \"$a\" in\n"
+    "        --gzip|--gunzip|--ungzip|--bzip2|--xz|--lzma|--zstd|-z|-j|-J|-Z) continue ;;\n"
+    "        esac\n"
+    "        if [ $i = 1 ]; then\n"
+    "            case \"$a\" in --*) ;; *) a=$(printf '%s' \"$a\" | tr -d zjJZ) ;; esac\n"
+    "        fi\n"
+    "        set -- \"$@\" \"$a\"\n"
+    "    done\n"
+    "fi\n"
+    "exec \"$real\" \"$@\"\n";
+
 - (NSString *)_temp
 {
     if (_temp)
@@ -1566,6 +1633,13 @@ static BOOL extract_scripts(id<IStream> s, NSString *dir)
             chmod([f fileSystemRepresentation], 0700);
         }
     }
+    /* tar as a Mac's reads it (freemac 1.391, OpenToonz's "tar xzvf stuff.tar.bz2") */
+    NSString *tar = [bin stringByAppendingPathComponent:@"tar"];
+    if (access("/usr/bin/bsdtar", X_OK) == 0)
+        [@"#!/bin/sh\nexec /usr/bin/bsdtar \"$@\"\n" writeToFile:tar atomically:NO encoding:NSUTF8StringEncoding error:NULL];
+    else
+        [[NSString stringWithUTF8String:mac_tar] writeToFile:tar atomically:NO encoding:NSUTF8StringEncoding error:NULL];
+    chmod([tar fileSystemRepresentation], 0700);
     return _temp;
 }
 
@@ -1652,6 +1726,46 @@ static NSString *whole(NSString *p)
 }
 
 /* Starts the component's preinstall or postinstall script; NO when it has none (or it couldn't start: then the job fails). */
+/* A script that names /Applications itself ("mkdir /Applications/OpenToonz",
+ * freemac 1.391) where the person's apps go to another folder, and
+ * /Applications can't be written: a copy beside it that names that folder,
+ * as the Mac's script means the Applications folder the app goes to. Ferry
+ * finds the same folders there when the app asks for /Applications
+ * (fonts.c). A folder name that would need quoting in a script is left
+ * alone, and so is a script that isn't text. */
+- (NSString *)_scriptForApplications:(NSString *)script mode:(mode_t)mode
+{
+    NSString *apps = whole(_dest.applications);
+    if (!apps || [apps isEqualToString:@"/Applications"] || access("/Applications", W_OK) == 0)
+        return script;
+    static NSCharacterSet *unsafe;
+    if (!unsafe)
+        unsafe = [[[NSCharacterSet characterSetWithCharactersInString:
+                       @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./-+@"] invertedSet] retain];
+    if ([apps rangeOfCharacterFromSet:unsafe].location != NSNotFound)
+        return script;
+    NSData *data = [NSData dataWithContentsOfFile:script];
+    if ([data length] < 2 || memcmp([data bytes], "#!", 2) || memchr([data bytes], 0, [data length]))
+        return script;
+    NSString *text = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] autorelease];
+    if (!text)
+        return script;
+    NSRegularExpression *re = [NSRegularExpression
+        regularExpressionWithPattern:@"(?<![A-Za-z0-9_.~/$-])/Applications(?=$|[/\"'\\s;:)|&>`])"
+                             options:NSRegularExpressionAnchorsMatchLines
+                               error:NULL];
+    NSString *mapped = [re stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0, [text length])
+                                               withTemplate:[NSRegularExpression escapedTemplateForString:apps]];
+    if (!mapped || [mapped isEqualToString:text])
+        return script;
+    NSString *copy = [[script stringByDeletingLastPathComponent]
+        stringByAppendingPathComponent:[@".ferry-" stringByAppendingString:[script lastPathComponent]]];
+    if (![mapped writeToFile:copy atomically:NO encoding:NSUTF8StringEncoding error:NULL])
+        return script;
+    chmod([copy fileSystemRepresentation], mode);
+    return copy;
+}
+
 - (BOOL)_startScript:(NSString *)name
 {
     if (!_runScripts)
@@ -1662,11 +1776,12 @@ static NSString *whole(NSString *p)
     NSString *dir = [self _scriptsFor:c];
     if (!dir)
         return NO;
-    NSString *script = [dir stringByAppendingPathComponent:name];
+    NSString *script = [dir stringByAppendingPathComponent:[c.scriptNames objectForKey:name] ?: name];
     struct stat st;
     if (lstat([script fileSystemRepresentation], &st) != 0 || !S_ISREG(st.st_mode))
         return NO;
     chmod([script fileSystemRepresentation], (st.st_mode & 0777) | 0700);
+    script = [self _scriptForApplications:script mode:(st.st_mode & 0777) | 0700];
     NSString *temp = [self _temp];
     if (!temp) {
         [self _fail:@"A folder for the install scripts couldn't be made."];

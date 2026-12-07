@@ -273,11 +273,51 @@ const char *ferry_mac_tool_path(const char *path)
     return NULL;
 }
 
+/* The Mac's /Applications, where freemac keeps the person's apps in
+ * ~/Applications (freemac 1.391, OpenToonz): a program that names a folder
+ * of its own there ("/Applications/OpenToonz/OpenToonz_stuff", which its
+ * installer made in the same Applications folder as the app) finds it in
+ * ~/Applications. What is really in /Applications stays as it is; with no
+ * /Applications at all, the whole of it is ~/Applications. */
+const char *ferry_apps_path(const char *path, char *buf, size_t size)
+{
+    static const char apps[] = "/Applications";
+    const size_t n = sizeof apps - 1;
+    if (!path || strncmp(path, apps, n) || (path[n] && path[n] != '/'))
+        return path;
+    struct stat st;
+    int whole = lstat(apps, &st) != 0;
+    char mine[PATH_MAX], top[PATH_MAX];
+    if (snprintf(mine, sizeof mine, "%s/Applications", home()) >= (int)sizeof mine || !strcmp(mine, apps))
+        return path;
+    if (!whole) {
+        /* the first name under /Applications: left alone where it is there */
+        const char *name = path + n;
+        while (*name == '/')
+            name++;
+        size_t len = strcspn(name, "/");
+        if (!len || len >= sizeof top - strlen(mine) - 2)
+            return path;
+        snprintf(top, sizeof top, "%s/%.*s", apps, (int)len, name);
+        if (lstat(top, &st) == 0)
+            return path;
+        snprintf(top, sizeof top, "%s/%.*s", mine, (int)len, name);
+        if (lstat(top, &st) != 0)
+            return path;
+    }
+    if (snprintf(buf, size, "%s%s", mine, path + n) >= (int)size)
+        return path;
+    return buf;
+}
+
 const char *ferry_font_path(const char *path, char *buf, size_t size)
 {
     const char *tool = ferry_mac_tool_path(path);
     if (tool)
         return tool;
+    const char *mapped = ferry_apps_path(path, buf, size);
+    if (mapped != path)
+        return mapped;
     /* "/Volumes/Macintosh HD", the name a Mac gives its own disk under
      * /Volumes and a link there to /: a program that turns the HFS path
      * osascript answers ("Macintosh HD:Users:...") into a POSIX one gets

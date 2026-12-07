@@ -1,0 +1,17 @@
+stat: found
+access: readable
+fopen: kept beside the app
+ifstream: kept
+mkdir: 0
+read back: written by ofstream
+rename: 0
+chmod: 0
+mode: 384
+creat: made
+unlink: 0
+realpath in home: yes
+chdir: 0
+relative stat: found
+in home: a.txt c.txt
+in /Applications: nothing
+exit=0

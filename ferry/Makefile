@@ -397,6 +397,8 @@ $(OPENGL): $(OPENGL_OBJ) $(IOSURFACE)
 	@mkdir -p frameworks/OpenGL.framework
 	sdk/ferry-cc -dynamiclib -install_name /System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL \
 	    -o $@ $(OPENGL_OBJ) -framework Foundation -framework IOSurface
+	@mkdir -p frameworks/GLUT.framework
+	sdk/gen-alias-tbd.sh GLUT $@ > frameworks/GLUT.framework/GLUT.tbd
 
 corevideo/build/%.o: corevideo/%.m $(GPU_HEADERS) sdk/ferry-cc
 	@mkdir -p corevideo/build
@@ -456,6 +458,9 @@ $(APPKIT): $(APPKIT_OBJ) $(GRAPHICS) $(QUARTZCORE) $(OPENGL) $(COREVIDEO) $(IOSU
 	sdk/gen-alias-tbd.sh AddressBook $@ > frameworks/AddressBook.framework/AddressBook.tbd
 	sdk/gen-alias-tbd.sh VideoToolbox $@ > frameworks/VideoToolbox.framework/VideoToolbox.tbd
 	sdk/gen-alias-tbd.sh PIP $@ > frameworks/PIP.framework/PIP.tbd
+	@mkdir -p frameworks/ImageCaptureCore.framework frameworks/TWAIN.framework
+	sdk/gen-alias-tbd.sh ImageCaptureCore $@ > frameworks/ImageCaptureCore.framework/ImageCaptureCore.tbd
+	sdk/gen-alias-tbd.sh TWAIN $@ > frameworks/TWAIN.framework/TWAIN.tbd
 	@mkdir -p frameworks/JavaRuntimeSupport.framework
 	sdk/gen-alias-tbd.sh JavaRuntimeSupport $@ > frameworks/JavaRuntimeSupport.framework/JavaRuntimeSupport.tbd
 	# Quartz window and event services live in AppKit's file (CGServices.m),
@@ -569,7 +574,7 @@ install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(
 	install -Dm755 $(QUARTZCORE) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/QuartzCore.framework/QuartzCore
 	install -Dm755 $(SECURITY) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/Security.framework/Security
 	install -Dm755 $(APPKIT) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/AppKit.framework/AppKit
-	for f in CoreText ApplicationServices ImageIO Cocoa SystemConfiguration Carbon CoreServices CFNetwork ServiceManagement IOKit ForceFeedback AVFoundation UserNotifications ScriptingBridge Quartz PDFKit QuickLook QuickLookUI ExtensionKit UniformTypeIdentifiers CoreImage MediaPlayer CoreMedia CoreMediaIO AddressBook VideoToolbox PIP LocalAuthentication; do \
+	for f in CoreText ApplicationServices ImageIO Cocoa SystemConfiguration Carbon CoreServices CFNetwork ServiceManagement IOKit ForceFeedback AVFoundation UserNotifications ScriptingBridge Quartz PDFKit QuickLook QuickLookUI ExtensionKit UniformTypeIdentifiers CoreImage MediaPlayer CoreMedia CoreMediaIO AddressBook VideoToolbox PIP LocalAuthentication ImageCaptureCore TWAIN GLUT; do \
 	    install -Dm644 frameworks/$$f.framework/$$f.tbd $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/$$f.framework/$$f.tbd; \
 	done
 	install -Dm644 binfmt/ferry.conf $(DESTDIR)$(PREFIX)/lib/binfmt.d/ferry.conf
