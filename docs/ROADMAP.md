@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.376 "Meld" (done)
+
+Meld 3.22.3, the app for comparing and merging files and folders, from its official Mac disk image (Dean: "improve compatibility"). It is a Python 3.10 app on GTK 3, built for the Mac, which draws its own header bar with the window's buttons in it. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Zooming a window with no title bar: GTK's windows that draw their own header bar are borderless, and their maximize button sends zoom:. Ferry only zoomed resizable windows, so the button did nothing; a window with no title bar now zooms when it asks, and a titled window that can't be resized still doesn't | AppKit | done |
+| 2 | Any language and region as a locale, as on a Mac: setlocale and newlocale now take a name like en_US.UTF-8 when the computer hasn't made that locale, using the same language in UTF-8 if it has one and C.UTF-8 if not, and give the name back when asked. Meld's Python stayed in the C locale before | Ferry | done |
+| 3 | Showing a window no longer changes the program's locale: GTK, which draws Ferry's windows, set every category from LANG as it started, so a program's own choice, or the C locale it keeps when it sets none, changed under it, and GTK warned when LANG named a locale the computer lacks | AppKit | done |
+| 4 | Meld installed and used: two files compared, a change copied across and saved, a folder comparison picked with GTK's folder choosers, and the window maximized and restored | Ferry | done |
+| 5 | Tests for zooming, locale names and the locale after a window shows; guide, compatibility row and screenshots | Tests, Docs | done |
+
 ## 1.375 "Gephi and Avogadro" (done)
 
 Gephi 0.11.1, the network graph explorer, from its official Mac disk image (Dean: "improve compatibility"). It is a Java app on the NetBeans platform with its own Java 17, started by a shell script, and its graph view draws with OpenGL through JOGL. It was run with no network, so its update and plugin checks found nothing, and its Donate button was never used.

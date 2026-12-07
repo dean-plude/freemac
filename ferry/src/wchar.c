@@ -64,6 +64,55 @@ static int mask_to_linux(int mask)
     return m;
 }
 
+/* A Mac takes any language and region it knows, such as "en_GB.UTF-8",
+ * whether or not anything was installed for it. Here glibc takes only the
+ * locales this computer has made, and a fresh system may have none but C.
+ * So when glibc turns a well-formed name down, Ferry falls back to the
+ * same language and region in UTF-8 if that exists, and to C.UTF-8 if not,
+ * which keeps text handling in UTF-8 as the Mac's would be. Returns NULL
+ * for a name that isn't a locale at all, which a Mac refuses too.
+ * (freemac 1.376, Meld) */
+static int locale_exists(const char *name)
+{
+    locale_t l = newlocale(LC_ALL_MASK, name, (locale_t)0);
+    if (!l)
+        return 0;
+    freelocale(l);
+    return 1;
+}
+
+const char *ferry_host_locale(const char *name)
+{
+    static __thread char buf[64];
+    if (!name || !*name || locale_exists(name))
+        return name;
+    /* language, optionally _REGION, optionally .codeset and @modifier */
+    size_t n = strspn(name, "abcdefghijklmnopqrstuvwxyz");
+    if (strcmp(name, "UTF-8") == 0)
+        return "C.UTF-8";
+    if (n < 2 || n > 3)
+        return NULL;
+    size_t end = n;
+    if (name[end] == '_') {
+        size_t r = strspn(name + end + 1, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+        if (r < 2 || r > 3)
+            return NULL;
+        end += 1 + r;
+    }
+    if (name[end] && name[end] != '.' && name[end] != '@')
+        return NULL;
+    for (const char *p = name + end; *p; p++)
+        if (*p <= ' ' || *p == '/' || (unsigned char)*p >= 0x7f)
+            return NULL;
+    if (end + sizeof ".UTF-8" < sizeof buf) {
+        memcpy(buf, name, end);
+        strcpy(buf + end, ".UTF-8");
+        if (locale_exists(buf))
+            return buf;
+    }
+    return "C.UTF-8";
+}
+
 static locale_t mac_newlocale(int mask, const char *name, locale_t base)
 {
     if (base == LC_GLOBAL_LOCALE)
@@ -73,6 +122,9 @@ static locale_t mac_newlocale(int mask, const char *name, locale_t base)
     else
         base = duplocale(base);
     locale_t l = newlocale(mask_to_linux(mask), name ? name : "C", base);
+    const char *host;
+    if (!l && name && *name && (host = ferry_host_locale(name)) && host != name)
+        l = newlocale(mask_to_linux(mask), host, base);
     if (!l && base)
         freelocale(base);
     return l;

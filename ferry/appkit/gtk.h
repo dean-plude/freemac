@@ -66,6 +66,7 @@ void g_set_application_name(const char *name);
 
 /* GTK */
 gboolean gtk_init_check(int *argc, char ***argv);
+void gtk_disable_setlocale(void);
 GtkWidget *gtk_window_new(int type);
 void gtk_window_set_title(GtkWidget *window, const char *title);
 void gtk_window_set_default_size(GtkWidget *window, int width, int height);

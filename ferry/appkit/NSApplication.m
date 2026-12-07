@@ -75,6 +75,11 @@ BOOL ADisplayAvailable(void)
     NSString *name = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
     if (name)
         g_set_application_name([name UTF8String]);
+    /* The locale is the Mac program's to set, and GTK would set every
+     * category from LANG: the program's own choice, or the "C" it keeps
+     * when it sets none, would change under it, and a LANG this computer
+     * has no locale for made GTK warn (freemac 1.376, Meld). */
+    gtk_disable_setlocale();
     if (!gtk_init_check(NULL, NULL)) {
         fflush(stdout);
         fprintf(stderr, "AppKit (Ferry): can't open the display; windows will only be drawn off screen\n");

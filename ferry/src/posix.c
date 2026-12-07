@@ -1758,12 +1758,69 @@ static int category_to_linux(int c)
     return c >= 0 && c < 7 ? map[c] : -1;
 }
 
+/* The name a program asked for, by Mac category, when glibc had to stand
+ * another in for it (see ferry_host_locale): asking back gives what was
+ * set, as on a Mac. */
+static char locale_asked[7][64];
+static const char *const locale_env[7] = {"", "LC_COLLATE", "LC_CTYPE", "LC_MONETARY", "LC_NUMERIC", "LC_TIME", "LC_MESSAGES"};
+
+/* What "" means for one category: LC_ALL, then the category's own, then LANG. */
+static const char *locale_from_env(int c)
+{
+    const char *v = getenv("LC_ALL");
+    if ((!v || !*v) && c > 0)
+        v = getenv(locale_env[c]);
+    if (!v || !*v)
+        v = getenv("LANG");
+    return v && *v ? v : "C";
+}
+
 static char *mac_setlocale(int c, const char *name)
 {
     int lc = category_to_linux(c);
     if (lc < 0)
         return NULL;
-    return setlocale(lc, name);
+    if (!name) {
+        if (c > 0)
+            return locale_asked[c][0] ? locale_asked[c] : setlocale(lc, NULL);
+        /* all six, in a Mac's order, joined by "/" when they differ */
+        static char all[7 * 64];
+        const char *first = mac_setlocale(1, NULL);
+        int same = 1;
+        for (int i = 2; i < 7; i++)
+            same &= strcmp(mac_setlocale(i, NULL), first) == 0;
+        if (same)
+            return strcpy(all, first);
+        all[0] = 0;
+        for (int i = 1; i < 7; i++) {
+            if (i > 1)
+                strcat(all, "/");
+            strncat(all, mac_setlocale(i, NULL), 63);
+        }
+        return all;
+    }
+    char *r = setlocale(lc, name);
+    if (r) {
+        for (int i = 1; i < 7; i++)
+            if (c == 0 || i == c)
+                locale_asked[i][0] = 0;
+        return c == 0 ? mac_setlocale(0, NULL) : r;
+    }
+    if (c == 0 && !*name) {
+        /* each category from the environment, standing in where needed */
+        for (int i = 1; i < 7; i++)
+            if (!mac_setlocale(i, ""))
+                return NULL;
+        return mac_setlocale(0, NULL);
+    }
+    const char *want = *name ? name : locale_from_env(c);
+    const char *host = ferry_host_locale(want);
+    if (!host || !setlocale(lc, host))
+        return NULL;
+    for (int i = 1; i < 7; i++)
+        if (c == 0 || i == c)
+            snprintf(locale_asked[i], sizeof locale_asked[i], "%s", want);
+    return mac_setlocale(c, NULL);
 }
 
 /* Mac paths are at most 1024 bytes, and callers size their buffers to that. */

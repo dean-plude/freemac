@@ -2205,7 +2205,11 @@ static void raise_gtk(NSWindow *w)
 {
     if (getenv("FERRY_WINDOW_TRACE"))
         fprintf(stderr, "window %p zoom: zoomed %d\n", (void *)self, _zoomed);
-    if (!(_style & NSWindowStyleMaskResizable) && _style != NSWindowStyleMaskBorderless)
+    /* A titled window that can't be resized doesn't zoom. One with no title
+     * bar draws its own frame and buttons, and zooms when it asks: GTK's
+     * windows with their own header bar are borderless and miniaturizable,
+     * and their maximize button sends zoom: (freemac 1.376, Meld). */
+    if ((_style & NSWindowStyleMaskTitled) && !(_style & NSWindowStyleMaskResizable))
         return;
     NSRect standard = [self _standardFrame];
     BOOL zoomIn = !_zoomed;
