@@ -1,0 +1,11 @@
+depth limit at first: 0, dynamic no
+after setting: 24 bits a pixel, dynamic yes
+into a view whose area a helper owns: helper entered; view cursor; 
+out again: helper exited; 
+F5 with a view that takes every key focused: menu Preview; 
+F6, which no menu item has: view key f709; 
+a letter: view key 0061; 
+the list can be key: no
+with the list shown, the editor's window is key: yes
+with it put away: yes
+exit=0

@@ -569,6 +569,7 @@ static void set_assoc_uint(id o, const void *key, NSUInteger v)
 
 /* ---- windows: colour, resize steps, tabs, full screen ---------------------------- */
 
+static char depth_key, dynamic_depth_key;
 static char space_key, profile_key, increments_key, content_increments_key, tabbing_key, tabbing_id_key;
 static BOOL automatic_tabbing = YES;
 
@@ -581,6 +582,13 @@ static BOOL automatic_tabbing = YES;
 {
     objc_setAssociatedObject(self, &space_key, space, OBJC_ASSOCIATION_RETAIN);
 }
+/* A window's colour depth, an older call Qt 5 still makes (freemac 1.383:
+ * OpenSCAD). Windows here are always drawn in 24-bit colour; the depth asked
+ * for is kept and given back, and 0 means the default, as on a Mac. */
+- (NSWindowDepth)depthLimit { return (NSWindowDepth)assoc_uint(self, &depth_key, 0); }
+- (void)setDepthLimit:(NSWindowDepth)limit { set_assoc_uint(self, &depth_key, (NSUInteger)(uint32_t)limit); }
+- (BOOL)hasDynamicDepthLimit { return (BOOL)assoc_uint(self, &dynamic_depth_key, NO); }
+- (void)setDynamicDepthLimit:(BOOL)flag { set_assoc_uint(self, &dynamic_depth_key, flag); }
 - (BOOL)displaysWhenScreenProfileChanges { return (BOOL)assoc_uint(self, &profile_key, NO); }
 - (void)setDisplaysWhenScreenProfileChanges:(BOOL)flag { set_assoc_uint(self, &profile_key, flag); }
 - (NSSize)resizeIncrements
