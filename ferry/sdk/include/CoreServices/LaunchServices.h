@@ -69,6 +69,27 @@ CFArrayRef LSCopyApplicationURLsForBundleIdentifier(CFStringRef inBundleIdentifi
     CF_RETURNS_RETAINED;
 CFArrayRef LSCopyApplicationURLsForURL(CFURLRef inURL, LSRolesMask inRoleMask) CF_RETURNS_RETAINED;
 OSStatus LSCopyApplicationForMIMEType(CFStringRef inMIMEType, LSRolesMask inRoleMask, CFURLRef *outAppURL);
+/* what kind of item a file is (freemac 1.378, OpenRocket's Java runtime) */
+typedef OptionBits LSRequestedInfo;
+enum {
+    kLSRequestExtension = 0x00000001, kLSRequestTypeCreator = 0x00000002, kLSRequestBasicFlagsOnly = 0x00000004,
+    kLSRequestAppTypeFlags = 0x00000008, kLSRequestAllFlags = 0x00000010, kLSRequestIconAndKind = 0x00000020,
+    kLSRequestExtensionFlagsOnly = 0x00000040, kLSRequestAllInfo = (LSRequestedInfo)0xFFFFFFFF
+};
+typedef OptionBits LSItemInfoFlags;
+enum {
+    kLSItemInfoIsPlainFile = 0x00000001, kLSItemInfoIsPackage = 0x00000002, kLSItemInfoIsApplication = 0x00000004,
+    kLSItemInfoIsContainer = 0x00000008, kLSItemInfoIsAliasFile = 0x00000010, kLSItemInfoIsSymlink = 0x00000020,
+    kLSItemInfoIsInvisible = 0x00000040, kLSItemInfoIsNativeApp = 0x00000080, kLSItemInfoIsVolume = 0x00001000,
+    kLSItemInfoExtensionIsHidden = 0x00100000
+};
+typedef struct LSItemInfoRecord {
+    LSItemInfoFlags flags;
+    OSType filetype;
+    OSType creator;
+    CFStringRef extension;
+} LSItemInfoRecord;
+OSStatus LSCopyItemInfoForRef(const FSRef *inItemRef, LSRequestedInfo inWhichInfo, LSItemInfoRecord *outItemInfo);
 OSStatus LSCopyItemAttribute(const void *inItem, LSRolesMask inRoles, CFStringRef inAttributeName,
                              CFTypeRef *outValue);
 CFURLRef LSCopyDefaultApplicationURLForURL(CFURLRef inURL, LSRolesMask inRoleMask, CFErrorRef *outError)

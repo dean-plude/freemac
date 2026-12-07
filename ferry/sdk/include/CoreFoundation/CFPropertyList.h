@@ -101,6 +101,12 @@ extern const CFNumberFormatterKey kCFNumberFormatterGroupingSize;
 extern const CFNumberFormatterKey kCFNumberFormatterMinusSign;
 extern const CFNumberFormatterKey kCFNumberFormatterPlusSign;
 extern const CFNumberFormatterKey kCFNumberFormatterPercentSymbol;
+extern const CFNumberFormatterKey kCFNumberFormatterCurrencyDecimalSeparator;
+extern const CFNumberFormatterKey kCFNumberFormatterInternationalCurrencySymbol;
+extern const CFNumberFormatterKey kCFNumberFormatterPerMillSymbol;
+extern const CFNumberFormatterKey kCFNumberFormatterExponentSymbol;
+extern const CFNumberFormatterKey kCFNumberFormatterNaNSymbol;
+extern const CFNumberFormatterKey kCFNumberFormatterInfinitySymbol;
 CFTypeID CFNumberFormatterGetTypeID(void);
 CFNumberFormatterRef CFNumberFormatterCreate(CFAllocatorRef allocator, CFLocaleRef locale,
                                              CFNumberFormatterStyle style);

@@ -920,6 +920,8 @@ static NSString *gmt_offset(NSInteger secs)
         return @"\u2019";
     if ([key isEqualToString:@"locale:measurement system"])
         return [self usesMetricSystem] ? @"Metric" : @"U.S.";
+    if ([key isEqualToString:@"locale:calendar identifier"])
+        return [self calendarIdentifier];
     if ([key isEqualToString:NSLocaleCalendar]) {
         NSCalendar *c = [NSCalendar calendarWithIdentifier:[self calendarIdentifier]];
         [c setLocale:self];

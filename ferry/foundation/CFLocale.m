@@ -19,6 +19,19 @@ const CFLocaleKey kCFLocaleDecimalSeparator = (CFStringRef)@"locale:decimal sepa
 const CFLocaleKey kCFLocaleGroupingSeparator = (CFStringRef)@"locale:grouping separator";
 const CFLocaleKey kCFLocaleUsesMetricSystem = (CFStringRef)@"locale:uses metric";
 const CFLocaleKey kCFLocaleCalendar = (CFStringRef)@"locale:calendar";
+/* the calendar's name, and the names themselves, NSCalendar's own (freemac 1.378, OpenRocket's Java runtime) */
+const CFLocaleKey kCFLocaleCalendarIdentifier = (CFStringRef)@"locale:calendar identifier";
+const CFStringRef kCFGregorianCalendar = (CFStringRef)@"gregorian";
+const CFStringRef kCFBuddhistCalendar = (CFStringRef)@"buddhist";
+const CFStringRef kCFChineseCalendar = (CFStringRef)@"chinese";
+const CFStringRef kCFHebrewCalendar = (CFStringRef)@"hebrew";
+const CFStringRef kCFIslamicCalendar = (CFStringRef)@"islamic";
+const CFStringRef kCFIslamicCivilCalendar = (CFStringRef)@"islamic-civil";
+const CFStringRef kCFJapaneseCalendar = (CFStringRef)@"japanese";
+const CFStringRef kCFRepublicOfChinaCalendar = (CFStringRef)@"roc";
+const CFStringRef kCFPersianCalendar = (CFStringRef)@"persian";
+const CFStringRef kCFIndianCalendar = (CFStringRef)@"indian";
+const CFStringRef kCFISO8601Calendar = (CFStringRef)@"iso8601";
 const CFLocaleKey kCFLocaleCurrencyCode = (CFStringRef)@"locale:currency code";
 const CFLocaleKey kCFLocaleCurrencySymbol = (CFStringRef)@"locale:currency symbol";
 /* quotation marks and the measurement system (freemac 1.232), which Qt's QLocale reads */

@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.378 "OpenRocket" (done)
+
+OpenRocket 24.12, the model rocket designer and flight simulator, from its official Mac disk image (Dean: "improve compatibility"). It is a Java app with its own Java runtime, started by an install4j launcher, and it draws its 3D views with JOGL, Java's OpenGL library. It ran without change except for the 3D views; those needed a fix to how Ferry finds libraries. It was run with no network, and its release-note links, Help menu and update and bug reports were not used. TeXstudio, the LaTeX editor, came next, and needed a newer threading call and a change to how Ferry answers for system symbols. It was run with no network, and its MacTeX link was not followed.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A library named through @rpath that no run path reaches, found beside a library that was itself loaded through @rpath, or one folder above it, as dyld finds it: JOGL unpacks its libnativewindow_awt to /tmp with no run paths, and it links the Java runtime's libjawt, which sits in lib/, above lib/server/libjvm | Loader | done |
+| 2 | The number formatter's other symbols (exponent, not a number, infinity, per mille, international currency, currency decimal separator) and a locale's calendar name, with the calendar names, as Java's runtime reads them | Core Foundation | done |
+| 3 | What kind of item a file is (plain file, folder, package, application, hidden) for Java's file dialogs, and an alias resolved with mount flags | Core Services | done |
+| 4 | disconnectx for a datagram socket, a bundle's architectures, a one-button notice, and a table's row and column counts by accessibility's names | libSystem, Core Foundation, AppKit | done |
+| 5 | OpenRocket installed and used: an example design opened, flight simulations run and plotted, and the rocket shown in 3D and turned with the mouse | Ferry | done |
+| 6 | Tests for the library search and for the Java runtime's calls; guide, compatibility row and screenshots | Tests, Docs | done |
+| 7 | TeXstudio 4.9.10, the LaTeX editor, from its official Mac download: a Qt 6 app built for macOS 15, which waits on its threads with os_sync_wait_on_address. Ferry has that call and its wake calls now, on Linux's futex | libSystem | done |
+| 8 | Qt 6 asks the Mac's symbols for every icon name an app gives, its own among them ("compile", "bookmark1"), and draws the app's own picture where the Mac has none. A dotless name that is none of the Mac's symbols now gives nil, where Ferry drew its dashed stand-in, and the names Qt gives the desktop's themed icons ("document.on.clipboard" for paste) draw the theme's picture | AppKit | done |
+| 9 | TeXstudio installed and used: a document typed with its syntax colours and structure, saved as a .tex file and opened again, and the maths symbol panel shown; tests for os_sync and for Qt's icon names; guide, compatibility row and screenshots | Ferry, Tests, Docs | done |
+
 ## 1.377 "Veusz" (done)
 
 Veusz 4.2.1, the app for scientific plots, from its official Mac disk image (Dean: "improve compatibility"). It is a Python 3.13 app on Qt 6 (PyQt6), packed with PyInstaller. It worked with no change to Ferry; the calls Qt looked for and Ferry lacked were added, so other Qt apps find them too. It was run with no network, with its update check and usage feedback turned off.

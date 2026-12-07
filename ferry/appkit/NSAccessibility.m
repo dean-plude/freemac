@@ -41,6 +41,9 @@ NSString *const NSAccessibilityHeaderAttribute = @"AXHeader";
 NSString *const NSAccessibilityTabsAttribute = @"AXTabs";
 NSString *const NSAccessibilityRowsAttribute = @"AXRows";
 NSString *const NSAccessibilityColumnsAttribute = @"AXColumns";
+/* how many rows and columns a table has (freemac 1.378, OpenRocket's Java runtime) */
+NSString *const NSAccessibilityRowCountAttribute = @"AXRowCount";
+NSString *const NSAccessibilityColumnCountAttribute = @"AXColumnCount";
 NSString *const NSAccessibilitySelectedRowsAttribute = @"AXSelectedRows";
 NSString *const NSAccessibilitySelectedColumnsAttribute = @"AXSelectedColumns";
 NSString *const NSAccessibilityVisibleRowsAttribute = @"AXVisibleRows";

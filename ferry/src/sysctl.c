@@ -2105,6 +2105,106 @@ static int mac_ulock_wake(uint32_t op, void *addr, uint64_t wake_value)
     return r == 0 ? ulock_fail(op, ENOENT) : 0;
 }
 
+/* The public form of the same waits, os_sync_wait_on_address and its wakes
+ * (macOS 14.4's os/os_sync_wait_on_address.h): libc++'s std::atomic wait
+ * and notify use them in apps built with a recent Xcode, as TeXstudio 4.9
+ * is (freemac 1.378). The word is 4 or 8 bytes; a wait whose word no longer
+ * holds value returns at once, a deadline is in mach_absolute_time units
+ * (nanoseconds here) and a timeout in nanoseconds, and a wake with no one
+ * waiting fails with ENOENT. Waits shared between processes are served
+ * within this one. */
+#define MAC_OS_CLOCK_MACH_ABSOLUTE_TIME 32
+
+static int os_sync_check(void *addr, size_t size)
+{
+    if (!addr || (size != 4 && size != 8) || ((uintptr_t)addr & (size - 1))) {
+        errno = EINVAL;
+        return -1;
+    }
+    return 0;
+}
+
+static int os_sync_wait(void *addr, uint64_t value, size_t size, uint64_t timeout_ns, int timed)
+{
+    if (os_sync_check(addr, size) < 0)
+        return -1;
+    uint32_t low = (uint32_t)value;
+    if (size == 8 ? __atomic_load_n((uint64_t *)addr, __ATOMIC_SEQ_CST) != value
+                  : __atomic_load_n((uint32_t *)addr, __ATOMIC_SEQ_CST) != low)
+        return 0;
+    struct timespec ts, *tp = NULL;
+    if (timed) {
+        if (!timeout_ns) {
+            errno = ETIMEDOUT;
+            return -1;
+        }
+        ts.tv_sec = (time_t)(timeout_ns / 1000000000u);
+        ts.tv_nsec = (long)(timeout_ns % 1000000000u);
+        tp = &ts;
+    }
+    long r = syscall(SYS_futex, (uint32_t *)addr, FUTEX_WAIT_PRIVATE, low, tp, NULL, 0);
+    if (r == 0 || errno == EAGAIN)
+        return 0;
+    return -1; /* ETIMEDOUT, EINTR or EFAULT, as the Mac gives them */
+}
+
+static int mac_os_sync_wait_on_address(void *addr, uint64_t value, size_t size, uint32_t flags)
+{
+    (void)flags;
+    return os_sync_wait(addr, value, size, 0, 0);
+}
+
+static int mac_os_sync_wait_on_address_with_timeout(void *addr, uint64_t value, size_t size, uint32_t flags,
+                                                    uint32_t clock, uint64_t timeout_ns)
+{
+    (void)flags;
+    if (clock != MAC_OS_CLOCK_MACH_ABSOLUTE_TIME) {
+        errno = EINVAL;
+        return -1;
+    }
+    return os_sync_wait(addr, value, size, timeout_ns, 1);
+}
+
+static int mac_os_sync_wait_on_address_with_deadline(void *addr, uint64_t value, size_t size, uint32_t flags,
+                                                     uint32_t clock, uint64_t deadline)
+{
+    (void)flags;
+    if (clock != MAC_OS_CLOCK_MACH_ABSOLUTE_TIME) {
+        errno = EINVAL;
+        return -1;
+    }
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    uint64_t t = (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec;
+    return os_sync_wait(addr, value, size, deadline > t ? deadline - t : 0, 1);
+}
+
+static int os_sync_wake(void *addr, size_t size, int n)
+{
+    if (os_sync_check(addr, size) < 0)
+        return -1;
+    long r = syscall(SYS_futex, (uint32_t *)addr, FUTEX_WAKE_PRIVATE, n, NULL, NULL, 0);
+    if (r < 0)
+        return -1;
+    if (r == 0) {
+        errno = ENOENT;
+        return -1;
+    }
+    return 0;
+}
+
+static int mac_os_sync_wake_by_address_any(void *addr, size_t size, uint32_t flags)
+{
+    (void)flags;
+    return os_sync_wake(addr, size, 1);
+}
+
+static int mac_os_sync_wake_by_address_all(void *addr, size_t size, uint32_t flags)
+{
+    (void)flags;
+    return os_sync_wake(addr, size, INT_MAX);
+}
+
 /* System Integrity Protection's settings: none are on under Ferry. */
 static int mac_csr_get_active_config(uint32_t *config)
 {
@@ -2222,6 +2322,11 @@ void ferry_commpage_init(void)
 
 const struct ferry_symbol ferry_sysctl_symbols[] = {
     {"__ulock_wait", mac_ulock_wait},
+    {"os_sync_wait_on_address", mac_os_sync_wait_on_address},
+    {"os_sync_wait_on_address_with_timeout", mac_os_sync_wait_on_address_with_timeout},
+    {"os_sync_wait_on_address_with_deadline", mac_os_sync_wait_on_address_with_deadline},
+    {"os_sync_wake_by_address_any", mac_os_sync_wake_by_address_any},
+    {"os_sync_wake_by_address_all", mac_os_sync_wake_by_address_all},
     {"__ulock_wait2", mac_ulock_wait2},
     {"__ulock_wake", mac_ulock_wake},
     {"csr_get_active_config", mac_csr_get_active_config},

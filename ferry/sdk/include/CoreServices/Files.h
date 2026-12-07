@@ -28,6 +28,10 @@ enum { nsvErr = -35, ioErr = -36, bdNamErr = -37, eofErr = -39, dupFNErr = -48, 
 
 OSStatus FSPathMakeRef(const UInt8 *path, FSRef *ref, Boolean *isDirectory);
 OSStatus FSPathMakeRefWithOptions(const UInt8 *path, OptionBits options, FSRef *ref, Boolean *isDirectory);
+/* an alias file is a symbolic link here, which these follow (freemac 1.378) */
+OSErr FSResolveAliasFile(FSRef *theRef, Boolean resolveAliasChains, Boolean *targetIsFolder, Boolean *wasAliased);
+OSErr FSResolveAliasFileWithMountFlags(FSRef *theRef, Boolean resolveAliasChains, Boolean *targetIsFolder,
+                                       Boolean *wasAliased, unsigned long mountFlags);
 OSStatus FSRefMakePath(const FSRef *ref, UInt8 *path, UInt32 pathBufferSize);
 Boolean CFURLGetFSRef(CFURLRef url, FSRef *fsRef);
 CFURLRef CFURLCreateFromFSRef(CFAllocatorRef allocator, const FSRef *fsRef);

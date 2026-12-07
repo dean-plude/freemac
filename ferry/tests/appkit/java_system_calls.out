@@ -1,0 +1,18 @@
+exponent: E
+not a number: NaN
+per mille: ‰
+currency decimal: .
+infinity, once set: inf
+international currency, once set: XTS
+calendar: gregorian, gregorian: yes
+japanese is japanese
+Thing.app: file 0 folder 1 package 1 app 1 hidden 0 extension app
+notes.txt: file 1 folder 0 package 0 app 0 hidden 0 extension txt
+.hidden: file 1 folder 0 package 0 app 0 hidden 1 extension (none)
+Plain: file 0 folder 1 package 0 app 0 hidden 0 extension (none)
+alias with mount flags: 0, aliased 1, folder 0, to notes.txt
+connected: 0
+disconnected: 0, has a peer after: no
+architectures: 1, Intel: yes
+rows: AXRowCount, columns: AXColumnCount
+exit=0

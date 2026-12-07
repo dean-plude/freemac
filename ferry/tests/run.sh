@@ -35,6 +35,10 @@ run_one() {
     case $name in
         hello*) FERRY_TEST_VALUE=tide "$top/ferry" "$exe" boat > "$build/$name.got" 2> "$build/$name.err" ;;
         system) "$top/ferry" "$exe" -a -b val file > "$build/$name.got" 2> "$build/$name.err" ;;
+        appkit_java_system_calls) "$top/ferry" "$exe" "$build/java_system_calls_files" \
+            > "$build/$name.got" 2> "$build/$name.err" ;;
+        rpath_sibling) "$top/ferry" "$exe" "$build/rpath_sibling_libs/unpacked/libplug_sib.dylib" \
+            > "$build/$name.got" 2> "$build/$name.err" ;;
         login_env) env -u USER -u LOGNAME "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # this system's data dirs set, as on the desktop (freemac 1.357)
         # the same test with the case-insensitive lookups turned off (freemac 1.371)
@@ -592,6 +596,9 @@ else
 fi
 # @available compiled the normal way, answered for macOS 14.7.
 run_one libsystem_available "$here/libsystem_available.m" "$here/libsystem_available.out" -framework Foundation
+# Waiting on an address the public way, as libc++'s atomic waits do in apps
+# built with a recent Xcode (freemac 1.378, TeXstudio 4.9).
+run_one libsystem_os_sync "$here/libsystem_os_sync.c" "$here/libsystem_os_sync.out"
 # Plug-in bundles through NSBundle and CFBundle: one naming its principal
 # class, one not, and one whose program is missing.
 plugins="$build/plugin_bundles"
@@ -664,6 +671,24 @@ if ccc -dynamiclib -install_name @rpath/libleaf.dylib -o "$chain/Frameworks/libl
         -Wl,-rpath,@executable_path/rpath_chain_libs/top
 else
     echo "FAIL rpath_chain (a library did not compile)"; sed 's/^/    /' "$build/rpath_chain.cc.log"
+    fail=$((fail + 1))
+fi
+# An @rpath library no run path reaches, found beside a library loaded
+# through @rpath or one folder above it (freemac 1.378, Ferry 0.194.0):
+# OpenRocket's JOGL unpacks libnativewindow_awt to /tmp, and it links
+# @rpath/libjawt.dylib, which sits above the runtime's lib/server/libjvm.
+sib="$build/rpath_sibling_libs"
+rm -rf "$sib" "$build/rpath_sibling.cc.log"; mkdir -p "$sib/jre/lib/server" "$sib/unpacked"
+scc() { "$top/sdk/ferry-cc" -O1 "$@" 2>> "$build/rpath_sibling.cc.log"; }
+if scc -dynamiclib -install_name @rpath/libvm_sib.dylib -o "$sib/jre/lib/server/libvm_sib.dylib" \
+        "$here/rpath_sibling/vm.c" -Wl,-rpath,@loader_path/. -Wl,-rpath,@loader_path/.. &&
+    scc -dynamiclib -install_name @rpath/libawt_sib.dylib -o "$sib/jre/lib/libawt_sib.dylib" "$here/rpath_sibling/awt.c" &&
+    scc -dynamiclib -install_name libplug_sib.dylib -o "$sib/unpacked/libplug_sib.dylib" "$here/rpath_sibling/plugin.c" \
+        -L"$sib/jre/lib" -lawt_sib; then
+    run_one rpath_sibling "$here/rpath_sibling/main.c" "$here/rpath_sibling/main.out" -L"$sib/jre/lib/server" -lvm_sib \
+        -Wl,-rpath,@executable_path/rpath_sibling_libs/jre/lib/server
+else
+    echo "FAIL rpath_sibling (a library did not compile)"; sed 's/^/    /' "$build/rpath_sibling.cc.log"
     fail=$((fail + 1))
 fi
 # FFmpeg's libraries and tools as Mac programs (freemac 1.233, Ferry
@@ -1034,6 +1059,7 @@ run_one appkit_handbrake_calls "$here/appkit/handbrake_calls.m" "$here/appkit/ha
 # no document class that uses the document controller for recents (VLC)
 run_one appkit_viewer_launch "$here/appkit/viewer_launch.m" "$here/appkit/viewer_launch.out" -framework Cocoa
 run_one appkit_toolbar_symbols "$here/appkit/toolbar_symbols.m" "$here/appkit/toolbar_symbols.out" -framework Cocoa
+run_one appkit_qt_icon_names "$here/appkit/qt_icon_names.m" "$here/appkit/qt_icon_names.out" -framework Cocoa
 run_one appkit_views_appkit "$here/appkit/views.m" "$here/appkit/views.out" -fblocks \
     -framework AppKit -framework Foundation -framework CoreGraphics -framework CoreText
 # Then on a real Wayland display: a headless Weston compositor, when installed.
@@ -1338,6 +1364,11 @@ run_one appkit_image_providers "$here/appkit/image_providers.m" "$here/appkit/im
 # Proxy settings and printer queries Qt makes (freemac 1.377, Veusz).
 run_one appkit_qt_system_calls "$here/appkit/qt_system_calls.m" "$here/appkit/qt_system_calls.out" -fobjc-arc -framework Cocoa \
     -framework SystemConfiguration
+# What a Java runtime's own libraries ask of the system (freemac 1.378,
+# OpenRocket): number symbols, calendars, file kinds, an alias, a socket.
+rm -rf "$build/java_system_calls_files"
+run_one appkit_java_system_calls "$here/appkit/java_system_calls.m" "$here/appkit/java_system_calls.out" -fobjc-arc \
+    -framework Cocoa -framework CoreServices
 # AltTab's switcher (freemac 1.299): a rounded box drawn with cap insets, an
 # overlay scroller that shows only when needed, a clear panel.
 run_one appkit_alttab_ui "$here/appkit/alttab_ui.m" "$here/appkit/alttab_ui.out" -fobjc-arc -framework Cocoa

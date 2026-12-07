@@ -1482,6 +1482,24 @@ static const char *const themed_symbols[][2] = {
     {"lightbulb", "dialog-information"}, {"sparkles", "starred"}, {"gift", "emblem-favorite"},
     {"face.smiling", "face-smile"}, {"flag", "mail-mark-important"}, {"tag.slash", "edit-clear"},
     {"delete.left", "edit-clear"}, {"delete.backward", "edit-clear"}, {"clear", "edit-clear-all"},
+    /* the names Qt 6 gives its themed icons (freemac 1.378, TeXstudio) */
+    {"document.on.clipboard", "edit-paste"}, {"document.on.document", "edit-copy"},
+    {"arrowshape.down", "go-down"}, {"arrowshape.up", "go-up"}, {"arrowshape.right", "go-next"},
+    {"arrowshape.up.circle", "software-update-available"}, {"exclamationmark.transmission", "software-update-urgent"},
+    {"arrow.trianglehead.2.clockwise.rotate.90", "mail-send-receive"}, {"atom", "applications-science"},
+    {"battery.100percent", "battery-full"}, {"battery.25percent", "battery-low"},
+    {"exclamationmark.arrow.triangle.2.circlepath", "dialog-warning"}, {"exclamationmark.bubble", "dialog-error"},
+    {"exclamationmark.bubble.circle", "emblem-important"}, {"flipphone", "phone"}, {"icloud", "network-idle"},
+    {"icloud.and.arrow.down", "network-receive"}, {"icloud.and.arrow.up", "network-transmit"},
+    {"icloud.slash", "network-offline"}, {"xmark.icloud", "network-error"},
+    {"arrow.trianglehead.2.clockwise.rotate.90.icloud", "network-transmit-receive"},
+    {"info.circle.text.page", "document-properties"}, {"iphone.and.ipod", "phone"}, {"ipod", "multimedia-player"},
+    {"mediastick", "media-flash"}, {"menubar.dock.rectangle", "user-desktop"}, {"recordingtape", "media-tape"},
+    {"rectangle.landscape.rotate", "object-flip-horizontal"}, {"rectangle.portrait.rotate", "object-flip-vertical"},
+    {"repet", "media-playlist-repeat"}, {"richtext.page", "document-print-preview"}, {"scanner", "scanner"},
+    {"square.arrowtriangle.4.outward", "zoom-fit-best"}, {"text.page", "document-page-setup"},
+    {"text.page.badge.magnifyingglass", "edit-find"}, {"theatermask.and.paintbrush", "applications-graphics"},
+    {"tropicalstorm", "weather-storm"}, {"widget.small.badge.plus", "insert-object"},
 };
 
 static NSString *themed_symbol_icon(NSString *name)
@@ -1577,6 +1595,56 @@ static void draw_themed(NSImage *icon, NSRect r)
     [NSGraphicsContext restoreGraphicsState];
 }
 
+/* Mac symbols named without a dot. Ferry keeps a picture, its dashed box
+ * where it has no drawing, for each of these; another dotless name it
+ * has no picture of is taken for no symbol, and gives nil. */
+static BOOL symbol_dotless_known(NSString *name)
+{
+    static NSSet *names;
+    if (!names)
+        names = [[NSSet alloc] initWithObjects:
+    @"airplane", @"airpods", @"airpodspro", @"alarm", @"allergens", @"ant", @"antenna", @"aperture", @"app",
+    @"appletv", @"applewatch", @"archivebox", @"backpack", @"bag", @"balloon", @"bandage", @"banknote",
+    @"barcode", @"barometer", @"beats", @"bell", @"bicycle", @"binoculars", @"bird", @"birthday",
+    @"bitcoinsign", @"bold", @"bolt", @"book", @"bookmark", @"books", @"brain", @"briefcase", @"bubble",
+    @"building", @"bus", @"calendar", @"camera", @"capslock", @"capsule", @"car", @"carrot", @"cart",
+    @"character", @"checkmark", @"circle", @"circlebadge", @"clock", @"cloud", @"command",
+    @"compass", @"control", @"cpu", @"creditcard", @"crop", @"cross", @"crown", @"cube", @"cursorarrow",
+    @"desktopcomputer", @"diamond", @"display", @"divide", @"doc", @"dollarsign", @"drop", @"ear",
+    @"earbuds", @"eject", @"ellipsis", @"envelope", @"equal", @"escape", @"eurosign", @"exclamationmark",
+    @"externaldrive", @"eye", @"eyedropper", @"faceid", @"facemask", @"fan", @"faxmachine", @"figure",
+    @"film", @"fish", @"flag", @"flame", @"flashlight", @"folder", @"fossil", @"fuelpump",
+    @"function", @"gamecontroller", @"gauge", @"gear", @"gearshape", @"gift", @"giftcard", @"globe",
+    @"graduationcap", @"guitars", @"hammer", @"handbag", @"hare", @"headphones", @"heart",
+    @"hexagon", @"hifispeaker", @"highlighter", @"homepod", @"hourglass", @"house", @"humidity", @"hurricane",
+    @"infinity", @"info", @"internaldrive", @"ipad", @"iphone", @"italic", @"key", @"keyboard", @"ladybug",
+    @"lanyardcard", @"laptopcomputer", @"lasso", @"leaf", @"level", @"lifepreserver", @"lightbulb", @"link",
+    @"livephoto", @"location", @"lock", @"lungs", @"magazine", @"magnifyingglass", @"map", @"mappin",
+    @"medal", @"memorychip", @"menucard", @"message", @"metronome", @"mic", @"minus", @"moon",
+    @"mouth", @"multiply", @"network", @"newspaper", @"nose", @"number", @"octagon",
+    @"opticaldiscdrive", @"opticid", @"option", @"oval", @"paintbrush", @"paintpalette", @"paperclip",
+    @"paperplane", @"party", @"pawprint", @"pencil", @"pentagon", @"percent", @"person", @"personalhotspot",
+    @"perspective", @"phone", @"photo", @"pianokeys", @"pills", @"pin", @"plus", @"popcorn", @"power",
+    @"powerplug", @"printer", @"puzzlepiece", @"qrcode", @"questionmark", @"radio", @"rectangle",
+    @"restart", @"return", @"rosette", @"ruler", @"scanner", @"scissors", @"scope",
+    @"screwdriver", @"scribble", @"sdcard", @"seal", @"shield", @"shift", @"shippingbox", @"signature",
+    @"signpost", @"simcard", @"skew", @"sleep", @"slowmo", @"smoke", @"snowflake", @"sparkle", @"sparkles",
+    @"speaker", @"speedometer", @"square", @"squareshape", @"star", @"staroflife", @"sterlingsign",
+    @"stethoscope", @"stopwatch", @"storefront", @"strikethrough", @"studentdesk", @"suitcase", @"sum",
+    @"sun", @"swatchpalette", @"tablecells", @"tag", @"teddybear", @"textbox", @"textformat", @"theatermask",
+    @"theatermasks", @"thermometer", @"ticket", @"timelapse", @"timer", @"tornado", @"tortoise", @"touchid",
+    @"tram", @"trash", @"tray", @"tree", @"triangle", @"trophy", @"tuningfork", @"tv", @"umbrella",
+    @"underline", @"video", @"viewfinder", @"wallet", @"waveform", @"wifi", @"wind", @"wrench", @"xmark",
+    @"yensign", nil];
+    return [names containsObject:name];
+}
+
+/* Whether Ferry has a picture of the symbol: a drawing or a theme icon. */
+static BOOL symbol_known(NSString *name)
+{
+    return symbol_drawer_exact(name) || themed_symbol(name) || symbol_drawer_for(name);
+}
+
 static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
 {
     symbol_drawer draw = symbol_drawer_exact(name);
@@ -1627,6 +1695,15 @@ static NSImage *symbol_image(NSString *name, NSImageSymbolConfiguration *config)
     if (![symbolName length] ||
         [symbolName rangeOfCharacterFromSet:[[NSCharacterSet characterSetWithCharactersInString:
                        @"abcdefghijklmnopqrstuvwxyz0123456789."] invertedSet]].location != NSNotFound)
+        return nil;
+    /* A name with no dot that Ferry has no picture of, and that is none of
+     * the Mac's dotless symbols, is no symbol at all: Qt 6 asks for every icon name an app gives, the
+     * app's own ("compile", "bookmark1", "viewlog") among them, and draws
+     * the app's picture where a Mac says nil. A name with dots is kept, as
+     * a dashed box, since a Swift app may count on getting an image for it
+     * (freemac 1.378, TeXstudio). */
+    if ([symbolName rangeOfString:@"."].location == NSNotFound && !symbol_dotless_known(symbolName) &&
+        !symbol_known(symbolName))
         return nil;
     NSImage *image = symbol_image(symbolName, nil);
     if (description)
