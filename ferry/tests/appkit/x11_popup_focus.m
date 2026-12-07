@@ -4,8 +4,11 @@
  * 0.157.0: Qt's combo box lists in Avidemux closed the moment they opened,
  * since the list's window took the focus from the window under it, which
  * then lost key, and Qt closes its pop-ups when that happens). A window
- * that can't become key and holds the pointer leaves the key window key;
- * the pointer on the desktop, away from the app's windows, still takes it.
+ * that can't become key and holds the pointer leaves the key window key.
+ * Since freemac 1.383 such a window is never focused, so the X focus stays
+ * where the window that was presented put it, and the pointer going to the
+ * desktop leaves the window key: before, the list had taken the focus and
+ * given it back to no window, which then followed the pointer.
  * run.sh moves the pointer and tells the program by files. */
 #import <Cocoa/Cocoa.h>
 #include <unistd.h>

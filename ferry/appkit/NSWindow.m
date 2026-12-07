@@ -1689,7 +1689,19 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
         raise_gtk(self);
         [self _raiseWhatStaysAbove];
     } else if (_gtk && _alpha > 0) {
-        gtk_window_present(_gtk);
+        /* A window that can't be key (a pop-up, a tooltip, a list of
+         * completions) is shown and raised, not presented: presenting it
+         * focuses it, and with no window manager the X server then gave the
+         * keyboard back to no window at all when it closed, so the key
+         * window lost key, and Qt stopped taking the app's shortcuts
+         * (OpenSCAD's F5 did nothing after a completion list, freemac
+         * 1.383). */
+        if ([self canBecomeKeyWindow]) {
+            gtk_window_present(_gtk);
+        } else {
+            gtk_widget_show(_gtk);
+            raise_gtk(self);
+        }
         /* a window shown again goes where its frame now says: X11 keeps a
          * hidden window where it was, and GTK forgets a move made while it
          * was hidden (freemac 1.277: LocalSend hides its window, sets its
@@ -2864,6 +2876,17 @@ static int on_key(GtkWidget *w, GdkEvent *e, void *data)
         gdk_event_get_keyval(e, &keyval);
         gdk_event_get_keycode(e, &hardware);
         gdk_event_get_state(e, &state);
+        /* Keys go to the key window, as on a Mac, even when the X server
+         * gave them to a window that can't be key: with no window manager
+         * the keyboard follows the pointer, and a code editor's list of
+         * completions that opened under it took every key after the first,
+         * which went nowhere (OpenSCAD, freemac 1.383). The main window
+         * stands in when that focus cost the key window its key. */
+        NSWindow *keyWin = key_window ?: main_window;    /* the pop-up's focus may have cost it key */
+        if (keyWin && keyWin != win && ![win isKeyWindow] && ![win canBecomeKeyWindow] && keyWin->_gtk && keyWin->_visible) {
+            win = keyWin;
+            w = keyWin->_gtk;
+        }
         /* a GTK view inside the window (a web view) that has the keyboard
          * takes its keys, all but the menus' Command keys */
         GtkWidget *focus = gtk_window_get_focus(w);
@@ -2925,6 +2948,8 @@ static int on_focus_in(GtkWidget *w, GdkEvent *e, void *data)
 {
     @autoreleasepool {
         NSWindow *win = data;
+        if (getenv("FERRY_FOCUS_TRACE"))
+            fprintf(stderr, "ferry: focus into %p (%s, can be key %d)\n", (void *)win, object_getClassName(win), [win canBecomeKeyWindow]);
         A_REPORTING([win makeKeyWindow]; [win makeMainWindow];)
     }
     return 0;
@@ -2963,6 +2988,8 @@ static int resign_if_focus_left(void *data)
     @autoreleasepool {
         NSWindow *win = data;
         BOOL still = win->_gtk && gtk_window_has_toplevel_focus(win->_gtk);
+        if (getenv("FERRY_FOCUS_TRACE"))
+            fprintf(stderr, "ferry: focus left %p? still %d, keyless %d, key %p\n", (void *)win, still, focus_in_keyless_window(), (void *)key_window);
         if (!still && !focus_in_keyless_window() &&
             (key_window == win || (key_window && key_window == win->_sheet && win->_sheet->_hostedSheet)))
             A_REPORTING([key_window resignKeyWindow];)
@@ -2974,6 +3001,8 @@ static int resign_if_focus_left(void *data)
 static int on_focus_out(GtkWidget *w, GdkEvent *e, void *data)
 {
     NSWindow *win = data;
+    if (getenv("FERRY_FOCUS_TRACE"))
+        fprintf(stderr, "ferry: focus out of %p (%s, can be key %d)\n", (void *)win, object_getClassName(win), [win canBecomeKeyWindow]);
     if (key_window == win || (key_window && key_window == win->_sheet && win->_sheet->_hostedSheet))
         g_timeout_add(0, (GSourceFunc)resign_if_focus_left, [win retain]);
     else if (key_window && key_window->_gtk && ![win canBecomeKeyWindow])

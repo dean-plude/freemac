@@ -435,9 +435,28 @@ static BOOL is_in(NSTrackingArea *a, NSPoint inWindow)
     return [v mouse:[v convertPoint:inWindow fromView:nil] inRect:r];
 }
 
+@interface NSWindow (FerryHitView)
+- (NSView *)_viewAt:(NSPoint)p;
+@end
+
+/* Who a tracking area's cursor update goes to: as on a Mac, the view under
+ * the pointer, which passes it up the responder chain when it doesn't set a
+ * cursor itself, not the area's owner. Qt 5's helper that owns its views'
+ * areas sends cursorUpdate: to itself again, forever, which a Mac never
+ * asks it to: OpenSCAD's welcome window froze the moment the pointer came
+ * into it (freemac 1.383). A pointer over none of the area's view gets it
+ * to the owner, as before. */
+static id cursor_target(NSTrackingArea *a, NSWindow *w, NSPoint p)
+{
+    if (a->_legacy || !a->_view)
+        return a->_owner;
+    NSView *v = [w _viewAt:p];
+    return v && (v == a->_view || [v isDescendantOf:a->_view]) ? v : a->_owner;
+}
+
 static void tell(NSTrackingArea *a, NSEventType type, NSWindow *w, NSPoint p, NSEvent *cause)
 {
-    id owner = a->_owner;
+    id owner = type == NSEventTypeCursorUpdate ? cursor_target(a, w, p) : a->_owner;
     SEL sel = type == NSEventTypeMouseEntered  ? @selector(mouseEntered:)
               : type == NSEventTypeMouseExited ? @selector(mouseExited:)
                                                : @selector(cursorUpdate:);
@@ -650,7 +669,7 @@ BOOL ATrackEvent(NSWindow *w, NSEvent *e)
                 for (NSTrackingArea *r in areas_of(v, NO))
                     if (r->_legacy && r->_tag == [e trackingNumber])
                         a = r;
-        id owner = a ? a->_owner : nil;
+        id owner = !a ? nil : [e type] == NSEventTypeCursorUpdate ? cursor_target(a, w, [e locationInWindow]) : a->_owner;
         if (owner && ![owner respondsToSelector:[e type] == NSEventTypeMouseEntered  ? @selector(mouseEntered:)
                                                 : [e type] == NSEventTypeMouseExited ? @selector(mouseExited:)
                                                                                       : @selector(cursorUpdate:)])

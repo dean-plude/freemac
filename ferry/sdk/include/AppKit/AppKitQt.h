@@ -215,6 +215,9 @@ typedef NS_ENUM(NSInteger, NSWindowTabbingMode) {
 typedef NSString *NSWindowTabbingIdentifier;
 
 @interface NSWindow (FerryQtWindow)
+@property NSWindowDepth depthLimit;
+@property (readonly) BOOL hasDynamicDepthLimit;
+- (void)setDynamicDepthLimit:(BOOL)flag;
 /* the screen's colour space, sRGB, unless one is set */
 @property (retain) NSColorSpace *colorSpace;
 @property BOOL displaysWhenScreenProfileChanges;

@@ -2227,9 +2227,10 @@ else
     echo "skip $name (needs Xvfb and ImageMagick's import and convert)"
 fi
 # A pop-up that opens under the pointer where the focus follows it (an X
-# display with no window manager) leaves the key window key, and the
-# pointer on the desktop takes it (freemac 1.339, Ferry 0.157.0): the
-# program runs while this moves the pointer, and says when by files.
+# display with no window manager) leaves the key window key (freemac 1.339,
+# Ferry 0.157.0), and since 1.383 never takes the focus, so the pointer on
+# the desktop leaves it key too: the program runs while this moves the
+# pointer, and says when by files.
 name=appkit_x11_popup_focus
 if [ -n "${xvfb_pid:-}" ] && command -v python3 > /dev/null 2>&1; then
     d="$build/home_$name"; rm -rf "$d"; mkdir -p "$d"
@@ -2820,6 +2821,9 @@ run_one appkit_imhex_calls "$here/appkit/imhex_calls.m" "$here/appkit/imhex_call
 # What SolveSpace asks of the system (freemac 1.382): timers that send an
 # invocation, an empty path that takes no extension, overlay scrollers.
 run_one appkit_solvespace_calls "$here/appkit/solvespace_calls.m" "$here/appkit/solvespace_calls.out" -fobjc-arc -fblocks -framework Cocoa
+# What OpenSCAD asks (freemac 1.383): window depth, cursor updates to the view
+# under the pointer, function-key menu items, keyless windows keeping key.
+run_one appkit_openscad_calls "$here/appkit/openscad_calls.m" "$here/appkit/openscad_calls.out" -fobjc-arc -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa

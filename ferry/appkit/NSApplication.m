@@ -1797,7 +1797,14 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
     e = kept;
     _current = e;
     NSWindow *w = [e window];
-    if ([e type] == NSEventTypeKeyDown && ([e modifierFlags] & NSEventModifierFlagCommand)) {
+    /* A function key (F1 to F35) can be a menu's key equivalent with no
+     * modifier, as on a Mac: OpenSCAD's Preview is F5 and Render F6, and
+     * with its code editor focused the editor took them and did nothing
+     * (freemac 1.383). Other keys go straight to the window. */
+    unichar fkey = [e type] == NSEventTypeKeyDown && [[e charactersIgnoringModifiers] length] == 1
+                       ? [[e charactersIgnoringModifiers] characterAtIndex:0] : 0;
+    BOOL functionKey = fkey >= NSF1FunctionKey && fkey <= NSF35FunctionKey;
+    if ([e type] == NSEventTypeKeyDown && (([e modifierFlags] & NSEventModifierFlagCommand) || functionKey)) {
         /* key equivalents: the key window's views, then the menus */
         NSWindow *key = AKeyWindow() ?: w;
         BOOL byWindow = [key performKeyEquivalent:e];

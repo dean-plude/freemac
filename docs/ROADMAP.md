@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.383 "OpenSCAD" (done)
+
+OpenSCAD 2021.01, the 3D modeller where shapes are written as code, from its official Mac disk image (Dean: "improve compatibility"). It is a Qt 5 app with a code editor (QScintilla), a 3D view drawn with OpenGL and CGAL for exact rendering. It tests modal dialogs before the app's main loop, a code editor's pop-up lists and keyboard shortcuts on function keys. It was run with no network, with update checks declined.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A window's colour depth (depthLimit, a dynamic depth limit), older calls Qt 5 still makes. OpenSCAD stopped at start, asking for one | AppKit | done |
+| 2 | Cursor updates from a tracking area go to the view under the pointer, as on a Mac, not to the area's owner. Qt 5's helper that owns its views' areas sends them to itself again, without end, so the welcome window froze as the pointer came into it | AppKit | done |
+| 3 | Keys go to the key window even when the X server gave them to a pop-up that can't be key; a pop-up is shown and raised without being focused, so the key window keeps key when it closes. With no window manager, the editor's list of completions took every key after the first, and the app's shortcuts stopped | AppKit | done |
+| 4 | A function key (F1 to F35) can be a menu's key equivalent with no modifier, as on a Mac: Preview is F5, Render F6 | AppKit | done |
+| 5 | OpenSCAD used: an example opened from the welcome window, previewed in 3D and rendered; a block with a hole typed into the editor with its completions, previewed with F5, rendered with F6, saved as .scad and exported as STL through the save dialog | Ferry | done |
+| 6 | A test for the depth calls, cursor updates, function-key menu items and keyless windows; guide, compatibility row and screenshots | Tests, docs | done |
+
 ## 1.382 "SolveSpace" (done)
 
 SolveSpace 3.1, the parametric 3D CAD app, from its official Mac disk image (Dean: "improve compatibility"). It is C++ with a thin Objective-C layer of its own: two windows, a 3D view drawn with OpenGL and a property browser drawn as text, both its own drawing. It tests an app that runs its own timers through invocations and solves geometry as you draw. It was run with no network.
