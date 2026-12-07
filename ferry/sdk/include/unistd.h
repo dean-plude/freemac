@@ -32,6 +32,13 @@ __FERRY_BEGIN
 #define _SC_IOV_MAX 56
 #define _SC_NPROCESSORS_CONF 57
 #define _SC_NPROCESSORS_ONLN 58
+#define _SC_MONOTONIC_CLOCK 74
+#define _SC_THREAD_ATTR_STACKSIZE 83
+#define _SC_THREAD_DESTRUCTOR_ITERATIONS 85
+#define _SC_THREAD_KEYS_MAX 86
+#define _SC_THREAD_STACK_MIN 93
+#define _SC_THREAD_THREADS_MAX 94
+#define _SC_THREADS 96
 #define _SC_PHYS_PAGES 200
 ssize_t read(int, void *, size_t);
 ssize_t write(int, const void *, size_t);

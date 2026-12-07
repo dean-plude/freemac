@@ -644,19 +644,34 @@ static NSString *app_with(BOOL (^match)(NSBundle *))
     NSBundle *main = [NSBundle mainBundle];
     if (match(main))
         return [main bundlePath];
+    /* The folder this app is in first, then the Applications folders, and
+     * the folders inside those that aren't apps: an app's disk image often
+     * holds a folder of apps that go in together, as Hugin's holds Hugin and
+     * its batch stitcher, PTBatcherGUI, which Hugin finds by identifier
+     * (freemac 1.386), and Utilities is such a folder. */
     NSMutableArray *dirs = [NSMutableArray array];
+    if ([[[[main bundlePath] pathExtension] lowercaseString] isEqualToString:@"app"])
+        [dirs addObject:[[main bundlePath] stringByDeletingLastPathComponent]];
     NSString *home = NSHomeDirectory();
     if (home)
         [dirs addObject:[home stringByAppendingPathComponent:@"Applications"]];
     [dirs addObject:@"/Applications"];
-    for (NSString *dir in dirs) {
-        for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]) {
-            if (![[[name pathExtension] lowercaseString] isEqualToString:@"app"])
-                continue;
-            NSString *path = [dir stringByAppendingPathComponent:name];
-            NSBundle *b = [NSBundle bundleWithPath:path];
-            if (b && match(b))
-                return path;
+    NSMutableArray *inner = [NSMutableArray array];
+    for (NSUInteger pass = 0; pass < 2; pass++) {
+        for (NSString *dir in pass ? inner : dirs) {
+            for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:NULL]) {
+                NSString *path = [dir stringByAppendingPathComponent:name];
+                if (![[[name pathExtension] lowercaseString] isEqualToString:@"app"]) {
+                    BOOL isDir = NO;
+                    if (!pass && ![name hasPrefix:@"."] &&
+                        [[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&isDir] && isDir)
+                        [inner addObject:path];
+                    continue;
+                }
+                NSBundle *b = [NSBundle bundleWithPath:path];
+                if (b && match(b))
+                    return path;
+            }
         }
     }
     return nil;

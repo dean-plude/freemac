@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.386 "Hugin" (done)
+
+Hugin 2019.2, the panorama stitcher, from its official Mac disk image (Dean: "improve compatibility"). It is a wxWidgets app with an OpenGL fast preview, and does its work with a dozen Mac command-line helpers in its bundle (cpfind, autooptimiser, nona, enblend and others), run as child processes, plus a second app, PTBatcherGUI, that stitches in the background. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The thread settings a program reads with sysconf: the least stack a thread may have, the most threads and keys, and that threads are there at all. The OpenMP runtime in Mac apps sizes its threads by the least stack, took the missing answer as a size too big to give, and stopped Hugin as it drew its preview | Ferry | done |
+| 2 | CFBundleCopyAuxiliaryExecutableURL, which finds a helper program beside the app's own; Hugin finds its helpers so before it aligns | Ferry | done |
+| 3 | Accelerate's linear algebra (BLAS and LAPACK) taken from this system's libblas and liblapack, for Hugin's optimizer | Ferry, packages | done |
+| 4 | A pattern kept and let go with CFRetain and CFRelease, as wxWidgets does with a pen's pattern; a Preferences folder in the Library folder Foundation names, where wxWidgets keeps its settings | Ferry | done |
+| 5 | LSFindApplicationForInfo and NSWorkspace find an app by its identifier beside the program and in folders of apps inside Applications, as Hugin's disk image installs Hugin and PTBatcherGUI together | Ferry | done |
+| 6 | Hugin used: two overlapping photos loaded, aligned with control points and the optimizer, shown in the fast preview; Create panorama sent the project to PTBatcherGUI, which stitched it into a TIFF and was checked | Ferry | done |
+| 7 | Tests for the thread settings, BLAS and LAPACK, the helper and app lookups, patterns and the Preferences folder; guide, compatibility row and screenshots | Tests, docs | done |
+
 ## 1.385 "RawTherapee" (done)
 
 RawTherapee 5.13, the raw photo editor, from its official Mac download (Dean: "improve compatibility"). It is a GTK 3 app built for the Mac, with lensfun, exiv2 and LittleCMS, and the first one whose bundle starts through a launcher: a small program that points GTK at the bundle's own modules, icons and data, then runs the real program in its place. It was run with no network.

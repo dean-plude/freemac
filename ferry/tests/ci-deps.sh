@@ -15,7 +15,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   7zip openssl dbus weston xvfb imagemagick lsof \
   libgtk-3-0t64 libcairo2 libpango-1.0-0 libpangocairo-1.0-0 libharfbuzz0b \
   libgdk-pixbuf-2.0-0 librsvg2-common libpoppler-glib8t64 libheif1 libheif-plugin-libde265 libturbojpeg libxml2 libsqlite3-0 \
-  zlib1g libbz2-1.0 liblzma5 libcurl4-openssl-dev \
+  zlib1g libbz2-1.0 liblzma5 libcurl4-openssl-dev libblas3 liblapack3 \
   libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
   libfluidsynth3 fluid-soundfont-gm pulseaudio pulseaudio-utils \
   libvulkan1 libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools \

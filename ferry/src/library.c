@@ -19,6 +19,11 @@
  * folder already there is left as it is. Library is new to this home folder
  * then, so it is listed in the home folder's .hidden file, which this
  * system's file managers read, as a Mac's Finder hides it.
+ *
+ * The Library that NSSearchPathForDirectoriesInDomains gives, ~/.local/share,
+ * gets a Preferences link too (freemac 1.386). wxWidgets keeps an app's
+ * settings file in that Library's Preferences folder, which every Mac has,
+ * and Hugin said at every start that it couldn't open its settings.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -134,4 +139,13 @@ void ferry_library_init(void)
     }
     if (made_library)
         hide_library(home);
+    /* Preferences in the Library Ferry gives, linked to the same folder */
+    char data[PATH_MAX], prefs[PATH_MAX], link[PATH_MAX];
+    if (!xdg("XDG_DATA_HOME", home, ".local/share", data, sizeof data) ||
+        snprintf(link, sizeof link, "%s/Preferences", data) >= (int)sizeof link || lstat(link, &s) == 0 ||
+        snprintf(prefs, sizeof prefs, "%s/Preferences", lib) >= (int)sizeof prefs || stat(prefs, &s) != 0 ||
+        !S_ISDIR(s.st_mode) || !realpath(prefs, data))
+        return;
+    if (symlink(data, link) != 0 && errno != EEXIST && ferry_verbose)
+        fprintf(stderr, "ferry: couldn't link %s to %s: %s\n", link, data, strerror(errno));
 }

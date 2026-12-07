@@ -48,6 +48,11 @@ run_one() {
         exec_toolkit_env) env -u GTK_PATH -u GDK_PIXBUF_MODULE_FILE XDG_DATA_DIRS=/usr/local/share:/usr/share \
             "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         exit_threads|fork_exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        # a home of its own, whose Library folders Ferry makes (freemac 1.386)
+        appkit_hugin_calls)
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
+            HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
+                "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         foundation_system)
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
             HOME="$build/home_$name" XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_CACHE_HOME= \
@@ -439,6 +444,9 @@ run_one libsystem_brave "$here/libsystem_brave.c" "$here/libsystem_brave.out"
 run_one libsystem_wings "$here/libsystem_wings.c" "$here/libsystem_wings.out"
 # (1.361) links from a directory's descriptor, lockf, ctermid_r and compiler helpers (Natron)
 run_one libsystem_natron "$here/libsystem_natron.c" "$here/libsystem_natron.out"
+# BLAS and LAPACK from Accelerate's vecLib, and sysconf's thread answers
+# that an OpenMP runtime asks for, for Hugin's helper tools (1.386)
+run_one libsystem_hugin "$here/libsystem_hugin.c" "$here/libsystem_hugin.out"
 # Core Foundation heaps and tokenizers, the dynamic store, Security's
 # identities and trust settings, vDSP and symlink paths, which Electron's
 # Chromium calls at start (1.265)
@@ -2831,6 +2839,9 @@ run_one appkit_openscad_calls "$here/appkit/openscad_calls.m" "$here/appkit/open
 # What PeaZip asks (freemac 1.384): no principal class, a window-content
 # scroll document that grows, double clicks on a row's name, collection reinit.
 run_one appkit_peazip_calls "$here/appkit/peazip_calls.m" "$here/appkit/peazip_calls.out" -fobjc-arc -framework Cocoa
+# What Hugin asks (freemac 1.386): a pattern pen let go with CFRelease, the
+# Library's Preferences folder, and helper programs beside the app's own.
+run_one appkit_hugin_calls "$here/appkit/hugin_calls.m" "$here/appkit/hugin_calls.out" -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa

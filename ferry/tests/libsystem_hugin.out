@@ -1,0 +1,5 @@
+libBLAS opens: 1, libLAPACK opens: 1
+A x B = [19 22; 43 50]
+Cholesky: info 0, L = [2 0; 1 1.4142]
+thread stack min at least 8 KB: 1
+exit=0

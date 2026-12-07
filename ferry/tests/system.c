@@ -36,6 +36,9 @@ int main(int argc, char **argv)
     /* POSIX semaphores, as Python's multiprocessing asks (freemac 1.371) */
     printf("semaphores %d, at least 32 per process %d, values up to 32767 %d\n", sysconf(_SC_SEMAPHORES) > 0,
            sysconf(_SC_SEM_NSEMS_MAX) >= 32 || sysconf(_SC_SEM_NSEMS_MAX) == -1, sysconf(_SC_SEM_VALUE_MAX) >= 32767);
+    /* threads, as an OpenMP runtime asks before it starts one (freemac 1.386) */
+    printf("thread stack min %d, threads %d, keys %d\n", sysconf(_SC_THREAD_STACK_MIN) >= 8192,
+           sysconf(_SC_THREADS) > 0, sysconf(_SC_THREAD_KEYS_MAX) >= 128);
     struct rlimit rl;
     printf("rlimit ok %d\n", getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur > 0);
     struct passwd *pw = getpwuid(getuid());
