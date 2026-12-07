@@ -23,6 +23,10 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 
+@interface NSApplication (FerryLaunchState)
+- (BOOL)_ferryFinishedLaunching; /* NSApplication.m */
+@end
+
 @implementation NSRunningApplication {
     pid_t _pid;
     NSURL *_bundleURL, *_executableURL;
@@ -538,7 +542,16 @@ static NSRunningApplication *wayfire_frontmost(void)
     });
     dispatch_resume(t);
 }
-- (BOOL)isFinishedLaunching { return YES; }
+/* This app has finished launching once its NSApplication has, as on a Mac:
+ * GLFW runs the app only when it hasn't, and builds its menu bar as it
+ * finishes launching (ImHex, freemac 1.381). Other apps were already
+ * running when they were listed. */
+- (BOOL)isFinishedLaunching
+{
+    if (_current && NSApp && [NSApp respondsToSelector:@selector(_ferryFinishedLaunching)])
+        return [NSApp _ferryFinishedLaunching];
+    return YES;
+}
 - (BOOL)isHidden { return NO; }
 - (BOOL)isActive { return _current ? [NSApp isActive] : _front; }
 - (BOOL)ownsMenuBar { return [self isActive]; }

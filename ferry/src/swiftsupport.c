@@ -198,7 +198,35 @@ static void *mac_swift_coroFrameAlloc(size_t bytes, uint64_t type_id)
     return malloc(bytes ? bytes : 1);
 }
 
+/* Conversions between 128-bit integers and floating point, from the
+ * compiler's runtime library, which a Mac links into libSystem: ImHex's
+ * data inspector and pattern language use them (freemac 1.381). */
+__int128 __fixdfti(double);
+__int128 __fixsfti(float);
+__int128 __fixxfti(long double);
+unsigned __int128 __fixunsdfti(double);
+unsigned __int128 __fixunssfti(float);
+unsigned __int128 __fixunsxfti(long double);
+double __floattidf(__int128);
+float __floattisf(__int128);
+long double __floattixf(__int128);
+double __floatuntidf(unsigned __int128);
+float __floatuntisf(unsigned __int128);
+long double __floatuntixf(unsigned __int128);
+
 const struct ferry_symbol ferry_swift_symbols[] = {
+    {"__fixdfti", __fixdfti},
+    {"__fixsfti", __fixsfti},
+    {"__fixxfti", __fixxfti},
+    {"__fixunsdfti", __fixunsdfti},
+    {"__fixunssfti", __fixunssfti},
+    {"__fixunsxfti", __fixunsxfti},
+    {"__floattidf", __floattidf},
+    {"__floattisf", __floattisf},
+    {"__floattixf", __floattixf},
+    {"__floatuntidf", __floatuntidf},
+    {"__floatuntisf", __floatuntisf},
+    {"__floatuntixf", __floatuntixf},
     {"__divti3", __divti3},
     {"__modti3", __modti3},
     {"__udivti3", __udivti3},

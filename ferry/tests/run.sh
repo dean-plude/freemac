@@ -2813,6 +2813,10 @@ run_one appkit_notesnook_calls "$here/appkit/notesnook_calls.m" "$here/appkit/no
 run_one appkit_window_buttons "$here/appkit/window_buttons.m" "$here/appkit/window_buttons.out" -fobjc-arc -framework Cocoa
 # ONLYOFFICE's tabs and title bar (freemac 1.380)
 run_one appkit_onlyoffice_tabs "$here/appkit/onlyoffice_tabs.m" "$here/appkit/onlyoffice_tabs.out" -fobjc-arc -framework Cocoa
+# What ImHex asks of the system (freemac 1.381): GLFW builds its menu bar as
+# the app finishes launching, fmtcheck, 128-bit conversions, ctype helpers,
+# unwind tables, the file at an address and writing its own memory.
+run_one appkit_imhex_calls "$here/appkit/imhex_calls.m" "$here/appkit/imhex_calls.out" -fobjc-arc -framework Cocoa
 # KiCad 10's pop-up titles, labels and symbol names, and wxWidgets' Mac
 # printing through Core Printing (freemac 1.296)
 run_one appkit_kicad_calls "$here/appkit/kicad_calls.m" "$here/appkit/kicad_calls.out" -fobjc-arc -framework Cocoa

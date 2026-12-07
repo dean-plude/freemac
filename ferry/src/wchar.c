@@ -493,6 +493,9 @@ const struct ferry_symbol ferry_wchar_symbols[] = {
     MAC(isalnum_l), MAC(isalpha_l), MAC(isblank_l), MAC(iscntrl_l), MAC(isdigit_l), MAC(isgraph_l),
     MAC(islower_l), MAC(isprint_l), MAC(ispunct_l), MAC(isspace_l), MAC(isupper_l), MAC(isxdigit_l),
     MAC(tolower_l), MAC(toupper_l),
+    /* the names the Mac's ctype header calls them by inline (ImHex's
+     * libc++, freemac 1.381) */
+    {"___tolower_l", (void *)mac_tolower_l}, {"___toupper_l", (void *)mac_toupper_l},
     MAC(iswalnum_l), MAC(iswalpha_l), MAC(iswblank_l), MAC(iswcntrl_l), MAC(iswdigit_l), MAC(iswgraph_l),
     MAC(iswlower_l), MAC(iswprint_l), MAC(iswpunct_l), MAC(iswspace_l), MAC(iswupper_l), MAC(iswxdigit_l),
     MAC(towlower_l), MAC(towupper_l), MAC(iswctype_l), MAC(wctype_l),

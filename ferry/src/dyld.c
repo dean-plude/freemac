@@ -1081,10 +1081,37 @@ static void mac_swap_nlist_64(void *syms, uint32_t count, int order)
         swap_dwords(e + 8, 1);
     }
 }
+/* Where the unwind tables are for the image holding a code address, as a
+ * Mac's dyld tells an unwinder: the DWARF __eh_frame and the compact
+ * __unwind_info sections. An app that ships its own libunwind asks this
+ * (ImHex, freemac 1.381). The layout is the one libunwind's open source
+ * declares. */
+struct mac_dyld_unwind_sections {
+    const void *mh;
+    const void *dwarf_section;
+    uintptr_t dwarf_section_length;
+    const void *compact_unwind_section;
+    uintptr_t compact_unwind_section_length;
+};
+
+static bool mac_dyld_find_unwind_sections(void *addr, struct mac_dyld_unwind_sections *info)
+{
+    struct ferry_unwind_sections s;
+    if (!info || !ferry_find_unwind((uint64_t)(uintptr_t)addr, &s))
+        return false;
+    info->mh = (const void *)(uintptr_t)s.base;
+    info->dwarf_section = s.eh_frame;
+    info->dwarf_section_length = s.eh_size;
+    info->compact_unwind_section = s.unwind_info;
+    info->compact_unwind_section_length = s.unwind_size;
+    return true;
+}
+
 /* The program's own Mach-O header, the first image's */
 static const void *mac_NSGetMachExecuteHeader(void) { return ferry_image_header(ferry_image_at(0)); }
 
 const struct ferry_symbol ferry_dyld_symbols[] = {
+    {"_dyld_find_unwind_sections", mac_dyld_find_unwind_sections},
     {"NSCreateObjectFileImageFromMemory", mac_NSCreateObjectFileImageFromMemory},
     {"NSCreateObjectFileImageFromFile", mac_NSCreateObjectFileImageFromFile},
     {"NSDestroyObjectFileImage", mac_NSDestroyObjectFileImage},

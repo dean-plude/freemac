@@ -42,6 +42,8 @@ int main(int argc, char **argv)
                me == [NSRunningApplication currentApplication] ? "yes" : "no",
                [me processIdentifier] == getpid() ? "yes" : "no", [[me localizedName] length] ? "yes" : "no",
                [me bundleIdentifier] ? "no" : "yes");
+        /* NSApp has not run, so the app has not finished launching yet (freemac
+         * 1.381): GLFW runs NSApp only when this says no. */
         printf("its program: %s, launched in the last minute: %s, terminated %s, finished launching %s\n",
                [[[me executableURL] lastPathComponent]
                    isEqual:[[[NSProcessInfo processInfo] arguments][0] lastPathComponent]]

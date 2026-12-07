@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.381 "ImHex" (done)
+
+ImHex 1.38.1, the hex editor for programmers and reverse engineers of file formats, from its official Mac disk image (Dean: "improve compatibility"). Its whole window is drawn by Dear ImGui on GLFW with OpenGL 3, it is C++ with its own copies of libc++ and libunwind, and it loads its features as plugins. It tests a program that draws everything itself and asks the system for low-level things: its own memory, unwind tables and 128-bit numbers. It was run with no network; on its first start it was told not to contact its server, and its update checks and online features were not used.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | isFinishedLaunching says no until the app has finished launching, as on a Mac; GLFW waits for it before it runs the app, and builds the menu bar as the launch finishes. ImHex had found no menu bar and crashed at start | AppKit | done |
+| 2 | fmtcheck, which ImHex's libmagic uses to check the formats of its descriptions | libSystem | done |
+| 3 | Conversions between 128-bit integers and floating point numbers, from the compiler's runtime | libSystem | done |
+| 4 | ___tolower_l, ___toupper_l, _dyld_find_unwind_sections for its libunwind, proc_regionfilename, vm_write and vm_region_recurse_64 | libSystem | done |
+| 5 | ImHex used: its welcome tour, a PNG picture opened through the open dialog, its type found and read by its pattern, the bytes shown coloured by what they are, a byte read as every kind of number in the data inspector, and the pattern tree opened | Ferry | done |
+| 6 | A test for what ImHex asks of the system; guide, compatibility row and screenshots | Tests, docs | done |
+
 ## 1.380 "ONLYOFFICE" (done)
 
 ONLYOFFICE Desktop Editors 9.4, the office suite for documents, spreadsheets and presentations, from its official Mac disk image (Dean: "improve compatibility"). It is a large app: Chromium's embedded framework draws its editors, and its own Objective-C code makes the window, the tabs and the start page. It tests a busy Mac app end to end: child processes, tabs made of buttons with their own cells, and files written by a helper process. It was run with no network, its update checks and usage reports were turned off, and its cloud, sign-in and plugin features were not used.
