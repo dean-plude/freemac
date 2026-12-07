@@ -1,0 +1,15 @@
+HTTP: 1 proxy.example:3128
+HTTPS set: no, SOCKS set: no
+direct: localhost *.internal.example 10.0.0.1
+key names: FTPProxy ExcludeSimpleHostnames
+location: ok, ''
+make and model: given
+idle: yes, remote: no
+takes: application/pdf
+PPD: none
+paper name for a PPD is its ID: yes
+kCGColorSpaceExtendedLinearDisplayP3: RGB
+kCGColorSpaceExtendedLinearITUR_2020: RGB
+kCGColorSpaceITUR_2100_PQ: RGB
+kCGColorSpaceITUR_2100_HLG: RGB
+exit=0

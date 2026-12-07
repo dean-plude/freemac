@@ -579,6 +579,63 @@ OSStatus PMPrinterSetOutputResolution(PMPrinter printer, PMPrintSettings setting
     return noErr;
 }
 
+/* What Qt's print support asks of each printer when it lists them
+ * (freemac 1.377, Veusz): where it is, what it is, whether it's ready and
+ * what it takes. This system's print service is asked for none of these;
+ * every printer here is a local one that's ready and takes PDF, and none
+ * has a PPD file to describe it. */
+const CFStringRef kPMPPDDescriptionType = CFSTR("PMPPDDescriptionType");
+OSStatus PMPrinterGetLocation(PMPrinter printer, CFStringRef *location)
+{
+    CHECK(printer, APMPrinter);
+    if (!location)
+        return kPMInvalidParameter;
+    *location = CFSTR("");
+    return noErr;
+}
+OSStatus PMPrinterGetMakeAndModelName(PMPrinter printer, CFStringRef *makeAndModel)
+{
+    CHECK(printer, APMPrinter);
+    if (!makeAndModel)
+        return kPMInvalidParameter;
+    *makeAndModel = PRINTER(printer)->_name ? (CFStringRef)PRINTER(printer)->_name : CFSTR("Generic PDF printer");
+    return noErr;
+}
+OSStatus PMPrinterGetState(PMPrinter printer, PMPrinterState *state)
+{
+    CHECK(printer, APMPrinter);
+    if (!state)
+        return kPMInvalidParameter;
+    *state = kPMPrinterIdle;
+    return noErr;
+}
+OSStatus PMPrinterIsRemote(PMPrinter printer, Boolean *isRemote)
+{
+    CHECK(printer, APMPrinter);
+    if (!isRemote)
+        return kPMInvalidParameter;
+    *isRemote = false;
+    return noErr;
+}
+OSStatus PMPrinterGetMimeTypes(PMPrinter printer, PMPrintSettings settings, CFArrayRef *mimeTypes)
+{
+    CHECK(printer, APMPrinter);
+    if (!mimeTypes)
+        return kPMInvalidParameter;
+    static NSArray *types;
+    if (!types)
+        types = [@[ @"application/pdf" ] retain];
+    *mimeTypes = (CFArrayRef)types; /* a Get */
+    return noErr;
+}
+OSStatus PMPrinterCopyDescriptionURL(PMPrinter printer, CFStringRef descriptionType, CFURLRef *fileURL)
+{
+    CHECK(printer, APMPrinter);
+    if (fileURL)
+        *fileURL = NULL;
+    return kPMGeneralError;
+}
+
 /* ---- papers ---- */
 
 OSStatus PMPaperCreateCustom(PMPrinter printer, CFStringRef paperID, CFStringRef name, double width, double height,
@@ -620,6 +677,14 @@ OSStatus PMPaperGetMargins(PMPaper paper, PMPaperMargins *margins)
     if (!margins)
         return kPMInvalidParameter;
     *margins = PAPER(paper)->_margins;
+    return noErr;
+}
+OSStatus PMPaperGetPPDPaperName(PMPaper paper, CFStringRef *name)
+{
+    CHECK(paper, APMPaper);
+    if (!name)
+        return kPMInvalidParameter;
+    *name = (CFStringRef)PAPER(paper)->_id;
     return noErr;
 }
 OSStatus PMPaperCreateLocalizedName(PMPaper paper, PMPrinter printer, CFStringRef *name)

@@ -42,6 +42,8 @@ extern const CFStringRef kCGColorSpaceITUR_709;
 extern const CFStringRef kCGColorSpaceITUR_2020;
 extern const CFStringRef kCGColorSpaceAdobeRGB1998;
 extern const CFStringRef kCGColorSpaceExtendedDisplayP3;
+extern const CFStringRef kCGColorSpaceExtendedLinearDisplayP3, kCGColorSpaceExtendedLinearITUR_2020;
+extern const CFStringRef kCGColorSpaceITUR_2100_PQ, kCGColorSpaceITUR_2100_HLG;
 extern const CFStringRef kCGColorWhite;
 extern const CFStringRef kCGColorBlack;
 extern const CFStringRef kCGColorClear;
@@ -182,6 +184,23 @@ typedef CF_OPTIONS(uint32_t, CGBitmapInfo) {
 CGDataProviderRef CGDataProviderCreateWithData(void *info, const void *data, size_t size,
                                                CGDataProviderReleaseDataCallback releaseData);
 CGDataProviderRef CGDataProviderCreateWithCFData(CFDataRef data);
+typedef void (*CGDataProviderReleaseInfoCallback)(void *info);
+typedef struct CGDataProviderSequentialCallbacks {
+    unsigned int version;
+    size_t (*getBytes)(void *info, void *buffer, size_t count);
+    off_t (*skipForward)(void *info, off_t count);
+    void (*rewind)(void *info);
+    CGDataProviderReleaseInfoCallback releaseInfo;
+} CGDataProviderSequentialCallbacks;
+typedef struct CGDataProviderDirectCallbacks {
+    unsigned int version;
+    const void *(*getBytePointer)(void *info);
+    void (*releaseBytePointer)(void *info, const void *pointer);
+    size_t (*getBytesAtPosition)(void *info, void *buffer, off_t position, size_t count);
+    CGDataProviderReleaseInfoCallback releaseInfo;
+} CGDataProviderDirectCallbacks;
+CGDataProviderRef CGDataProviderCreateSequential(void *info, const CGDataProviderSequentialCallbacks *callbacks);
+CGDataProviderRef CGDataProviderCreateDirect(void *info, off_t size, const CGDataProviderDirectCallbacks *callbacks);
 CGDataProviderRef CGDataProviderCreateWithFilename(const char *filename);
 CGDataProviderRef CGDataProviderCreateWithURL(CFURLRef url);
 CGDataProviderRef CGDataProviderRetain(CGDataProviderRef provider);

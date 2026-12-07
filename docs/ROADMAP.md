@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.377 "Veusz" (done)
+
+Veusz 4.2.1, the app for scientific plots, from its official Mac disk image (Dean: "improve compatibility"). It is a Python 3.13 app on Qt 6 (PyQt6), packed with PyInstaller. It worked with no change to Ferry; the calls Qt looked for and Ferry lacked were added, so other Qt apps find them too. It was run with no network, with its update check and usage feedback turned off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Pictures read through a data provider that hands its bytes over in order or from any position, and written through a data consumer, with a source's main image: Qt's HEIF and JPEG 2000 image plugins, which every Qt app loads, read and write this way | Core Graphics, ImageIO | done |
+| 2 | The names of every proxy setting, and the hosts no_proxy names reached directly, as Qt's network code reads them | SystemConfiguration | done |
+| 3 | What Qt's print support asks of each printer: its location, make and model, state, whether it's remote, the kinds of file it takes, and a paper's name in a PPD file. Every printer here is a local one that's ready and takes PDF | PrintCore | done |
+| 4 | The wide and HDR colour spaces Qt 6 names, drawn as sRGB like the others | Core Graphics | done |
+| 5 | Veusz installed and used: a function and a dataset with error bars plotted, saved, opened again, exported as PDF and PNG, and its print dialog and preferences opened | Ferry | done |
+| 6 | Tests for the providers and consumer, and for the proxy, printer and colour space calls; guide, compatibility row and screenshots | Tests, Docs | done |
+
 ## 1.376 "Meld" (done)
 
 Meld 3.22.3, the app for comparing and merging files and folders, from its official Mac disk image (Dean: "improve compatibility"). It is a Python 3.10 app on GTK 3, built for the Mac, which draws its own header bar with the window's buttons in it. It was run with no network.

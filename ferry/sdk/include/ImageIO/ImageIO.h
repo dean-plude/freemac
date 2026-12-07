@@ -20,6 +20,7 @@ typedef enum {
 } CGImageSourceStatus;
 
 extern const CFStringRef kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight, kCGImagePropertyHasAlpha;
+extern const CFStringRef kCGImagePropertyOrientation;
 extern const CFStringRef kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight;
 extern const CFStringRef kCGImageSourceShouldCache, kCGImageSourceShouldAllowFloat,
     kCGImageSourceTypeIdentifierHint;
@@ -31,6 +32,8 @@ typedef struct CGImageDestination *CGImageDestinationRef;
 extern const CFStringRef kCGImageDestinationLossyCompressionQuality, kCGImageDestinationBackgroundColor;
 CFTypeID CGImageDestinationGetTypeID(void);
 CFArrayRef CGImageDestinationCopyTypeIdentifiers(void);
+CGImageDestinationRef CGImageDestinationCreateWithDataConsumer(CGDataConsumerRef consumer, CFStringRef type,
+                                                               size_t count, CFDictionaryRef options);
 CGImageDestinationRef CGImageDestinationCreateWithData(CFMutableDataRef data, CFStringRef type, size_t count,
                                                        CFDictionaryRef options);
 CGImageDestinationRef CGImageDestinationCreateWithURL(CFURLRef url, CFStringRef type, size_t count,
@@ -48,6 +51,7 @@ CGImageSourceRef CGImageSourceCreateWithDataProvider(CGDataProviderRef provider,
 CGImageSourceRef CGImageSourceCreateWithURL(CFURLRef url, CFDictionaryRef options);
 CFStringRef CGImageSourceGetType(CGImageSourceRef source);
 size_t CGImageSourceGetCount(CGImageSourceRef source);
+size_t CGImageSourceGetPrimaryImageIndex(CGImageSourceRef source);
 CGImageSourceStatus CGImageSourceGetStatus(CGImageSourceRef source);
 CGImageSourceStatus CGImageSourceGetStatusAtIndex(CGImageSourceRef source, size_t index);
 CGImageRef CGImageSourceCreateImageAtIndex(CGImageSourceRef source, size_t index, CFDictionaryRef options);

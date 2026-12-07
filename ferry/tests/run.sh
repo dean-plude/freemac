@@ -1332,6 +1332,12 @@ else
 fi
 # HEIF pictures (freemac 1.299): AltTab's .heic pictures, read by libheif.
 run_one appkit_heif "$here/appkit/heif.m" "$here/appkit/heif.out" -fobjc-arc -framework Cocoa
+# Pictures through sequential and direct data providers and a data
+# consumer (freemac 1.377): Qt's HEIF and JPEG 2000 image plugins.
+run_one appkit_image_providers "$here/appkit/image_providers.m" "$here/appkit/image_providers.out" -fobjc-arc -framework Cocoa
+# Proxy settings and printer queries Qt makes (freemac 1.377, Veusz).
+run_one appkit_qt_system_calls "$here/appkit/qt_system_calls.m" "$here/appkit/qt_system_calls.out" -fobjc-arc -framework Cocoa \
+    -framework SystemConfiguration
 # AltTab's switcher (freemac 1.299): a rounded box drawn with cap insets, an
 # overlay scroller that shows only when needed, a clear panel.
 run_one appkit_alttab_ui "$here/appkit/alttab_ui.m" "$here/appkit/alttab_ui.out" -fobjc-arc -framework Cocoa

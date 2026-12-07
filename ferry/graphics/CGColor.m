@@ -23,6 +23,11 @@ const CFStringRef kCGColorSpaceITUR_709 = (CFStringRef)@"kCGColorSpaceITUR_709";
 const CFStringRef kCGColorSpaceITUR_2020 = (CFStringRef)@"kCGColorSpaceITUR_2020";
 const CFStringRef kCGColorSpaceAdobeRGB1998 = (CFStringRef)@"kCGColorSpaceAdobeRGB1998";
 const CFStringRef kCGColorSpaceExtendedDisplayP3 = (CFStringRef)@"kCGColorSpaceExtendedDisplayP3";
+/* the wide and HDR spaces Qt 6 names (freemac 1.377, Veusz), drawn as sRGB too */
+const CFStringRef kCGColorSpaceExtendedLinearDisplayP3 = (CFStringRef)@"kCGColorSpaceExtendedLinearDisplayP3";
+const CFStringRef kCGColorSpaceExtendedLinearITUR_2020 = (CFStringRef)@"kCGColorSpaceExtendedLinearITUR_2020";
+const CFStringRef kCGColorSpaceITUR_2100_PQ = (CFStringRef)@"kCGColorSpaceITUR_2100_PQ";
+const CFStringRef kCGColorSpaceITUR_2100_HLG = (CFStringRef)@"kCGColorSpaceITUR_2100_HLG";
 /* CIE L*a*b* (freemac 1.NEXT), MacVim works out its tab bar's colours in it */
 const CFStringRef kCGColorSpaceGenericLab = (CFStringRef)@"kCGColorSpaceGenericLab";
 const CFStringRef kCGColorWhite = (CFStringRef)@"kCGColorWhite";
@@ -105,7 +110,9 @@ static GColorSpace *named_space(NSString *name)
         [name isEqual:(id)kCGColorSpaceDisplayP3] || [name isEqual:(id)kCGColorSpaceExtendedLinearSRGB] ||
         [name isEqual:(id)kCGColorSpaceDCIP3] || [name isEqual:(id)kCGColorSpaceITUR_709] ||
         [name isEqual:(id)kCGColorSpaceITUR_2020] || [name isEqual:(id)kCGColorSpaceAdobeRGB1998] ||
-        [name isEqual:(id)kCGColorSpaceExtendedDisplayP3])
+        [name isEqual:(id)kCGColorSpaceExtendedDisplayP3] || [name isEqual:(id)kCGColorSpaceExtendedLinearDisplayP3] ||
+        [name isEqual:(id)kCGColorSpaceExtendedLinearITUR_2020] || [name isEqual:(id)kCGColorSpaceITUR_2100_PQ] ||
+        [name isEqual:(id)kCGColorSpaceITUR_2100_HLG])
         return make_space(kCGColorSpaceModelRGB, 3, name);
     return nil;
 }
