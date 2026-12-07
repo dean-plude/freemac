@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Hugin (freemac 1.386, Ferry 0.202.0)
+
+Hugin 2019.2, the panorama stitcher, works from its official Mac disk image, whose Hugin folder goes in Applications. It is a wxWidgets app, and does the real work with Mac command-line helpers in its bundle, which Ferry runs as child processes. Load images adds photos, Align finds control points between them with cpfind and lines them up with the optimizer, and the fast preview draws the result with OpenGL. Create panorama saves the project and hands it to PTBatcherGUI, a second app in the same folder, which stitches it with nona and blends the seams with enblend into a TIFF. It was run with no network.
+
+<img src="screenshots/ferry-hugin.png" alt="Hugin 2019.2 running through Ferry: two overlapping photos aligned into one panorama in the fast preview, with its grid, and the overview globe on the left" width="600">
+
+<img src="screenshots/ferry-hugin-stitch.png" alt="PTBatcherGUI, Hugin's batch stitcher, over Hugin's main window, its status line reading Batch successfully completed" width="600">
+
+- **Thread settings.** The OpenMP runtime in Mac apps asks sysconf for the least stack a thread may have before it starts its threads. Ferry did not answer that question, the runtime read the error as a size too big to give and stopped Hugin as it drew its preview. Ferry now answers it, and the questions about the most threads and keys and whether threads are there, from this system's own values.
+- **Helpers and apps found by name.** Hugin finds its helpers with CFBundleCopyAuxiliaryExecutableURL, which Ferry now has, and finds PTBatcherGUI by its identifier with LSFindApplicationForInfo. That now looks where NSWorkspace looks, and NSWorkspace also looks beside the program and in folders of apps inside Applications, such as Hugin's and Utilities.
+- **Linear algebra.** Hugin's optimizer multiplies and factors matrices with Accelerate's BLAS and LAPACK. Ferry takes them from this system's libblas and liblapack.
+- **Smaller things.** A pattern kept and let go with CFRetain and CFRelease, as wxWidgets does for a pen; and ~/Library/Preferences where Foundation's Library folder is, where wxWidgets keeps its settings.
+
 ## RawTherapee (freemac 1.385, Ferry 0.201.0)
 
 RawTherapee 5.13, the raw photo editor, works from its official Mac download. It is a GTK 3 app built for the Mac. Its file browser shows a folder of photos as thumbnails, with metadata filters at the side. A double click opens a photo in the Editor, with its histogram, navigator and history, and the tools on the right. Changing exposure, contrast, saturation or black redraws the photo straight away and adds a line to the history. The save button writes the result as a JPEG, TIFF or PNG through its save dialog, with the processing profile beside it. It was run with no network. Like on a Mac, it belongs in Applications: its launcher looks for some of its files at /Applications/RawTherapee.app.

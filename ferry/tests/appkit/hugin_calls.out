@@ -1,0 +1,10 @@
+a pattern retained and released once: kept 1
+released again: let go 1
+Preferences in the Library folder Foundation names: a folder
+the same folder as ~/Library/Preferences: 1
+a settings file written there: 1
+a helper beside the program: found
+a helper that isn't there: NULL
+an app in a folder of apps, by identifier: 0 Stitcher.app
+the same through NSWorkspace: Stitcher.app
+exit=0

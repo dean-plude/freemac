@@ -154,6 +154,14 @@ static const struct twin {
     /* vmnet (UTM's QEMU): freemac's networks for virtual machines, through
      * src/vmnet.c, which asks the freemac-vmnet service for each */
     {"/System/Library/Frameworks/vmnet.framework/Versions/A/vmnet", "vmnet"},
+    /* BLAS and LAPACK, the linear algebra a Mac's Accelerate has: the
+     * reference Fortran calls (dgemm_, dgesvd_...), passed every value by
+     * address, alike on both; this system's libblas and liblapack (Hugin's
+     * optimizer, freemac 1.386) */
+    {"/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib",
+     "libblas.so.3"},
+    {"/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libLAPACK.dylib",
+     "liblapack.so.3"},
     {NULL, NULL},
 };
 static char icu_suffix[8];

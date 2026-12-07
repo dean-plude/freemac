@@ -11,6 +11,8 @@
 # PoCL's OpenCL on the processor, which every Mac's OpenCL also has (Wings
 # 3D's lighting, freemac 1.346). lsof answers Mac apps that ask which
 # files are open, as Sloth does at /usr/sbin/lsof (freemac 1.379).
+# BLAS and LAPACK do the linear algebra Accelerate's vecLib has on a Mac
+# (Hugin's optimizer, freemac 1.386).
 # Installed with Ferry's own package (FERRY_DEB);
 # Ferry carries on without any of them, so a missing one only turns off what
 # it does.
@@ -27,3 +29,5 @@ libheif-plugin-libde265
 ocl-icd-libopencl1
 pocl-opencl-icd
 lsof
+libblas3
+liblapack3

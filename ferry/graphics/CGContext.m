@@ -1799,47 +1799,48 @@ void CGContextShowGlyphsAtPoint(CGContextRef c, CGFloat x, CGFloat y, const CGGl
  * so a fill with a pattern is drawn in the colour its cell averages to: the
  * cell is drawn once into a small bitmap and its pixels averaged. */
 
-struct CGPattern {
-    int refs;
+/* An Objective-C object, so CFRetain and CFRelease work on it, as they do on
+ * a Mac: wxWidgets keeps a hatched pen's pattern in its CFRef holder and
+ * releases it with CFRelease, and Hugin stopped at start (freemac 1.386). */
+@interface GPattern : NSObject {
+@public
     void *info;
     CGRect bounds;
     bool colored;
     CGPatternCallbacks callbacks;
     double average[4];   /* worked out on first use */
     bool averaged;
-};
+}
+@end
+
+@implementation GPattern
+
+- (void)dealloc
+{
+    if (callbacks.releaseInfo)
+        callbacks.releaseInfo(info);
+    [super dealloc];
+}
+
+@end
 
 CGPatternRef CGPatternCreate(void *info, CGRect bounds, CGAffineTransform matrix, CGFloat xStep, CGFloat yStep,
                              CGPatternTiling tiling, bool isColored, const CGPatternCallbacks *callbacks)
 {
     (void)matrix, (void)xStep, (void)yStep, (void)tiling;
-    CGPatternRef p = calloc(1, sizeof *p);
-    p->refs = 1;
+    GPattern *p = [[GPattern alloc] init];
     p->info = info;
     p->bounds = bounds;
     p->colored = isColored;
     if (callbacks)
         p->callbacks = *callbacks;
-    return p;
+    return (CGPatternRef)p;
 }
 
-CGPatternRef CGPatternRetain(CGPatternRef p)
-{
-    if (p)
-        __atomic_add_fetch(&p->refs, 1, __ATOMIC_RELAXED);
-    return p;
-}
+CGPatternRef CGPatternRetain(CGPatternRef p) { return (CGPatternRef)[OBJ(p) retain]; }
+void CGPatternRelease(CGPatternRef p) { [OBJ(p) release]; }
 
-void CGPatternRelease(CGPatternRef p)
-{
-    if (!p || __atomic_sub_fetch(&p->refs, 1, __ATOMIC_ACQ_REL))
-        return;
-    if (p->callbacks.releaseInfo)
-        p->callbacks.releaseInfo(p->info);
-    free(p);
-}
-
-static void pattern_average(CGPatternRef p)
+static void pattern_average(GPattern *p)
 {
     if (p->averaged)
         return;
@@ -1874,8 +1875,9 @@ static void pattern_average(CGPatternRef p)
     free(px);
 }
 
-static void set_pattern(double out[4], CGPatternRef p, const CGFloat components[], size_t ncomp)
+static void set_pattern(double out[4], CGPatternRef pattern, const CGFloat components[], size_t ncomp)
 {
+    GPattern *p = (GPattern *)pattern;
     if (!p)
         return;
     pattern_average(p);

@@ -1565,6 +1565,17 @@ static long mac_sysconf(int name)
     case 71: return sysconf(_SC_GETPW_R_SIZE_MAX);
     case 73: return sysconf(_SC_LOGIN_NAME_MAX);
     case 72: return sysconf(_SC_HOST_NAME_MAX);
+    case 74: return 200112L;  /* _SC_MONOTONIC_CLOCK */
+    case 82: return 200112L;  /* _SC_THREAD_ATTR_STACKADDR */
+    case 83: return 200112L;  /* _SC_THREAD_ATTR_STACKSIZE */
+    /* Threads: the OpenMP runtime Mac apps bring sizes the threads it
+     * starts by the least stack a thread may have, and took an error as a
+     * size too big to give (Hugin's preview stopped, freemac 1.386). */
+    case 85: return sysconf(_SC_THREAD_DESTRUCTOR_ITERATIONS);
+    case 86: return sysconf(_SC_THREAD_KEYS_MAX);
+    case 93: return sysconf(_SC_THREAD_STACK_MIN);
+    case 94: return sysconf(_SC_THREAD_THREADS_MAX);
+    case 96: return 200112L;  /* _SC_THREADS */
     case 200: return sysconf(_SC_PHYS_PAGES);
     default:
         errno = EINVAL;

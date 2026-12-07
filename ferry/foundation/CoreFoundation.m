@@ -346,6 +346,14 @@ CFBundleRef CFBundleGetBundleWithIdentifier(CFStringRef identifier)
 }
 CFURLRef CFBundleCopyBundleURL(CFBundleRef bundle) { return (CFURLRef)[[OBJ(bundle) bundleURL] retain]; }
 CFURLRef CFBundleCopyExecutableURL(CFBundleRef bundle) { return (CFURLRef)[[OBJ(bundle) executableURL] retain]; }
+/* A helper program kept beside the bundle's own, as Hugin finds the tools
+ * it runs to align and stitch photos (freemac 1.386); NULL when there is none. */
+CFURLRef CFBundleCopyAuxiliaryExecutableURL(CFBundleRef bundle, CFStringRef name)
+{
+    if (!bundle || !name)
+        return NULL;
+    return (CFURLRef)[[OBJ(bundle) URLForAuxiliaryExecutable:OBJ(name)] retain];
+}
 /* A folder of a bundle as a URL relative to the bundle's URL, as Core
  * Foundation gives a bundle's resources, plug-ins, frameworks and shared
  * support folders (freemac 1.NEXT): "Contents/Resources/" against an app's

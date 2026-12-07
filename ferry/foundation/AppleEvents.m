@@ -1076,6 +1076,12 @@ OSStatus AEDeterminePermissionToAutomateTarget(const AEAddressDesc *target, AEEv
 
 /* ---- Launch Services ------------------------------------------------------------------ */
 
+/* What LSFindApplicationForInfo asks of AppKit's NSWorkspace, when the program has it */
+@interface NSObject (FerryWorkspaceLookup)
++ (id)sharedWorkspace;
+- (NSURL *)URLForApplicationWithBundleIdentifier:(NSString *)identifier;
+@end
+
 OSStatus LSFindApplicationForInfo(OSType creator, CFStringRef bundleID, CFStringRef name, FSRef *outRef,
                                   CFURLRef *outURL)
 {
@@ -1088,6 +1094,19 @@ OSStatus LSFindApplicationForInfo(OSType creator, CFStringRef bundleID, CFString
         if (outURL)
             *outURL = (CFURLRef)[url retain];
         return noErr;
+    }
+    /* Another app, found as NSWorkspace finds it by identifier, when the
+     * program has AppKit (Hugin finds its batch stitcher so, freemac 1.386) */
+    Class workspace = NSClassFromString(@"NSWorkspace");
+    if ([(NSString *)bundleID length] && workspace) {
+        NSURL *url = [[workspace sharedWorkspace] URLForApplicationWithBundleIdentifier:(NSString *)bundleID];
+        if (url) {
+            if (outRef)
+                CFURLGetFSRef((CFURLRef)url, outRef);
+            if (outURL)
+                *outURL = (CFURLRef)[url retain];
+            return noErr;
+        }
     }
     return kLSApplicationNotFoundErr;
 }
