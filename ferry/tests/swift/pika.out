@@ -1,0 +1,13 @@
+setting: ["format Hex"]
+setting changed elsewhere: ["format RGB"]
+menu label's words: ["More", "…"]
+menu button draws over them nothing: 1 true
+menu items: ["Copy", "Paste"]
+a click in the middle reaches the button: true
+pull-down by its title: true list by its widest item: true
+not being edited, not a text: true
+editing, the first responder is a text: 1e90ff
+accessories in the window: true true
+leading after the buttons: true trailing at the right end: true
+both in the title bar: true true
+exit=0

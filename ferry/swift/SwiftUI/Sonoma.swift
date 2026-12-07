@@ -14,27 +14,35 @@ import Foundation
 
 // ---- StrokeShapeView -----------------------------------------------------------
 
-/// A shape's outline filled with a style, over a background.
+/// A shape's outline filled with a style, over a background. Apps built for
+/// macOS 14 make this value inline and store it as one piece: the stroked
+/// shape filled with the style, with the background behind it. So that is
+/// the only stored property, and the parts are read from it.
 @frozen public struct StrokeShapeView<Content, Style, Background>: View
     where Content: Shape, Style: ShapeStyle, Background: View {
-    public var shape: Content
-    public var style: Style
-    public var strokeStyle: StrokeStyle
-    public var isAntialiased: Bool
-    public var background: Background
+    @usableFromInline var _storage: ModifiedContent<_ShapeView<_StrokedShape<Content>, Style>, _BackgroundModifier<Background>>
     @inlinable public init(shape: Content, style: Style, strokeStyle: StrokeStyle, isAntialiased: Bool, background: Background) {
-        self.shape = shape
-        self.style = style
-        self.strokeStyle = strokeStyle
-        self.isAntialiased = isAntialiased
-        self.background = background
+        _storage = ModifiedContent(
+            content: _ShapeView(shape: _StrokedShape(shape: shape, style: strokeStyle), style: style,
+                                fillStyle: FillStyle(antialiased: isAntialiased)),
+            modifier: _BackgroundModifier(background: background, alignment: .center))
     }
-    public var body: some View {
-        ZStack {
-            background
-            _StrokedShape(shape: shape, style: strokeStyle).fill(style, style: FillStyle(antialiased: isAntialiased))
-        }
+    public var shape: Content {
+        get { _storage.content.shape.shape } set { _storage.content.shape.shape = newValue }
     }
+    public var style: Style {
+        get { _storage.content.style } set { _storage.content.style = newValue }
+    }
+    public var strokeStyle: StrokeStyle {
+        get { _storage.content.shape.style } set { _storage.content.shape.style = newValue }
+    }
+    public var isAntialiased: Bool {
+        get { _storage.content.fillStyle.isAntialiased } set { _storage.content.fillStyle.isAntialiased = newValue }
+    }
+    public var background: Background {
+        get { _storage.modifier.background } set { _storage.modifier.background = newValue }
+    }
+    public var body: some View { _storage }
 }
 
 // ---- transitions ---------------------------------------------------------------

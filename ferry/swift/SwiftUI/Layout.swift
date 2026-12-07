@@ -234,6 +234,7 @@ enum _LayoutEngine {
             }
             return s
         case .menu:
+            if let label = n.menuLabel { return size(label, p) }
             return natural(n.view)
         }
     }
@@ -442,7 +443,9 @@ enum _LayoutEngine {
         n.placed = r
         switch n.kind {
         case .empty: return
-        case .menu: set(n.view, r)   // its pull-down button; its views are its items
+        case .menu:
+            set(n.view, r)   // its pull-down button; its views are its items
+            if let label = n.menuLabel { place(label, r) }
         case .group:
             placeStack(n.children.flatMap { $0.flattened }, .vertical, defaultSpacing, 0, r)
         case .stack(let axis, let spacing, let alignment):
@@ -465,7 +468,11 @@ enum _LayoutEngine {
             let kids = n.children.flatMap { $0.flattened }
             let s = kids.count == 1 ? size(kids[0], Proposal(r.width, r.height))
                                     : stackSize(kids, .vertical, defaultSpacing, Proposal(r.width, r.height)).size
-            let w = min(s.width, r.width), h = min(s.height, r.height)
+            // a child taller than the frame keeps its height and spills
+            // past the frame on the side its alignment leaves open, as on a
+            // Mac, so text isn't squeezed and a size measured behind it is
+            // the one it asked for (Pika's readouts, freemac 1.389)
+            let w = min(s.width, r.width), h = flexible(kids.count == 1 ? kids[0] : n, .vertical) ? min(s.height, r.height) : s.height
             let x = r.minX + (r.width - w) * CGFloat(alignment.h + 1) / 2
             let y = r.minY + (r.height - h) * CGFloat(alignment.v + 1) / 2
             placeChildren(n, CGRect(x: x, y: y, width: w, height: h))

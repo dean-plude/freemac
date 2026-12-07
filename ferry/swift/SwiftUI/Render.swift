@@ -97,6 +97,7 @@ final class RNode {
     var implicitTag: AnyHashable?       // a ForEach element's identifier, its tag in a picker (1.282)
     var menuIndicator = true            // a pop-up's arrows, gone with .menuIndicator(.hidden) (1.286)
     var borderless = false              // a pop-up drawn as its title alone, as a plain button (1.286)
+    var menuLabel: RNode?               // a menu's own label views, drawn with the pull-down clear over them (1.389)
     var hitTesting = true               // takes clicks; .allowsHitTesting(false) lets them through (1.286)
     var layoutValues: [ObjectIdentifier: Any] = [:]   // what .layoutValue gave an app's layout (1.288)
     var layoutPriority: Double = 0
@@ -239,19 +240,37 @@ func _fieldOffsets(_ type: Any.Type) -> [Int]? {
 }
 
 /// A view or an app with its property wrappers attached to a slot's storage.
-func _attachProperties<V>(_ value: V, slot: Slot, cx: ResolveContext) -> V {
+func _attachProperties<V>(_ value: V, slot: Slot, cx: ResolveContext, keyBase: Int = 0) -> V {
     var copy = value
     let children = Array(Mirror(reflecting: value).children)
-    guard children.contains(where: { $0.value is _AttachableProperty }) else { return value }
+    // a property wrapper of the app's own (a DynamicProperty struct) with
+    // ours inside it is attached too, as a Mac's SwiftUI does: the
+    // Defaults package's @Default keeps a @StateObject that tells its view
+    // when the setting changes (freemac 1.389, Pika's toolbar)
+    func nested(_ v: Any) -> Bool {
+        guard !(v is _AttachableProperty), v is DynamicProperty, keyBase < 1 << 40 else { return false }
+        return Mirror(reflecting: v).children.contains { $0.value is _AttachableProperty || nested($0.value) }
+    }
+    guard children.contains(where: { $0.value is _AttachableProperty || nested($0.value) }) else { return value }
     let offsets = _fieldOffsets(V.self)
     withUnsafeMutableBytes(of: &copy) { raw in
         for (i, child) in children.enumerated() {
-            guard var p = child.value as? _AttachableProperty else { continue }
-            p._attach(to: slot, key: i + 1, cx: cx)
-            if let offsets, i < offsets.count, let base = raw.baseAddress { p._store(at: base + offsets[i]) }
+            let key = keyBase * 64 + i + 1
+            if var p = child.value as? _AttachableProperty {
+                p._attach(to: slot, key: key, cx: cx)
+                if let offsets, i < offsets.count, let base = raw.baseAddress { p._store(at: base + offsets[i]) }
+            } else if let d = child.value as? any DynamicProperty, nested(d),
+                      let offsets, i < offsets.count, let base = raw.baseAddress {
+                _attachNested(d, at: base + offsets[i], slot: slot, cx: cx, key: key)
+            }
         }
     }
     return copy
+}
+
+private func _attachNested<P: DynamicProperty>(_ p: P, at where_: UnsafeMutableRawPointer, slot: Slot,
+                                               cx: ResolveContext, key: Int) {
+    where_.assumingMemoryBound(to: P.self).pointee = _attachProperties(p, slot: slot, cx: cx, keyBase: key)
 }
 
 // ---- the hosting core: slots, views and passes ------------------------------------------
@@ -389,6 +408,8 @@ final class HostCore {
     private func reconcile(_ n: RNode, used: inout Set<String>, order: inout [NSView]) {
         let p = n.path
         var made: NSView?
+        // a menu with a label of its own: the label's views first, under it
+        if case .menu = n.kind, let label = n.menuLabel { reconcile(label, used: &used, order: &order) }
         switch n.kind {
         case .text(let s):
             let f = view(p) { NSTextField(labelWithString: s) }
@@ -518,9 +539,14 @@ final class HostCore {
                     return self.target(p + "@menu/\(k)", action)
                 }
             }
-            b.menu = menu
+            // the same items keep the menu that is there, as a new one closes
+            // it while it is open (Pika's ⋯ menu, its swatch redrawn on hover);
+            // the items' targets are the same, and call the new actions
+            if _menuShape(b.menu) != _menuShape(menu) { b.menu = menu }
             (b.cell as? NSPopUpButtonCell)?.arrowPosition = n.menuIndicator ? .arrowAtCenter : .noArrow
             if b.isBordered == n.borderless { b.isBordered = !n.borderless }
+            // over its own label's views it draws nothing (Pika's ⋯ button)
+            if b.isTransparent != (n.menuLabel != nil) { b.isTransparent = n.menuLabel != nil }
             made = b
         case .picker(_, let items, let selected, let choose, false):
             let b = view(p) { NSPopUpButton(frame: .zero, pullsDown: false) }
@@ -611,6 +637,15 @@ final class HostCore {
     }
 }
 
+/// What a menu shows: its items' words, keys, marks and submenus, so a
+/// menu made again the same can be left as it is (freemac 1.389).
+func _menuShape(_ m: NSMenu?) -> String {
+    guard let m else { return "" }
+    return m.items.map { i in
+        i.isSeparatorItem ? "-" : "\(i.title)|\(i.keyEquivalent)|\(i.keyEquivalentModifierMask.rawValue)|\(i.isEnabled)|\(i.state.rawValue)|\(i.image == nil)[\(_menuShape(i.submenu))]"
+    }.joined(separator: "\n")
+}
+
 /// Has the view, but not the views in it, let clicks through to what is
 /// under it, as .allowsHitTesting(false) asks (freemac 1.286).
 func _setPassesClicks(_ v: NSView, _ on: Bool) {
@@ -678,6 +713,10 @@ final class ColorView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         color.set()
         NSRectFill(bounds)
+    }
+    /// A clear colour takes no clicks, as on a Mac (freemac 1.389).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        color.alphaComponent <= 0 ? nil : super.hitTest(point)
     }
 }
 

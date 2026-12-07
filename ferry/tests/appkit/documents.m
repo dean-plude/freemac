@@ -424,9 +424,13 @@ static void show_recent(void)
     [@"plain words" writeToFile:work(@"Plain.txt") atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     setenv("FERRY_PANEL_ANSWER", [work(@"Plain.txt") UTF8String], 1);
     [NSApp sendAction:@selector(openDocument:) to:nil from:nil];
-    spin(0.05);
+    /* the panel answers on the run loop; wait until the document is open,
+     * since a busy machine takes longer than a moment */
+    NSURL *plainURL = [NSURL fileURLWithPath:work(@"Plain.txt")];
+    for (int i = 0; i < 100 && ![dc documentForURL:plainURL]; i++)
+        spin(0.05);
     [self showDocuments];
-    NSDocument *plain = [dc documentForURL:[NSURL fileURLWithPath:work(@"Plain.txt")]];
+    NSDocument *plain = [dc documentForURL:plainURL];
     printf("Plain.txt: type %s, class %s, window \"%s\"\n", str([plain fileType]),
            str(NSStringFromClass([plain class])), str([[[[plain windowControllers] firstObject] window] title]));
     [dc openDocumentWithContentsOfURL:[NSURL fileURLWithPath:work(@"Plain.txt")] display:YES

@@ -143,6 +143,8 @@ NSInteger NSNumberOfColorComponents(NSString *name)
 - (CGFloat)maximumExtendedDynamicRangeColorComponentValue { return 1.0; }
 - (CGFloat)maximumPotentialExtendedDynamicRangeColorComponentValue { return 1.0; }
 - (CGFloat)maximumReferenceExtendedDynamicRangeColorComponentValue { return 0.0; }
+// Ferry draws in sRGB, so only that gamut (NSDisplayGamutSRGB, 1) fits.
+- (BOOL)canRepresentDisplayGamut:(NSInteger)gamut { return gamut == 1; }
 @end
 
 @implementation NSColorSpace (FerryICC)

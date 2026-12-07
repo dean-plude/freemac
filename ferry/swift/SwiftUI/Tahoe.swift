@@ -474,27 +474,39 @@ final class _AccessibilityFocusBox<Value> {
 }
 
 /// A shape's outline drawn inside its edge with a style, over a background:
-/// what Shape.strokeBorder makes on macOS 15.
+/// what Shape.strokeBorder makes on macOS 14 and later. Apps built for it
+/// make this value inline as two pieces: the shape itself, then the shape
+/// inset by half the line width, stroked and filled, over the background.
 @frozen public struct StrokeBorderShapeView<Content, Style, Background>: View
     where Content: InsettableShape, Style: ShapeStyle, Background: View {
-    public var shape: Content
-    public var style: Style
-    public var strokeStyle: StrokeStyle
-    public var isAntialiased: Bool
-    public var background: Background
+    public var shape: Content {
+        didSet { _storage.content.shape.shape = shape.inset(by: _storage.content.shape.style.lineWidth * 0.5) }
+    }
+    @usableFromInline var _storage: ModifiedContent<_ShapeView<_StrokedShape<Content.InsetShape>, Style>, _BackgroundModifier<Background>>
     @inlinable public init(shape: Content, style: Style, strokeStyle: StrokeStyle, isAntialiased: Bool, background: Background) {
         self.shape = shape
-        self.style = style
-        self.strokeStyle = strokeStyle
-        self.isAntialiased = isAntialiased
-        self.background = background
+        _storage = ModifiedContent(
+            content: _ShapeView(shape: _StrokedShape(shape: shape.inset(by: strokeStyle.lineWidth * 0.5), style: strokeStyle),
+                                style: style, fillStyle: FillStyle(antialiased: isAntialiased)),
+            modifier: _BackgroundModifier(background: background, alignment: .center))
     }
-    public var body: some View {
-        ZStack {
-            background
-            shape.strokeBorder(style, style: strokeStyle, antialiased: isAntialiased)
+    public var style: Style {
+        get { _storage.content.style } set { _storage.content.style = newValue }
+    }
+    public var strokeStyle: StrokeStyle {
+        get { _storage.content.shape.style }
+        set {
+            _storage.content.shape.style = newValue
+            _storage.content.shape.shape = shape.inset(by: newValue.lineWidth * 0.5)
         }
     }
+    public var isAntialiased: Bool {
+        get { _storage.content.fillStyle.isAntialiased } set { _storage.content.fillStyle.isAntialiased = newValue }
+    }
+    public var background: Background {
+        get { _storage.modifier.background } set { _storage.modifier.background = newValue }
+    }
+    public var body: some View { _storage }
 }
 
 /// What a view shows when there is nothing to show: an icon and a title,

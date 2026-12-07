@@ -863,8 +863,11 @@ static GLayout *make_layout(NSAttributedString *as, NSRange range, BOOL one_para
                                             rgba_of(attrs[@"NSColor"], rgba);
                             if (explicit || !fromContext) {
                                 add_attr(list, pango_attr_foreground_new(c16(rgba[0]), c16(rgba[1]), c16(rgba[2])), s, e);
+                                /* an alpha of 0 is "not set" to Pango, so a clear colour
+                                 * (a placeholder kept for its size, as Pika's) drew
+                                 * opaque; 1 of 65535 is as good as clear (freemac 1.389) */
                                 if (rgba[3] < 1)
-                                    add_attr(list, pango_attr_foreground_alpha_new(c16(rgba[3])), s, e);
+                                    add_attr(list, pango_attr_foreground_alpha_new(MAX(c16(rgba[3]), 1)), s, e);
                             }
                             id kern = attrs[(id)kCTKernAttributeName];
                             if ([kern isKindOfClass:[NSNumber class]] && [kern doubleValue] != 0)

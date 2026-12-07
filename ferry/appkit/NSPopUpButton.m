@@ -1550,8 +1550,13 @@ NSString *AMenuShortcut(NSMenuItem *item)
 {
     NSFont *font = [self font];
     CGFloat w = 0;
+    /* a pull-down list always shows its title, so it is as wide as that
+     * and not its widest item (freemac 1.389: Pika's colour space menu
+     * filled its toolbar) */
+    BOOL pulls = [self pullsDown];
+    NSMenuItem *shown = pulls && [self usesItemFromMenu] && [self numberOfItems] ? [self itemAtIndex:0] : nil;
     for (NSMenuItem *item in [self itemArray]) {
-        if ([item isSeparatorItem])
+        if ([item isSeparatorItem] || (pulls && item != shown))
             continue;
         CGFloat iw = ALineSize(AAttributed([item title], font, nil), NULL, NULL).width;
         if ([item image])
@@ -1566,7 +1571,7 @@ NSString *AMenuShortcut(NSMenuItem *item)
     /* with no border it is its title and its arrows alone (freemac 1.286) */
     if (![self isBordered]) {
         BOOL arrows = [[self _popUpCell] arrowPosition] != NSPopUpNoArrow;
-        return NSMakeSize(ceil(w) + (arrows ? 16 : 4), size == NSControlSizeRegular ? 20 : 16);
+        return NSMakeSize(ceil(w) + (arrows ? 20 : 6), size == NSControlSizeRegular ? 20 : 16);
     }
     if (size == NSControlSizeSmall)
         return NSMakeSize(fmax(ceil(w) + 36, 44), 22);
@@ -1579,6 +1584,10 @@ NSString *AMenuShortcut(NSMenuItem *item)
 
 - (void)drawRect:(NSRect)dirty
 {
+    /* clear over views of its own, as a SwiftUI menu with a picture
+     * for its label (freemac 1.389) */
+    if ([self isTransparent])
+        return;
     NSPopUpButtonCell *cell = [self _popUpCell];
     BOOL enabled = [self isEnabled], pressed = [self isHighlighted];
     CGFloat dim = enabled ? 1 : 0.45;
@@ -1592,6 +1601,12 @@ NSString *AMenuShortcut(NSMenuItem *item)
         text = [NSColor colorWithWhite:dark ? 1 : 0 alpha:dim];
     /* the title, and the item's image before it */
     CGFloat x = bezel.origin.x + 8, right = arrows.origin.x - 4;
+    /* with no border the title starts at the edge, so a borderless
+     * pull-down sized to its title shows all of it (freemac 1.389) */
+    if (![self isBordered]) {
+        x = bezel.origin.x;
+        right = [cell arrowPosition] != NSPopUpNoArrow ? arrows.origin.x - 2 : NSMaxX(bezel);
+    }
     NSMenuItem *shown = [cell _shownItem];
     NSImage *image = [shown image];
     if (image) {

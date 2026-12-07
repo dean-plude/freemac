@@ -480,6 +480,8 @@ class Lower:
                     "  ret i32 %s" % r]
         if base == "read_texture_2d":
             return self.read2d(ret, P)
+        if base == "write_texture_2d":
+            return self.write2d(P)
         if base.startswith("is_null_texture_") or base in ("is_null_sampler", "is_null_buffer"):
             # a texture, sampler or buffer argument with nothing bound is null
             # here (freemac 1.NEXT: Java's 2D shaders check for a mask texture)
@@ -605,6 +607,38 @@ class Lower:
         return L + ["  %s = insertvalue %s undef, %s %s, 0" % (r1, ret, texel, v),
                     "  %s = insertvalue %s %s, i8 1, 1" % (r2, ret, r1),
                     "  ret %s %s" % (ret, r2)]
+
+    def write2d(self, P):
+        """write_texture_2d(texture, <2 x i32> coordinate, colour, lod,
+        access): one texel, as a compute kernel that draws into a texture
+        does (freemac 1.389: Pika's animated background)."""
+        ct = Ty(P[2], {})
+        et = ct.elem.text
+        is_int = et not in ("float", "half")
+        fn = "__ferry_tex_write_i" if is_int else "__ferry_tex_write_f"
+        self.declare("declare void @%s(ptr, i32, i32, i32, i32, ptr)" % fn)
+        x, y, buf = self.tmp(), self.tmp(), self.tmp()
+        L = ["  %s = alloca [4 x i32], align 16" % buf,
+             "  %s = extractelement %s %%a1, i32 0" % (x, P[1]),
+             "  %s = extractelement %s %%a1, i32 1" % (y, P[1])]
+        v, n = "%a2", ct.n
+        if et == "half":
+            w = self.tmp()
+            L.append("  %s = fpext %s %s to <%d x float>" % (w, P[2], v, n))
+            v = w
+        elif is_int and et != "i32":
+            w = self.tmp()
+            L.append("  %s = zext %s %s to <%d x i32>" % (w, P[2], v, n))
+            v = w
+        vt = "<%d x %s>" % (n, "i32" if is_int else "float")
+        if n != 4:
+            w = self.tmp()
+            idx = ", ".join("i32 %d" % min(k, n - 1) for k in range(4))
+            L.append("  %s = shufflevector %s %s, %s undef, <4 x i32> <%s>" % (w, vt, v, vt, idx))
+            v, vt = w, "<4 x %s>" % ("i32" if is_int else "float")
+        return L + ["  store %s %s, ptr %s" % (vt, v, buf),
+                    "  call void @%s(ptr %%a0, i32 %s, i32 %s, i32 0, i32 %%a3, ptr %s)" % (fn, x, y, buf),
+                    "  ret void"]
 
     def sample(self, base, ret, P):
         """sample_texture_2d(texture, sampler, coordinate, has_offset?,

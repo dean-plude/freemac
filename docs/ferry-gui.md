@@ -3580,6 +3580,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Pika (freemac 1.389, Ferry 0.205.0)
+
+Pika 2.1.1, the colour picker, works from its official Mac disk image. It is a SwiftUI app built for macOS 14 with the macOS 15 SDK. It shows a foreground and a background colour, each with a readout in the format chosen from its toolbar (Hex, RGB, HSB, HSL or LAB) and the colour space beside it. A hex value can be typed into a readout, and its ⋯ menu copies a colour in another format. Its settings are kept with the Defaults library, and its animated background is drawn by a Metal compute shader. It was run with no network, with its update checks turned off.
+
+<img src="screenshots/ferry-pika.png" alt="Pika 2.1.1 running through Ferry: its toolbar with Hex, sRGB, Swap, View and a ⋯ button, a foreground colour of 1e90ff named Pool Water, and a background colour of 000000" width="600">
+
+- **Settings that are property wrappers made of others.** Pika reads each setting through a wrapper that holds a `@StateObject` of its own, which watches the setting with key-value observing. Ferry hooked up a view's own `@State` and `@StateObject` values but not ones inside another wrapper, so the watcher never told the view to redraw and the toolbar kept showing Hex after the format changed. Ferry now hooks up wrappers inside wrappers too, each with its own key.
+- **Menus with their own label.** A plain-style `Menu` whose label is a stack of views now shows that label, with the pull-down button drawing nothing over it, and its items are only the ones the app listed.
+- **Clicks through clear overlays.** `Color.clear` and a stroked outline drawn over a button no longer catch the click; a Mac lets it through to the button below.
+- **Pull-down widths.** A pull-down button is as wide as its title, not its widest item, as on a Mac. Pika's toolbar of pull-downs had been wider than the window and covered its title.
+- **Shapes laid out as macOS 14 apps expect.** Apps built for macOS 14 build a stroked shape or a stroke border in their own code and store it as a single piece; Ferry's types now keep that one piece, so the app and Ferry read the same bytes.
+- **Fading.** A view with an opacity below one is drawn on its own and laid on at that opacity, so its pictures and subviews fade with it; Pika's "Copied" note showed its icon after it had faded out. Text in a clear colour, kept only for its size, stays clear.
+- **Title-bar accessories in the window.** Views an app puts in the title bar belong to the window, so an app that turns their frames into window coordinates places its popovers right.
+- **Metal kernels writing to textures.** A compute kernel can now write texels to a texture, which Pika's background uses.
+
 ## Qucs-S (freemac 1.388, Ferry 0.204.0)
 
 Qucs-S 26.2.0, the circuit simulator, works from its official Mac disk image. It is a Qt 6 app. Schematics are drawn from its component list, and pressing Simulate hands the circuit to qucsator_rf, the simulator in its bundle, which Ferry runs as a child process; the results then plot in diagrams on the page. Its filter and line design tools are small apps inside its bundle, which Ferry starts from its Tools menu, and a filter they make pastes into the schematic through the clipboard. It was run with no network.

@@ -366,9 +366,57 @@ static NSButton *new_window_button(NSWindowButton which, NSWindowStyleMask mask)
         [made addObject:b];
     }
     set_assoc(self, &title_bar_view_key, container);   /* a view doesn't keep its superview */
+    /* the views in it are in the window, as an accessory's view asks
+     * (freemac 1.389: Pika's toolbar converts its sidebar button's frame
+     * to the window's) */
+    [container _setWindow:self];
     set_assoc(self, &title_bar_key, made);
     return made;
 }
+/* The title bar's accessories (freemac 1.389, Pika's palette toggle and
+ * its Swap, View and Pick buttons): each controller's view sits in the
+ * title bar, the leading ones after the window's buttons and the trailing
+ * ones in from the right edge, in the order they were added, upright in
+ * its middle, as on a Mac. Views at the bottom of the title bar aren't
+ * shown yet. */
+static char accessory_views_key;
+static void place_accessories(NSWindow *w, CGFloat width)
+{
+    NSArray *buttons = objc_getAssociatedObject(w, &title_bar_key);
+    NSView *bar = [[buttons firstObject] superview];
+    if (!bar)
+        return;
+    if ([bar frame].size.width != width)
+        [bar setFrame:NSMakeRect(0, 0, width, title_bar_height)];
+    NSMutableArray *shown = [NSMutableArray array];
+    CGFloat lead = NSMaxX([[buttons lastObject] frame]) + 12, trail = width - 8;
+    for (NSTitlebarAccessoryViewController *c in [w titlebarAccessoryViewControllers]) {
+        NSView *v = [c view];
+        NSLayoutAttribute at = [c layoutAttribute];
+        if (!v || [c isHidden] || (at != NSLayoutAttributeLeading && at != NSLayoutAttributeLeft &&
+                                   at != NSLayoutAttributeTrailing && at != NSLayoutAttributeRight))
+            continue;
+        [shown addObject:v];
+        if ([v superview] != bar)
+            [bar addSubview:v];
+        NSSize vs = [v frame].size;
+        CGFloat y = floor((title_bar_height - vs.height) / 2), x;
+        if (at == NSLayoutAttributeLeading || at == NSLayoutAttributeLeft) {
+            x = lead;
+            lead += vs.width;
+        } else {
+            trail -= vs.width;
+            x = trail;
+        }
+        if (!NSEqualPoints([v frame].origin, NSMakePoint(x, y)))
+            [v setFrameOrigin:NSMakePoint(x, y)];
+    }
+    for (NSView *v in objc_getAssociatedObject(w, &accessory_views_key))
+        if (![shown containsObject:v] && [v superview] == bar)
+            [v removeFromSuperview];
+    objc_setAssociatedObject(w, &accessory_views_key, shown, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 /* Whether a title-bar view holds a view the app put there: anything but
  * Ferry's own buttons and the plain views that hold them. */
 static BOOL holds_app_views(NSView *view)
@@ -398,9 +446,10 @@ static BOOL holds_app_views(NSView *view)
     BOOL strip = toolbar && ![toolbar isHidden] && [toolbar frame].size.height > 0;
     if (!strip && !([self styleMask] & NSWindowStyleMaskFullSizeContentView))
         return nil;
+    NSSize size = [[self contentView] frame].size;
+    place_accessories(self, size.width);
     if (!holds_app_views(container))
         return nil;
-    NSSize size = [[self contentView] frame].size;
     if (strip)
         size.height += [toolbar frame].size.height;
     NSRect want = NSMakeRect(0, size.height - title_bar_height, size.width, title_bar_height);
@@ -436,6 +485,7 @@ static BOOL holds_app_views(NSView *view)
 {
     if (controller)
         [[self _accessories] addObject:controller];
+    [self _ferryWindowButtons];   /* the title-bar view the accessories go in */
 }
 - (void)insertTitlebarAccessoryViewController:(NSTitlebarAccessoryViewController *)controller atIndex:(NSInteger)i
 {

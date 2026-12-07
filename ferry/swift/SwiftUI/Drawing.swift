@@ -377,6 +377,26 @@ final class ShapeView: NSView {
             spec.path(bounds).bezier.fill()
         }
     }
+
+    /// As on a Mac, a shape takes clicks only where it draws: inside a
+    /// filled shape, on a stroked one's line, and nowhere when its colour
+    /// is clear, so a faded outline laid over a text field leaves the
+    /// field its clicks (Pika's hex readout, freemac 1.389).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let spec, !isHidden, alphaValue > 0, let sup = superview else { return nil }
+        let p = convert(point, from: sup)
+        guard bounds.contains(p) else { return nil }
+        let color = spec.stroke?.nsColor ?? spec.fill?.nsColor ?? defaultColor
+        if color.alphaComponent <= 0 { return nil }
+        if spec.stroke != nil {
+            let w = max(spec.lineWidth, 1)
+            let r = spec.inset ? bounds.insetBy(dx: spec.lineWidth / 2, dy: spec.lineWidth / 2) : bounds
+            let outer = spec.path(r.insetBy(dx: -w / 2, dy: -w / 2)).bezier
+            let inner = spec.path(r.insetBy(dx: w / 2, dy: w / 2)).bezier
+            return outer.contains(p) && !inner.contains(p) ? self : nil
+        }
+        return spec.path(bounds).bezier.contains(p) ? self : nil
+    }
 }
 
 // ---- GeometryReader
