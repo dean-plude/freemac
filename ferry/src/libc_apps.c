@@ -1186,8 +1186,8 @@ static int login_exec(char *const argv[], char *const envp[])
 
 static int mac_execv(const char *path, char *const argv[])
 {
-    extern char **environ;
-    return mac_execve(path, argv, environ);
+    /* a Mac program's own list, with the variables it set for its toolkit */
+    return mac_execve(path, argv, *ferry_program_environ());
 }
 
 static int mac_execvpe(const char *file, char *const argv[], char *const envp[])
@@ -1205,8 +1205,8 @@ static int mac_execvpe(const char *file, char *const argv[], char *const envp[])
 
 static int mac_execvp(const char *file, char *const argv[])
 {
-    extern char **environ;
-    return mac_execvpe(file, argv, environ);
+    /* a Mac program's own list, with the variables it set for its toolkit */
+    return mac_execvpe(file, argv, *ferry_program_environ());
 }
 
 /* execl, execlp and execle: their arguments, gathered into a list */

@@ -1183,6 +1183,16 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.385 "RawTherapee" (done)
+
+RawTherapee 5.13, the raw photo editor, from its official Mac download (Dean: "improve compatibility"). It is a GTK 3 app built for the Mac, with lensfun, exiv2 and LittleCMS, and the first one whose bundle starts through a launcher: a small program that points GTK at the bundle's own modules, icons and data, then runs the real program in its place. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A Mac program started with execv or execvp gets the toolkit settings the program before it set for itself (GTK_PATH, GDK_PIXBUF_MODULE_FILE, XDG_DATA_DIRS and the like). Ferry keeps those apart from this system's environment, and handed the started program this system's values, so RawTherapee could not load its SVG icons and its toolbar was black squares. They now cross under names of Ferry's own, which the started program takes back and no other program sees | Ferry | done |
+| 2 | RawTherapee used: its file browser showing a folder as thumbnails; a photo opened in the Editor; exposure, contrast, saturation and black changed, each shown live and listed in its history; the result saved as a JPEG through its save dialog and checked to carry the changes | Ferry | done |
+| 3 | A test for a launcher's toolkit settings reaching the program it runs, by execv and execvp, while this system's own programs keep theirs; guide, compatibility row and screenshots | Tests, docs | done |
+
 ## 1.384 "PeaZip" (done)
 
 PeaZip 10.7.0, the archive manager, from its official Mac disk image (Dean: "improve compatibility"). It is written in Free Pascal with the Lazarus widgets for Cocoa, and runs its own copy of 7-Zip for the archive work. It is the second Lazarus app after Double Commander, and tests how Lazarus builds its windows: a scroll view as each window's content, collection views for icons, and tables of views. It was run with no network; it has no update check of its own.

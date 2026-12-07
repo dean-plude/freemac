@@ -262,6 +262,7 @@ extern const struct ferry_symbol ferry_libc_more_symbols[]; /* libc_more.c: mall
  * agrees with its getenv, and the list a program it starts gets */
 char ***ferry_program_environ(void);
 char **ferry_child_env(char *const envp[]);
+void ferry_take_mac_env(void);
 extern const struct ferry_symbol ferry_oslog_symbols[]; /* objc/oslog.c: os_log */
 extern const struct ferry_symbol ferry_copyfile_symbols[]; /* copyfile.c: copyfile and fcopyfile */
 /* swiftsupport.c: Swift's libraries, and the libSystem calls its runtime makes */
