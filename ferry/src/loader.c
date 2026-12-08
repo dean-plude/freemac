@@ -1048,6 +1048,7 @@ static const struct { const char *name, *served_by; } framework_aliases[] = {
     {"CFNetwork", "Foundation"},        /* the socket streams' properties, next to CFStream */
     {"CoreServices", "Foundation"}, /* Gestalt, next to NSProcessInfo, and login items (LoginItems.m) */
     {"ServiceManagement", "Foundation"}, /* SMLoginItemSetEnabled, foundation/LoginItems.m */
+    {"NetFS", "Foundation"},             /* network shares mounted by GIO, foundation/NetFS.m (1.400) */
     {"IOKit", "Foundation"},             /* the registry and power assertions, foundation/IOKit.m */
     {"ForceFeedback", "Foundation"},     /* no force feedback devices, foundation/IOKit.m (Godot) */
     {"UniformTypeIdentifiers", "Foundation"}, /* UTType, foundation/UTTypes.m (freemac 1.225) */

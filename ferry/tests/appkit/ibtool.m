@@ -156,7 +156,7 @@ int main(void)
         NSStepper *st = owner.stepper;
         printf("stepper: %.0f in %.0f..%.0f by %.0f, in the box %s\n", [st doubleValue], [st minValue], [st maxValue],
                [st increment], yesno([st isDescendantOf:owner.box]));
-        printf("browser, an element the tool does not know: %s\n", [[owner.level className] UTF8String]);
+        printf("browser: %s\n", [[owner.level className] UTF8String]);
 
         NSTableView *t = owner.table;
         printf("table: %lu columns, row height %.0f, data source is the owner %s, in a scroll view %s (line border %s), header %s\n",

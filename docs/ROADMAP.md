@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.400 "Column browser" (done)
+
+Three pieces of AppKit and its neighbours that apps had found missing (Dean: "improve compatibility"); Double Commander's log named all three. They are written from what apps call and in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `NSBrowser` and `NSBrowserCell`: the browser in columns, filled by a delegate as a tree of items, by rows or a column at a time; a chosen folder opens the next column and scrolls to it; arrow keys, double clicks, paths as text and as index paths, titles, reloading that keeps the choice, settings read from nib files | Ferry AppKit | done |
+| 2 | `NetFS`: `NetFSMountURLSync` and `NetFSMountURLAsync` mount smb, cifs, nfs, ftp, sftp and WebDAV shares through GIO with the user name and password given, find a share already mounted, report errors as apps expect them, and can be cancelled; the remount URL of a mounted share | Ferry Foundation | done |
+| 3 | `NSSharingService`: Email, through `xdg-email`, with text and links in the body and files and pictures attached, offered only where a mail app can be opened; services an app makes with its own handler | Ferry AppKit | done |
+| 4 | `NSSharingServicePicker` as a menu with the app's own services, its delegate told what was chosen; the toolbar's Share item and the standard Share menu item | Ferry AppKit | done |
+| 5 | Tests: appkit_browser, foundation_netfs (with a stand-in for GIO, no network), appkit_sharing (with a stand-in for the mail app) | Ferry tests | done |
+| 6 | Guide section, README row and a screenshot of the column browser | Docs | done |
+
 ## 1.399 "CodeEdit" (done)
 
 CodeEdit 0.3.6, the code editor written in Swift, from its official download, tried again past the single file that worked in 1.280 (Dean: "improve compatibility"): a project folder with its file tree, tabs, the editor laid out under its tab bar and the built-in terminal. Its window is SwiftUI around AppKit views: the editor is CodeEditSourceEditor's text view and the terminal is SwiftTerm. It was run with no network.

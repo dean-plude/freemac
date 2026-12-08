@@ -51,6 +51,7 @@ module AppKit [system] {
         export *
     }
     header "AppKit/NSBezierPath.h"
+    header "AppKit/NSBrowser.h"
     module NSButton {
         header "AppKit/NSButton.h"
         export *
@@ -95,6 +96,7 @@ module AppKit [system] {
         header "AppKit/NSScreen.h"
         export *
     }
+    header "AppKit/NSSharingService.h"
     header "AppKit/NSTextAttachment.h"
     header "AppKit/NSTouchBar.h"
     header "AppKit/NSTrackingArea.h"
@@ -537,6 +539,12 @@ module Network [system] {
     header "Network/Network.h"
     export *
     link framework "Network"
+}
+
+module NetFS [system] {
+    header "NetFS/NetFS.h"
+    export *
+    link framework "NetFS"
 }
 
 module OpenGL [system] {

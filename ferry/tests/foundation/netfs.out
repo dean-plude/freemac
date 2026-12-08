@@ -1,0 +1,26 @@
+a folder here: 0, mounts at itself 1
+a folder that isn't there: 2 (ENOENT 2)
+smb share as a guest: 0, at <dir>/gvfs/smb-share:server=nas,share=music
+the same share again: 0, at <dir>/gvfs/smb-share:server=nas,share=music
+smb share with a name and password: 0, at <dir>/gvfs/smb-share:server=nas,share=photos
+a wrong password: 80
+  (EAUTH 80)
+a host that can't be reached: 51
+  (ENETUNREACH 51)
+cifs, which is smb: 0, at <dir>/gvfs/smb-share:server=nas,share=backup
+afp: 45
+a web page: 45
+  (ENOTSUP 45)
+gio was asked:
+mount smb://nas/music (anonymous) user= password=
+mount smb://sam@nas/photos user=sam password=secret
+mount smb://sam@nas/private user=sam password=wrong
+mount smb://badhost/share (anonymous) user= password=
+mount smb://nas/backup (anonymous) user= password=
+mounted later: started 0, reported 0 for its request 1, at smb-share:server=nas,share=videos
+cancelled: 0, reported 89 (ECANCELED 89) with no mount points 1
+cancelling it again: 22
+share of a GVfs folder: smb://sam@nas/music
+share of the home folder: none
+C string: Música
+exit=0

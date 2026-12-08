@@ -26,7 +26,7 @@ for dir in Accelerate AddressBook AppKit ApplicationServices AudioToolbox AudioU
            Cocoa CommonCrypto CoreAudio CoreAudioTypes CoreData CoreFoundation CoreGraphics CoreImage CoreServices \
            CoreMedia CoreMediaIO CoreText CoreVideo DiskArbitration EventKit ExtensionKit Foundation HIServices ImageIO IOKit IOSurface \
            JavaScriptCore MediaPlayer Metal \
-           MetalKit Network OpenGL PDFKit Quartz QuartzCore QuickLook QuickLookUI \
+           MetalKit Network NetFS OpenGL PDFKit Quartz QuartzCore QuickLook QuickLookUI \
            ScreenCaptureKit ScriptingBridge Security \
            ServiceManagement SystemConfiguration UniformTypeIdentifiers UserNotifications WebKit; do
     [ -d "$inc/$dir" ] || continue
