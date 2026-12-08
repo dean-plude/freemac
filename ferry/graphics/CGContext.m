@@ -412,16 +412,22 @@ CGPoint CGContextConvertPointToUserSpace(CGContextRef c, CGPoint p)
     return CGPointApplyAffineTransform(p, CGAffineTransformInvert(CGContextGetCTM(c)));
 }
 
+/* A size has no direction, so a flip in the transform doesn't make it
+ * negative: GTK 3.22 divides its scale by the size of one point in device
+ * space, and a negative height turned all of Synfig Studio's drawing upside
+ * down, off the window (freemac 1.395). */
+static CGSize unsigned_size(CGSize s) { return CGSizeMake(fabs(s.width), fabs(s.height)); }
+
 CGSize CGContextConvertSizeToDeviceSpace(CGContextRef c, CGSize s)
 {
     NO_CONTEXT(c, s);
-    return CGSizeApplyAffineTransform(s, CGContextGetCTM(c));
+    return unsigned_size(CGSizeApplyAffineTransform(s, CGContextGetCTM(c)));
 }
 
 CGSize CGContextConvertSizeToUserSpace(CGContextRef c, CGSize s)
 {
     NO_CONTEXT(c, s);
-    return CGSizeApplyAffineTransform(s, CGAffineTransformInvert(CGContextGetCTM(c)));
+    return unsigned_size(CGSizeApplyAffineTransform(s, CGAffineTransformInvert(CGContextGetCTM(c))));
 }
 
 CGRect CGContextConvertRectToDeviceSpace(CGContextRef c, CGRect r)

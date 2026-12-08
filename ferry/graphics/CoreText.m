@@ -482,6 +482,21 @@ bool CTFontGetGlyphsForCharacters(CTFontRef font, const UniChar *chars, CGGlyph 
 
 /* The characters the font has glyphs for, from its character map
  * (freemac 1.266; Chromium asks to decide which font draws a character). */
+/* The marks that only steer text: direction marks and embeddings, zero
+ * width spaces and joiners, the byte order mark. They draw nothing whatever
+ * the font. */
+static const struct { unichar from, to; } invisible_marks[] = {
+    {0x200B, 0x200F}, {0x202A, 0x202E}, {0x2060, 0x2064}, {0x2066, 0x2069}, {0xFEFF, 0xFEFF},
+};
+
+static BOOL is_invisible_mark(unichar c)
+{
+    for (size_t i = 0; i < sizeof invisible_marks / sizeof *invisible_marks; i++)
+        if (c >= invisible_marks[i].from && c <= invisible_marks[i].to)
+            return YES;
+    return NO;
+}
+
 CFCharacterSetRef CTFontCopyCharacterSet(CTFontRef font)
 {
     NSMutableCharacterSet *set = [[NSMutableCharacterSet alloc] init];
@@ -491,6 +506,12 @@ CFCharacterSetRef CTFontCopyCharacterSet(CTFontRef font)
     while (hb_set_next_range(codes, &first, &last))
         [set addCharactersInRange:NSMakeRange(first, (NSUInteger)last - first + 1)];
     hb_set_destroy(codes);
+    /* every font counts as having them: a toolkit that checks the set before
+     * it draws drew them as boxes, and GTK puts a left-to-right mark in every
+     * time it shows (Synfig Studio's file dialog, freemac 1.395) */
+    for (size_t i = 0; i < sizeof invisible_marks / sizeof *invisible_marks; i++)
+        [set addCharactersInRange:NSMakeRange(invisible_marks[i].from,
+                                              invisible_marks[i].to - invisible_marks[i].from + 1u)];
     return (CFCharacterSetRef)set;
 }
 
@@ -932,6 +953,14 @@ static NSUInteger index_for_byte(GLayout *l, int byte)
     return lo;
 }
 
+/* Whether the source character at a layout index is an invisible mark. */
+static BOOL invisible_mark(GLayout *l, NSUInteger i)
+{
+    NSUInteger at = l->range.location + i;
+    return i < l->range.length && at < l->source.length &&
+           is_invisible_mark([l->source.string characterAtIndex:at]);
+}
+
 /* ---- lines ------------------------------------------------------------------------- */
 
 @interface GLine : NSObject {
@@ -990,11 +1019,14 @@ CFRange CTLineGetStringRange(CTLineRef line)
     return CFRangeMake((CFIndex)(l->range.location + start), (CFIndex)(end - start));
 }
 
+static NSArray *line_runs(GLine *line);
+
+/* as many as its runs hold, which leave out the marks that draw nothing */
 CFIndex CTLineGetGlyphCount(CTLineRef line)
 {
     CFIndex n = 0;
-    for (GSList *r = pline(LINE)->runs; r; r = r->next)
-        n += ((PangoGlyphItem *)r->data)->glyphs->num_glyphs;
+    for (id run in line_runs(LINE))
+        n += CTRunGetGlyphCount((CTRunRef)run);
     return n;
 }
 
@@ -1625,24 +1657,34 @@ static NSArray *line_runs(GLine *line)
         if (font && font->hb)
             hb_font_get_nominal_glyph(font->hb, ' ', &space);
         double x = pen;
+        CFIndex j = 0;
         for (int i = 0; i < gs->num_glyphs; i++) {
             PangoGlyphInfo *g = &gs->glyphs[i];
             PangoGlyph glyph = g->glyph;
+            NSUInteger ci = index_for_byte(l, gi->item->offset + gs->log_clusters[i]);
+            /* a mark that only steers text (a direction mark, a zero width
+             * space or joiner) has no glyph in a Mac's run at all; Pango's
+             * Mac backend counts on that, and measured the space we gave it
+             * as a gap in every time GTK shows (Synfig Studio, freemac
+             * 1.395) */
+            if (g->geometry.width == 0 && invisible_mark(l, ci))
+                continue;
             /* a character no font has, or one that draws nothing (a line
              * break or a control character): no glyph of the font's own */
             if (glyph == PANGO_GLYPH_EMPTY || glyph == PANGO_GLYPH_INVALID_INPUT)
                 glyph = space;
             else if (glyph & PANGO_GLYPH_UNKNOWN_FLAG)
                 glyph = 0;
-            run->glyphs[i] = (CGGlyph)glyph;
+            run->glyphs[j] = (CGGlyph)glyph;
             double w = g->geometry.width / (double)PANGO_SCALE;
-            run->positions[i] = CGPointMake(x + g->geometry.x_offset / (double)PANGO_SCALE,
+            run->positions[j] = CGPointMake(x + g->geometry.x_offset / (double)PANGO_SCALE,
                                             -g->geometry.y_offset / (double)PANGO_SCALE);
-            run->advances[i] = CGSizeMake(w, 0);
+            run->advances[j] = CGSizeMake(w, 0);
             x += w;
-            NSUInteger ci = index_for_byte(l, gi->item->offset + gs->log_clusters[i]);
-            run->indices[i] = (CFIndex)(l->range.location + ci);
+            run->indices[j] = (CFIndex)(l->range.location + ci);
+            j++;
         }
+        run->count = j;
         run->width = x - pen;
         pen = x;
         if (font) {

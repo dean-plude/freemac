@@ -3580,6 +3580,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Synfig Studio (freemac 1.395, Ferry 0.211.0)
+
+Synfig Studio 1.4.5, the 2D animation program, works from its official Mac download. It is written in C++ with GTK 3, which draws its windows through Quartz and sets its text with Pango on Core Text. The tools sit in a box on the left, the canvas in the middle, the layers and their parameters on the right and below, and the timeline at the bottom. In animation mode, a red frame round the canvas, moving a shape at another frame adds a waypoint, and the frames between move smoothly. File > Preview plays the animation in its own window, and File > Render writes it out, as an animated GIF here. It was run with no network.
+
+<img src="screenshots/ferry-synfig.png" alt="Synfig Studio 1.4.5 running through Ferry: a white circle on the checked canvas at frame 30, its Circle layer chosen, its parameters below with the origin animated, and two waypoints on the timeline at frames 0 and 48" width="600">
+
+<img src="screenshots/ferry-synfig-preview.png" alt="Synfig's preview window playing the animation, the white circle on grey, with play controls and a Fit zoom menu below" width="600">
+
+- **A launcher that runs a script.** Synfig's launcher runs a shell script with system(3), and the script sets GTK's paths before it starts the real program. The shell now gets the program's own settings, and a Mac program it starts gets the app's values back, with the script's own winning where it set one.
+- **Fonts kept apart.** The script also points fontconfig at the app's own settings. Those stay with the app now; they reached the fonts Ferry draws with too, and every menu came out in a serif face.
+- **Right side up.** GTK asks how big one point is in device space and divides by it. Through a flipped transform that came back negative, so every window drew upside down, off its edge, and showed blank. A size now stays positive.
+- **Letters, not boxes.** Pango asks a font descriptor which characters its font has, and drew everything else as a box. Descriptors list them now. Asked for a family alone, they give its Regular face, and a family's faces list lightest first, which keeps Pango off Inter Thin.
+- **Invisible marks.** GTK puts a left-to-right mark in every time it shows. Marks like it now count as in every font and take no glyph, as on a Mac, so the file dialog's times read 02:25, not 02 :25 with a box.
+- **Locale.** Synfig's C++ library needs the en_US.UTF-8 locale, which freemac generates; without it Synfig stops at start with a runtime error.
+
 ## Tux Paint (freemac 1.394, Ferry 0.210.0)
 
 Tux Paint 0.9.35, the drawing program for children, works from its official Mac download. It is written in C with SDL 2, draws its text with Pango, and loads its magic tools as plug-in libraries. Its tools run down the left: paint, stamps, lines, shapes, text, fill and magic; colours run along the bottom, and Tux the penguin gives tips under the canvas. Save puts the drawing in its own folder, and the Open screen shows each saved drawing as a thumbnail to open again or export to Pictures. It was run with no network.

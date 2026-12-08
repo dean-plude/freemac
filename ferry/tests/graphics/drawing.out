@@ -10,6 +10,7 @@ ctm: 2 0 0 2 20 0
 scaled square: 0 255 0 255
 fill colour restored: 255 0 0 255
 ctm restored: 1 0 0 1 0 0
+size through a flip: to device 2 3, to user 3 2
 rotated rect: 255 255 0 255
 clip box: 10 10 10 10
 inside clip: 0 0 0 255

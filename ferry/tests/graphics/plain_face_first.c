@@ -4,7 +4,13 @@
  * JavaFX takes the first upright face that isn't bold from this list as a
  * family's plain face, and file-name order put Inter Black ahead of Inter
  * Regular, so PDFsam drew all its text in Black. A family's faces also stay
- * together in the list. */
+ * together in the list.
+ *
+ * A collection asked for one family lists its faces lightest first, upright
+ * before italic, and a descriptor naming only a family gives its Regular
+ * face (freemac 1.395): Pango's Mac backend keeps the later of two faces it
+ * rates the same, and rates a Thin face as regular, so Synfig Studio set all
+ * its text in Inter Thin. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreText/CoreText.h>
 #include <math.h>
@@ -105,5 +111,44 @@ int main(void)
         CFRelease(faces);
     if (all)
         CFRelease(all);
+
+    const void *keys[] = {kCTFontFamilyNameAttribute};
+    const void *vals[] = {CFSTR("Inter")};
+    CFDictionaryRef attrs = CFDictionaryCreate(NULL, keys, vals, 1, &kCFTypeDictionaryKeyCallBacks,
+                                               &kCFTypeDictionaryValueCallBacks);
+    CTFontDescriptorRef inter = CTFontDescriptorCreateWithAttributes(attrs);
+    CFArrayRef one = CFArrayCreate(NULL, (const void **)&inter, 1, &kCFTypeArrayCallBacks);
+    CTFontCollectionRef fam = CTFontCollectionCreateWithFontDescriptors(one, NULL);
+    CFArrayRef list = fam ? CTFontCollectionCreateMatchingFontDescriptors(fam) : NULL;
+    CFIndex m = list ? CFArrayGetCount(list) : 0;
+    int out_of_order = 0, seen_italic = 0;
+    for (CFIndex i = 0; i < m; i++) {
+        CTFontDescriptorRef d = CFArrayGetValueAtIndex(list, i);
+        if (italic(d))
+            seen_italic = 1;
+        else if (seen_italic)
+            out_of_order++;
+        if (i > 0) {
+            CTFontDescriptorRef p = CFArrayGetValueAtIndex(list, i - 1);
+            if (italic(p) == italic(d) && trait(p, kCTFontWeightTrait) > trait(d, kCTFontWeightTrait) + 0.001f)
+                out_of_order++;
+        }
+    }
+    printf("Inter's own faces: several %s, out of order %d\n", m > 1 ? "yes" : "no", out_of_order);
+    CTFontRef plain = CTFontCreateWithFontDescriptor(inter, 12, NULL);
+    CTFontDescriptorRef got = plain ? CTFontCopyFontDescriptor(plain) : NULL;
+    printf("Inter by family alone: weight %.2f, italic %d\n", got ? trait(got, kCTFontWeightTrait) : -9.0f,
+           got ? italic(got) : -1);
+    if (got)
+        CFRelease(got);
+    if (plain)
+        CFRelease(plain);
+    if (list)
+        CFRelease(list);
+    if (fam)
+        CFRelease(fam);
+    CFRelease(one);
+    CFRelease(inter);
+    CFRelease(attrs);
     return 0;
 }

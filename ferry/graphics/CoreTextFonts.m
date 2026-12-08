@@ -263,6 +263,26 @@ static NSDictionary *face_attributes(GFace *f)
     };
 }
 
+/* The characters a face has glyphs for, read from its character map once:
+ * Pango's Mac font map asks a descriptor for them, and draws any character
+ * outside them as a box (freemac 1.395, Synfig Studio). */
+static NSCharacterSet *face_characters(GFace *f)
+{
+    static NSMutableDictionary *known;
+    if (!known)
+        known = [[NSMutableDictionary alloc] init];
+    NSCharacterSet *set = known[f->path];
+    if (!set) {
+        CTFontRef font = CTFontCreateWithName((CFStringRef)f->postscript, 12, NULL);
+        set = font ? [(NSCharacterSet *)CTFontCopyCharacterSet(font) autorelease] : nil;
+        if (font)
+            CFRelease(font);
+        if (set)
+            known[f->path] = set;
+    }
+    return set;
+}
+
 /* What a descriptor that names an installed font answers for an attribute it
  * doesn't hold (its file's URL, its traits...): CTFontDescriptorCopyAttribute
  * asks this. */
@@ -279,6 +299,8 @@ id GFontInstalledFaceAttribute(NSDictionary *attributes, NSString *attribute)
                 f = g;
                 break;
             }
+    if (f && [attribute isEqualToString:(NSString *)kCTFontCharacterSetAttribute])
+        return face_characters(f);
     return f ? face_attributes(f)[attribute] : nil;
 }
 
@@ -405,6 +427,29 @@ static BOOL face_matches(GFace *f, NSDictionary *query)
            (!display || same(f->full, display) || same(display_name(f), display));
 }
 
+/* The order a family's faces are listed in, as a font panel shows them:
+ * family by family, upright before italic, lightest first. Pango's Mac font
+ * map counts a face lighter than any it expects (a Thin's -0.8) as regular,
+ * and of two equally good faces keeps the one listed later; in the order the
+ * fonts were found in, that was Inter's Thin, and Synfig Studio set all its
+ * text in it (freemac 1.395). */
+static NSInteger lightest_first(id x, id y)
+{
+    NSDictionary *a = GFontDescriptorAttributes((CTFontDescriptorRef)x), *b = GFontDescriptorAttributes((CTFontDescriptorRef)y);
+    NSString *fa = a[(id)kCTFontFamilyNameAttribute], *fb = b[(id)kCTFontFamilyNameAttribute];
+    if ([fa isKindOfClass:[NSString class]] && [fb isKindOfClass:[NSString class]]) {
+        NSComparisonResult r = [fa caseInsensitiveCompare:fb];
+        if (r != NSOrderedSame)
+            return r;
+    }
+    NSDictionary *ta = a[(id)kCTFontTraitsAttribute], *tb = b[(id)kCTFontTraitsAttribute];
+    BOOL ia = [ta[(id)kCTFontSlantTrait] doubleValue] > 0, ib = [tb[(id)kCTFontSlantTrait] doubleValue] > 0;
+    if (ia != ib)
+        return ia ? NSOrderedDescending : NSOrderedAscending;
+    double wa = [ta[(id)kCTFontWeightTrait] doubleValue], wb = [tb[(id)kCTFontWeightTrait] doubleValue];
+    return wa < wb ? NSOrderedAscending : wa > wb ? NSOrderedDescending : NSOrderedSame;
+}
+
 CFArrayRef CTFontCollectionCreateMatchingFontDescriptors(CTFontCollectionRef collection)
 {
     NSArray *queries = ((GFontCollection *)collection)->descriptors;
@@ -457,7 +502,11 @@ CFArrayRef CTFontCollectionCreateMatchingFontDescriptors(CTFontCollectionRef col
         [out release];
         return NULL;
     }
-    return (CFArrayRef)out;
+    NSArray *sorted = [[out sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
+        return (NSComparisonResult)lightest_first(x, y);
+    }] copy];
+    [out release];
+    return (CFArrayRef)sorted;
 }
 
 /* The collection's fonts of one family (Apple's CTFontCollection

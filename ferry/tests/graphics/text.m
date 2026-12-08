@@ -230,6 +230,36 @@ int main(void)
         CTParagraphStyleGetValueForSpecifier(style, kCTParagraphStyleSpecifierAlignment, sizeof back, &back);
         printf("centred line starts mid-way: %s, style reads back: %s\n", yes(co.x > 50 && co.x < 75),
                yes(back == kCTTextAlignmentCenter));
+
+        /* The marks that only steer text (a left-to-right mark, a zero width
+         * space) draw nothing: every font counts as having them, and a line's
+         * runs give them no glyph, as GTK's Mac backend expects (Synfig
+         * Studio's file dialog, freemac 1.395). */
+        NSCharacterSet *has = [(NSCharacterSet *)CTFontCopyCharacterSet(helvetica) autorelease];
+        CTFontDescriptorRef hd = CTFontCopyFontDescriptor(helvetica);
+        NSCharacterSet *dhas = [(id)CTFontDescriptorCopyAttribute(hd, kCTFontCharacterSetAttribute) autorelease];
+        CFRelease(hd);
+        printf("font has A %s, a direction mark %s, a zero width space %s; its descriptor says the same %s\n",
+               yes([has characterIsMember:'A']), yes([has characterIsMember:0x200E]),
+               yes([has characterIsMember:0x200B]),
+               yes([dhas characterIsMember:'A'] && [dhas characterIsMember:0x200E]));
+        NSAttributedString *marked = [[NSAttributedString alloc]
+            initWithString:@"02\u200E:25"
+                attributes:@{(id)kCTFontAttributeName : (id)helvetica}];
+        NSAttributedString *plainTime = [[NSAttributedString alloc]
+            initWithString:@"02:25"
+                attributes:@{(id)kCTFontAttributeName : (id)helvetica}];
+        CTLineRef ml = CTLineCreateWithAttributedString((CFAttributedStringRef)marked);
+        CTLineRef pl = CTLineCreateWithAttributedString((CFAttributedStringRef)plainTime);
+        CTRunRef mr = (CTRunRef)CFArrayGetValueAtIndex(CTLineGetGlyphRuns(ml), 0);
+        CFIndex idx[4] = {0};
+        CTRunGetStringIndices(mr, CFRangeMake(0, 4), idx);
+        printf("marked time: %ld glyphs, as wide as without %s, colon from index %ld\n", (long)CTLineGetGlyphCount(ml),
+               yes(fabs(CTLineGetTypographicBounds(ml, NULL, NULL, NULL) -
+                        CTLineGetTypographicBounds(pl, NULL, NULL, NULL)) < 0.01),
+               (long)idx[2]);
+        CFRelease(ml);
+        CFRelease(pl);
     }
     return 0;
 }

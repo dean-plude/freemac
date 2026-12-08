@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.395 "Synfig Studio" (done)
+
+Synfig Studio 1.4.5, the 2D animation program, from its official Mac download (Dean: "improve compatibility"). It is a C++ app built on GTK 3, which draws through GTK's Mac backend with Quartz and sets its text with Pango's Core Text backend; its launcher runs a shell script that sets GTK's paths and then starts the real program. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | system() runs its shell with the program's own settings, so a script it starts passes them on to the Mac program it runs; a value the script sets itself wins | Ferry libc | done |
+| 2 | An app's font settings (FONTCONFIG_PATH, FONTCONFIG_FILE) stay with the app and no longer reach the fonts Ferry draws with, which had set every menu and label in a serif face | Ferry libc | done |
+| 3 | A size converted through a flipped transform stays positive; GTK divides its scale by it, and every Synfig window drew upside down, off the window, leaving it blank | Ferry Core Graphics | done |
+| 4 | A font descriptor lists its characters; Pango drew every character as a box without them | Ferry Core Text | done |
+| 5 | A family's faces, asked for by family, list lightest first, and a family named alone gives its Regular face; Pango picked Inter Thin for all text | Ferry Core Text | done |
+| 6 | Marks that only steer text (direction marks, zero width spaces) count as in every font and take no glyph in a line, as on a Mac; GTK's file dialog showed a box, then a gap, in every time | Ferry Core Text | done |
+| 7 | Tests: system() and a shell passing settings on, font settings kept apart, a size through a flip, a family's face order and Regular face, invisible marks | Ferry tests | done |
+| 8 | Synfig used: a circle drawn, moved in animation mode between two waypoints, saved as .sifz, opened again, played in the preview window, rendered to an animated GIF | Ferry | done |
+
 ## 1.394 "Tux Paint" (done)
 
 Tux Paint 0.9.35, the drawing program for children, from its official Mac download (Dean: "improve compatibility"). It is written in C with SDL 2, draws its text with Pango, and loads its magic tools as plug-in libraries. It was run with no network.

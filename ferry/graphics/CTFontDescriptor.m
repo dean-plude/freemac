@@ -491,8 +491,8 @@ static NSArray *matching_faces(NSDictionary *a)
         if (named.count)
             return named;
     }
-    if (!want.count)
-        return faces;
+    /* no traits asked for: the regular face first, as a family's own font
+     * is on a Mac (Helvetica's Regular, not Inter's Thin; freemac 1.395) */
     return [faces sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {
         double dx = distance(x, want), dy = distance(y, want);
         return dx < dy ? NSOrderedAscending : dx > dy ? NSOrderedDescending : NSOrderedSame;
