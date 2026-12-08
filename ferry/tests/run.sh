@@ -2859,6 +2859,10 @@ run_one appkit_onlyoffice_tabs "$here/appkit/onlyoffice_tabs.m" "$here/appkit/on
 # the app finishes launching, fmtcheck, 128-bit conversions, ctype helpers,
 # unwind tables, the file at an address and writing its own memory.
 run_one appkit_imhex_calls "$here/appkit/imhex_calls.m" "$here/appkit/imhex_calls.out" -fobjc-arc -framework Cocoa
+# Java's AWT starting (freemac 1.396, Freeplane): blocks that run a loop of
+# their own, run sent again, one string per font name, the cursors it asks for
+run_one appkit_java_awt_start "$here/appkit/java_awt_start.m" "$here/appkit/java_awt_start.out" \
+    -fobjc-arc -framework Cocoa -framework CoreText
 # What SolveSpace asks of the system (freemac 1.382): timers that send an
 # invocation, an empty path that takes no extension, overlay scrollers.
 run_one appkit_solvespace_calls "$here/appkit/solvespace_calls.m" "$here/appkit/solvespace_calls.out" -fobjc-arc -fblocks -framework Cocoa

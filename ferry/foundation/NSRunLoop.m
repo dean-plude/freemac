@@ -467,17 +467,30 @@ static void hook_turn(void)
         return NO;
     [self _tellObservers:kCFRunLoopBeforeTimers];
     [self _tellObservers:kCFRunLoopBeforeSources];
+    /* The blocks queued so far run in order, each taken off the queue just
+     * before it runs: one that runs a loop of its own (Java's AWT sends
+     * [NSApp run] from one, and a modal panel does the same) leaves the rest
+     * queued for that inner loop to serve, as a Mac serves each
+     * performSelector on its own, instead of holding them in a batch nobody
+     * reaches until it returns (freemac 1.396: Freeplane's AWT start waited
+     * for ever). Blocks those queue in turn wait for the next turn. */
     os_unfair_lock_lock(&_lock);
-    NSArray *now = [_blocks count] ? [_blocks copy] : nil;
-    [_blocks removeAllObjects];
+    NSUInteger batch = [_blocks count];
     os_unfair_lock_unlock(&_lock);
-    if (now) {
-        for (void (^b)(void) in now) {
+    if (batch) {
+        for (NSUInteger i = 0; i < batch; i++) {
+            os_unfair_lock_lock(&_lock);
+            void (^b)(void) = [_blocks count] ? [[_blocks objectAtIndex:0] retain] : nil;
+            if (b)
+                [_blocks removeObjectAtIndex:0];
+            os_unfair_lock_unlock(&_lock);
+            if (!b)
+                break;
             @autoreleasepool {
                 b();
             }
+            [b release];
         }
-        [now release];
         *handled = YES;
         if (_main)
             hook_turn();

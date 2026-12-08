@@ -90,6 +90,21 @@ STANDARD(ferry_se, "se-resize")
         return [self resizeRightCursor];
     return [self arrowCursor];
 }
+/* The cursors Java's AWT asks NSCursor for by these names (OpenJDK's
+ * CCursorManager checks that NSCursor answers each before it shows one, and
+ * a missing one stops whatever showed the cursor: freemac 1.396, Freeplane's
+ * wait cursor kept it from opening a map). */
+STANDARD(javaBusyButClickableCursor, "progress")
+STANDARD(javaMoveCursor, "move")
+STANDARD(_genericDragCursor, "default")
++ (NSCursor *)javaResizeNECursor { return [self ferry_ne]; }
++ (NSCursor *)javaResizeNWCursor { return [self ferry_nw]; }
++ (NSCursor *)javaResizeSECursor { return [self ferry_se]; }
++ (NSCursor *)javaResizeSWCursor { return [self ferry_sw]; }
+/* whether a cursor may be set while the app is in the background: every
+ * window here takes the cursor it is given, so it is only kept */
+static BOOL allows_in_background;
++ (void)javaSetAllowsCursorSetInBackground:(BOOL)flag { allows_in_background = flag; }
 #undef STANDARD
 
 + (NSCursor *)currentCursor { return current ?: [self arrowCursor]; }

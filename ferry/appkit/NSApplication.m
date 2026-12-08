@@ -1573,6 +1573,12 @@ static void listen_for_open_requests(void)
 
 - (void)run
 {
+    /* Already running, it returns at once, as on a Mac: Java's AWT sends run
+     * again from a block it queues while starting, to bring the app to the
+     * front (freemac 1.396, Freeplane), and a second loop inside the first
+     * would never return. */
+    if (_running && _launched)
+        return;
     /* Running from before the launch is finished, so that a stop: the
      * delegate sends from applicationDidFinishLaunching: (wxWidgets does, to
      * return to its own event loop) ends this run, as on a Mac. */

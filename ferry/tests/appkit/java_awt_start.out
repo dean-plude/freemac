@@ -1,0 +1,9 @@
+inner loop ran the block queued after it: 1
+interface font listed: 1
+list and CoreText give one string: 1
+looked up again by that name: 1
+cursors AWT asks for: 16 of 16
+background cursor switch takes one argument: 1
+run again returned at once: 1
+blocks ran in order: 12
+exit=0

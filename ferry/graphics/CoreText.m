@@ -397,10 +397,36 @@ NSString *GFontStyleName(GFont *f)
 
 CFStringRef CTFontCopyFamilyName(CTFontRef font) { return (CFStringRef)[FONT->family copy]; }
 
+/* One string for each PostScript name Ferry gives, kept for good (there are
+ * as many as installed faces). A Mac hands out the same name object for a
+ * face whichever call asks, and apps lean on that: Java's AWT keeps the
+ * interface font's name only through a dictionary that already held an equal
+ * name from the font list, so its own copy was freed and every later font
+ * lookup spun on it (freemac 1.396, Freeplane). */
+NSString *GFontInternedName(NSString *name) __attribute__((visibility("default")));
+NSString *GFontInternedName(NSString *name)
+{
+    static NSMutableSet *names;
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    if (!name)
+        return nil;
+    pthread_mutex_lock(&lock);
+    if (!names)
+        names = [[NSMutableSet alloc] init];
+    NSString *kept = [names member:name];
+    if (!kept) {
+        kept = [[name copy] autorelease];
+        [names addObject:kept];
+    }
+    [[kept retain] autorelease];
+    pthread_mutex_unlock(&lock);
+    return kept;
+}
+
 CFStringRef CTFontCopyPostScriptName(CTFontRef font)
 {
     NSString *family = [FONT->family stringByReplacingOccurrencesOfString:@" " withString:@""];
-    return (CFStringRef)[[NSString alloc] initWithFormat:@"%@-%@", family, GFontStyleName(FONT)];
+    return (CFStringRef)[GFontInternedName([NSString stringWithFormat:@"%@-%@", family, GFontStyleName(FONT)]) retain];
 }
 
 CFStringRef CTFontCopyFullName(CTFontRef font)

@@ -662,6 +662,7 @@ GFont *GFontCreate(NSString *family, int weight, int style, CGFloat size);
  * or nil for a name that isn't one. */
 NSString *GFontMacFamily(NSString *name);
 NSArray *GFontStandInFamilyNames(void);
+NSString *GFontInternedName(NSString *name); /* graphics: one string per PostScript name */
 @interface NSWindow (FerryPrinting)
 /* the GTK window shown for this one, or NULL (a dialog's parent) */
 - (GtkWidget *)_gtkWindow;

@@ -244,6 +244,7 @@ __attribute__((visibility("hidden"))) NSString *GFontStyleName(GFont *f);
 /* the family that stands for a Mac family (Helvetica, Menlo...), or nil */
 NSString *GFontMacFamily(NSString *name);
 NSArray *GFontStandInFamilyNames(void);
+NSString *GFontInternedName(NSString *name);
 /* the family a program's font file face shows (its own family name), for the
  * name Ferry lists that face under alone (CTFontDescriptor.m), or nil */
 __attribute__((visibility("hidden"))) NSString *GFontFileFamily(NSString *loadName);
