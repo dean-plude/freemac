@@ -394,6 +394,7 @@ run_one twins "$here/twins.c" "$here/twins.out" -lz -lbz2 -licucore -lxml2
 # does; a program started without USER and LOGNAME; and threads that all call
 # exit at once (UltiMaker Cura's CuraEngine, freemac 1.328)
 run_one stdio_buffer "$here/stdio_buffer.c" "$here/stdio_buffer.out"
+run_one stdio_funopen "$here/stdio_funopen.c" "$here/stdio_funopen.out"
 run_one login_env "$here/login_env.c" "$here/login_env.out"
 for k in 1 2 3; do
     run_one exit_threads "$here/exit_threads.c" "$here/exit_threads.out"
@@ -1085,6 +1086,9 @@ run_one appkit_views "$here/appkit/views.m" "$here/appkit/views.out" -fblocks -f
 run_one appkit_swapped_init "$here/appkit/swapped_init.m" "$here/appkit/swapped_init.out" -framework Cocoa
 run_one appkit_hidden_redraw "$here/appkit/hidden_redraw.m" "$here/appkit/hidden_redraw.out" -framework Cocoa
 run_one appkit_browser "$here/appkit/browser.m" "$here/appkit/browser.out" -framework Cocoa
+run_one appkit_insertion_indicator "$here/appkit/insertion_indicator.m" "$here/appkit/insertion_indicator.out" -fblocks -framework Cocoa
+run_one appkit_menu_badge "$here/appkit/menu_badge.m" "$here/appkit/menu_badge.out" -framework Cocoa
+run_one appkit_help_manager "$here/appkit/help_manager.m" "$here/appkit/help_manager.out" -fblocks -framework Cocoa
 run_one appkit_sharing "$here/appkit/sharing.m" "$here/appkit/sharing.out" -fblocks -framework Cocoa
 run_one foundation_netfs "$here/foundation/netfs.m" "$here/foundation/netfs.out" -fblocks -framework Foundation -framework NetFS
 run_one appkit_late_delegate "$here/appkit/late_delegate.m" "$here/appkit/late_delegate.out" -fobjc-arc -framework Cocoa

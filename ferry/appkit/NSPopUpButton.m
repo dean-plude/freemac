@@ -151,12 +151,14 @@ enum { MENU_ARROW = 18, MENU_SUB_OVERLAP = 4 };
 @end
 
 /* An item's key equivalent as a Mac's menus show it at the row's right,
- * as "⌘," (freemac 1.286, Ice's menu); nil when it has none. */
+ * as "⌘," (freemac 1.286, Ice's menu); its badge when it has none
+ * (freemac 1.401); nil when it has neither. */
 NSString *AMenuShortcut(NSMenuItem *item)
 {
     NSString *key = [item keyEquivalent];
     if (![key length])
-        return nil;
+        /* an item with no shortcut shows its badge there (freemac 1.401) */
+        return [[item badge] stringValue];
     NSEventModifierFlags m = [item keyEquivalentModifierMask];
     NSMutableString *s = [NSMutableString string];
     if (m & NSEventModifierFlagControl)

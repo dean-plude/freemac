@@ -1,0 +1,12 @@
+a view: yes
+mode at first: 0 (automatic)
+options at first: 3
+colour at first is the insertion point colour: yes
+visible: drawn 1
+hidden: drawn 0
+automatic in a window that isn't key: drawn 0
+red: drawn as blue 0
+colour reset: yes
+inserter kept: yes, called 0
+clicks pass through: yes
+exit=0

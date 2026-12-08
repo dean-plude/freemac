@@ -1327,7 +1327,7 @@ typedef NS_ENUM(NSInteger, NSWindowAnimationBehavior) {
 - (void)displayIfNeeded;
 - (void)update;
 - (void)invalidateShadow;
-- (NSPoint)mouseLocationOutsideOfEventStream;
+@property (readonly) NSPoint mouseLocationOutsideOfEventStream;
 - (NSRect)convertRectToScreen:(NSRect)rect;
 - (NSRect)convertRectFromScreen:(NSRect)rect;
 - (NSPoint)convertPointToScreen:(NSPoint)point;

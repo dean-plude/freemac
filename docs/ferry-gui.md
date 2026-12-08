@@ -3580,6 +3580,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Menu badges, the text cursor view, help and funopen (freemac 1.401, Ferry 0.217.0)
+
+Smaller pieces that apps written for newer macOS versions, and older C code, look for.
+
+<img src="screenshots/ferry-menu-badges.png" alt="A pull-down menu drawn by Ferry with badges at the right of its items: Inbox with 5 new, Software Update with 3 updates and Warnings with 1 alert, and Preferences with its shortcut; above it, a text cursor drawn by NSTextInsertionIndicator after Hello, freemac" width="420">
+
+- **Menu item badges (`NSMenuItemBadge`).** A count or a short text at a menu item's right, such as "3 updates", "5 new" or "1 alert", or any text an app gives. The in-window menus show it where they show a shortcut, and make room for it.
+- **The text cursor as a view (`NSTextInsertionIndicator`).** Text views written for macOS 14 and later make one and move it to where the typing goes. It draws as a rounded bar in the cursor colour, or the colour the app sets; it shows while its window is the key window, or always or never as the app asks. With the class missing such a text view had no cursor.
+- **Help.** There is no help viewer here, so the Help menu's help item, and an app that opens a page of its help, show what a Mac shows for an app with no help book: a message that help isn't available for it. Before, the item did nothing. Context help set on views is kept, and context help mode can be turned on and off.
+- **SwiftUI's `ShareLink`.** Pressed, it now opens a menu of the sharing services that take its item (Email, where a mail app can be opened) with Copy at the end, rather than only copying the item.
+- **`funopen`.** A stream whose reads, writes, seeks and close are the program's own functions, which C code uses to read and write compressed files or memory through stdio; `fropen` and `fwopen` too.
+
 ## A column browser, network shares and sharing (freemac 1.400, Ferry 0.216.0)
 
 Three pieces of AppKit and its neighbours that apps had found missing, among them Double Commander, which asked for all three when it started.

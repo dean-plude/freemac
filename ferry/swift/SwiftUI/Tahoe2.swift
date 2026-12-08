@@ -389,29 +389,66 @@ public struct DefaultShareLinkLabel: View {
     public var body: some View { SwiftUI.Label("Share\u{2026}", systemImage: "square.and.arrow.up") }
 }
 
-/// A button that offers its items to other apps. Ferry has no sharing
-/// services, so it copies them, as text, to the pasteboard.
+/// A button that offers its items to other apps. Pressed, it opens a menu
+/// of the sharing services that take them (Email, where a mail app can be
+/// opened), with Copy at the end, which puts them on the pasteboard as text
+/// (freemac 1.401; before it, the button only copied).
 public struct ShareLink<Data, PreviewImage, PreviewIcon, Label>: View
     where Data: RandomAccessCollection, Label: View {
     let _strings: [String]
+    let _objects: [AnyObject]
     let _label: Label
     public var body: some View {
-        let strings = _strings
+        let strings = _strings, objects = _objects
         return Button {
-            let pb = NSPasteboard.general
-            pb.clearContents()
-            pb.setString(strings.joined(separator: "\n"), forType: NSPasteboardTypeString)
+            _ShareLinkMenu.show(objects, strings)
         } label: { _label }
+    }
+}
+
+/// The menu a share link opens where the pointer is.
+enum _ShareLinkMenu {
+    static func copy(_ strings: [String]) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(strings.joined(separator: "\n"), forType: NSPasteboardTypeString)
+    }
+
+    static func item(_ title: String, _ image: NSImage?, _ action: @escaping () -> Void) -> NSMenuItem {
+        let t = ActionTarget()
+        t.action = action
+        let mi = NSMenuItem(title: title, action: #selector(ActionTarget.fire(_:)), keyEquivalent: "")
+        mi.target = t
+        mi.representedObject = t   // the item keeps its target alive
+        if let image { mi.image = image }
+        return mi
+    }
+
+    static func show(_ objects: [AnyObject], _ strings: [String]) {
+        let menu = NSMenu(title: "Share")
+        for service in NSSharingService.sharingServices(forItems: objects) {
+            menu.addItem(item(service.menuItemTitle, service.image) { service.perform(withItems: objects) })
+        }
+        if menu.numberOfItems > 0 { menu.addItem(NSMenuItem.separator()) }
+        menu.addItem(item("Copy", nil) { copy(strings) })
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else {
+            copy(strings)
+            return
+        }
+        let at = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        _ = menu.popUp(positioning: nil, at: at, in: view)
     }
 }
 
 extension ShareLink where PreviewImage == Never, PreviewIcon == Never, Label == DefaultShareLinkLabel {
     public init(item: URL, subject: Text? = nil, message: Text? = nil) where Data == CollectionOfOne<URL> {
         _strings = [item.absoluteString]
+        _objects = [item as NSURL]
         _label = DefaultShareLinkLabel()
     }
     public init(item: String, subject: Text? = nil, message: Text? = nil) where Data == CollectionOfOne<String> {
         _strings = [item]
+        _objects = [item as NSString]
         _label = DefaultShareLinkLabel()
     }
 }
@@ -419,6 +456,12 @@ extension ShareLink where PreviewImage == Never, PreviewIcon == Never, Label == 
 extension ShareLink where PreviewImage == Never, PreviewIcon == Never {
     public init(item: URL, subject: Text? = nil, message: Text? = nil, @ViewBuilder label: () -> Label) where Data == CollectionOfOne<URL> {
         _strings = [item.absoluteString]
+        _objects = [item as NSURL]
+        _label = label()
+    }
+    public init(item: String, subject: Text? = nil, message: Text? = nil, @ViewBuilder label: () -> Label) where Data == CollectionOfOne<String> {
+        _strings = [item]
+        _objects = [item as NSString]
         _label = label()
     }
 }

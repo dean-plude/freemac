@@ -1,0 +1,10 @@
+one shared: yes
+no help at first: yes
+help kept: Drag to resize
+shown: no
+help removed: yes
+context help mode: on, told 1
+context help mode: off, told 1
+books registered: no
+the app answers showHelp: yes
+exit=0
