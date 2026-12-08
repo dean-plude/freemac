@@ -1183,6 +1183,26 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.399 "CodeEdit" (done)
+
+CodeEdit 0.3.6, the code editor written in Swift, from its official download, tried again past the single file that worked in 1.280 (Dean: "improve compatibility"): a project folder with its file tree, tabs, the editor laid out under its tab bar and the built-in terminal. Its window is SwiftUI around AppKit views: the editor is CodeEditSourceEditor's text view and the terminal is SwiftTerm. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A bar set on content with `safeAreaInset` takes its own room and leaves the content the rest, rather than stacking them; content that ignores the safe area on that edge runs on under the bar. CodeEdit's editor had been half its pane's height | Ferry SwiftUI | done |
+| 2 | A clip view's content insets: the document starts below a bar laid over it and can scroll to its end, so the first lines of code are no longer under the tab bar | Ferry AppKit | done |
+| 3 | Floating subviews (`addFloatingSubview`) move with the document's insets, so the line numbers line up with their lines | Ferry AppKit | done |
+| 4 | Views in a split view or list keep their place by what they are, not where they are: a pane that appears no longer takes over the one beside it, so opening the terminal no longer showed the editor's old pane in its place | Ferry SwiftUI | done |
+| 5 | A stream read through dispatch I/O hands over each piece of output as it comes, rather than waiting for the whole length asked for; SwiftTerm's terminal had stayed blank though its shell ran | Ferry Dispatch | done |
+| 6 | A view given a new `.id` starts afresh, with new state and new AppKit views, as SwiftUI does; CodeEdit makes its editor anew for each file this way, and choosing another file had kept the first file's text on screen | Ferry SwiftUI | done |
+| 7 | A text storage's delegate is weak, as on a Mac, so a delegate that has gone away reads as nil; going back to a file whose last editor had closed crashed CodeEdit | Ferry AppKit | done |
+| 8 | `onReceive` follows the publisher it is given now, not only the first one, and calls the latest action; CodeEdit's line and column readout had stayed on the first tab's cursor | Ferry SwiftUI | done |
+| 9 | SwiftUI: a frozen `FocusedObject`, `AnyLayout` boxes, symbol effects, `fixedSize` with ideal sizes, offsets inside layouts, environment carried into a variadic view's elements; AppKit: a control's `sizeThatFits`, a split view controller's delegate methods and animator | Ferry SwiftUI, AppKit | done |
+| 10 | Tests: dispatch_io (stream read), appkit_scrolling (content insets, a weak storage delegate), swift_codeedit_ui, compression_stream | Ferry tests | done |
+| 11 | CodeEdit used: a project folder, its file tree, moving between files, a Python file in a tab with colours, editing and saving, the line and column readout, the terminal running the file | Ferry | done |
+| 12 | libcompression's streams (`compression_stream_init`, `_process`, `_destroy`): zlib and LZMA through this system's libraries piece by piece, LZFSE and LZ4 gathered and coded once their input ends. Apps that unpack archives or downloads a piece at a time had found the calls missing | Ferry | done |
+| 13 | `system()` gets its shell's status in a program that ignores SIGCHLD: its shell is no longer one of the program's own children reaped when they end. Under load the shell could be reaped first and `system()` gave -1 | Ferry | done |
+
 ## 1.398 "SwiftBar" (done)
 
 SwiftBar 2.1.1, the app that shows the output of your own scripts as menu bar items and menus, from its official Mac download (Dean: "improve compatibility"). It is written in Swift: its menus in AppKit, its settings in SwiftUI with the Preferences package, its timers in Combine. It was run with no network, and its update check was answered Don't Check.

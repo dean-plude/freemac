@@ -214,16 +214,25 @@ enum _LayoutEngine {
                 if let hi, hi != .infinity { v = min(v, hi) }
                 return v
             }
-            let pw = w ?? (maxW == .infinity ? p.width : p.width.map { min($0, maxW ?? $0) })
-            let ph = h ?? (maxH == .infinity ? p.height : p.height.map { min($0, maxH ?? $0) })
+            // with no size proposed, a frame's ideal size is its size, within its limits
+            func ideal(_ v: CGFloat?, _ lo: CGFloat?, _ hi: CGFloat?) -> CGFloat? {
+                guard var v else { return nil }
+                if let lo { v = max(v, lo) }
+                if let hi, hi != .infinity { v = min(v, hi) }
+                return v
+            }
+            let fw = w ?? (p.width == nil ? ideal(n.idealWidth, minW, maxW) : nil)
+            let fh = h ?? (p.height == nil ? ideal(n.idealHeight, minH, maxH) : nil)
+            let pw = fw ?? (maxW == .infinity ? p.width : p.width.map { min($0, maxW ?? $0) })
+            let ph = fh ?? (maxH == .infinity ? p.height : p.height.map { min($0, maxH ?? $0) })
             var c = childSize(n, Proposal(pw, ph))
-            let width = dim(w, minW, maxW, p.width) { c.width }
+            let width = dim(fw, minW, maxW, p.width) { c.width }
             // a child wider than the frame lets it have is laid out at the
             // frame's width, where its text wraps: its height there is the
             // frame's, so a settings pane asked for its size with nothing
             // proposed (Maccy's Advanced pane) is as tall as it is drawn
             if width < c.width - 0.5 { c = childSize(n, Proposal(width, ph)) }
-            return CGSize(width: width, height: dim(h, minH, maxH, p.height) { c.height })
+            return CGSize(width: width, height: dim(fh, minH, maxH, p.height) { c.height })
         case .background:
             return childSize(n, p)
         case .section(let header):
@@ -440,6 +449,7 @@ enum _LayoutEngine {
     // ---- placing
 
     static func place(_ n: RNode, _ r: CGRect) {
+        let r = n.shift == .zero ? r : r.offsetBy(dx: n.shift.width, dy: n.shift.height)
         n.placed = r
         switch n.kind {
         case .empty: return

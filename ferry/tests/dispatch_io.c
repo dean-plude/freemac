@@ -2,7 +2,8 @@
  * as Qt's QRandomAccessAsyncFile uses them on a Mac: data made, joined,
  * cut and walked; a file written and read back through a channel at
  * offsets, a channel closed with its cleanup handler, and dispatch_read on
- * a pipe. */
+ * a pipe. A stream channel on a pipe hands over each chunk as it arrives,
+ * before the writer is done, as SwiftTerm reads its shell (freemac 1.399). */
 #include <dispatch/dispatch.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -97,6 +98,33 @@ int main(void)
     });
     wait_done();
     close(p[0]);
+
+    int sp[2];
+    pipe(sp);
+    dispatch_io_t st = dispatch_io_create(DISPATCH_IO_STREAM, sp[0], q, ^(int error) {});
+    dispatch_io_set_low_water(st, 1);
+    dispatch_io_read(st, 0, SIZE_MAX, q, ^(bool d, dispatch_data_t data, int error) {
+      size_t n = data ? dispatch_data_get_size(data) : 0;
+      if (n) {
+        const void *bp;
+        size_t bn;
+        dispatch_data_t m = dispatch_data_create_map(data, &bp, &bn);
+        printf("stream chunk \"%.*s\" done %d error %d\n", (int)bn, (const char *)bp, d, error);
+        dispatch_release(m);
+      } else {
+        printf("stream end done %d error %d\n", d, error);
+      }
+      dispatch_semaphore_signal(done);
+    });
+    write(sp[1], "one", 3);
+    wait_done();
+    write(sp[1], "two", 3);
+    wait_done();
+    close(sp[1]);
+    wait_done();
+    dispatch_io_close(st, DISPATCH_IO_STOP);
+    dispatch_release(st);
+    close(sp[0]);
     dispatch_release(map);
     dispatch_release(sub);
     dispatch_release(ab);

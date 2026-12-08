@@ -188,8 +188,11 @@ extension View {
         self.alignment = alignment
     }
     func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
-        RNode(.frame(width: nil, height: nil, minWidth: minWidth, maxWidth: maxWidth,
-                     minHeight: minHeight, maxHeight: maxHeight, alignment: alignment), children: [cx.resolve(content, at: 0)])
+        let n = RNode(.frame(width: nil, height: nil, minWidth: minWidth, maxWidth: maxWidth,
+                             minHeight: minHeight, maxHeight: maxHeight, alignment: alignment), children: [cx.resolve(content, at: 0)])
+        n.idealWidth = idealWidth
+        n.idealHeight = idealHeight
+        return n
     }
 }
 
@@ -290,7 +293,10 @@ extension IDView: _ExplicitID {}
         self.content = content
         self.id = id
     }
-    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+    /// A new identity is a new view: its state and the AppKit views it
+    /// made are not carried over from the view it was (freemac 1.399,
+    /// CodeEdit's editor, made anew for each file by its id).
+    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(content, key: AnyHashable(id)) }
     var _explicitID: AnyHashable { AnyHashable(id) }
 }
 

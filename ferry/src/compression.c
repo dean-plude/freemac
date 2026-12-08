@@ -16,6 +16,12 @@
  *
  * Encoding writes LZFSE and LZ4 as stored blocks, which any decoder
  * reads, and zlib and LZMA through this system's libraries.
+ *
+ * The stream calls (compression_stream_init, _process and _destroy;
+ * freemac 1.399) hand zlib and LZMA to those libraries' own streams. LZFSE
+ * and LZ4 are gathered whole and coded with the buffer calls when the input
+ * ends (on its end-of-stream block, or COMPRESSION_STREAM_FINALIZE), then
+ * handed out as there is room.
  */
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -740,7 +746,216 @@ static size_t compression_encode_buffer(uint8_t *dst, size_t cap, const uint8_t 
 static size_t compression_encode_scratch_buffer_size(int algorithm) { return 1; }
 static size_t compression_decode_scratch_buffer_size(int algorithm) { return 1; }
 
+/* ---- streams ----------------------------------------------------------------------- */
+
+/* As a Mac's <compression.h> lays it out. */
+typedef struct {
+    uint8_t *dst_ptr;
+    size_t dst_size;
+    const uint8_t *src_ptr;
+    size_t src_size;
+    void *state;
+} compression_stream;
+
+enum { STREAM_OK = 0, STREAM_END = 1, STREAM_ERROR = -1 };
+enum { STREAM_ENCODE = 0, STREAM_DECODE = 1 };
+
+/* liblzma's lzma_stream: its leading fields, and room for the rest. */
+typedef struct {
+    const uint8_t *next_in;
+    size_t avail_in;
+    uint64_t total_in;
+    uint8_t *next_out;
+    size_t avail_out;
+    uint64_t total_out;
+    void *rest[32];
+} lzma_stream_l;
+
+struct cstate {
+    int op, algorithm, started, done;
+    z_stream_l z;
+    lzma_stream_l x;
+    uint8_t *in, *out;      /* gathered input; coded output not yet handed out */
+    size_t nin, capin, nout, given;
+};
+
+static int gather(struct cstate *st, const uint8_t *p, size_t n)
+{
+    if (st->nin + n > st->capin) {
+        size_t cap = st->capin ? st->capin : 65536;
+        while (cap < st->nin + n)
+            cap *= 2;
+        uint8_t *b = realloc(st->in, cap);
+        if (!b)
+            return -1;
+        st->in = b;
+        st->capin = cap;
+    }
+    memcpy(st->in + st->nin, p, n);
+    st->nin += n;
+    return 0;
+}
+
+/* LZFSE input ends with a block whose magic is bvx$, LZ4's with bv4$. Those
+ * bytes may also turn up inside the data, so code_whole checks that a decode
+ * of what came reaches its end. */
+static int whole(const struct cstate *st)
+{
+    return st->nin >= 4 && !memcmp(st->in + st->nin - 4, st->algorithm == COMPRESSION_LZ4 ? "bv4$" : "bvx$", 4);
+}
+
+static int code_whole(struct cstate *st)
+{
+    if (st->op == STREAM_ENCODE) {
+        size_t cap = st->nin + st->nin / 8 + 64;
+        st->out = malloc(cap);
+        if (!st->out)
+            return -1;
+        st->nout = compression_encode_buffer(st->out, cap, st->in, st->nin, NULL, st->algorithm);
+        return st->nout || !st->nin ? 0 : -1;
+    }
+    for (size_t cap = st->nin * 4 + 4096;; cap *= 2) {
+        uint8_t *b = realloc(st->out, cap);
+        if (!b)
+            return -1;
+        st->out = b;
+        st->nout = ferry_compression_decode(st->out, cap, st->in, st->nin, st->algorithm);
+        if (!st->nout && st->nin > 4)
+            return 1;    /* not decodable yet: more is to come, or it is damaged */
+        if (st->nout < cap || cap > ((size_t)1 << 34))
+            return 0;
+    }
+}
+
+static int compression_stream_init(compression_stream *s, int op, int algorithm)
+{
+    if (!s || (op != STREAM_ENCODE && op != STREAM_DECODE))
+        return STREAM_ERROR;
+    if (algorithm != COMPRESSION_ZLIB && algorithm != COMPRESSION_LZMA && algorithm != COMPRESSION_LZFSE &&
+        algorithm != COMPRESSION_LZ4 && !(algorithm == COMPRESSION_LZ4_RAW && op == STREAM_DECODE))
+        return STREAM_ERROR;
+    struct cstate *st = calloc(1, sizeof *st);
+    if (!st)
+        return STREAM_ERROR;
+    st->op = op;
+    st->algorithm = algorithm;
+    int r = 0;
+    if (algorithm == COMPRESSION_ZLIB) {
+        const char *(*ver)(void) = libz("zlibVersion");
+        if (!ver)
+            r = -1;
+        else if (op == STREAM_ENCODE) {
+            int (*di)(z_stream_l *, int, int, int, int, int, const char *, int) = libz("deflateInit2_");
+            r = di ? di(&st->z, 5, 8, -15, 8, 0, ver(), (int)sizeof st->z) : -1;
+        } else {
+            int (*ii)(z_stream_l *, int, const char *, int) = libz("inflateInit2_");
+            r = ii ? ii(&st->z, -15, ver(), (int)sizeof st->z) : -1;
+        }
+    } else if (algorithm == COMPRESSION_LZMA) {
+        if (op == STREAM_ENCODE) {
+            int (*enc)(lzma_stream_l *, uint32_t, int) = liblzma("lzma_easy_encoder");
+            r = enc ? enc(&st->x, 6, 4 /* CRC64 */) : -1;
+        } else {
+            int (*dec)(lzma_stream_l *, uint64_t, uint32_t) = liblzma("lzma_stream_decoder");
+            r = dec ? dec(&st->x, UINT64_MAX, 0) : -1;
+        }
+    }
+    if (r) {
+        free(st);
+        return STREAM_ERROR;
+    }
+    st->started = 1;
+    s->state = st;
+    return STREAM_OK;
+}
+
+static int compression_stream_process(compression_stream *s, int flags)
+{
+    struct cstate *st = s ? s->state : NULL;
+    if (!st)
+        return STREAM_ERROR;
+    int finalize = flags & 1;
+    if (st->algorithm == COMPRESSION_ZLIB) {
+        int (*step)(z_stream_l *, int) = libz(st->op == STREAM_ENCODE ? "deflate" : "inflate");
+        st->z.next_in = s->src_ptr;
+        st->z.avail_in = s->src_size;
+        st->z.next_out = s->dst_ptr;
+        st->z.avail_out = s->dst_size;
+        int r = step(&st->z, st->op == STREAM_ENCODE && finalize ? 4 /* Z_FINISH */ : 0);
+        s->src_ptr = st->z.next_in;
+        s->src_size = st->z.avail_in;
+        s->dst_ptr = st->z.next_out;
+        s->dst_size = st->z.avail_out;
+        if (r == 1 /* Z_STREAM_END */)
+            return STREAM_END;
+        return r == 0 || r == -5 /* Z_BUF_ERROR: no progress possible */ ? STREAM_OK : STREAM_ERROR;
+    }
+    if (st->algorithm == COMPRESSION_LZMA) {
+        int (*step)(lzma_stream_l *, int) = liblzma("lzma_code");
+        st->x.next_in = s->src_ptr;
+        st->x.avail_in = s->src_size;
+        st->x.next_out = s->dst_ptr;
+        st->x.avail_out = s->dst_size;
+        int r = step(&st->x, finalize ? 3 /* LZMA_FINISH */ : 0 /* LZMA_RUN */);
+        s->src_ptr = st->x.next_in;
+        s->src_size = st->x.avail_in;
+        s->dst_ptr = st->x.next_out;
+        s->dst_size = st->x.avail_out;
+        if (r == 1 /* LZMA_STREAM_END */)
+            return STREAM_END;
+        return r == 0 || r == 10 /* LZMA_BUF_ERROR */ ? STREAM_OK : STREAM_ERROR;
+    }
+    /* LZFSE and LZ4: gather, code once the input is whole, hand out */
+    if (!st->done) {
+        if (s->src_size && gather(st, s->src_ptr, s->src_size))
+            return STREAM_ERROR;
+        s->src_ptr += s->src_size;
+        s->src_size = 0;
+        if (finalize || (st->op == STREAM_DECODE && st->algorithm != COMPRESSION_LZ4_RAW && whole(st))) {
+            int r = code_whole(st);
+            if (r < 0 || (r > 0 && finalize))
+                return STREAM_ERROR;
+            st->done = !r;
+        }
+    }
+    if (st->done) {
+        size_t n = st->nout - st->given;
+        if (n > s->dst_size)
+            n = s->dst_size;
+        memcpy(s->dst_ptr, st->out + st->given, n);
+        st->given += n;
+        s->dst_ptr += n;
+        s->dst_size -= n;
+        return st->given == st->nout ? STREAM_END : STREAM_OK;
+    }
+    return STREAM_OK;
+}
+
+static int compression_stream_destroy(compression_stream *s)
+{
+    struct cstate *st = s ? s->state : NULL;
+    if (!st)
+        return STREAM_ERROR;
+    if (st->algorithm == COMPRESSION_ZLIB) {
+        int (*end)(z_stream_l *) = libz(st->op == STREAM_ENCODE ? "deflateEnd" : "inflateEnd");
+        if (end)
+            end(&st->z);
+    } else if (st->algorithm == COMPRESSION_LZMA) {
+        void (*end)(lzma_stream_l *) = liblzma("lzma_end");
+        if (end)
+            end(&st->x);
+    }
+    free(st->in);
+    free(st->out);
+    free(st);
+    s->state = NULL;
+    return STREAM_OK;
+}
+
 const struct ferry_symbol ferry_compression_symbols[] = {
+    {"compression_stream_init", compression_stream_init},
+    {"compression_stream_process", compression_stream_process},
+    {"compression_stream_destroy", compression_stream_destroy},
     {"compression_decode_buffer", compression_decode_buffer},
     {"compression_encode_buffer", compression_encode_buffer},
     {"compression_encode_scratch_buffer_size", compression_encode_scratch_buffer_size},

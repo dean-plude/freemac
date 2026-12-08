@@ -451,8 +451,11 @@ run_one mach_notices "$here/mach_notices.c" "$here/mach_notices.out"
 # getmntinfo_r_np and _dirhelper, which Brave calls at start (1.345)
 run_one libsystem_brave "$here/libsystem_brave.c" "$here/libsystem_brave.out"
 # sysconf(_SC_IOV_MAX), posix2time, a program that ignores SIGCHLD (its own
-# children reaped, a library's still waited for) and OpenCL, for Wings 3D (1.346)
+# children reaped, a library's and system()'s still waited for) and OpenCL, for
+# Wings 3D (1.346, system() 1.399)
 run_one libsystem_wings "$here/libsystem_wings.c" "$here/libsystem_wings.out"
+# libcompression's streams, each algorithm both ways in small pieces (freemac 1.399)
+run_one compression_stream "$here/compression_stream.c" "$here/compression_stream.out" -lcompression
 # (1.361) links from a directory's descriptor, lockf, ctermid_r and compiler helpers (Natron)
 run_one libsystem_natron "$here/libsystem_natron.c" "$here/libsystem_natron.out"
 # BLAS and LAPACK from Accelerate's vecLib, and sysconf's thread answers

@@ -1,0 +1,10 @@
+content under a top bar: 200x70
+content ignoring the top runs under its bar: 200x100
+content beside a leading inset: 150x100
+rows at first: a 0, b 0, c 0
+rows: a 0, b 0, c 2
+rows after the first goes: b 0, c 2
+first file, edited: one 1, at one
+second file: two 0, at two
+its cursor followed: two 0, at two, line 5
+exit=0

@@ -18,6 +18,12 @@ static void rect(const char *what, NSRect r)
 - (void)textDidChange:(NSNotification *)n { self.changes++; }
 @end
 
+@interface Flipped : NSView
+@end
+@implementation Flipped
+- (BOOL)isFlipped { return YES; }
+@end
+
 int main(void)
 {
     @autoreleasepool {
@@ -170,6 +176,29 @@ int main(void)
                     redish++;
             }
         printf("drawn: dark text %d, red text %d\n", dark > 50, redish > 10);
+
+        /* content insets: a flipped document under a 30-point bar, as
+           CodeEdit's editor sits under its tab bar (freemac 1.399) */
+        NSScrollView *is = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 200, 100)];
+        Flipped *idoc = [[Flipped alloc] initWithFrame:NSMakeRect(0, 0, 200, 400)];
+        [is setDocumentView:idoc];
+        [is setAutomaticallyAdjustsContentInsets:NO];
+        [is setContentInsets:NSEdgeInsetsMake(30, 0, 0, 0)];
+        NSClipView *ic = [is contentView];
+        printf("insets top %.0f, clip starts above the document at %.0f\n", [ic contentInsets].top, [ic bounds].origin.y);
+        [ic scrollToPoint:NSMakePoint(0, 1000)];
+        printf("scrolled to the end: %.0f\n", [ic bounds].origin.y);
+        [ic scrollToPoint:NSMakePoint(0, -1000)];
+        printf("scrolled back to the start: %.0f\n", [ic bounds].origin.y);
+
+        /* a text storage's delegate is weak, as on a Mac (freemac 1.399) */
+        NSTextStorage *weakly = [[NSTextStorage alloc] initWithString:@"x"];
+        @autoreleasepool {
+            Watcher *gone = [[Watcher alloc] init];
+            [weakly setDelegate:(id)gone];
+            printf("storage delegate set %d\n", [weakly delegate] == gone);
+        }
+        printf("and nil once it is gone %d\n", [weakly delegate] == nil);
 
         /* progress and boxes */
         NSProgressIndicator *pi = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(0, 0, 100, 20)];

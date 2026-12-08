@@ -452,6 +452,75 @@ static void op_report(void *ctx)
     op_free(o);
 }
 
+/* A stream's read hands over what has come as it comes, done being false
+ * until the length is read, the end is reached or an error stops it: a
+ * terminal reads its shell's output this way, a byte at a time when need be
+ * (freemac 1.399: CodeEdit's terminal, SwiftTerm). Waiting for all of it
+ * left the terminal blank while the shell ran. */
+static void read_stream(struct op *o, int fd)
+{
+    struct dio *c = o->c;
+    size_t left = o->length;
+    int err = 0;
+    while (left > 0) {
+        size_t want = left < 65536 ? left : 65536;
+        char *buf = malloc(want);
+        if (!buf) {
+            err = ENOMEM;
+            break;
+        }
+        ssize_t n;
+        for (;;) {
+            n = read(fd, buf, want);
+            if (n >= 0 || errno == EINTR) {
+                if (n >= 0)
+                    break;
+                continue;
+            }
+            if (errno != EAGAIN)
+                break;
+            /* look again now and then, so a channel closed meanwhile stops */
+            struct pollfd p = {fd, POLLIN, 0};
+            while (!c->stopped && !c->closed && poll(&p, 1, 250) == 0)
+                ;
+            if (c->stopped || c->closed) {
+                errno = ECANCELED;
+                break;
+            }
+        }
+        if (n <= 0) {
+            free(buf);
+            if (n < 0)
+                err = errno == ECANCELED ? MAC_ECANCELED : ferry_errno_to_mac(errno);
+            break;
+        }
+        left -= (size_t)n;
+        struct ddata *chunk = new_data(buf, (size_t)n, O_FREE);
+        if (left == 0) {
+            o->result = chunk;
+            break;
+        }
+        struct op *part = calloc(1, sizeof *part);
+        if (!part) {
+            objc_release((id)chunk);
+            err = ENOMEM;
+            break;
+        }
+        part->kind = OP_READ;
+        part->c = (struct dio *)objc_retain((id)c);
+        part->handler = o->handler ? _Block_copy(o->handler) : NULL;
+        part->hqueue = o->hqueue ? objc_retain((id)o->hqueue) : NULL;
+        part->done = false;
+        part->result = chunk;
+        dispatch_async_f(part->hqueue ? part->hqueue : dispatch_get_global_queue(0, 0), part, op_report);
+    }
+    o->done = true;
+    o->error = err;
+    if (!o->result)
+        o->result = (struct ddata *)objc_retain((id)&ferry_dispatch_data_empty);
+    dispatch_async_f(o->hqueue ? o->hqueue : dispatch_get_global_queue(0, 0), o, op_report);
+}
+
 static void op_run(void *ctx)
 {
     struct op *o = ctx;
@@ -477,7 +546,10 @@ static void op_run(void *ctx)
         o->error = MAC_ECANCELED;
     else if (fd < 0)
         o->error = c->error ? c->error : EBADF;
-    else if (o->kind == OP_READ)
+    else if (o->kind == OP_READ && c->type == 0) {
+        read_stream(o, fd);
+        return;
+    } else if (o->kind == OP_READ)
         o->error = read_all(fd, c->type == 1 ? o->offset : -1, o->length, &o->result);
     else
         o->error = write_all(fd, c->type == 1 ? o->offset : -1, o->data, &o->result);

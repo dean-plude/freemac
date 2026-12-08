@@ -80,8 +80,11 @@ public struct FocusedBinding<Value>: DynamicProperty {
     }
 }
 
-/// An observable object a focused view offers.
-@propertyWrapper
+/// An observable object a focused view offers. Its two stored words are
+/// laid out as Mac apps built against SwiftUI expect, since they keep the
+/// property in their own structures and copy it themselves (freemac 1.399:
+/// CodeEdit's commands retain the first word as an object when copied).
+@frozen @propertyWrapper
 public struct FocusedObject<ObjectType: ObservableObject>: DynamicProperty {
     @dynamicMemberLookup public struct Wrapper {
         let root: ObjectType
@@ -90,7 +93,9 @@ public struct FocusedObject<ObjectType: ObservableObject>: DynamicProperty {
             return Binding(get: { o[keyPath: keyPath] }, set: { o[keyPath: keyPath] = $0 })
         }
     }
-    public init() {}
+    @usableFromInline var _object: ObjectType?
+    @usableFromInline var _seed: Int
+    public init() { _object = nil; _seed = 0 }
     public var wrappedValue: ObjectType? { FocusedValues.current[keyPath: ObjectType.focusedValueKey] }
     public var projectedValue: Wrapper? { wrappedValue.map { Wrapper(root: $0) } }
 }

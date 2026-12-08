@@ -619,6 +619,20 @@ extension Button where Label == DefaultButtonLabel {
     }
 }
 
+/// A symbol effect that plays once each time a value changes, laid out as
+/// a Mac's for the same reason (freemac 1.399: CodeEdit).
+@frozen public struct _DiscreteSymbolEffectModifier<U: Equatable>: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var effect: SymbolEffectConfiguration
+    public var options: SymbolEffectOptions
+    public var value: U
+    public init(effect: SymbolEffectConfiguration, options: SymbolEffectOptions, value: U) {
+        self.effect = effect
+        self.options = options
+        self.value = value
+    }
+}
+
 // ---- controls ----------------------------------------------------------------------------
 
 extension TextField where Label == Text {

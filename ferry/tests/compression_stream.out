@@ -1,0 +1,9 @@
+zlib: encoded ends 1, decoded ends 1, same text 1
+lzma: encoded ends 1, decoded ends 1, same text 1
+lzfse: encoded ends 1, decoded ends 1, same text 1
+lz4: encoded ends 1, decoded ends 1, same text 1
+lzfse from a buffer, unfinalized: ends 1, same text 1
+zlib from a buffer, unfinalized: ends 1, same text 1
+brotli refused: -1
+damaged lzma input: -1
+exit=0

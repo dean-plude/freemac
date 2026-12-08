@@ -34,6 +34,11 @@ html (NSHTML): Welcome||To the installer & more text.||• one|• two|a link|e
 link: https://example.org/
 plain (NSPlainText): 15 characters
 drawn: dark text 1, red text 1
+insets top 30, clip starts above the document at -30
+scrolled to the end: 300
+scrolled back to the start: -30
+storage delegate set 1
+and nil once it is gone 1
 progress: indeterminate 1, range 0-100
 progress value 100 (clamped)
 small spinner: 0,0 16x16

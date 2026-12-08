@@ -229,10 +229,20 @@ protocol _FerryLayout { func _resolve(_ content: RNode, _ cx: ResolveContext) ->
 }
 
 /// Any layout, so that a view can change layouts without changing type.
-public struct AnyLayout: Layout, _FerryLayout {
-    let base: any Layout
-    public init<L: Layout>(_ layout: L) { base = layout }
+///
+/// One word, a box holding the layout, as Mac apps built against SwiftUI
+/// expect: they keep and copy the value themselves (freemac 1.399: CodeEdit).
+@frozen public struct AnyLayout: Layout, _FerryLayout {
+    @usableFromInline var storage: _AnyLayoutBox
+    public init<L: Layout>(_ layout: L) { storage = _AnyLayoutBox(layout) }
+    var base: any Layout { storage.base }
     func _resolve(_ content: RNode, _ cx: ResolveContext) -> RNode { _resolveAnyLayout(base, content, cx) }
+}
+
+/// The layout an AnyLayout holds.
+@usableFromInline final class _AnyLayoutBox {
+    let base: any Layout
+    init(_ base: any Layout) { self.base = base }
 }
 
 /// The root that lays a layout's views out.
@@ -480,7 +490,14 @@ extension NSViewControllerRepresentable {
 
     /// The node for the controller's view; the controller and coordinator
     /// live in the place's slot.
+    /// The node, from a copy of the representable with its @EnvironmentObject,
+    /// @Binding and the like filled in for this place, so its coordinator and
+    /// views see them (freemac 1.399: CodeEdit's file browser).
     func _hostedNode(_ cx: ResolveContext) -> RNode {
+        cx.attached(self)._hostedNodeAttached(cx)
+    }
+
+    func _hostedNodeAttached(_ cx: ResolveContext) -> RNode {
         let slot = cx.host.slot(cx.path)
         let box: _CoordinatorBox<Coordinator>
         if let b = slot.values[-2] as? _CoordinatorBox<Coordinator> {

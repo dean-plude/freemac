@@ -48,6 +48,7 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
 }
 - (void)dealloc
 {
+    objc_storeWeak(&_delegate, nil);
     [_managers release];
     [super dealloc];
 }
@@ -62,8 +63,11 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
     }
 }
 - (void)removeLayoutManager:(NSLayoutManager *)lm { [_managers removeObject:lm]; }
-- (id)delegate { return _delegate; }
-- (void)setDelegate:(id)d { _delegate = d; }
+/* weak, as on a Mac: a delegate that goes away leaves nil behind, not a
+ * dangling pointer (freemac 1.399, CodeEdit's editor made anew for a file
+ * whose storage the last editor's delegate had) */
+- (id)delegate { return objc_loadWeak(&_delegate); }
+- (void)setDelegate:(id)d { objc_storeWeak(&_delegate, d); }
 - (NSInteger)changeInLength { return _change; }
 - (NSTextStorageEditActions)editedMask { return _mask; }
 - (NSRange)editedRange { return _pending ? _edited : NSMakeRange(NSNotFound, 0); }
@@ -104,17 +108,18 @@ NSNotificationName const NSTextStorageDidProcessEditingNotification = @"NSTextSt
     _editing++;
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     NSRange range = _edited;
-    if ([_delegate respondsToSelector:@selector(textStorage:willProcessEditing:range:changeInLength:)])
-        [_delegate textStorage:self willProcessEditing:_mask range:range changeInLength:_change];
+    id d = [self delegate];
+    if ([d respondsToSelector:@selector(textStorage:willProcessEditing:range:changeInLength:)])
+        [d textStorage:self willProcessEditing:_mask range:range changeInLength:_change];
     NSNotification *will = [NSNotification notificationWithName:NSTextStorageWillProcessEditingNotification object:self];
-    if ([_delegate respondsToSelector:@selector(textStorageWillProcessEditing:)])
-        [_delegate textStorageWillProcessEditing:will];
+    if ([d respondsToSelector:@selector(textStorageWillProcessEditing:)])
+        [d textStorageWillProcessEditing:will];
     [nc postNotification:will];
-    if ([_delegate respondsToSelector:@selector(textStorage:didProcessEditing:range:changeInLength:)])
-        [_delegate textStorage:self didProcessEditing:_mask range:_edited changeInLength:_change];
+    if ([d respondsToSelector:@selector(textStorage:didProcessEditing:range:changeInLength:)])
+        [d textStorage:self didProcessEditing:_mask range:_edited changeInLength:_change];
     NSNotification *did = [NSNotification notificationWithName:NSTextStorageDidProcessEditingNotification object:self];
-    if ([_delegate respondsToSelector:@selector(textStorageDidProcessEditing:)])
-        [_delegate textStorageDidProcessEditing:did];
+    if ([d respondsToSelector:@selector(textStorageDidProcessEditing:)])
+        [d textStorageDidProcessEditing:did];
     [nc postNotification:did];
     _editing--;
     _processing = NO;
