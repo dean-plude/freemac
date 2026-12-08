@@ -1892,6 +1892,11 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
     id documents = [NSDocumentController _existingSharedController];
     if ([documents respondsToSelector:action])
         return documents;
+    /* Show Fonts sent to no one in particular reaches the font manager, as
+     * on a Mac: MacVim's ":set guifont=*" asks for the font panel that way
+     * (freemac 1.397). */
+    if (action == @selector(orderFrontFontPanel:))
+        return [NSFontManager sharedFontManager];
     return nil;
 }
 

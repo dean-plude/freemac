@@ -1,0 +1,9 @@
+tinted: some red=1, mostly white=1, corners white=1
+loaded before asked=0
+window made in windowDidLoad=1 panel=1 loads=1
+pane connected=1, in the window=1
+matrix connected=1, its delegate the owner=1
+asked again: loads=1 same window=1
+show fonts reaches the font manager=1
+other actions still reach no one=1
+exit=0

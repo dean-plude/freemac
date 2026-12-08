@@ -150,6 +150,7 @@ typedef NS_ENUM(NSUInteger, NSMatrixMode) {
 - (void)addRow;
 - (void)addColumn;
 - (void)putCell:(NSCell *)cell atRow:(NSInteger)row column:(NSInteger)column;
+@property (assign) id delegate;
 @property (readonly, strong) NSCell *selectedCell;
 @property (readonly, copy) NSArray<NSCell *> *selectedCells;
 @property (readonly) NSInteger selectedRow;

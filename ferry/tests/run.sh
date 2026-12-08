@@ -2863,6 +2863,9 @@ run_one appkit_imhex_calls "$here/appkit/imhex_calls.m" "$here/appkit/imhex_call
 # their own, run sent again, one string per font name, the cursors it asks for
 run_one appkit_java_awt_start "$here/appkit/java_awt_start.m" "$here/appkit/java_awt_start.out" \
     -fobjc-arc -framework Cocoa -framework CoreText
+# what MacVim asks (freemac 1.397): a tint drawn inside a handler's image,
+# a nib with no window for its controller, a matrix's delegate, Show Fonts
+run_one appkit_macvim_calls "$here/appkit/macvim_calls.m" "$here/appkit/macvim_calls.out" -fobjc-arc -framework Cocoa
 # What SolveSpace asks of the system (freemac 1.382): timers that send an
 # invocation, an empty path that takes no extension, overlay scrollers.
 run_one appkit_solvespace_calls "$here/appkit/solvespace_calls.m" "$here/appkit/solvespace_calls.out" -fobjc-arc -fblocks -framework Cocoa

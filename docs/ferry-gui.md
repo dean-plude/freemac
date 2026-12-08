@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## MacVim (freemac 1.397, Ferry 0.213.0)
+
+MacVim release 184, the Mac version of the Vim text editor (Vim 9.2), works from its official Mac download. Its editing worked from freemac 1.270; this time its settings, panels and tab buttons were tried too. It is an AppKit app in Objective-C. Each window's Vim runs as a separate process that talks to the app over Distributed Objects, and the app draws the text with Core Text. A file named at launch opens in its window; typing, saving with :w, syntax colours, tabs with their close and new tab buttons, splits and mouse clicks all work, and accented letters type as they should. Command-comma opens its settings window, whose toolbar switches between its General, Appearance, Input and Advanced panes. Command-O opens a file through the Open panel, :set guifont=* opens the font panel, and Command-Q asks first when tabs are open, then quits. It was run with no network, with its update checks off.
+
+<img src="screenshots/ferry-macvim.png" alt="MacVim release 184 running through Ferry: two tabs, the second split side by side, hello.py in syntax colours on the left and notes2.txt on the right, each with a status line" width="600">
+
+<img src="screenshots/ferry-macvim-settings.png" alt="MacVim's settings window on its Appearance pane: dark mode set to Automatic, window appearance check boxes, a tab colours menu, full screen, font and command line options" width="480">
+
+- **Tab buttons.** MacVim draws each tab's close button and the new tab button as an image whose handler draws the symbol and then fills over it with SourceAtop, which tints only what is already there. The handler drew straight onto the page under the image, so the fill tinted everything and each button was a black square. A handler now draws on a layer of its own, as on a Mac.
+- **The settings window.** MacVim's settings controller loads a nib that holds only its panes and makes its own panel in windowDidLoad. Ferry sent windowDidLoad only when the nib connected a window, so nothing showed; now a nib that loads is followed by windowDidLoad either way.
+- **Font panel.** Vim's :set guifont=* sends Show Fonts to no one in particular, and nothing in the app answers it. It now reaches the font manager, so the panel opens, and the font picked there goes to Vim.
+- **Not tried.** Full screen, printing, and the Input and Advanced settings in use.
+
 ## Freeplane (freemac 1.396, Ferry 0.212.0)
 
 Freeplane 1.13.5, the mind-mapping app, works from its official Mac download. It is written in Java and carries its own Java runtime (OpenJDK 21), whose Mac toolkit draws its Swing windows on AppKit; its parts load as OSGi bundles. It opens with a template picker, then a map with one node in the middle. Tab adds a child to the chosen node and Return a sibling, and typing names it; the outline of the map runs down the left. Command-S saves the map as a .mm file through Swing's Save dialog in the Mac look, and Command-O opens one again. At its next start it opens the map it had open. It was run with no network, with its update check and bug reports turned off.

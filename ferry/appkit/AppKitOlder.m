@@ -350,7 +350,11 @@ NSAttributedStringDocumentAttributeKey const NSExcludedElementsDocumentAttribute
     NSMutableArray *_cells, *_buttons;
     BOOL _allowsEmpty, _byRect, _drawsBackground, _drawsCellBackground, _autosizes;
     NSColor *_background, *_cellBackground;
+    id _delegate; /* not retained; a nib connects it (MacVim, freemac 1.397) */
 }
+
+- (id)delegate { return _delegate; }
+- (void)setDelegate:(id)delegate { _delegate = delegate; }
 
 - (instancetype)initWithFrame:(NSRect)frame
 {
