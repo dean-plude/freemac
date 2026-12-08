@@ -77,7 +77,9 @@ static NSString *ps_name(NSString *family, int weight, int style)
                                     : "";
     BOOL italic = style != PANGO_STYLE_NORMAL;
     NSString *face = !*w && !italic ? @"Regular" : [NSString stringWithFormat:@"%s%s", w, italic ? "Italic" : ""];
-    return [NSString stringWithFormat:@"%@-%@", [family stringByReplacingOccurrencesOfString:@" " withString:@""], face];
+    /* the same string CTFontCopyPostScriptName gives (freemac 1.396) */
+    return GFontInternedName(
+        [NSString stringWithFormat:@"%@-%@", [family stringByReplacingOccurrencesOfString:@" " withString:@""], face]);
 }
 
 /* Generic names fontconfig answers to, which aren't families of their own. */

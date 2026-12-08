@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.396 "Freeplane" (done)
+
+Freeplane 1.13.5, the mind-mapping app, from its official Mac download (Dean: "improve compatibility"). It is a Java app: its launcher starts the Java runtime it carries (OpenJDK 21), which draws its Swing windows through Java's own Mac toolkit on AppKit, and it loads its parts as OSGi bundles. It was run with no network, with its update check and bug reports turned off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Blocks queued on the main run loop run one at a time, each taken off the queue just before it runs, so one that runs a loop of its own leaves the rest for that loop; Java sends [NSApp run] from such a block as it starts, and the app waited for ever | Ferry Foundation | done |
+| 2 | [NSApp run] sent while the app already runs returns at once, as on a Mac | Ferry AppKit | done |
+| 3 | A font's PostScript name is one kept string, the same from the font list and from Core Text; Java kept a name only an earlier list held, and every later font lookup spun | Ferry Core Text, AppKit | done |
+| 4 | NSCursor answers the cursor names Java asks for (wait, move, the four corner resizes, drag) and takes its background-cursor setting; a missing wait cursor stopped Freeplane opening any map | Ferry AppKit | done |
+| 5 | Tests: blocks that run a loop of their own, run sent again, one string per font name, the cursors Java asks for | Ferry tests | done |
+| 6 | Freeplane used: a new map from its standard template, child and sibling nodes typed, an accented word, saved as .mm, closed, opened again from its Open dialog, quit, and the map reopened at the next start | Ferry | done |
+
 ## 1.395 "Synfig Studio" (done)
 
 Synfig Studio 1.4.5, the 2D animation program, from its official Mac download (Dean: "improve compatibility"). It is a C++ app built on GTK 3, which draws through GTK's Mac backend with Quartz and sets its text with Pango's Core Text backend; its launcher runs a shell script that sets GTK's paths and then starts the real program. It was run with no network.

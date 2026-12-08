@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Freeplane (freemac 1.396, Ferry 0.212.0)
+
+Freeplane 1.13.5, the mind-mapping app, works from its official Mac download. It is written in Java and carries its own Java runtime (OpenJDK 21), whose Mac toolkit draws its Swing windows on AppKit; its parts load as OSGi bundles. It opens with a template picker, then a map with one node in the middle. Tab adds a child to the chosen node and Return a sibling, and typing names it; the outline of the map runs down the left. Command-S saves the map as a .mm file through Swing's Save dialog in the Mac look, and Command-O opens one again. At its next start it opens the map it had open. It was run with no network, with its update check and bug reports turned off.
+
+<img src="screenshots/ferry-freeplane.png" alt="Freeplane 1.13.5 running through Ferry: the map Plans with the root New Mindmap, the branches Groceries and Work, and Finish report and Call the café under Work, with its toolbars above and the map's outline on the left" width="600">
+
+<img src="screenshots/ferry-freeplane-save.png" alt="Freeplane's Save dialog, drawn by Swing in the Mac look, naming the map in the home folder with Maps (*.mm) as the format" width="600">
+
+- **Java's start.** Java's toolkit queues its start on the main run loop, and one of its blocks sends [NSApp run] again. Ferry ran the queued blocks as one batch, so the ones after that block waited for a loop that never returned; now each block is taken off the queue just before it runs, and run sent while the app runs returns at once, as on a Mac.
+- **Font names.** Java keeps a table of fonts by name and later looks a font up by a name that only an earlier list held. Each PostScript name is now one kept string, from the font list and from Core Text alike, so that lookup works rather than spinning for ever.
+- **Cursors.** Java asks NSCursor for its wait, move, corner-resize and drag cursors by name before it shows one, and a missing one stopped whatever showed it: Freeplane's wait cursor kept it from opening any map. NSCursor now has them all.
+- **Not tried.** Scripting, export, printing, and its AI add-on, which needs the network and was left off on purpose.
+
 ## Synfig Studio (freemac 1.395, Ferry 0.211.0)
 
 Synfig Studio 1.4.5, the 2D animation program, works from its official Mac download. It is written in C++ with GTK 3, which draws its windows through Quartz and sets its text with Pango on Core Text. The tools sit in a box on the left, the canvas in the middle, the layers and their parameters on the right and below, and the timeline at the bottom. In animation mode, a red frame round the canvas, moving a shape at another frame adds a waypoint, and the frames between move smoothly. File > Preview plays the animation in its own window, and File > Render writes it out, as an animated GIF here. It was run with no network.
