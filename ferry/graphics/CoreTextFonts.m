@@ -325,9 +325,13 @@ CTFontCollectionRef CTFontCollectionCreateWithFontDescriptors(CFArrayRef descrip
  * Mac-style PostScript names ("Menlo-Bold") that Ferry maps back to them. */
 /* Lucida Grande: Java's logical fonts (Dialog, SansSerif) are it, and Java
  * finds no font at all without it (freemac 1.NEXT) */
+/* Courier New, Arial, Times New Roman: every Mac has them, and Sigil picks
+ * Courier New for its code view; missing, its font box showed the first
+ * font of the list, Apple Color Emoji (freemac 1.392) */
 static const char *const listed_mac_families[] = {"Menlo",          "Monaco", "Courier", "Helvetica",
                                                   "Helvetica Neue", "Times",  "Lucida Grande",
-                                                  "Apple Color Emoji"};
+                                                  "Apple Color Emoji", "Courier New", "Arial",
+                                                  "Times New Roman"};
 
 static NSArray *stand_in_faces(void)
 {

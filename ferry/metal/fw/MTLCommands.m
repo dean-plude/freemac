@@ -192,6 +192,8 @@ typedef void (^ferry_cmd)(void);
  * with transactions) is shown once that buffer's work is done, as on a Mac,
  * not before it is drawn (freemac 1.NEXT, Shotcut). */
 static __thread FerryMTLCommandBuffer *scheduling_buffer;
+/* the buffer presenting its own drawables, once it has drawn them */
+static __thread FerryMTLCommandBuffer *finishing_buffer;
 
 @implementation FerryMTLCommandBuffer
 - (instancetype)init
@@ -335,7 +337,10 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
         if (times) mtl_log("a command buffer of %lu commands took %.1f ms", (unsigned long)[_commands count],
                            (_end - _start) * 1e3);
         [_commands removeAllObjects];
+        FerryMTLCommandBuffer *was = finishing_buffer;
+        finishing_buffer = self;
         for (id d in _drawables) [d present];
+        finishing_buffer = was;
         [self ferrySetStatus:MTLCommandBufferStatusCompleted];
         for (MTLCommandBufferHandler h in _completed) h(self);
         [_retained removeAllObjects];
@@ -344,6 +349,10 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
         [_drawables removeAllObjects];
     }
 }
+/* The last command buffer committed, for the ordering below and for a
+ * drawable presented by hand. */
+static pthread_mutex_t order_lock = PTHREAD_MUTEX_INITIALIZER;
+static FerryMTLCommandBuffer *last;
 - (void)commit
 {
     pthread_mutex_lock(&_lock);
@@ -361,8 +370,6 @@ static __thread FerryMTLCommandBuffer *scheduling_buffer;
      * and copies it to the screen on another (freemac 1.NEXT, Logisim). A
      * buffer that waits for an event is left out: the program orders it
      * itself, and what signals the event may be committed after it. */
-    static pthread_mutex_t order_lock = PTHREAD_MUTEX_INITIALIZER;
-    static FerryMTLCommandBuffer *last;
     pthread_mutex_lock(&order_lock);
     if (last && last->_queue != _queue && last.status != MTLCommandBufferStatusCompleted)
         _after = [last retain];
@@ -1349,6 +1356,20 @@ static NSUInteger drawable_ids;
     if (scheduling_buffer) {
         [scheduling_buffer presentDrawable:self];
         return;
+    }
+    /* Presented by hand after -waitUntilScheduled, as Qt does while its
+     * window draws in step with the app (presentsWithTransaction): on a Mac
+     * the window server shows the drawable once what was committed to draw
+     * it is done. Ferry marks a buffer scheduled before it draws, so the
+     * picture is taken after the last committed buffer completes; taken at
+     * once it was a blank texture, and Sigil's window went black behind
+     * every dialog (freemac 1.392). */
+    pthread_mutex_lock(&order_lock);
+    FerryMTLCommandBuffer *pending = finishing_buffer ? nil : [last retain];
+    pthread_mutex_unlock(&order_lock);
+    if (pending) {
+        [pending ferryWaitFor:MTLCommandBufferStatusCompleted];
+        [pending release];
     }
     id layer = _layer;
     BOOL opaque = [layer respondsToSelector:@selector(isOpaque)] && [(id<FerryMTLLayerOpacity>)layer isOpaque];

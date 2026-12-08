@@ -10,6 +10,7 @@
  * drawRect: run when it needs display, not for each frame presented
  * (freemac 1.NEXT, Neovide). A picture goes to $FERRY_TEST_SHOTS when it is
  * set. */
+#include <unistd.h>
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -153,6 +154,27 @@ int main(void)
         spin(0.3);
         rep = picture(v, NULL);
         check("presented from a scheduled handler, drawn first", near_at(rep, 80, 60, 0, 255, 0));
+
+        /* presented by hand once scheduled, as Qt does while a dialog is
+         * open: the drawing committed before it is shown, not a blank
+         * texture; the scheduled handler holds the buffer back from drawing
+         * (freemac 1.392, Sigil) */
+        @autoreleasepool {
+            id<CAMetalDrawable> hd = [layer nextDrawable];
+            MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
+            rp.colorAttachments[0].texture = hd.texture;
+            rp.colorAttachments[0].loadAction = MTLLoadActionClear;
+            rp.colorAttachments[0].clearColor = MTLClearColorMake(1, 0, 1, 1);
+            id<MTLCommandBuffer> cb = [queue commandBuffer];
+            [[cb renderCommandEncoderWithDescriptor:rp] endEncoding];
+            [cb addScheduledHandler:^(id<MTLCommandBuffer> b) { usleep(200000); }];
+            [cb commit];
+            [cb waitUntilScheduled];
+            [hd present];
+        }
+        spin(0.3);
+        rep = picture(v, NULL);
+        check("presented by hand once scheduled, drawn first", near_at(rep, 80, 60, 255, 0, 255));
 
         layer.drawableSize = CGSizeMake(320, 240);
         d = [layer nextDrawable];

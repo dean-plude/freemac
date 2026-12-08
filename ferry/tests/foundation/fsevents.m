@@ -3,7 +3,8 @@
  * and by folder, hearing files made, written, renamed, changed and removed,
  * in the folder and in a folder made inside it; the paths as C strings, as
  * CFStrings and as dictionaries with the file's inode; the history-done
- * marker for a stream started in the past; the root's own move with
+ * marker for a stream started in the past; a big tree watched a chunk at a
+ * time, and a stream on the whole disk starting at once; the root's own move with
  * kFSEventStreamCreateFlagWatchRoot; delivery on a run loop and on a
  * dispatch queue after the latency; and the event ids counting up. Run in a
  * home of its own, with TMPDIR there. Flushing makes each batch's contents
@@ -207,6 +208,35 @@ int main(void)
         show("since an earlier id");
         FSEventStreamInvalidate(s);
         FSEventStreamRelease(s);
+
+        /* a big tree (freemac 1.392, Sigil): the first folders are watched
+         * as the stream starts, the rest soon after on the stream's queue,
+         * so a change deep in a later folder is still heard; and a stream
+         * on the whole disk starts at once, without walking all of it */
+        NSString *big = [root stringByAppendingPathComponent:@"big"];
+        mkdir([big fileSystemRepresentation], 0755);
+        for (int i = 0; i < 600; i++)
+            mkdir([[big stringByAppendingPathComponent:[NSString stringWithFormat:@"d%d", i]] fileSystemRepresentation],
+                  0755);
+        s = make(callback, @[ root ], kFSEventStreamEventIdSinceNow, 30, kFSEventStreamCreateFlagFileEvents);
+        FSEventStreamScheduleWithRunLoop(s, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+        FSEventStreamStart(s);
+        FSEventStreamFlushSync(s);
+        write_file([big stringByAppendingPathComponent:@"d599/late.txt"], "late");
+        FSEventStreamFlushSync(s);
+        show("a folder the walk reached later");
+        FSEventStreamInvalidate(s);
+        FSEventStreamRelease(s);
+        [[NSFileManager defaultManager] removeItemAtPath:big error:NULL];
+        [heard removeAllObjects];
+        s = make(callback, @[ @"/" ], kFSEventStreamEventIdSinceNow, 30, kFSEventStreamCreateFlagFileEvents);
+        FSEventStreamScheduleWithRunLoop(s, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
+        NSDate *began = [NSDate date];
+        FSEventStreamStart(s);
+        printf("a stream on the whole disk starts at once: %d\n", [[NSDate date] timeIntervalSinceDate:began] < 3);
+        FSEventStreamInvalidate(s);
+        FSEventStreamRelease(s);
+        [heard removeAllObjects];
 
         /* the root moved */
         NSString *moved = [root stringByAppendingString:@"-moved"];

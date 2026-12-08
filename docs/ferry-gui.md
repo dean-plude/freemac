@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Sigil (freemac 1.392, Ferry 0.208.0)
+
+Sigil 2.8.6, the e-book editor, works from its official Mac download. It is a Qt 6 app written in C++. Its Book Browser lists a book's chapters, styles and pictures; a chapter opens in its code view, and the preview beside it, drawn by Qt WebEngine, follows each change as it is typed. ⌘S saves the book as an EPUB through the save dialog, and the well-formed check reports what is wrong, or that nothing is. Its checks and plugins run on the Python 3 it carries in its bundle. It was run with no network.
+
+<img src="screenshots/ferry-sigil.png" alt="Sigil 2.8.6 running through Ferry: the Book Browser with the book's Text, Styles and other folders, Section0001.xhtml open in the code view with its tags coloured, and the preview showing the heading Ferry Tales and the line Once upon a time, a Mac app sailed to a PC" width="600">
+
+<img src="screenshots/ferry-sigil-prefs.png" alt="Sigil's Preferences dialog open over its main window, which still shows the book, with Courier New as the code font and Arial for special characters" width="600">
+
+- **Watching the whole disk.** Qt's file dialog watches / for changes. Ferry used to add a watch to every folder on the disk before it returned, so the save dialog froze. It now watches the first few hundred folders at once and the rest in the background, a few hundred at a time, skips /proc and other mounts that aren't real files, and stops at a limit.
+- **The view handling a key.** Return in Qt's file dialog closes the dialog, and Qt freed the dialog's view while that view was still handling the key. Sigil crashed a moment later. A window now keeps the view alive until it has finished with a key, a key-up, a modifier change, a mouse move or a scroll.
+- **Drawings shown when they are done.** While a dialog is open, Qt draws its other windows in step with the app: it commits the drawing, waits for it to be scheduled, and presents the drawable by hand. Ferry marks a command buffer scheduled before drawing it, so the picture was taken from a blank texture and Sigil's window went black behind every dialog. A drawable presented by hand now waits for what was committed before it.
+- **Courier New, Arial and Times New Roman.** Every Mac has these, and Sigil asks for Courier New for its code view. They are now listed under those names, standing for the monospaced, sans-serif and serif fonts freemac has.
+
 ## OpenToonz (freemac 1.391, Ferry 0.207.0)
 
 OpenToonz 1.7.1, the 2D animation studio, works from its official Mac installer package. It is a Qt 5 app written in C++, with OpenGL viewers. Its startup dialog makes a new scene; the brush draws in the viewer, the fill tool fills a shape, and a second frame takes its own drawing. ⌘S saves the scene and its drawings. The Animation room shows the Xsheet, the Function Editor and the Stage Schematic, with the camera labelled in the viewer. It was run with no network, as an ordinary user with the app in their own Applications folder.
