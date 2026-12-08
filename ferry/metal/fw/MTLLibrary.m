@@ -514,8 +514,16 @@ static FerryMTLLibrary *load_library(NSString *path, NSError **error)
      * its lanes can run one after another without fibers, which is much
      * quicker for every pixel (freemac 1.268). */
     NSData *code = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:NULL];
-    lib->_waits = !code || memmem([code bytes], [code length], "__ferry_quad_exchange", 21) ||
+    /* (the names end in a nul in the symbol table, which tells the two
+     * exchanges apart) */
+    lib->_waits = !code || memmem([code bytes], [code length], "__ferry_quad_exchange", 22) ||
                   memmem([code bytes], [code length], "__ferry_barrier", 15);
+    /* A library whose only exchange is sampling's, for a level, runs each
+     * quad's pixels in turn and draws a quad again, waiting, only if a sample
+     * did need its level; then that function waits from then on. Qt's window
+     * shader samples a texture of one level so, for every pixel, and drew
+     * four times slower waiting (freemac 1.393, OpenBoard). */
+    lib->_lod_waits = !lib->_waits && memmem([code bytes], [code length], "__ferry_quad_exchange_lod", 26);
     return lib;
 }
 
@@ -644,6 +652,7 @@ static FerryMTLFunction *make_function(FerryMTLLibrary *lib, NSDictionary *info)
     /* ferry-airc says per function; otherwise the library's code decides */
     NSNumber *w = nonnull(info[@"waits"]);
     f->_fn.waits = [w isKindOfClass:[NSNumber class]] ? [w boolValue] : lib->_waits;
+    f->_fn.lod_waits = [w isKindOfClass:[NSNumber class]] ? 0 : lib->_lod_waits;
     /* a function built from source, or from a precompiled library's IR
      * (ferry-airc keeps it beside the library), can be translated for the
      * graphics card (MTLGpu.c); the strings live as long as the process */

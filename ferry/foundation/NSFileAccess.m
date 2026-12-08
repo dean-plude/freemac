@@ -998,3 +998,76 @@ static void on_queue(id presenter, void (^block)(void))
 }
 - (void)itemAtURL:(NSURL *)oldURL willMoveToURL:(NSURL *)newURL {}
 @end
+
+/* ---- the file manager's older calls ---------------------------------------------------------
+ * The path calls from before Mac OS X 10.5, which Apple's documentation still
+ * lists as deprecated and programs still make: OpenBoard removes its old
+ * files with removeFileAtPath:handler: as it starts (freemac 1.393). Each does
+ * what its newer call does; a handler hears of each path as it is worked on,
+ * and is asked whether to go on after an error. */
+@implementation NSFileManager (FerryOlderCalls)
+static BOOL old_call(NSFileManager *fm, id handler, NSString *path, BOOL ok, NSError *error)
+{
+    if (ok || !handler || ![handler respondsToSelector:@selector(fileManager:shouldProceedAfterError:)])
+        return ok;
+    NSDictionary *info = @{@"Path" : path ?: @"", @"Error" : [error localizedDescription] ?: @"failed"};
+    [handler fileManager:fm shouldProceedAfterError:info];
+    return NO;
+}
+static void will_process(NSFileManager *fm, id handler, NSString *path)
+{
+    if (handler && [handler respondsToSelector:@selector(fileManager:willProcessPath:)])
+        [handler fileManager:fm willProcessPath:path];
+}
+- (BOOL)removeFileAtPath:(NSString *)path handler:(id)handler
+{
+    will_process(self, handler, path);
+    NSError *error = nil;
+    return old_call(self, handler, path, [self removeItemAtPath:path error:&error], error);
+}
+- (BOOL)copyPath:(NSString *)src toPath:(NSString *)dst handler:(id)handler
+{
+    will_process(self, handler, src);
+    NSError *error = nil;
+    return old_call(self, handler, src, [self copyItemAtPath:src toPath:dst error:&error], error);
+}
+- (BOOL)movePath:(NSString *)src toPath:(NSString *)dst handler:(id)handler
+{
+    will_process(self, handler, src);
+    NSError *error = nil;
+    return old_call(self, handler, src, [self moveItemAtPath:src toPath:dst error:&error], error);
+}
+- (BOOL)linkPath:(NSString *)src toPath:(NSString *)dst handler:(id)handler
+{
+    will_process(self, handler, src);
+    NSError *error = nil;
+    return old_call(self, handler, src, [self linkItemAtPath:src toPath:dst error:&error], error);
+}
+- (NSArray *)directoryContentsAtPath:(NSString *)path { return [self contentsOfDirectoryAtPath:path error:NULL]; }
+- (NSDictionary *)fileAttributesAtPath:(NSString *)path traverseLink:(BOOL)follow
+{
+    if (follow) {
+        NSString *dest = [self destinationOfSymbolicLinkAtPath:path error:NULL];
+        if (dest)
+            path = [dest isAbsolutePath] ? dest : [[path stringByDeletingLastPathComponent] stringByAppendingPathComponent:dest];
+    }
+    return [self attributesOfItemAtPath:path error:NULL];
+}
+- (BOOL)changeFileAttributes:(NSDictionary *)attributes atPath:(NSString *)path
+{
+    return [self setAttributes:attributes ofItemAtPath:path error:NULL];
+}
+- (NSDictionary *)fileSystemAttributesAtPath:(NSString *)path { return [self attributesOfFileSystemForPath:path error:NULL]; }
+- (BOOL)createDirectoryAtPath:(NSString *)path attributes:(NSDictionary *)attributes
+{
+    return [self createDirectoryAtPath:path withIntermediateDirectories:NO attributes:attributes error:NULL];
+}
+- (BOOL)createSymbolicLinkAtPath:(NSString *)path pathContent:(NSString *)dest
+{
+    return [self createSymbolicLinkAtPath:path withDestinationPath:dest error:NULL];
+}
+- (NSString *)pathContentOfSymbolicLinkAtPath:(NSString *)path
+{
+    return [self destinationOfSymbolicLinkAtPath:path error:NULL];
+}
+@end

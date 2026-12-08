@@ -1,0 +1,19 @@
+a folder with no parent: no
+its parent: yes
+then the folder: yes
+copied: yes
+moved: yes
+linked: yes
+a symbolic link: yes, reads page.svg
+listed: linked.svg moved.svg page.svg pointer.svg
+the link's own type is a link: yes; through it, a file of 6 bytes
+permissions changed: yes, now 600
+the disk has a size: yes
+a file that isn't there removed: no
+the folder removed: yes, still there no
+  the handler: working on page.svg
+  the handler: working on copy.svg
+  the handler: working on page.svg
+  the handler: working on none.svg
+  the handler: error at none.svg, said why
+exit=0

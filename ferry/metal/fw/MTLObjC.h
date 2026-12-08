@@ -75,6 +75,7 @@ FerryMTLTexture *FerryMTLNewTexture(MTLTextureDescriptor *d, char *mem, NSUInteg
     MTLCompileOptions *_options;
     NSMutableDictionary *_specialized;
     int _waits;                 /* its code calls a quad exchange or a barrier */
+    int _lod_waits;             /* only the exchange sampling makes for a level */
 }
 @end
 

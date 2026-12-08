@@ -454,9 +454,26 @@ static char subtitle_key;
 - (NSWindowStyleMask)styleMask { return _style; }
 - (void)setStyleMask:(NSWindowStyleMask)style
 {
+    BOOL wasResizable = (_style & NSWindowStyleMaskResizable) != 0;
     _style = style;
     if (_gtk) {
-        gtk_window_set_resizable(_gtk, (style & NSWindowStyleMaskResizable) != 0);
+        BOOL resizable = (style & NSWindowStyleMaskResizable) != 0;
+        /* GTK holds a window that can't be resized to its default size and
+         * its drawing area's size request, as made (above), so a window
+         * that stops being resizable is held to the frame it has now, not
+         * to one it had before: OpenBoard's board, made 1695 points wide
+         * and then set to the screen, went back to 1695 wide when it
+         * stopped being resizable and a menu opened (freemac 1.393). One
+         * that becomes resizable may shrink to its minimum again. */
+        if (_area && resizable != wasResizable) {
+            if (resizable) {
+                gtk_widget_set_size_request(_area, (int)fmax(_minSize.width, 1), (int)fmax(_minSize.height, 1));
+            } else {
+                gtk_widget_set_size_request(_area, (int)_frame.size.width, (int)_frame.size.height);
+                gtk_window_set_default_size(_gtk, (int)_frame.size.width, (int)_frame.size.height);
+            }
+        }
+        gtk_window_set_resizable(_gtk, resizable);
         gtk_window_set_decorated(_gtk, (style & NSWindowStyleMaskTitled) != 0);    /* a non-activating panel too has none (1.299) */
     }
 }

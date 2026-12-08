@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.393 "OpenBoard" (done)
+
+OpenBoard 1.7.7, the interactive whiteboard for schools, from its official Mac download (Dean: "improve compatibility"). It is a Qt 6 app in C++ that draws its windows through Metal, shows its hints and web pages with Qt WebEngine, and exports pages with Qt PDF. It was run with no network, and its update check was turned off in its own settings.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The older NSFileManager calls that take a handler (remove, copy, move and link a path, make a folder) work, and tell the handler of each file and of an error; OpenBoard's start called one | Ferry Foundation | done |
+| 2 | Windows draw about four times faster: a fragment function that only exchanges values with its quad to pick a texture level runs its pixels one after another, and runs the quad again, waiting, only if a sample needed that level; a plain 8-bit texture of one level is read directly; each pixel of a quad keeps its own call, made once a tile; a primitive covering much of the window is shared out between workers however few there are | Ferry Metal | done |
+| 3 | A script error's details list the message first, as on a Mac; OpenBoard shows the first value as the alert's text, and crashed on quit when that was a number | Ferry Foundation | done |
+| 4 | Scripts: `exists` after an application process, controls of other apps' windows and menus read but refused with an error when reached, `killall 'System Events'` ended without running | Ferry osascript | done |
+| 5 | A window made non-resizable holds the size it has; OpenBoard's board grew wider than the screen the first time a menu opened | Ferry AppKit | done |
+| 6 | Tests: the old file calls with a handler; script errors' first value; the new script forms; a quad that needs its level only sometimes | Ferry tests | done |
+| 7 | OpenBoard used: hints, pens in three colours on two pages with their thumbnails, Documents mode, a two-page PDF exported, the update check unticked, a clean quit with its settings saved | Ferry | done |
+
 ## 1.392 "Sigil" (done)
 
 Sigil 2.8.6, the e-book editor, from its official Mac download (Dean: "improve compatibility"). It is a Qt 6 app in C++ that previews each chapter with Qt WebEngine, draws its windows through Metal, and carries its own Python 3 for its checks and plugins. It was run with no network.

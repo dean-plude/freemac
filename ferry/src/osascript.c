@@ -33,7 +33,10 @@
  * system attribute; for an application: activate, launch, quit, open,
  * running, id, name, version; Finder's reveal and delete (to the Trash);
  * System Events' keystroke and key code (through freemac's Strata, for an
- * app allowed to control the computer) and the frontmost process.
+ * app allowed to control the computer), the frontmost process and whether
+ * a process exists. The controls of other apps' windows and menus (menu
+ * item 2 of menu 1, button "OK" of window 1) are read, and reaching one
+ * fails, as clicking one does.
  */
 #include <ctype.h>
 #include <dirent.h>
@@ -2279,6 +2282,23 @@ static val *cmd_do_shell_script(void)
         altering = as_bool(ps[2].v);
     if (ps[3].given)
         altering = as_bool(ps[3].v);
+    /* System Events is part of this AppleScript, not a process of its own,
+     * so a script that ends it to start it afresh has nothing to end, and
+     * has done so (OpenBoard's, for the on-screen keyboard, freemac
+     * 1.393); killall would fail, finding none */
+    {
+        const char *c = as_text(command);
+        while (*c == ' ')
+            c++;
+        static const char *const ends[] = {"killall 'System Events'", "killall \"System Events\"",
+                                           "killall System\\ Events", "pkill 'System Events'",
+                                           "pkill \"System Events\"", "killall -9 'System Events'", NULL};
+        for (int i = 0; ends[i]; i++) {
+            size_t n = strlen(ends[i]);
+            if (!strncmp(c, ends[i], n) && !c[n + strspn(c + n, " \n")])
+                return mktext("");
+        }
+    }
     return do_shell_script(as_text(command), admin, !altering, opt_text(ps, 7, "with prompt"));
 }
 
@@ -2327,6 +2347,9 @@ static val *object_ref(void)
         }
         return a;
     }
+    /* "application process X" is a process of System Events, below */
+    if (phrase_at(pos, "application process", NULL) || phrase_at(pos, "application processes", NULL))
+        return NULL;
     if (take("application") || take("app")) {
         if (peek_sym("(") || cur()->t == T_STR || cur()->t == T_WORD) {
             val *name = unary();
@@ -2337,6 +2360,70 @@ static val *object_ref(void)
         }
         return target_app ? target_app : mktext("osascript");
     }
+    return NULL;
+}
+
+/* Whether a process, a file or a value is there. */
+static val *exists(val *v)
+{
+    if (v->t == V_PROC) {
+        val *all = all_processes();
+        for (int i = 0; i < all->count; i++)
+            if (!strcasecmp(all->items[i]->s, v->s))
+                return mkbool(1);
+        return mkbool(0);
+    }
+    if (v->t == V_FILE)
+        return mkbool(access(v->s, F_OK) == 0);
+    return mkbool(v->t != V_MISSING && v->t != V_NOTHING);
+}
+
+/* The controls of a process's windows and menus, as System Events names
+ * them: "menu item 2 of menu 1 of menu bar item 1 of menu bar 2", "button
+ * \"OK\" of window 1", "count menu items", "every UI element of group 1".
+ * They are read so that a script which only reaches them on a path it
+ * doesn't take still runs (OpenBoard hides the Mac's on-screen keyboard
+ * as it quits, with a script that does so only while that keyboard is
+ * running, freemac 1.393); reaching one fails, as clicking one does. */
+static val *ui_element_ref(void)
+{
+    static const char *const classes[] = {
+        "menu bar item", "menu bar", "menu item", "menu button", "menu", "window", "button", "checkbox",
+        "radio button", "radio group", "pop up button", "combo box", "text field", "text area", "static text",
+        "scroll area", "scroll bar", "group", "toolbar", "sheet", "slider", "tab group", "splitter group",
+        "UI element", "row", "table", "outline", "image", "drawer", "list", NULL};
+    int start = pos;
+    int every = take("every");
+    int ordinal = !every && (take("first") || take("last"));
+    for (int c = 0; classes[c]; c++) {
+        int after;
+        char plural[64];
+        snprintf(plural, sizeof plural, "%s%s", classes[c], !strcmp(classes[c], "checkbox") ? "es" : "s");
+        int many = 0;
+        if (phrase_at(pos, plural, &after))
+            many = 1;
+        else if (!phrase_at(pos, classes[c], &after))
+            continue;
+        /* one by number or name ("menu 1", "button \"OK\""), or every one
+         * of something ("menu items of menu 1"); a word alone is a
+         * variable's name, as it was before */
+        int by_index = !many && !every && !ordinal && (toks[after].t == T_NUM || toks[after].t == T_STR);
+        if (!(many || every || ordinal || by_index))
+            continue;
+        if (many && !every && !ordinal && !is_word(after, "of") && !is_word(pos - 1, "count") &&
+            !is_word(pos - 1, "of") && !is_word(pos - 1, "get"))
+            continue;
+        pos = after;
+        if (by_index)
+            unary();
+        if (take("of"))
+            unary();
+        if (run)
+            fail(-1719, "System Events got an error: freemac can't reach the controls of other apps' windows from a "
+                        "script.");
+        return nothing();
+    }
+    pos = start;
     return NULL;
 }
 
@@ -2705,26 +2792,26 @@ static val *primary(void)
             return run ? element(all_processes(), n, "process") : nothing();
         }
         val *name = unary();
+        /* "application process \"X\" exists", as "exists application
+         * process \"X\"" (OpenBoard's script for the on-screen keyboard,
+         * freemac 1.393) */
+        int asks = take("exists");
         if (!run)
             return nothing();
         val *p = mk(V_PROC);
         p->s = xstrdup(as_text(name));
-        return p;
+        return asks ? exists(p) : p;
+    }
+    {
+        val *ui = ui_element_ref();
+        if (ui)
+            return ui;
     }
     if (take("exists")) {
         val *v = unary();
         if (!run)
             return nothing();
-        if (v->t == V_PROC) {
-            val *all = all_processes();
-            for (int i = 0; i < all->count; i++)
-                if (!strcasecmp(all->items[i]->s, v->s))
-                    return mkbool(1);
-            return mkbool(0);
-        }
-        if (v->t == V_FILE)
-            return mkbool(access(v->s, F_OK) == 0);
-        return mkbool(v->t != V_MISSING && v->t != V_NOTHING);
+        return exists(v);
     }
 
     /* element and property access: "item 2 of x", "name of x" */

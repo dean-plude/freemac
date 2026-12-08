@@ -79,6 +79,9 @@ void mtl_run_lanes(int kind, int n, mtl_lane_fn fn, void *arg);
 #define MTL_LANES_NO_WAIT 16
 /* For the fragment wrappers: the lane is discarded. */
 int mtl_lane_discarded(int lane);
+/* The lanes last run in turn asked for a level's derivatives (a sample's,
+ * through __ferry_quad_exchange_lod), which they can't have that way. */
+int mtl_lanes_wanted_lod(void);
 /* Threadgroup memory of the group being run (reset for each group). */
 void mtl_tg_reset(void);
 
@@ -100,6 +103,8 @@ struct mtl_fn {
     struct mtl_slots slots;
     unsigned max_threads;
     int waits;                      /* its library calls a quad exchange or a barrier */
+    int lod_waits;                  /* it exchanges only for sampling's levels */
+    int lod_learned;                /* and a draw needed that: its pixels wait from then on */
     const char *gpu_src;            /* the shader source or IR, for ferry-gpuc (MTLGpu.c) */
     const char *gpu_sym;            /* and the wrapper's name in it */
     void *gpu;                      /* MTLGpu.c's state for it */

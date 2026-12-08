@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## OpenBoard (freemac 1.393, Ferry 0.209.0)
+
+OpenBoard 1.7.7, the interactive whiteboard for schools, works from its official Mac download. It is a Qt 6 app written in C++. Its board fills the screen; the pens, highlighter, eraser, shapes and text sit in a palette at the bottom, colours and line widths along the top, and the page list on the left shows each page as a thumbnail. Documents mode lists the lessons, and a lesson exports as a PDF. Its hints open as a web page drawn by Qt WebEngine. It was run with no network, and its update check was unticked in Preferences.
+
+<img src="screenshots/ferry-openboard.png" alt="OpenBoard 1.7.7 running through Ferry: a house drawn in blue with a red door and window, a black sun and a black line for the ground, and the page list open on the left with the page's thumbnail" width="600">
+
+<img src="screenshots/ferry-openboard-hints.png" alt="OpenBoard's Hints and tips page, Welcome to OpenBoard, open over the board with its Visible next time box" width="600">
+
+- **Windows four times faster.** Qt draws each window as one picture over the whole window, and its shader asks the 2x2 quad of pixels for the texture's level, though the picture has only one. A function that waits for its quad ran every pixel on its own small stack, switching between them. A function whose only exchange is for a texture's level now runs its pixels one after another, and draws a quad again with its pixels waiting for each other only if a sample did need its level. A plain 8-bit texture of one level is read directly, to the same colours, and a large picture is shared out between workers even when it is only two triangles. Pen strokes now follow the hand.
+- **Older file calls.** OpenBoard's start removes and copies folders with the NSFileManager calls that take a handler. They work now, and tell the handler of each file and of anything that went wrong.
+- **Script errors.** OpenBoard runs a script as it quits and shows the first value of a script error as an alert. The message now comes first, as on a Mac, where the number had come first and crashed it. Ferry's osascript also understands `application process "X" exists`, reads scripts about the menus of other apps and refuses them with an error when they are reached, and ends `killall 'System Events'` without running it.
+- **A window that stops resizing.** When a window was made non-resizable, it kept the size it had asked for when it was made. OpenBoard's board grew wider than the screen the first time a menu opened. It now keeps the size it has.
+
 ## Sigil (freemac 1.392, Ferry 0.208.0)
 
 Sigil 2.8.6, the e-book editor, works from its official Mac download. It is a Qt 6 app written in C++. Its Book Browser lists a book's chapters, styles and pictures; a chapter opens in its code view, and the preview beside it, drawn by Qt WebEngine, follows each change as it is typed. ⌘S saves the book as an EPUB through the save dialog, and the well-formed check reports what is wrong, or that nothing is. Its checks and plugins run on the Python 3 it carries in its bundle. It was run with no network.

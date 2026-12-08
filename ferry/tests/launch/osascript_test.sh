@@ -68,6 +68,13 @@ osa -e 'set total to 0' -e 'repeat with i from 1 to 4' -e 'set total to total + 
 osa -e 'on twice(x)' -e 'return x * 2' -e 'end twice' -e 'set r to {name:"Espanso", count:twice(21)}' -e 'count of r'
 osa -e 'try' -e 'do shell script "echo broke >&2; exit 4"' -e 'on error m number n' -e 'return m & " " & n' -e 'end try'
 osa -s s -e '{1, "two", 3.5, true, missing value}'
+# OpenBoard's script for the Mac's on-screen keyboard (freemac 1.393): System
+# Events is ended to start afresh, and menus it names on a path it doesn't take
+osa -e 'do shell script "killall '"'"'System Events'"'"'"' -e 'return "ended"'
+osa -e 'if application "No Such Keyboard" is running then' -e 'tell application "System Events"' \
+    -e 'tell menu 1 of menu bar item 1 of menu bar 2 of application process "X"' -e 'click menu item (count menu items)' \
+    -e 'end tell' -e 'end tell' -e 'end if' -e 'return "not reached"'
+osa -e 'tell application "System Events" to count menu items of menu 1 of application process "X"'
 osa -e 'text 1 thru 3 of "freemac" & character -1 of "freemac"'
 osa -e 'set x to 1 +'
 osa -l JavaScript -e '1'
@@ -141,6 +148,8 @@ typist 'tell application "System Events" to name of first process whose frontmos
 typist 'tell application "System Events"' 'set l to (bundle identifier of every process where background only is false)' \
     'end tell' 'l'
 typist 'tell application "System Events" to name of every process whose name is "sleep"'
+typist 'tell application "System Events"' 'set a to application process "sleep" exists' \
+    'set b to application process "No Such Process" exists' 'end tell' '{a, b}'
 typist 'tell application "System Events" to count (every process where background only is true)'
 typist 'tell application "System Events" to keystroke "q" using {command down, control down}'
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do

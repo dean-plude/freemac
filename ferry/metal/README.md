@@ -36,7 +36,11 @@ GPU, so it suits a program's windows and previews more than games.
   gives each pixel of a 2x2 quad and each thread of a threadgroup a small
   stack of its own, so derivatives and threadgroup barriers work. A
   function that uses neither runs its pixels and threads one after another
-  instead, which is much faster.
+  instead, which is much faster. A fragment function whose only exchange
+  with its quad is for a texture sample's level also runs its pixels one
+  after another, and draws a quad again with them waiting for each other
+  only once a sample has needed its level; Qt's window shader samples that
+  way over every pixel of a window.
 
 A command buffer's work runs on its queue's own thread when it is
 committed; `FERRY_METAL_SYNC=1` runs it inside `commit` instead, which

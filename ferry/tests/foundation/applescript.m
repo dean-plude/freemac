@@ -4,9 +4,12 @@
  * AppleScript. A script compiles and runs and answers what it came to, as
  * text; a script that fails answers nil with Apple's error dictionary (the
  * script's own message and number, and where in the source); a script that
- * won't read fails to compile. A script read from a file keeps the file's
- * text, and a file that isn't there gives no script. KeyCastr, Spectacle
- * and Espanso run scripts this way. */
+ * won't read fails to compile, and an error's values come message first
+ * (OpenBoard shows the first). A script that names the controls of an app's
+ * menus runs when it doesn't reach them, and fails when it does
+ * (freemac 1.393). A script read from a file keeps the file's text, and a
+ * file that isn't there gives no script. KeyCastr, Spectacle and Espanso
+ * run scripts this way. */
 #import <Foundation/Foundation.h>
 #include <unistd.h>
 
@@ -50,6 +53,26 @@ int main(void)
         printf("a failing script compiles: %s\n", [failing compileAndReturnError:&error] ? "yes" : "no");
         printf("and runs: %s\n", [failing executeAndReturnError:&error] ? "a result" : "nil");
         show("  its error", error);
+        printf("  its first value is the message: %s\n",
+               [[[error allValues] firstObject] isEqual:error[NSAppleScriptErrorMessage]] ? "yes" : "no");
+
+        NSString *menus = @"if application \"No Such Keyboard\" is %@running then\n"
+                           "tell application \"System Events\"\n"
+                           "tell application process \"TextInputMenuAgent\"\n"
+                           "tell menu 1 of menu bar item 1 of menu bar 2\n"
+                           "set n to count menu items\n"
+                           "click menu item (n - 2)\n"
+                           "end tell\nend tell\nend tell\nend if\nreturn \"done\"";
+        NSAppleScript *skipped = [[NSAppleScript alloc] initWithSource:[NSString stringWithFormat:menus, @""]];
+        error = nil;
+        result = [skipped executeAndReturnError:&error];
+        printf("menus it doesn't reach: %s, error %s\n", [[result stringValue] UTF8String], error ? "yes" : "none");
+        NSAppleScript *reached = [[NSAppleScript alloc] initWithSource:[NSString stringWithFormat:menus, @"not "]];
+        error = nil;
+        result = [reached executeAndReturnError:&error];
+        printf("menus it reaches: %s, number %ld, the first value is text %s\n", result ? "a result" : "nil",
+               (long)[error[NSAppleScriptErrorNumber] integerValue],
+               [[[error allValues] firstObject] isKindOfClass:[NSString class]] ? "yes" : "no");
 
         NSAppleScript *broken = [[NSAppleScript alloc] initWithSource:@"if true then\nbeep"];
         error = nil;

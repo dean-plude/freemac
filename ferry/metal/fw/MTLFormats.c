@@ -550,11 +550,61 @@ int __ferry_tex_lod_matters(const struct __ferry_tex *t, const void *sampler)
     return (s->mip_filter != 0 && t->levels > 1) || s->min_filter != s->mag_filter;
 }
 
+/* The sample nearly every window's drawing takes: a plain 2D texture of
+ * 8-bit colours, one level (or no mipmap filter), clamped at its edges, the
+ * same filter near and far. It reads the bytes itself, in the same order and
+ * with the same weights as sample_level, so the colours are the same to the
+ * bit (freemac 1.393: Qt draws each window this way, once per pixel). */
+static int sample_plain(const struct __ferry_tex *t, const struct ferry_sampler *s, const float *coord,
+                        const int *offset, int is_int, float *out)
+{
+    const struct mtl_fmt *f = t->f;
+    if (t->type != 2 || is_int || (offset && (offset[0] || offset[1])) || !s->normalized || !t->identity_swz || f->kind != FK_UN8 || f->n != 4 ||
+        f->srgb || f->is_int || (s->mip_filter && t->levels > 1) || s->mag_filter != s->min_filter ||
+        s->s_address != FERRY_ADDR_CLAMP_TO_EDGE || s->t_address != FERRY_ADDR_CLAMP_TO_EDGE)
+        return 0;
+    int w = (int)t->lw[0], h = (int)t->lh[0], r = f->bgr ? 2 : 0, b = f->bgr ? 0 : 2;
+    const char *base = t->base + t->off[0];
+    size_t row = t->row[0];
+    float cx = coord[0] * (float)w, cy = coord[1] * (float)h;
+    if (!s->mag_filter) {
+        int x = (int)floorf(cx), y = (int)floorf(cy);
+        x = x < 0 ? 0 : x >= w ? w - 1 : x;
+        y = y < 0 ? 0 : y >= h ? h - 1 : y;
+        const unsigned char *p = (const unsigned char *)base + (size_t)y * row + (size_t)x * 4;
+        out[0] = p[r] * (1.0f / 255);
+        out[1] = p[1] * (1.0f / 255);
+        out[2] = p[b] * (1.0f / 255);
+        out[3] = p[3] * (1.0f / 255);
+        return 1;
+    }
+    float px = cx - 0.5f, py = cy - 0.5f, flx = floorf(px), fly = floorf(py);
+    float fx = px - flx, fy = py - fly;
+    int x0 = (int)flx, y0 = (int)fly;
+    float acc[4] = {0, 0, 0, 0};
+    for (int dy = 0; dy < 2; dy++)
+        for (int dx = 0; dx < 2; dx++) {
+            float wgt = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy);
+            if (wgt == 0) continue;
+            int x = x0 + dx, y = y0 + dy;
+            x = x < 0 ? 0 : x >= w ? w - 1 : x;
+            y = y < 0 ? 0 : y >= h ? h - 1 : y;
+            const unsigned char *p = (const unsigned char *)base + (size_t)y * row + (size_t)x * 4;
+            acc[0] += wgt * (p[r] * (1.0f / 255));
+            acc[1] += wgt * (p[1] * (1.0f / 255));
+            acc[2] += wgt * (p[b] * (1.0f / 255));
+            acc[3] += wgt * (p[3] * (1.0f / 255));
+        }
+    memcpy(out, acc, 16);
+    return 1;
+}
+
 void __ferry_tex_sample(const struct __ferry_tex *t, const void *sampler, const float *coord, int ncoord, int layer,
                         int mode, float lodval, const float *grad, const int *offset, int is_int, float *out)
 {
     if (!t) { out[0] = out[1] = out[2] = out[3] = 0; return; }
     const struct ferry_sampler *s = sampler;
+    if (sample_plain(t, s, coord, offset, is_int, out)) return;
     int dims = tex_dims(t), cube = t->type == 5 || t->type == 6;
     float u[3] = {coord[0], ncoord > 1 ? coord[1] : 0, ncoord > 2 ? coord[2] : 0};
     float g[6] = {0, 0, 0, 0, 0, 0};
