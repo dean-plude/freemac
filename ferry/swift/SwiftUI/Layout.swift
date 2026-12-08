@@ -535,9 +535,18 @@ enum _LayoutEngine {
         // guide, ends where the stack's room does, as Settings' rows do
         // (freemac 1.283)
         let room = r.size[axis.other]
-        if key != nil, room > 0 {
+        if let key, room > 0 {
             for i in kids.indices where flexible(kids[i], axis.other) && offsets[i] + placed[i][axis.other] > room + 0.5 {
-                placed[i] = CGSize.along(axis, placed[i][axis], max(0, room - offsets[i]))
+                let narrower = CGSize.along(axis, placed[i][axis], max(0, room - offsets[i]))
+                // only where its guide stays put: a label that grows with
+                // its row (an HStack with a Spacer in it, as SwiftBar's
+                // plugin details have) would move its guide and squeeze its
+                // text, so its row runs on past the room, as on a Mac
+                // (freemac 1.398)
+                let before = explicitGuide(kids[i], key, placed[i])
+                let after = explicitGuide(kids[i], key, narrower)
+                if let before, let after, abs(before - after) > 0.5 { continue }
+                placed[i] = narrower
             }
         }
         for (i, k) in kids.enumerated() {

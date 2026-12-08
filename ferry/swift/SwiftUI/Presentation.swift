@@ -179,6 +179,23 @@ extension View {
                            actions: actions, message: { EmptyView() })
     }
 
+    /// The same, titled with a string (freemac 1.398, SwiftBar).
+    public func confirmationDialog<S, A, M>(_ title: S, isPresented: Binding<Bool>,
+                                            titleVisibility: Visibility = .automatic,
+                                            @ViewBuilder actions: () -> A,
+                                            @ViewBuilder message: () -> M) -> some View
+        where S: StringProtocol, A: View, M: View {
+        confirmationDialog(LocalizedStringKey(String(title)), isPresented: isPresented, titleVisibility: titleVisibility,
+                           actions: actions, message: message)
+    }
+    public func confirmationDialog<S, A>(_ title: S, isPresented: Binding<Bool>,
+                                         titleVisibility: Visibility = .automatic,
+                                         @ViewBuilder actions: () -> A) -> some View
+        where S: StringProtocol, A: View {
+        confirmationDialog(LocalizedStringKey(String(title)), isPresented: isPresented, titleVisibility: titleVisibility,
+                           actions: actions, message: { EmptyView() })
+    }
+
     // ---- menus, popovers, toolbars, search
 
     public func contextMenu<MenuItems: View>(@ViewBuilder menuItems: () -> MenuItems) -> some View {

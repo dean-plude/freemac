@@ -28,6 +28,8 @@ static NSTimeInterval now_since_reference(void)
     return [super allocWithZone:zone];
 }
 + (instancetype)date { return [[[self alloc] init] autorelease]; }
+/* the current moment, as +date (macOS 10.15; SwiftBar, freemac 1.398) */
++ (NSDate *)now { return [[[self alloc] init] autorelease]; }
 + (instancetype)dateWithTimeIntervalSinceNow:(NSTimeInterval)secs
 {
     return [[[self alloc] initWithTimeIntervalSinceNow:secs] autorelease];

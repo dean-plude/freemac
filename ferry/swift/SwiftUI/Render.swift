@@ -101,6 +101,7 @@ final class RNode {
     var hitTesting = true               // takes clicks; .allowsHitTesting(false) lets them through (1.286)
     var layoutValues: [ObjectIdentifier: Any] = [:]   // what .layoutValue gave an app's layout (1.288)
     var layoutPriority: Double = 0
+    var rowBackground: RNode?          // .listRowBackground, drawn behind the row by a List (1.398)
     var gridRow = false                 // a Grid's row, whose views are its cells (1.288)
     var gridSpan = 1                    // how many of a grid's columns a cell takes
     var gridColumnAlign: Int?           // how a grid cell lines up in its column
@@ -425,7 +426,16 @@ final class HostCore {
             made = f
         case .button(let title, let action):
             let b = view(p) { NSButton(title: title, target: nil, action: nil) }
-            if b.title != title { b.title = title }
+            // a button whose label is only a symbol shows the symbol
+            // (freemac 1.398); its title stays for finding it by name
+            if let picture = n.picture {
+                if b.image !== picture {
+                    picture.isTemplate = true
+                    b.image = picture
+                    b.imagePosition = .imageOnly
+                }
+                if b.title != title { b.title = title }
+            } else if b.title != title { b.title = title }
             let t = target(p, action)
             b.target = t
             b.action = #selector(ActionTarget.fire(_:))

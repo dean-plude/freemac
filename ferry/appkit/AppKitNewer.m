@@ -1058,6 +1058,72 @@ static void draw_cup_and_saucer(NSRect r, CGFloat line)
 }
 /* a name Ferry has no drawing for: a dashed rounded square, as a stand-in, rather than no image
    at all, since every name a real app asks for has a picture on a Mac */
+/* freemac 1.398: SwiftBar's settings toolbar, Code Plugins, Shortcut Plugins and About */
+static void draw_curlybraces(NSRect r, CGFloat line)
+{
+    /* { and }: each a curve in to a point at the middle and out again */
+    NSBezierPath *p = stroke_path(line);
+    for (int side = 0; side < 2; side++) {
+        CGFloat s = side ? -1 : 1, c = side ? 1 : 0;   /* the right brace mirrors the left */
+        CGFloat edge = c + s * 0.38, stem = c + s * 0.25, tip = c + s * 0.1;
+        [p moveToPoint:at(r, edge, 0.1)];
+        [p curveToPoint:at(r, stem, 0.24) controlPoint1:at(r, stem, 0.1) controlPoint2:at(r, stem, 0.16)];
+        [p lineToPoint:at(r, stem, 0.4)];
+        [p curveToPoint:at(r, tip, 0.5) controlPoint1:at(r, stem, 0.47) controlPoint2:at(r, tip + s * 0.06, 0.5)];
+        [p curveToPoint:at(r, stem, 0.6) controlPoint1:at(r, tip + s * 0.06, 0.5) controlPoint2:at(r, stem, 0.53)];
+        [p lineToPoint:at(r, stem, 0.76)];
+        [p curveToPoint:at(r, edge, 0.9) controlPoint1:at(r, stem, 0.84) controlPoint2:at(r, stem, 0.9)];
+    }
+    [p stroke];
+}
+static void draw_flowchart(NSRect r, CGFloat line)
+{
+    /* one box above two, joined by lines that branch */
+    CGFloat round = NSHeight(r) * 0.05;
+    stroke_rounded(part(r, 0.27, 0.04, 0.46, 0.3), round, line);
+    stroke_rounded(part(r, 0.02, 0.66, 0.4, 0.3), round, line);
+    stroke_rounded(part(r, 0.58, 0.66, 0.4, 0.3), round, line);
+    NSBezierPath *p = stroke_path(line);
+    [p moveToPoint:at(r, 0.5, 0.34)];
+    [p lineToPoint:at(r, 0.5, 0.5)];
+    [p moveToPoint:at(r, 0.22, 0.66)];
+    [p lineToPoint:at(r, 0.22, 0.5)];
+    [p lineToPoint:at(r, 0.78, 0.5)];
+    [p lineToPoint:at(r, 0.78, 0.66)];
+    [p stroke];
+}
+static void draw_info(NSRect r, CGFloat line)
+{
+    /* a lower-case i with a foot: a dot over a stem */
+    NSBezierPath *p = stroke_path(line * 1.2);
+    [p moveToPoint:at(r, 0.4, 0.4)];
+    [p lineToPoint:at(r, 0.53, 0.4)];
+    [p lineToPoint:at(r, 0.53, 0.86)];
+    [p moveToPoint:at(r, 0.38, 0.86)];
+    [p lineToPoint:at(r, 0.66, 0.86)];
+    [p stroke];
+    CGFloat d = 0.14;
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.52 - d / 2, 0.1, d, d)] fill];
+}
+/* freemac 1.398: SwiftBar's help button */
+static void draw_questionmark(NSRect r, CGFloat line)
+{
+    /* a hook over a short stem, and a dot */
+    NSBezierPath *p = stroke_path(line * 1.2);
+    CGFloat rad = NSWidth(r) * 0.17;
+    NSPoint c = at(r, 0.5, 0.36);
+    /* y runs down here, so the arc goes from the left round over the top */
+    [p appendBezierPathWithArcWithCenter:c radius:rad startAngle:180 endAngle:450 clockwise:NO];
+    [p lineToPoint:at(r, 0.5, 0.64)];
+    [p stroke];
+    CGFloat d = 0.11;
+    [[NSBezierPath bezierPathWithOvalInRect:part(r, 0.5 - d / 2, 0.74, d, d)] fill];
+}
+static void draw_questionmark_circle(NSRect r, CGFloat line)
+{
+    draw_circle(r, line);
+    draw_questionmark(NSInsetRect(r, NSWidth(r) * 0.12, NSHeight(r) * 0.12), line);
+}
 /* freemac 1.283: Maccy's settings panes, Storage and Appearance */
 static void draw_externaldrive(NSRect r, CGFloat line)
 {
@@ -1290,6 +1356,11 @@ static symbol_drawer symbol_drawer_lookup(NSString *name, BOOL variants)
             @"list.bullet" : [NSValue valueWithPointer:(void *)draw_list_bullet],
             @"gearshape" : [NSValue valueWithPointer:(void *)draw_gear],
             @"gear" : [NSValue valueWithPointer:(void *)draw_gear],
+            @"curlybraces" : [NSValue valueWithPointer:(void *)draw_curlybraces],
+            @"flowchart" : [NSValue valueWithPointer:(void *)draw_flowchart],
+            @"info" : [NSValue valueWithPointer:(void *)draw_info],
+            @"questionmark" : [NSValue valueWithPointer:(void *)draw_questionmark],
+            @"questionmark.circle" : [NSValue valueWithPointer:(void *)draw_questionmark_circle],
             @"folder" : [NSValue valueWithPointer:(void *)draw_folder],
             @"doc" : [NSValue valueWithPointer:(void *)draw_doc],
             @"square.and.arrow.up" : [NSValue valueWithPointer:(void *)draw_share],
@@ -1635,7 +1706,18 @@ static BOOL symbol_dotless_known(NSString *name)
     @"theatermasks", @"thermometer", @"ticket", @"timelapse", @"timer", @"tornado", @"tortoise", @"touchid",
     @"tram", @"trash", @"tray", @"tree", @"triangle", @"trophy", @"tuningfork", @"tv", @"umbrella",
     @"underline", @"video", @"viewfinder", @"wallet", @"waveform", @"wifi", @"wind", @"wrench", @"xmark",
-    @"yensign", nil];
+    @"yensign",
+    /* more of them, by their public names (freemac 1.398: SwiftBar's
+     * menu asks for curlybraces and flowchart, and stops when it gets nil) */
+    @"abc", @"accessibility", @"airplayaudio", @"airplayvideo", @"angle", @"atom", @"backward", @"baseball",
+    @"basket", @"basketball", @"bathtub", @"cablecar", @"cat", @"chair", @"curlybraces", @"dehumidifier",
+    @"deskclock", @"dice", @"dog", @"dumbbell", @"eraser", @"ferry", @"fireplace", @"flowchart", @"football",
+    @"forward", @"greaterthan", @"humidifier", @"icloud", @"ipod", @"lessthan", @"lizard", @"macmini",
+    @"macstudio", @"megaphone", @"microbe", @"motorcycle", @"mug", @"paragraphsign", @"pause", @"pill",
+    @"play", @"playpause", @"rainbow", @"rays", @"repeat", @"sailboat", @"scooter", @"sensor", @"shower",
+    @"shuffle", @"skateboard", @"skis", @"snowboard", @"soccerball", @"sofa", @"spigot", @"steeringwheel",
+    @"stop", @"sunrise", @"sunset", @"surfboard", @"syringe", @"teletype", @"tennisball", @"tent",
+    @"terminal", @"toilet", @"translate", @"tropicalstorm", @"volleyball", @"wineglass", nil];
     return [names containsObject:name];
 }
 

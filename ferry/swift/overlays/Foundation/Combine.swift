@@ -253,10 +253,18 @@ extension NSTimer {
         private var timer: NSTimer?
         private var target: _TimerTarget?
 
-        init(interval: TimeInterval, runLoop: NSRunLoop, mode: NSRunLoop.Mode) {
+        public let tolerance: TimeInterval?
+        public let options: NSRunLoop.SchedulerOptions?
+
+        /// Made directly, not only through publish(every:...): SwiftBar
+        /// builds its plugins' refresh timers this way (freemac 1.398).
+        public init(interval: TimeInterval, tolerance: TimeInterval? = nil, runLoop: NSRunLoop,
+                    mode: NSRunLoop.Mode, options: NSRunLoop.SchedulerOptions? = nil) {
             self.interval = interval
+            self.tolerance = tolerance
             self.runLoop = runLoop
             self.mode = mode
+            self.options = options
         }
 
         public func receive<S: Subscriber>(subscriber: S) where S.Input == Date, S.Failure == Never {
@@ -283,7 +291,7 @@ extension NSTimer {
 
     public static func publish(every interval: TimeInterval, tolerance: TimeInterval? = nil, on runLoop: NSRunLoop,
                                in mode: NSRunLoop.Mode, options: NSRunLoop.SchedulerOptions? = nil) -> TimerPublisher {
-        TimerPublisher(interval: interval, runLoop: runLoop, mode: mode)
+        TimerPublisher(interval: interval, tolerance: tolerance, runLoop: runLoop, mode: mode, options: options)
     }
 }
 

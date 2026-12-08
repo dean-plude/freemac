@@ -362,6 +362,16 @@ extension TableColumn where Sort == KeyPathComparator<RowValue>, Label == Text {
         where Content == Text {
         self.init(_title: text.string, sort: KeyPathComparator(value, comparator: comparator), content: { Text($0[keyPath: value]) })
     }
+    /// A sortable column titled with a string (freemac 1.398, SwiftBar's
+    /// shortcut plugins).
+    public init<S, V>(_ title: S, value: KeyPath<RowValue, V>, content: @escaping (RowValue) -> Content)
+        where S: StringProtocol, V: Comparable {
+        self.init(_title: String(title), sort: KeyPathComparator(value), content: content)
+    }
+    public init<S>(_ title: S, value: KeyPath<RowValue, String>, comparator: String.StandardComparator = .localizedStandard)
+        where S: StringProtocol, Content == Text {
+        self.init(_title: String(title), sort: KeyPathComparator(value, comparator: comparator), content: { Text($0[keyPath: value]) })
+    }
     public init<V>(_ titleKey: LocalizedStringKey, value: KeyPath<RowValue, V>, content: @escaping (RowValue) -> Content) where V: Comparable {
         self.init(_title: Text(titleKey).string, sort: KeyPathComparator(value), content: content)
     }
@@ -418,38 +428,44 @@ extension TupleTableColumnContent: _TableColumns {
         where Content: TableColumnContent, RowValue == Content.TableRowValue, Sort == Content.TableColumnSortComparator { content }
     @_alwaysEmitIntoClient public static func buildBlock<Column>(_ column: Column) -> Column
         where Column: TableColumnContent, RowValue == Column.TableRowValue, Sort == Column.TableColumnSortComparator { column }
+    // Columns of several, as on a Mac, may mix a sorting comparator with
+    // columns that don't sort (Sort is Never), as SwiftBar's shortcut
+    // plugins do (freemac 1.398); the table's sort order says which sorts.
+    @_disfavoredOverload
+    @_alwaysEmitIntoClient public static func buildExpression<Content>(_ content: Content) -> Content
+        where Content: TableColumnContent, RowValue == Content.TableRowValue, Content.TableColumnSortComparator == Never { content }
     @_alwaysEmitIntoClient public static func buildBlock<C0, C1>(_ c0: C0, _ c1: C1) -> TupleTableColumnContent<RowValue, Sort, (C0, C1)>
         where C0: TableColumnContent, C1: TableColumnContent,
-              RowValue == C0.TableRowValue, Sort == C0.TableColumnSortComparator,
-              RowValue == C1.TableRowValue, Sort == C1.TableColumnSortComparator {
+              RowValue == C0.TableRowValue,
+              RowValue == C1.TableRowValue {
         TupleTableColumnContent((c0, c1))
     }
     @_alwaysEmitIntoClient public static func buildBlock<C0, C1, C2>(_ c0: C0, _ c1: C1, _ c2: C2)
         -> TupleTableColumnContent<RowValue, Sort, (C0, C1, C2)>
         where C0: TableColumnContent, C1: TableColumnContent, C2: TableColumnContent,
-              RowValue == C0.TableRowValue, Sort == C0.TableColumnSortComparator,
-              RowValue == C1.TableRowValue, Sort == C1.TableColumnSortComparator,
-              RowValue == C2.TableRowValue, Sort == C2.TableColumnSortComparator {
+              RowValue == C0.TableRowValue,
+              RowValue == C1.TableRowValue,
+              RowValue == C2.TableRowValue {
         TupleTableColumnContent((c0, c1, c2))
     }
     @_alwaysEmitIntoClient public static func buildBlock<C0, C1, C2, C3>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3)
         -> TupleTableColumnContent<RowValue, Sort, (C0, C1, C2, C3)>
         where C0: TableColumnContent, C1: TableColumnContent, C2: TableColumnContent, C3: TableColumnContent,
-              RowValue == C0.TableRowValue, Sort == C0.TableColumnSortComparator,
-              RowValue == C1.TableRowValue, Sort == C1.TableColumnSortComparator,
-              RowValue == C2.TableRowValue, Sort == C2.TableColumnSortComparator,
-              RowValue == C3.TableRowValue, Sort == C3.TableColumnSortComparator {
+              RowValue == C0.TableRowValue,
+              RowValue == C1.TableRowValue,
+              RowValue == C2.TableRowValue,
+              RowValue == C3.TableRowValue {
         TupleTableColumnContent((c0, c1, c2, c3))
     }
     @_alwaysEmitIntoClient public static func buildBlock<C0, C1, C2, C3, C4>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4)
         -> TupleTableColumnContent<RowValue, Sort, (C0, C1, C2, C3, C4)>
         where C0: TableColumnContent, C1: TableColumnContent, C2: TableColumnContent, C3: TableColumnContent,
               C4: TableColumnContent,
-              RowValue == C0.TableRowValue, Sort == C0.TableColumnSortComparator,
-              RowValue == C1.TableRowValue, Sort == C1.TableColumnSortComparator,
-              RowValue == C2.TableRowValue, Sort == C2.TableColumnSortComparator,
-              RowValue == C3.TableRowValue, Sort == C3.TableColumnSortComparator,
-              RowValue == C4.TableRowValue, Sort == C4.TableColumnSortComparator {
+              RowValue == C0.TableRowValue,
+              RowValue == C1.TableRowValue,
+              RowValue == C2.TableRowValue,
+              RowValue == C3.TableRowValue,
+              RowValue == C4.TableRowValue {
         TupleTableColumnContent((c0, c1, c2, c3, c4))
     }
 }

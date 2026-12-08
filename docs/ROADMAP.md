@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.398 "SwiftBar" (done)
+
+SwiftBar 2.1.1, the app that shows the output of your own scripts as menu bar items and menus, from its official Mac download (Dean: "improve compatibility"). It is written in Swift: its menus in AppKit, its settings in SwiftUI with the Preferences package, its timers in Combine. It was run with no network, and its update check was answered Don't Check.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `Date.now` (`+[NSDate now]`); SwiftBar stopped at launch without it | Ferry Foundation | done |
+| 2 | A timer publisher made directly, with a tolerance and options, as SwiftBar makes one for each plugin; its symbol was missing | Ferry Combine | done |
+| 3 | `RelativeDateTimeFormatter`, in its full, short, abbreviated and spelled-out styles, numeric or named ("yesterday"), so the menu says "Updated 5 seconds ago" and not "Updated" | Ferry Foundation | done |
+| 4 | `children` on a view controller in Swift, as SwiftBar's plugin list sets a split view's panes | Ferry Swift overlay | done |
+| 5 | Symbols drawn for its settings toolbar (curly braces, a flowchart, an i) and help button (a question mark) | Ferry AppKit | done |
+| 6 | SwiftUI: a list row's background (`listRowBackground`), as SwiftBar marks the chosen plugin; a bordered button whose label is a symbol shows the symbol, not a character standing for it | Ferry SwiftUI | done |
+| 7 | SwiftUI: a settings row lined up on a guide is only fitted to its room where its guide stays put, so a label that grows with its row is no longer squeezed until its words wrap | Ferry SwiftUI | done |
+| 8 | SwiftUI: a sortable table column titled with a string, a table mixing sortable and unsortable columns, a confirmation dialog titled with a string, and `colorMultiply`; SwiftBar's Shortcut Plugins pane closed the app without them | Ferry SwiftUI | done |
+| 9 | Tests: foundation_swiftbar_calls, swift_swiftbar | Ferry tests | done |
+| 10 | SwiftBar used: a clock script in the menu bar updating every 5 seconds, its menu and submenu, a menu item that runs a command, all five settings panes with a plugin's details | Ferry | done |
+
 ## 1.397 "MacVim" (done)
 
 MacVim release 184 (Vim 9.2), the Mac version of the Vim text editor, from its official Mac download, tried again past the editing that worked in 1.270 (Dean: "improve compatibility"). It is an AppKit app in Objective-C: each window's Vim runs as a separate process that talks to the app over Distributed Objects, and the text is drawn with Core Text. It was run with no network, with its update checks off.

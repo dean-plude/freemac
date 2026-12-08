@@ -245,6 +245,14 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     @inlinable public init(amount: Double) { self.amount = amount }
 }
 
+/// A colour the view's colours are multiplied by (freemac 1.398, SwiftBar);
+/// drawn as the view is.
+@frozen public struct _ColorMultiplyEffect: ViewModifier, _PassThroughModifier {
+    public typealias Body = Never
+    public var color: Color
+    @inlinable public init(color: Color) { self.color = color }
+}
+
 @frozen public struct _GrayscaleEffect: ViewModifier, Equatable, _PassThroughModifier {
     public typealias Body = Never
     public var amount: Double
@@ -805,6 +813,7 @@ extension View {
     }
     @inlinable public func brightness(_ amount: Double) -> some View { modifier(_BrightnessEffect(amount: amount)) }
     @inlinable public func grayscale(_ amount: Double) -> some View { modifier(_GrayscaleEffect(amount: amount)) }
+    @inlinable public func colorMultiply(_ color: Color) -> some View { modifier(_ColorMultiplyEffect(color: color)) }
     @inlinable public func saturation(_ amount: Double) -> some View { modifier(_SaturationEffect(amount: amount)) }
     @inlinable public func hueRotation(_ angle: Angle) -> some View { modifier(_HueRotationEffect(angle: angle)) }
     @inlinable public func shadow(color: Color = Color(white: 0, opacity: 0.33), radius: CGFloat,
