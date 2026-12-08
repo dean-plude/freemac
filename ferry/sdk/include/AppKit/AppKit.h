@@ -5037,6 +5037,10 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidUpdateNotification;
 #import <AppKit/AppKitCotEditor.h>
 /* freemac 1.305: Force Touch pressure, which Loop sets up */
 #import <AppKit/AppKitLoop.h>
+/* freemac 1.400: NSBrowser, the column browser (NSBrowser.m) */
+#import <AppKit/NSBrowser.h>
+/* freemac 1.400: sharing by email, and the picker (NSSharingService.m) */
+#import <AppKit/NSSharingService.h>
 
 __FERRY_END
 #endif

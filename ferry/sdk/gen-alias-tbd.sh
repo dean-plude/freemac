@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Writes the link stub for a Mac framework that one of Ferry's own framework
 # files serves (CoreText, ApplicationServices and ImageIO live in CoreGraphics' file,
-# SystemConfiguration, CoreServices, CFNetwork, ServiceManagement, IOKit, ForceFeedback and
+# SystemConfiguration, CoreServices, CFNetwork, ServiceManagement, NetFS, IOKit, ForceFeedback and
 # UniformTypeIdentifiers in Foundation's,
 # Cocoa, Quartz, PDFKit, QuickLook, ScriptingBridge, CoreImage, MediaPlayer, CoreMedia, CoreMediaIO,
 # VideoToolbox, PIP (a private framework) and AddressBook in AppKit's, AudioToolbox and AudioUnit in CoreAudio's,
@@ -34,6 +34,7 @@ case $framework in
     CFNetwork) pattern='^_(kCFNetworkProxies|CFNetworkCopySystemProxySettings$|kCFStreamProperty|kCFStreamSSL|kCFStreamSocketSecurityLevel|kCFStreamErrorDomain(SSL|NetDB)$|kCFErrorDomainCFNetwork$|CFStreamCreatePairWithSocket)|^_(kCFNetworkProxies|kCFProxy|CFNetworkCopySystemProxySettings$|CFNetworkCopyProxiesForURL$|CFNetworkExecuteProxyAutoConfigurationURL$|kCFStreamProperty|kCFStreamSSL|kCFStreamSocketSecurityLevel|kCFStreamErrorDomain(SSL|NetDB)$|kCFErrorDomainCFNetwork$|CFStreamCreatePairWithSocket|CFNetService)' ;;
     CoreServices) pattern='^_(Gestalt$|_?LS[A-Z]|kLSSharedFileList|FS[A-Z]|AE[A-Z]|UT[A-Z]|kUT|GetIconRefFromFileInfo$|AcquireIconRef$|ReleaseIconRef$|Create(ObjSpecifier|OffsetDescriptor|CompDescriptor|LogicalDescriptor|RangeDescriptor)$|UpTime$|AbsoluteTo(Nanoseconds|Duration)$|(Nanoseconds|Duration)To(Absolute|Nanoseconds|Duration)$|(Add|Sub)(Absolute|Nanoseconds|Duration)(To|From)Absolute$|AbsoluteDeltaTo)|^_(Gestalt$|UC(CreateCollator|DisposeCollator|CompareText|GetCollationKey|CompareCollationKeys)$|LocaleRefFromLocaleString$|LocaleRefGetPartString$|(Create|Get)TextEncoding|TEC(CreateConverter|DisposeConverter|ClearConverterContextInfo|ConvertText|FlushText)$|LS[A-Z]|kLSSharedFileList|FS[A-Z]|AE[A-Z]|UT[A-Z]|kUT|GetIconRefFromFileInfo$|AcquireIconRef$|ReleaseIconRef$|Create(ObjSpecifier|OffsetDescriptor|CompDescriptor|LogicalDescriptor|RangeDescriptor)$|UpTime$|AbsoluteTo(Nanoseconds|Duration)$|(Nanoseconds|Duration)To(Absolute|Nanoseconds|Duration)$|(Add|Sub)(Absolute|Nanoseconds|Duration)(To|From)Absolute$|AbsoluteDeltaTo)' ;;
     ServiceManagement) pattern='^_(OBJC_(METACLASS|CLASS)_\$_SM|SM|kSM)' ;;
+    NetFS) pattern='^_(NetFS|kNetFS|kNAUI)' ;;
     IOKit) pattern='^_(IO[A-Z]|kIO)' ;;
     ForceFeedback) pattern='^_FF[A-Z]' ;;
     Cocoa) pattern='.' ;;

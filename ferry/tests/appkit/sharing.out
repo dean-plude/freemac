@@ -1,0 +1,47 @@
+email: found, title Email, menu title Mail, image 1
+AirDrop 0, Messages 0, Facebook 0, Reading List 0
+for text: 1 services; for a number: 0
+can share them: 1
+shared by email:
+  will share 4 with Email
+  did share with Email
+the mail program was given:
+[--subject]
+[Trip photos]
+[--body]
+[Here they are.
+
+https://example.com/album]
+[--attach]
+[<tmp>/notes.txt]
+[--attach]
+[<tmp>/Picture 1.png]
+[sam@example.com]
+[alex@example.com]
+done
+message body Here they are.||https://example.com/album; 2 files attached
+own service: can share a number 1
+  handler ran 1
+  will share 1 with Save to Board
+  did share with Save to Board
+picker's item Share, with: [Mail] [Save to Board]
+  proposed 1
+chose Mail:
+  chose Email
+  will share 1 with Email
+  did share with Email
+the mail program was given:
+[--body]
+[A note]
+done
+chose Save to Board: handler ran 2
+  chose Save to Board
+  will share 1 with Save to Board
+  did share with Save to Board
+shown beside a view in no window:
+  proposed 1
+  chose nothing
+toolbar item: label Share, action set 1
+  proposed 1
+  chose nothing
+exit=0

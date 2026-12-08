@@ -181,6 +181,18 @@ run_one() {
             env -u WAYLAND_DISPLAY -u DISPLAY -u FERRY_ALERT_ANSWER HOME="$build/home_$name" XDG_CONFIG_HOME= \
                 XDG_DATA_HOME= TMPDIR="$build/home_$name" \
                 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        appkit_sharing)
+            # email through the stand-in for xdg-email, in a home of its own
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
+            env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" XDG_CONFIG_HOME= TMPDIR="$build/home_$name" \
+                FERRY_SHARE_EMAIL="$here/appkit/fake_email.sh" "$top/ferry" "$exe" > "$build/$name.got" \
+                2> "$build/$name.err" ;;
+        foundation_netfs)
+            # shares mounted by the stand-in for gio, which keeps them in a folder of its own
+            rm -rf "$build/home_$name"; mkdir -p "$build/home_$name/gio"
+            env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" TMPDIR="$build/home_$name" \
+                FERRY_NETFS_GIO="$here/foundation/fake_gio.sh" FERRY_FAKE_GIO_DIR="$build/home_$name/gio" \
+                "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         eventkit)
             # the calendar and reminders files in a home of its own, and no display to ask on
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -1072,6 +1084,9 @@ run_one quartzcore_animations "$here/quartzcore/animations.m" "$here/quartzcore/
 run_one appkit_views "$here/appkit/views.m" "$here/appkit/views.out" -fblocks -framework Cocoa
 run_one appkit_swapped_init "$here/appkit/swapped_init.m" "$here/appkit/swapped_init.out" -framework Cocoa
 run_one appkit_hidden_redraw "$here/appkit/hidden_redraw.m" "$here/appkit/hidden_redraw.out" -framework Cocoa
+run_one appkit_browser "$here/appkit/browser.m" "$here/appkit/browser.out" -framework Cocoa
+run_one appkit_sharing "$here/appkit/sharing.m" "$here/appkit/sharing.out" -fblocks -framework Cocoa
+run_one foundation_netfs "$here/foundation/netfs.m" "$here/foundation/netfs.out" -fblocks -framework Foundation -framework NetFS
 run_one appkit_late_delegate "$here/appkit/late_delegate.m" "$here/appkit/late_delegate.out" -fobjc-arc -framework Cocoa
 # Idle windows that drew themselves again (freemac 1.293, Hex Fiend): a
 # table's pop-up cells; NSThread's call stack; FERRY_PROFILE

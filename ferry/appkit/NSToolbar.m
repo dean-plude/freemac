@@ -577,11 +577,33 @@ SPACE_ITEM(NSToolbarSeparatorItem, NSToolbarSeparatorItemIdentifier)
 - (void)endSearchInteraction { [[[self view] window] makeFirstResponder:nil]; }
 @end
 
+/* A click asks the delegate for the items and shows the sharing picker
+ * under the item, the delegate being the picker's (freemac 1.400). */
 @implementation NSSharingServicePickerToolbarItem {
     id _delegate;
 }
+- (instancetype)initWithItemIdentifier:(NSToolbarItemIdentifier)identifier
+{
+    if ((self = [super initWithItemIdentifier:identifier])) {
+        [self setLabel:@"Share"];
+        [self setToolTip:@"Share"];
+        [self setTarget:self];
+        [self setAction:@selector(_share:)];
+    }
+    return self;
+}
 - (id)delegate { return _delegate; }
 - (void)setDelegate:(id)delegate { _delegate = delegate; }
+- (void)_share:(id)sender
+{
+    NSArray *items = [_delegate respondsToSelector:@selector(itemsForSharingServicePickerToolbarItem:)]
+                         ? [_delegate itemsForSharingServicePickerToolbarItem:self]
+                         : @[];
+    NSSharingServicePicker *picker = [[[NSSharingServicePicker alloc] initWithItems:items ?: @[]] autorelease];
+    [picker setDelegate:_delegate];
+    NSView *v = [sender isKindOfClass:[NSView class]] ? sender : [self view];
+    [picker showRelativeToRect:v ? [v bounds] : NSZeroRect ofView:v preferredEdge:NSRectEdgeMinY];
+}
 @end
 
 /* ---- the standard items' icons, drawn here ---------------------------------------------- */

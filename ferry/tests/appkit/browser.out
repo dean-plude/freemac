@@ -1,0 +1,56 @@
+items:
+  a new browser: loaded 0, separator /, cell NSBrowserCell, min width 100, max columns 3
+  put in a window: loaded 1
+  columns 1, chosen column -1, path /
+  column 0 width 159, column 1 at x 160
+chose Documents:
+  columns 2, chosen column 0, path /Documents
+  parent of column 1 is Documents, item at 1,0 Work
+chose Work:
+  columns 3, chosen column 1, path /Documents/Work
+  chosen cell Work, leaf 0; cell at 2,0 plan.txt leaf 1
+  index path length 2: 1.0
+chose todo.txt, a file:
+  columns 2, chosen column 1, path /Documents/todo.txt
+chose Empty, a folder with nothing in it:
+  columns 3, chosen column 1, path /Documents/Empty
+chose readme.txt at the top:
+  columns 1, chosen column 0, path /readme.txt
+set path /Documents/Work/plan.txt: 1
+  columns 3, chosen column 2, path /Documents/Work/plan.txt
+set path /Nowhere: 0
+set path /Apps: 1
+  columns 2, chosen column 0, path /Apps
+index path 1.0 chosen:
+  columns 3, chosen column 1, path /Documents/Work
+  item at index path 1.0.0: plan.txt
+  last-column changes so far 13
+  columns 1, chosen column -1, path /
+clicked Apps: action 1, double 0, clicked row 0 column 0
+  columns 2, chosen column 0, path /Apps
+double-clicked Notes: action 2, double 1
+  columns 2, chosen column 1, path /Apps/Notes
+right arrow from Documents:
+  columns 3, chosen column 1, path /Documents/Work
+down arrow:
+  columns 3, chosen column 1, path /Documents/Empty
+left arrow:
+  columns 2, chosen column 0, path /Documents
+up arrow:
+  columns 2, chosen column 0, path /Apps
+  actions from arrows 4
+reloaded column 1 with New put first:
+  columns 3, chosen column 1, path /Documents/Work
+  rows in column 1 now 4
+drew it: 480 x 240
+rows:
+  columns 1, chosen column -1, path /
+  title of column 0 Column 0, title height 21, inside of column 0 starts at y 21
+  columns 3, chosen column 1, path /0-0/1-1
+  cell 0,2 0-2 leaf 1, chosen cell 1-1 leaf 0
+  column 2's matrix has 2 rows, matrix column 2
+  cells are filled once: 1
+  columns 3, chosen column 1, path /0-1/1-0
+last column set to 0:
+  columns 1, chosen column 0, path /0-1
+exit=0
