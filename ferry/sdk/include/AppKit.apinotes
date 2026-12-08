@@ -259,6 +259,9 @@ Classes:
   - Selector: "addItem:"
     MethodKind: Instance
     SwiftName: "addItem(_:)"
+  - Selector: "popUpMenuPositioningItem:atLocation:inView:"
+    MethodKind: Instance
+    SwiftName: "popUp(positioning:at:in:)"
 - Name: NSStatusBar
   Methods:
   - Selector: "statusItemWithLength:"

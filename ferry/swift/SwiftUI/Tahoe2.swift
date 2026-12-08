@@ -436,7 +436,7 @@ enum _ShareLinkMenu {
             return
         }
         let at = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        menu.popUp(positioning: nil, at: at, in: view)
+        _ = menu.popUp(positioning: nil, at: at, in: view)
     }
 }
 
