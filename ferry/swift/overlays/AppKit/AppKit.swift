@@ -430,3 +430,12 @@ extension NSScreen {
     public var auxiliaryTopLeftArea: CGRect? { nil }
     public var auxiliaryTopRightArea: CGRect? { nil }
 }
+
+// A view controller's children by their Swift name, as SwiftBar's
+// settings split view sets them (freemac 1.398).
+extension NSViewController {
+    public var children: [NSViewController] {
+        get { childViewControllers }
+        set { childViewControllers = newValue }
+    }
+}

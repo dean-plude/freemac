@@ -1,0 +1,13 @@
+timer publisher: 0.05 0.01 true
+ticks reached 3: true
+curlybraces true
+flowchart true
+terminal true
+play true
+pause true
+gearshape true
+Updated 5 Seconds Ago
+yesterday
+shortcut table: ["Name ▴", "Refresh", "Weather", "5m", "Battery"]
+delete button: true
+exit=0

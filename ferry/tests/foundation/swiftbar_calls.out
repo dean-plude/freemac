@@ -1,0 +1,17 @@
+now is a date close to date=1
+default styles=0 0
+full: 5 seconds ago | 1 second ago | in 0 seconds | in 30 seconds | 1 minute ago | 3 hours ago | in 1 day | 1 day ago | 1 week ago | in 1 month | 2 years ago
+full named: 5 seconds ago | 1 second ago | now | in 30 seconds | 1 minute ago | 3 hours ago | tomorrow | yesterday | last week | next month | 2 years ago
+spell out: five seconds ago | one second ago | in zero seconds | in thirty seconds | one minute ago | three hours ago | in one day | one day ago | one week ago | in one month | two years ago
+spell out named: five seconds ago | one second ago | now | in thirty seconds | one minute ago | three hours ago | tomorrow | yesterday | last week | next month | two years ago
+short: 5 sec. ago | 1 sec. ago | in 0 sec. | in 30 sec. | 1 min. ago | 3 hr. ago | in 1 day | 1 day ago | 1 wk. ago | in 1 mo. | 2 yr. ago
+short named: 5 sec. ago | 1 sec. ago | now | in 30 sec. | 1 min. ago | 3 hr. ago | tomorrow | yesterday | last wk. | next mo. | 2 yr. ago
+abbreviated: 5s ago | 1s ago | in 0s | in 30s | 1m ago | 3h ago | in 1d | 1d ago | 1w ago | in 1mo | 2y ago
+abbreviated named: 5s ago | 1s ago | now | in 30s | 1m ago | 3h ago | tomorrow | yesterday | last wk. | next mo. | 2y ago
+beginning of a sentence=2 minutes ago
+from components=2 hours ago
+from an interval=10 seconds ago
+a copy keeps the calendar=1
+not a date=(nil)
+swiftbar=Updated 3 Seconds Ago
+exit=0

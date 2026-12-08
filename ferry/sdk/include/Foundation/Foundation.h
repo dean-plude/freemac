@@ -1315,6 +1315,7 @@ typedef NS_OPTIONS(NSUInteger, NSDataBase64DecodingOptions) {
 @interface NSDate : NSObject <NSCopying, NSSecureCoding>
 @property (readonly) NSTimeInterval timeIntervalSinceReferenceDate;
 + (instancetype FERRY_SWIFT_NONNULL)date;
+@property (class, readonly, copy) NSDate *now;
 + (instancetype FERRY_SWIFT_NONNULL)dateWithTimeIntervalSinceNow:(NSTimeInterval)secs;
 + (instancetype FERRY_SWIFT_NONNULL)dateWithTimeIntervalSince1970:(NSTimeInterval)secs;
 + (instancetype FERRY_SWIFT_NONNULL)dateWithTimeIntervalSinceReferenceDate:(NSTimeInterval)secs;
@@ -3340,6 +3341,33 @@ enum { NSFormattingError = 2048 };
 #include <Foundation/FoundationOlder.h>
 /* Date intervals, data detectors and other newer names (freemac 1.232, Ferry 0.56.0). */
 #include <Foundation/NSDateIntervalFormatter.h>
+
+/* after NSDateIntervalFormatter.h, which gives NSFormattingContext */
+/* NSRelativeDateTimeFormatter (NSISO8601DateFormatter.m, freemac 1.398) */
+typedef NS_ENUM(NSInteger, NSRelativeDateTimeFormatterStyle) {
+    NSRelativeDateTimeFormatterStyleNumeric = 0,
+    NSRelativeDateTimeFormatterStyleNamed = 1,
+};
+typedef NS_ENUM(NSInteger, NSRelativeDateTimeFormatterUnitsStyle) {
+    NSRelativeDateTimeFormatterUnitsStyleFull = 0,
+    NSRelativeDateTimeFormatterUnitsStyleSpellOut = 1,
+    NSRelativeDateTimeFormatterUnitsStyleShort = 2,
+    NSRelativeDateTimeFormatterUnitsStyleAbbreviated = 3,
+};
+
+NS_ASSUME_NONNULL_BEGIN   /* its strings are never nil in Swift, as on a Mac */
+@interface NSRelativeDateTimeFormatter : NSFormatter
+- (NSString *)localizedStringFromDateComponents:(NSDateComponents *)comps;
+- (NSString *)localizedStringFromTimeInterval:(NSTimeInterval)interval;
+- (NSString *)localizedStringForDate:(NSDate *)date relativeToDate:(NSDate *)reference;
+@property NSRelativeDateTimeFormatterStyle dateTimeStyle;
+@property NSRelativeDateTimeFormatterUnitsStyle unitsStyle;
+@property NSFormattingContext formattingContext;
+@property (copy) NSCalendar *calendar;
+@property (copy) NSLocale *locale;
+@end
+NS_ASSUME_NONNULL_END
+
 /* What VLC's Mac interface calls besides (freemac 1.233, Ferry 0.57.0). */
 #include <Foundation/FoundationVLC.h>
 /* Handoff's user activities, which Qt's Mac plugin answers to. */

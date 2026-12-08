@@ -643,3 +643,148 @@ static NSString *unit_text(const struct unit_name *u, double value, NSDateCompon
     return NO;
 }
 @end
+
+/* ---- NSRelativeDateTimeFormatter (freemac 1.398) ---------------------------------------------
+ * "3 hours ago", "in 2 days", "yesterday": the largest unit that differs
+ * between the two dates, counted with the calendar, in English (United
+ * States) with the Unicode CLDR's relative-time wording for each of the four
+ * styles. SwiftBar writes when a plugin last ran with it. */
+
+static const struct rel_unit {
+    NSCalendarUnit unit;
+    const char *one, *many, *shortForm, *narrow;   /* narrow is written right after the number */
+    const char *last, *next, *lastShort, *nextShort;
+} rel_units[] = {
+    {NSCalendarUnitYear, "year", "years", "yr.", "y", "last year", "next year", "last yr.", "next yr."},
+    {NSCalendarUnitMonth, "month", "months", "mo.", "mo", "last month", "next month", "last mo.", "next mo."},
+    {NSCalendarUnitWeekOfMonth, "week", "weeks", "wk.", "w", "last week", "next week", "last wk.", "next wk."},
+    {NSCalendarUnitDay, "day", "days", "day", "d", "yesterday", "tomorrow", "yesterday", "tomorrow"},
+    {NSCalendarUnitHour, "hour", "hours", "hr.", "h", NULL, NULL, NULL, NULL},
+    {NSCalendarUnitMinute, "minute", "minutes", "min.", "m", NULL, NULL, NULL, NULL},
+    {NSCalendarUnitSecond, "second", "seconds", "sec.", "s", NULL, NULL, NULL, NULL},
+};
+#define NREL (sizeof rel_units / sizeof rel_units[0])
+
+@implementation NSRelativeDateTimeFormatter {
+    NSRelativeDateTimeFormatterStyle _dateTimeStyle;
+    NSRelativeDateTimeFormatterUnitsStyle _unitsStyle;
+    NSFormattingContext _context;
+    NSCalendar *_calendar;
+    NSLocale *_locale;
+}
+
+- (void)dealloc
+{
+    [_calendar release];
+    [_locale release];
+    [super dealloc];
+}
+
+- (id)copyWithZone:(NSZone *)zone
+{
+    NSRelativeDateTimeFormatter *f = [[NSRelativeDateTimeFormatter alloc] init];
+    f->_dateTimeStyle = _dateTimeStyle;
+    f->_unitsStyle = _unitsStyle;
+    f->_context = _context;
+    f->_calendar = [_calendar copy];
+    f->_locale = [_locale copy];
+    return f;
+}
+
+- (NSRelativeDateTimeFormatterStyle)dateTimeStyle { return _dateTimeStyle; }
+- (void)setDateTimeStyle:(NSRelativeDateTimeFormatterStyle)s { _dateTimeStyle = s; }
+- (NSRelativeDateTimeFormatterUnitsStyle)unitsStyle { return _unitsStyle; }
+- (void)setUnitsStyle:(NSRelativeDateTimeFormatterUnitsStyle)s { _unitsStyle = s; }
+- (NSFormattingContext)formattingContext { return _context; }
+- (void)setFormattingContext:(NSFormattingContext)c { _context = c; }
+- (NSCalendar *)calendar { return _calendar ?: [NSCalendar currentCalendar]; }
+- (void)setCalendar:(NSCalendar *)c
+{
+    NSCalendar *n = [c copy];
+    [_calendar release];
+    _calendar = n;
+}
+- (NSLocale *)locale { return _locale ?: [NSLocale currentLocale]; }
+- (void)setLocale:(NSLocale *)l
+{
+    NSLocale *n = [l copy];
+    [_locale release];
+    _locale = n;
+}
+
+/* One unit's count, with "in" or "ago", or its own word where the named
+ * style has one ("yesterday", "last week", "now"). */
+- (NSString *)_write:(const struct rel_unit *)u value:(NSInteger)v
+{
+    BOOL named = _dateTimeStyle == NSRelativeDateTimeFormatterStyleNamed;
+    BOOL brief = _unitsStyle == NSRelativeDateTimeFormatterUnitsStyleShort ||
+                 _unitsStyle == NSRelativeDateTimeFormatterUnitsStyleAbbreviated;
+    NSString *s = nil;
+    if (named && u->unit == NSCalendarUnitSecond && v == 0)
+        s = @"now";
+    else if (named && u->unit == NSCalendarUnitDay && v == 0)
+        s = @"today";
+    else if (named && u->last && (v == -1 || v == 1))
+        s = [NSString stringWithUTF8String:v < 0 ? (brief ? u->lastShort : u->last) : (brief ? u->nextShort : u->next)];
+    else {
+        NSInteger n = v < 0 ? -v : v;
+        NSString *number;
+        if (_unitsStyle == NSRelativeDateTimeFormatterUnitsStyleSpellOut) {
+            NSNumberFormatter *nf = [[[NSNumberFormatter alloc] init] autorelease];
+            [nf setNumberStyle:NSNumberFormatterSpellOutStyle];
+            number = [nf stringFromNumber:@(n)];
+        } else
+            number = [NSString stringWithFormat:@"%ld", (long)n];
+        NSString *amount;
+        switch (_unitsStyle) {
+        case NSRelativeDateTimeFormatterUnitsStyleShort:
+            amount = [NSString stringWithFormat:@"%@ %s", number,
+                      u->unit == NSCalendarUnitDay && n != 1 ? "days" : u->shortForm];
+            break;
+        case NSRelativeDateTimeFormatterUnitsStyleAbbreviated:
+            amount = [NSString stringWithFormat:@"%@%s", number, u->narrow];
+            break;
+        default:
+            amount = [NSString stringWithFormat:@"%@ %s", number, n == 1 ? u->one : u->many];
+        }
+        s = v < 0 ? [amount stringByAppendingString:@" ago"] : [@"in " stringByAppendingString:amount];
+    }
+    if (_context == NSFormattingContextBeginningOfSentence && [s length])
+        s = [[[s substringToIndex:1] uppercaseString] stringByAppendingString:[s substringFromIndex:1]];
+    return s;
+}
+
+- (NSString *)localizedStringFromDateComponents:(NSDateComponents *)comps
+{
+    for (size_t i = 0; i < NREL; i++) {
+        NSInteger v = [comps valueForComponent:rel_units[i].unit];
+        if (v != NSDateComponentUndefined && v != 0)
+            return [self _write:&rel_units[i] value:v];
+    }
+    return [self _write:&rel_units[NREL - 1] value:0];
+}
+
+- (NSString *)localizedStringForDate:(NSDate *)date relativeToDate:(NSDate *)reference
+{
+    if (!date || !reference)
+        return nil;
+    NSCalendarUnit all = 0;
+    for (size_t i = 0; i < NREL; i++)
+        all |= rel_units[i].unit;
+    NSDateComponents *c = [[self calendar] components:all fromDate:reference toDate:date options:0];
+    return [self localizedStringFromDateComponents:c];
+}
+
+- (NSString *)localizedStringFromTimeInterval:(NSTimeInterval)interval
+{
+    NSDate *now = [NSDate date];
+    return [self localizedStringForDate:[now dateByAddingTimeInterval:interval] relativeToDate:now];
+}
+
+- (NSString *)stringForObjectValue:(id)obj
+{
+    if (![obj isKindOfClass:[NSDate class]])
+        return nil;
+    return [self localizedStringForDate:obj relativeToDate:[NSDate date]];
+}
+@end

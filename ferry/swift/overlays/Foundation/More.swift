@@ -171,6 +171,7 @@ public typealias DateFormatter = NSDateFormatter
 public typealias NumberFormatter = NSNumberFormatter
 public typealias DateComponentsFormatter = NSDateComponentsFormatter
 public typealias ISO8601DateFormatter = NSISO8601DateFormatter
+public typealias RelativeDateTimeFormatter = NSRelativeDateTimeFormatter   // freemac 1.398
 public typealias ByteCountFormatter = NSByteCountFormatter
 public typealias OperationQueue = NSOperationQueue
 public typealias Operation = NSOperation
@@ -199,6 +200,12 @@ extension NSPropertyListSerialization {
 extension NSDateComponentsFormatter {
     public typealias UnitsStyle = NSDateComponentsFormatterUnitsStyle
     public typealias ZeroFormattingBehavior = NSDateComponentsFormatterZeroFormattingBehavior
+}
+
+// "5 seconds ago", as SwiftBar writes when a plugin last ran (freemac 1.398)
+extension NSRelativeDateTimeFormatter {
+    public typealias DateTimeStyle = NSRelativeDateTimeFormatterStyle
+    public typealias UnitsStyle = NSRelativeDateTimeFormatterUnitsStyle
 }
 
 extension NSCalendar {

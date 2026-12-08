@@ -258,6 +258,10 @@ public struct TagValueTraitKey<V: Hashable>: _ViewTraitKey {
         // the innermost tag is the choice's own; one round it adds its optional
         if n.tag == nil, let tag = (value as? _TagValue)?._tag { n.tag = tag }
         if Trait.self == LayoutPriorityTraitKey.self, let p = value as? Double { n.layoutPriority = p }
+        // a row's own background, which only a List draws (SwiftBar's chosen plugin, freemac 1.398)
+        if Trait.self == ListRowBackgroundTraitKey.self, let v = value as? AnyView {
+            n.rowBackground = cx.child("rowBackground").resolve(v)
+        }
         return n
     }
 }

@@ -770,9 +770,17 @@ public struct Button<Label: View>: View, _PrimitiveView {
         var title = (label as? _TitleView)?._title ?? labelNode.allText
         // a button with only a symbol for its label, Button("", systemImage: "plus"),
         // shows the symbol (freemac 1.283)
+        var picture: NSImage? = nil
         if title.isEmpty {
             var symbol = ""
-            _eachNode(labelNode) { if symbol.isEmpty, case .image(let name) = $0.kind { symbol = Image.glyph(name) } }
+            _eachNode(labelNode) {
+                if symbol.isEmpty, case .image(let name) = $0.kind {
+                    symbol = Image.glyph(name)
+                    // the symbol itself, drawn as AppKit draws it, where it has
+                    // one; the character only names it (freemac 1.398)
+                    picture = $0.picture
+                }
+            }
             title = symbol
         }
         // a label of several views lays them out side by side, as a Mac's does
@@ -788,6 +796,7 @@ public struct Button<Label: View>: View, _PrimitiveView {
             return RNode(.layered(primary: 0, alignment: .center), children: [labelNode, area])
         default:
             let n = RNode(.button(title, action))
+            n.picture = picture
             n.controlSize = cx.environment[_ControlSizeKey.self]
             // a label that takes the width it's given gives it to the button
             n.wide = _LayoutEngine.flexible(labelNode, .horizontal)
@@ -1218,9 +1227,24 @@ public struct List<SelectionValue: Hashable, Content: View>: View, _PrimitiveVie
     var select: ((AnyHashable) -> Void)? = nil
     func _resolve(_ cx: ResolveContext) -> RNode {
         // a list fills the room it's given and scrolls, as on a Mac
-        var tree = cx.resolve(content, at: 0)
+        var tree = _rowBackgrounds(cx.resolve(content, at: 0))
         if let isSelected, let select { tree = _selectable(tree, cx, isSelected, select) }
         return RNode(.scroll, children: [RNode(.stack(.vertical, 4, alignment: -1), children: [tree])])
+    }
+
+    /// Each row given a background with .listRowBackground has it drawn
+    /// behind the whole row, across the list (freemac 1.398): SwiftBar
+    /// marks the chosen plugin this way, its name in white on the accent.
+    private func _rowBackgrounds(_ n: RNode) -> RNode {
+        n.children = n.children.map(_rowBackgrounds)
+        guard let background = n.rowBackground else { return n }
+        n.rowBackground = nil
+        let row = RNode(.frame(width: nil, height: nil, minWidth: nil, maxWidth: .infinity,
+                               minHeight: nil, maxHeight: nil, alignment: .leading), children: [n])
+        let wrapped = RNode(.layered(primary: 1, alignment: .center), children: [background, row])
+        wrapped.tag = n.tag
+        wrapped.implicitTag = n.implicitTag
+        return wrapped
     }
 
     /// Each row with a tag of the selection's type, or a ForEach's row with
