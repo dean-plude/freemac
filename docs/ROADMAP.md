@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.401 "Badges" (done)
+
+Smaller pieces that apps written for newer macOS versions, and older C code, look for (Dean: "improve compatibility"). Written from what apps call, in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `NSMenuItemBadge` and a menu item's `badge`: counts of updates, new items and alerts, or a text, shown at the item's right in the in-window menus | Ferry AppKit | done |
+| 2 | `NSTextInsertionIndicator`: the text cursor as a view, drawn as a rounded bar in its colour, shown while its window is key, or always, or never | Ferry AppKit | done |
+| 3 | `NSHelpManager` and `showHelp:`: with no help viewer, asking for help says help isn't available for the app, as a Mac does for an app with no help book; context help kept per object; context help mode | Ferry AppKit | done |
+| 4 | SwiftUI `ShareLink` opens a menu of the sharing services that take its item, with Copy at the end | Ferry SwiftUI | done |
+| 5 | `funopen`, `fropen` and `fwopen`: streams over the program's own read, write, seek and close functions | Ferry | done |
+| 6 | Tests: appkit_menu_badge, appkit_insertion_indicator, appkit_help_manager, stdio_funopen | Ferry tests | done |
+| 7 | Guide section, README row and a screenshot of a menu with badges | Docs | done |
+
 ## 1.400 "Column browser" (done)
 
 Three pieces of AppKit and its neighbours that apps had found missing (Dean: "improve compatibility"); Double Commander's log named all three. They are written from what apps call and in Ferry's own words.

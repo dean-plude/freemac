@@ -31,6 +31,12 @@ FILE *tmpfile(void);
 FILE *popen(const char *, const char *);
 FILE *fmemopen(void *, size_t, const char *);
 FILE *open_memstream(char **, size_t *);
+/* freemac 1.401: a stream whose reads, writes, seeks and close are the
+ * program's own functions, given its cookie */
+FILE *funopen(const void *, int (*)(void *, char *, int), int (*)(void *, const char *, int),
+              fpos_t (*)(void *, fpos_t, int), int (*)(void *));
+#define fropen(cookie, fn) funopen(cookie, fn, 0, 0, 0)
+#define fwopen(cookie, fn) funopen(cookie, 0, fn, 0, 0)
 int fclose(FILE *);
 int pclose(FILE *);
 int fflush(FILE *);

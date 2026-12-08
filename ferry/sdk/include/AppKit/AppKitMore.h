@@ -519,6 +519,71 @@ typedef NS_ENUM(NSInteger, NSWindowTitleVisibility) { NSWindowTitleVisible = 0, 
 @interface NSTextContentStorage : NSTextContentManager
 @property (retain) NSTextStorage *textStorage;
 @end
+/* The text cursor as a view of its own, which text views written for
+ * macOS 14 and later place where the insertion point is (freemac 1.401).
+ * It fills its frame with its colour, as a rounded bar. In the automatic
+ * mode it shows while its window is the key window; it doesn't blink here,
+ * as Ferry's text views' cursors don't. */
+typedef NS_ENUM(NSInteger, NSTextInsertionIndicatorDisplayMode) {
+    NSTextInsertionIndicatorDisplayModeAutomatic = 0,
+    NSTextInsertionIndicatorDisplayModeHidden = 1,
+    NSTextInsertionIndicatorDisplayModeVisible = 2,
+};
+typedef NS_OPTIONS(NSInteger, NSTextInsertionIndicatorAutomaticModeOptions) {
+    NSTextInsertionIndicatorAutomaticModeOptionsShowEffectsView = 1 << 0,
+    NSTextInsertionIndicatorAutomaticModeOptionsShowWhileTracking = 1 << 1,
+};
+@interface NSTextInsertionIndicator : NSView
+@property NSTextInsertionIndicatorDisplayMode displayMode;
+@property (copy, null_resettable) NSColor *color;
+@property NSTextInsertionIndicatorAutomaticModeOptions automaticModeOptions;
+@property (copy, nullable) void (^effectsViewInserter)(NSView *effectsView);
+@end
+/* A menu item's badge: a count or a short text shown at the item's right,
+ * as the in-window menus show a shortcut (freemac 1.401). */
+typedef NS_ENUM(NSInteger, NSMenuItemBadgeType) {
+    NSMenuItemBadgeTypeNone = 0,
+    NSMenuItemBadgeTypeUpdates = 1,
+    NSMenuItemBadgeTypeNewItems = 2,
+    NSMenuItemBadgeTypeAlerts = 3,
+};
+@interface NSMenuItemBadge : NSObject <NSCopying>
++ (instancetype)updatesWithCount:(NSInteger)count;
++ (instancetype)newItemsWithCount:(NSInteger)count;
++ (instancetype)alertsWithCount:(NSInteger)count;
+- (instancetype)initWithCount:(NSInteger)count type:(NSMenuItemBadgeType)type;
+- (instancetype)initWithCount:(NSInteger)count;
+- (instancetype)initWithString:(NSString *)string;
+@property (readonly) NSInteger itemCount;
+@property (readonly) NSMenuItemBadgeType type;
+@property (readonly, copy) NSString *stringValue;
+@end
+@interface NSMenuItem (FerryBadge)
+@property (copy) NSMenuItemBadge *badge;
+@end
+/* Help (freemac 1.401). There is no help viewer here, so as on a Mac with
+ * no help book, asking for help says that help isn't available for the
+ * app. Context help is kept for the objects it is set for. */
+typedef NSString *NSHelpBookName;
+typedef NSString *NSHelpAnchorName;
+typedef NSString *NSHelpManagerContextHelpKey;
+APPKIT_EXTERN NSNotificationName const NSContextHelpModeDidActivateNotification;
+APPKIT_EXTERN NSNotificationName const NSContextHelpModeDidDeactivateNotification;
+@interface NSHelpManager : NSObject
+@property (class, readonly, strong) NSHelpManager *sharedHelpManager;
+@property (class, getter=isContextHelpModeActive) BOOL contextHelpModeActive;
+- (void)setContextHelp:(NSAttributedString *)attrString forObject:(id)object;
+- (void)removeContextHelpForObject:(id)object;
+- (nullable NSAttributedString *)contextHelpForObject:(id)object;
+- (BOOL)showContextHelpForObject:(id)object locationHint:(NSPoint)pt;
+- (void)openHelpAnchor:(NSHelpAnchorName)anchor inBook:(nullable NSHelpBookName)book;
+- (void)findString:(NSString *)query inBook:(nullable NSHelpBookName)book;
+- (BOOL)registerBooksInBundle:(NSBundle *)bundle;
+@end
+@interface NSApplication (FerryHelp)
+- (void)showHelp:(nullable id)sender;
+- (void)activateContextHelpMode:(nullable id)sender;
+@end
 /* Drawing a frame from caps and a middle (and, for nine parts, corners and
  * edges): the caps and corners keep their size, and the middle and edges
  * are stretched over the rest (they aren't tiled here). */

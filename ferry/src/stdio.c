@@ -211,6 +211,88 @@ static struct mac_FILE *mac_popen(const char *cmd, const char *mode) { return wr
 static struct mac_FILE *mac_fmemopen(void *buf, size_t size, const char *mode) { return wrap(fmemopen(buf, size, mode)); }
 static struct mac_FILE *mac_open_memstream(char **ptr, size_t *size) { return wrap(open_memstream(ptr, size)); }
 
+/* funopen (freemac 1.401): a stream that calls the program's own functions
+ * with its cookie. This system's fopencookie does the same with other
+ * argument types, so each call goes through a small record that holds the
+ * program's functions. A Mac's fpos_t is a 64-bit offset. */
+struct funopen_record {
+    void *cookie;
+    int (*read)(void *, char *, int);
+    int (*write)(void *, const char *, int);
+    int64_t (*seek)(void *, int64_t, int);
+    int (*close)(void *);
+};
+
+static ssize_t funopen_read(void *c, char *buf, size_t size)
+{
+    struct funopen_record *r = c;
+    int n = r->read(r->cookie, buf, size > INT_MAX ? INT_MAX : (int)size);
+    return n < 0 ? -1 : n;
+}
+
+static ssize_t funopen_write(void *c, const char *buf, size_t size)
+{
+    struct funopen_record *r = c;
+    int n = r->write(r->cookie, buf, size > INT_MAX ? INT_MAX : (int)size);
+    /* this system's stdio takes 0 for an error from a cookie's write */
+    return n < 0 ? 0 : n;
+}
+
+static int funopen_seek(void *c, off64_t *offset, int whence)
+{
+    struct funopen_record *r = c;
+    if (!r->seek) {
+        errno = ESPIPE;
+        return -1;
+    }
+    int64_t at = r->seek(r->cookie, (int64_t)*offset, whence);
+    if (at < 0)
+        return -1;
+    *offset = at;
+    return 0;
+}
+
+static int funopen_close(void *c)
+{
+    struct funopen_record *r = c;
+    int result = r->close ? r->close(r->cookie) : 0;
+    free(r);
+    return result;
+}
+
+static struct mac_FILE *mac_funopen(const void *cookie, int (*readfn)(void *, char *, int),
+                                    int (*writefn)(void *, const char *, int),
+                                    int64_t (*seekfn)(void *, int64_t, int), int (*closefn)(void *))
+{
+    if (!readfn && !writefn) {
+        errno = EINVAL;
+        return NULL;
+    }
+    struct funopen_record *r = malloc(sizeof *r);
+    if (!r) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    *r = (struct funopen_record){(void *)cookie, readfn, writefn, seekfn, closefn};
+    cookie_io_functions_t io = {
+        .read = readfn ? funopen_read : NULL,
+        .write = writefn ? funopen_write : NULL,
+        .seek = funopen_seek,
+        .close = funopen_close,
+    };
+    FILE *fp = fopencookie(r, readfn && writefn ? "r+" : readfn ? "r" : "w", io);
+    if (!fp) {
+        free(r);
+        return NULL;
+    }
+    struct mac_FILE *f = wrap(fp);
+    if (f) {
+        f->file = -1;
+        f->flags = readfn && writefn ? MAC_SRW : readfn ? MAC_SRD : MAC_SWR;
+    }
+    return f;
+}
+
 static struct mac_FILE *mac_freopen(const char *path, const char *mode, struct mac_FILE *f)
 {
     /* stdin, stdout and stderr are this system's own, which Ferry writes its
@@ -556,6 +638,7 @@ const struct ferry_symbol ferry_stdio_symbols[] = {
     {"popen", mac_popen},
     {"fmemopen", mac_fmemopen},
     {"open_memstream", mac_open_memstream},
+    {"funopen", mac_funopen},
     {"fclose", mac_fclose},
     {"pclose", mac_pclose},
     {"fprintf", mac_fprintf},

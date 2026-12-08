@@ -1,0 +1,13 @@
+opened yes
+written: 19 bytes
+seek to start 0, at 0
+read: line 1
+read: second line
+at the end yes
+from 5: 1
+close 0, closed 1
+fropen read 5: SHOUT
+seek on a stream with none: -1
+fwopen wrote: only written
+neither read nor write: none
+exit=0
