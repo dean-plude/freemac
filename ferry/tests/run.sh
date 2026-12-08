@@ -2052,6 +2052,9 @@ run_one appkit_attachment "$here/appkit/attachment.m" "$here/appkit/attachment.o
 # NSAppleScript (freemac 1.213, Ferry 0.39.0; runs scripts through Ferry's
 # own AppleScript since freemac 1.326, Ferry 0.144.0): nothing it runs
 # leaves a word on the app's own standard error.
+# the file manager's older path calls, with a handler (freemac 1.393, OpenBoard)
+run_one foundation_old_file_calls "$here/foundation/old_file_calls.m" "$here/foundation/old_file_calls.out" \
+    -fobjc-arc -framework Foundation
 run_one foundation_applescript "$here/foundation/applescript.m" "$here/foundation/applescript.out" -fobjc-arc \
     -framework Foundation
 if [ -f "$build/foundation_applescript.err" ] && ! grep -q "AppleScript\|osascript" "$build/foundation_applescript.err"

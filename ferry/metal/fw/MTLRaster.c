@@ -484,7 +484,7 @@ static void emit_point(struct setup *S, const float *a, unsigned prim_id)
 /* ---- fragments ---------------------------------------------------------------------------- */
 struct tile {
     const struct setup *S;
-    struct ferry_call c;
+    struct ferry_call c[4];         /* each pixel of the quad its own, made once a tile */
     float in[4][MAXV];
     float out[4][FSOUT];
     int px[4], py[4];
@@ -497,13 +497,10 @@ struct tile {
 static void frag_lane(void *arg, int lane)
 {
     struct tile *T = arg;
-    struct ferry_call *c = &T->c, own;
-    /* the quad's other pixels run while this one waits for them, so a
-     * function that waits keeps its own copy (as cs_lane does) */
-    if (T->S->p->fs->waits) {
-        memcpy(&own, c, sizeof own);
-        c = &own;
-    }
+    /* the quad's other pixels run while this one waits for them, so each
+     * pixel has a call of its own; they are made once for the tile, as
+     * copying one for every pixel cost more than drawing it (freemac 1.393) */
+    struct ferry_call *c = &T->c[lane];
     memcpy(c->position, T->pos[lane], sizeof c->position);
     c->point_coord[0] = T->pcoord[lane][0];
     c->point_coord[1] = T->pcoord[lane][1];
@@ -792,11 +789,12 @@ static void raster_tile(void *arg, size_t ti)
     if (!T) return;
     T->S = S;
     T->visible = 0;
-    memset(&T->c, 0, sizeof T->c);
-    memcpy(T->c.buffers, st->fb.buffers, sizeof T->c.buffers);
-    memcpy(T->c.textures, st->fb.textures, sizeof T->c.textures);
-    memcpy(T->c.samplers, st->fb.samplers, sizeof T->c.samplers);
-    for (int i = 0; i < 64; i++) T->c.stage_in_map[i] = (unsigned)p->stage_in_map[i];
+    memset(&T->c[0], 0, sizeof T->c[0]);
+    memcpy(T->c[0].buffers, st->fb.buffers, sizeof T->c[0].buffers);
+    memcpy(T->c[0].textures, st->fb.textures, sizeof T->c[0].textures);
+    memcpy(T->c[0].samplers, st->fb.samplers, sizeof T->c[0].samplers);
+    for (int i = 0; i < 64; i++) T->c[0].stage_in_map[i] = (unsigned)p->stage_in_map[i];
+    for (int l = 1; l < 4; l++) memcpy(&T->c[l], &T->c[0], sizeof T->c[0]);
     int early = !p->writes_depth && !(st->ds && st->ds->stencil_enabled);
     for (size_t pi = 0; pi < S->L.n; pi++) {
         const struct prim *pr = &S->L.p[pi];
@@ -868,7 +866,15 @@ static void raster_tile(void *arg, size_t ti)
                     if (!cover) continue;
                 }
                 int shaded = p->fs != NULL;
-                if (shaded) mtl_run_lanes(p->fs->waits ? 1 : 1 + MTL_LANES_NO_WAIT, 4, frag_lane, T);
+                if (shaded) {
+                    struct mtl_fn *fs = (struct mtl_fn *)p->fs;
+                    int in_turn = !fs->waits && !(fs->lod_waits && __atomic_load_n(&fs->lod_learned, __ATOMIC_RELAXED));
+                    mtl_run_lanes(in_turn ? 1 + MTL_LANES_NO_WAIT : 1, 4, frag_lane, T);
+                    if (in_turn && fs->lod_waits && mtl_lanes_wanted_lod()) {
+                        __atomic_store_n(&fs->lod_learned, 1, __ATOMIC_RELAXED);
+                        mtl_run_lanes(1, 4, frag_lane, T);
+                    }
+                }
                 for (int l = 0; l < 4; l++)
                     if (cover & (1 << l)) fragment_out(T, l, T->pos[l][2], shaded);
             }
@@ -903,7 +909,17 @@ static void rasterize(struct setup *S, const struct mtl_draw_state *st)
     R.tiles_x = (w + TILE - 1) / TILE;
     R.tiles_y = (h + TILE - 1) / TILE;
     size_t nt = (size_t)R.tiles_x * (size_t)R.tiles_y;
-    if (nt == 1 || S->L.n < 4) for (size_t i = 0; i < nt; i++) raster_tile(&R, i);
+    /* A few small primitives are drawn here; anything covering much of the
+     * target goes to the workers, however few its primitives: a window is
+     * drawn as one quad of two triangles over all of it (freemac 1.393,
+     * OpenBoard's board). */
+    double area = 0;
+    for (size_t i = 0; i < S->L.n && area < 16384; i++) {
+        const struct prim *pr = &S->L.p[i];
+        if (pr->bx1 >= pr->bx0 && pr->by1 >= pr->by0)
+            area += (double)(pr->bx1 - pr->bx0 + 1) * (double)(pr->by1 - pr->by0 + 1);
+    }
+    if (nt == 1 || area < 16384) for (size_t i = 0; i < nt; i++) raster_tile(&R, i);
     else dispatch_apply_f(nt, workers(), &R, raster_tile);
     if (st->vis_counter && st->vis_mode) {
         if (st->vis_mode == 1) { if (R.visible) *st->vis_counter = 1; }

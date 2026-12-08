@@ -1456,7 +1456,7 @@ class Gen:
                 raise Refuse("quad lanes outside a fragment function")
             self.uses_quad = True
             return self.define(name, rt, "(gl_SubgroupInvocationID & 3u)")
-        if fname == "__ferry_quad_exchange":
+        if fname in ("__ferry_quad_exchange", "__ferry_quad_exchange_lod"):
             # every lane's value of the quad, lane by lane (dfdx, fwidth...)
             if self.stage != "fs":
                 raise Refuse("quad exchange outside a fragment function")

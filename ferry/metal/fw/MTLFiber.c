@@ -54,6 +54,7 @@ struct group {
     int cur;
     unsigned char state[MAX_LANES];
     unsigned char discarded[MAX_LANES];
+    int lod_wanted;               /* run in turn, a pixel asked its quad for a level's derivatives */
     void *sp[MAX_LANES];
     struct stack *stk[MAX_LANES];
     unsigned round[4];
@@ -69,6 +70,7 @@ struct worker {
     /* the last group's discards, for the writes that follow it */
     unsigned char last_discarded[MAX_LANES];
     int last_n;
+    int last_lod_wanted;
 };
 static __thread struct worker *me;
 
@@ -151,6 +153,7 @@ void mtl_run_lanes(int kind, int n, mtl_lane_fn fn, void *arg)
     g->arg = arg;
     memset(g->state, L_NEW, (size_t)n);
     memset(g->discarded, 0, (size_t)n);
+    g->lod_wanted = 0;
     memset(g->round, 0, sizeof g->round);
     w->g = g;
     if (direct) {
@@ -189,6 +192,7 @@ void mtl_run_lanes(int kind, int n, mtl_lane_fn fn, void *arg)
     if (!outer) {
         memcpy(w->last_discarded, g->discarded, (size_t)n);
         w->last_n = n;
+        w->last_lod_wanted = g->lod_wanted;
     }
     if (outer) free(g);
 }
@@ -233,6 +237,20 @@ void __ferry_quad_exchange(const void *val, int bytes, void *all4)
         const void *src = i < g->n ? g->ex[r][i] : val;
         memcpy((char *)all4 + (size_t)i * (size_t)bytes, src, (size_t)bytes);
     }
+}
+/* Run in turn, the quad's other pixels haven't their values yet: answer
+ * this pixel's own, which gives no derivative, and note it, so the quad is
+ * drawn again with its pixels waiting for each other. */
+void __ferry_quad_exchange_lod(const void *val, int bytes, void *all4)
+{
+    struct worker *w = me;
+    struct group *g = w ? w->g : NULL;
+    if (g && g->kind == 1 && g->direct) g->lod_wanted = 1;
+    __ferry_quad_exchange(val, bytes, all4);
+}
+int mtl_lanes_wanted_lod(void)
+{
+    return worker()->last_lod_wanted;
 }
 int __ferry_quad_lane(void)
 {

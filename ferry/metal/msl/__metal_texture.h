@@ -307,12 +307,15 @@ template<class T, int C> struct __texbase {
     /* Implicit lod (and bias) take the quad's derivatives of the coordinates,
      * when the lod picks anything: a texture of one level whose sampler
      * filters the same both ways samples the same at any lod, so its quad's
-     * pixels needn't wait for each other (freemac 1.NEXT: Qt shows a
+     * pixels needn't wait for each other (freemac 1.393: Qt shows a
      * window's widgets through such a texture every frame). */
     void __grads(const sampler &s, const fcoord &c, __sargs &a) const
     {
         if ((a.mode == 0 || a.mode == 2) && __ferry_tex_lod_matters(__t, &s.d)) {
-            fcoord dx = dfdx(c), dy = dfdy(c);
+            fcoord all[4];
+            __ferry_quad_exchange_lod(&c, (int)sizeof c, all);
+            int lane = __ferry_quad_lane();
+            fcoord dx = all[lane | 1] - all[lane & 2], dy = all[lane | 2] - all[lane & 1];
             for (int i = 0; i < C; i++) {
                 a.g[i] = dx.c[i];
                 a.g[3 + i] = dy.c[i];

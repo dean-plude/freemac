@@ -8,6 +8,9 @@ a script that comes to nothing: a result, text none
 a failing script compiles: yes
 and runs: nil
   its error: number 42, message "Not today.", a brief message yes, app name ours yes, range 11,28
+  its first value is the message: yes
+menus it doesn't reach: done, error none
+menus it reaches: nil, number -1719, the first value is text yes
 a script that won't read compiles: no
   its error: number -2741, message "Expected "end" but found end of line.", a brief message yes, app name ours yes, range 17,0
 from a file: source return "from a file", error none

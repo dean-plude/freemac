@@ -13,6 +13,7 @@ void __ferry_tex_sample(const struct __ferry_tex *t, const void *s, const float 
   float *o = out; o[0] = coord[0]; o[1] = coord[1]; o[2] = 0.5f; o[3] = 1.0f;
 }
 void __ferry_quad_exchange(const void *val, int bytes, void *all4) { for (int i = 0; i < 4; i++) memcpy((char*)all4 + i*bytes, val, bytes); }
+void __ferry_quad_exchange_lod(const void *val, int bytes, void *all4) { __ferry_quad_exchange(val, bytes, all4); }
 int __ferry_quad_lane(void) { return 0; }
 int __ferry_tex_lod_matters(const struct __ferry_tex *t, const void *s) { (void)t; (void)s; return 1; }
 void __ferry_barrier(int f) { (void)f; }

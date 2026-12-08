@@ -21,15 +21,45 @@ NSString *const NSAppleScriptErrorRange = @"NSAppleScriptErrorRange";
 /* errOSASystemError, the Open Scripting Architecture's general failure */
 enum { F_OSA_SYSTEM_ERROR = -1750 };
 
+/* An error's details, read back in the order they are given, the message
+ * first: OpenBoard shows the first of an error's values as the text of an
+ * alert, when a script it runs as it quits fails (freemac 1.393), and a
+ * number there ended it. */
+@interface FScriptErrorInfo : NSDictionary {
+    NSArray *_keys, *_values;
+}
+@end
+@implementation FScriptErrorInfo
+- (instancetype)initWithObjects:(const id[])objects forKeys:(const id<NSCopying>[])keys count:(NSUInteger)count
+{
+    _keys = [[NSArray alloc] initWithObjects:(const id *)keys count:count];
+    _values = [[NSArray alloc] initWithObjects:objects count:count];
+    return self;
+}
+- (void)dealloc
+{
+    [_keys release];
+    [_values release];
+    [super dealloc];
+}
+- (NSUInteger)count { return [_keys count]; }
+- (id)objectForKey:(id)key
+{
+    NSUInteger at = key ? [_keys indexOfObject:key] : NSNotFound;
+    return at == NSNotFound ? nil : [_values objectAtIndex:at];
+}
+- (NSEnumerator *)keyEnumerator { return [_keys objectEnumerator]; }
+- (NSArray *)allKeys { return _keys; }
+- (NSArray *)allValues { return _values; }
+@end
+
 static NSDictionary *script_error(NSString *message, NSInteger number, NSRange range)
 {
-    return @{
-        NSAppleScriptErrorMessage : message,
-        NSAppleScriptErrorBriefMessage : message,
-        NSAppleScriptErrorNumber : @(number),
-        NSAppleScriptErrorAppName : [[NSProcessInfo processInfo] processName] ?: @"",
-        NSAppleScriptErrorRange : [NSValue valueWithRange:range],
-    };
+    id keys[] = {NSAppleScriptErrorMessage, NSAppleScriptErrorBriefMessage, NSAppleScriptErrorNumber,
+                 NSAppleScriptErrorAppName, NSAppleScriptErrorRange};
+    id values[] = {message, message, @(number), [[NSProcessInfo processInfo] processName] ?: @"",
+                   [NSValue valueWithRange:range]};
+    return [[[FScriptErrorInfo alloc] initWithObjects:values forKeys:keys count:5] autorelease];
 }
 
 /* Runs the source through osascript (or only reads it, with check). On

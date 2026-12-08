@@ -155,6 +155,10 @@ void __ferry_tex_gather(const struct __ferry_tex *, const void *sampler, const f
 unsigned int __ferry_tex_size(const struct __ferry_tex *, int what, int lod);
 unsigned int __ferry_tex_atomic(const struct __ferry_tex *, int x, int y, int z, int op, unsigned int v, unsigned int cmp);
 void __ferry_quad_exchange(const void *val, int bytes, void *all4);
+/* The same, for the derivatives sampling takes to pick a level: a fragment
+ * function that exchanges only this way runs its pixels one after another
+ * until a sample needs its level (freemac 1.393). */
+void __ferry_quad_exchange_lod(const void *val, int bytes, void *all4);
 int __ferry_quad_lane(void);
 void __ferry_discard(void);
 void __ferry_barrier(int flags);

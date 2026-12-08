@@ -1,5 +1,6 @@
 libraries: yes
 discarded half (BGRA): 255 255 255 255, blended half: 255 128 128 255
 dfdx across the quad: red 255
+the level a quad picks: red 0 green 0 blue 255, again: blue 255; one level: 40 80 120
 doubled: yes, sums of 64: 2016 6112 10208 14304
 exit=0
