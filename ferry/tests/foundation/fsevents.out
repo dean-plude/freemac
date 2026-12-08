@@ -24,6 +24,9 @@ extended data, on a queue:
   <root>/f.txt (inode right) Created|Modified|IsFile
 since an earlier id:
   "" HistoryDone
+a folder the walk reached later:
+  <root>/big/d599/late.txt Created|Modified|IsFile
+a stream on the whole disk starts at once: 1
 the root moved:
   <root>/ RootChanged
 ids count up: 1, latest is the current one: 1, after the first: 1

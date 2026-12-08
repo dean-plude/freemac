@@ -18,6 +18,9 @@
 #include <stdatomic.h>
 #include <poll.h>
 #include <sys/stat.h>
+#include <sys/mount.h>
+#include <dirent.h>
+#include <errno.h>
 #include <unistd.h>
 
 /* inotify, which passes straight through to this system (src/passthrough.c),
@@ -54,6 +57,7 @@ struct __FSEventStream {
     dispatch_source_t reader;
     dispatch_source_t timer;         /* the latency's end */
     BOOL started, invalid, flushPending;
+    BOOL watchesFull;                /* the walk stopped at its limit */
     NSMutableArray *paths;           /* the events waiting, in order */
     NSMutableDictionary *pending;    /* path -> flags */
     NSMutableDictionary *inodes;     /* path -> inode, for extended data */
@@ -87,23 +91,111 @@ static NSString *standard(NSString *path)
     return path;
 }
 
+/* How much of a big tree is watched. A stream on a whole disk ("/" from a
+ * Qt program's file dialog, freemac 1.392, Sigil) was walked to its end
+ * before FSEventStreamStart returned, a watch on every folder: minutes
+ * of the main thread on a full disk, and more watches than the system
+ * gives. Now the first folders, nearest the top, are watched at once and
+ * the rest a chunk at a time on the stream's queue, with the changes heard
+ * read in between, up to a limit for each stream; and a walk doesn't go
+ * into the kernel's own file systems or network ones, which hold nobody's
+ * files or could keep it waiting, unless one was asked for itself. */
+enum { WATCH_AT_ONCE = 256, WATCH_CHUNK = 512, WATCH_MOST = 16384 };
+
+static BOOL passed_over(const char *path)
+{
+    struct statfs fs;
+    if (statfs(path, &fs) != 0)
+        return YES;
+    switch (fs.f_type) {
+    case 0x9fa0:     /* proc */
+    case 0x62656572: /* sysfs */
+    case 0x1cd1:     /* devpts */
+    case 0x27e0eb:   /* cgroup */
+    case 0x63677270: /* cgroup2 */
+    case 0x64626720: /* debugfs */
+    case 0x73636673: /* securityfs */
+    case 0x74726163: /* tracefs */
+    case 0xcafe4a11: /* bpf */
+    case 0x6165676c: /* pstore */
+    case 0x19800202: /* mqueue */
+    case 0x42494e4d: /* binfmt_misc */
+    case 0x187:      /* autofs */
+    case 0x65735546: /* fuse */
+    case 0x6969:     /* nfs */
+    case 0xff534d42: /* cifs */
+    case 0xfe534d42: /* smb2 */
+        return YES;
+    }
+    return NO;
+}
+
+/* watches the folders waiting in todo, from next on, breadth first: at most
+ * budget of them here and the rest later on the stream's queue */
+static void walk(FSEventStreamRef s, NSMutableArray *todo, NSUInteger next, NSUInteger budget)
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    while (next < [todo count] && budget > 0 && !s->invalid && s->fd >= 0 && !s->watchesFull) {
+        if ([s->watches count] >= WATCH_MOST) {
+            s->watchesFull = YES;
+            break;
+        }
+        @autoreleasepool {
+            NSString *path = todo[next++];
+            budget--;
+            const char *c = [path fileSystemRepresentation];
+            int wd = inotify_add_watch(s->fd, c, WATCHED | IN_DONT_FOLLOW);
+            if (wd < 0) {
+                if (errno == ENOSPC || errno == ENOMEM)
+                    s->watchesFull = YES;
+                continue;
+            }
+            s->watches[@(wd)] = path;
+            struct stat st;
+            if (lstat(c, &st) != 0 || !S_ISDIR(st.st_mode))
+                continue;
+            DIR *d = opendir(c);
+            if (!d)
+                continue;
+            struct dirent *e;
+            while ((e = readdir(d))) {
+                if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2])))
+                    continue;
+                if (e->d_type != DT_DIR && e->d_type != DT_UNKNOWN)
+                    continue;
+                NSString *name = [fm stringWithFileSystemRepresentation:e->d_name length:strlen(e->d_name)];
+                if (!name)
+                    continue;
+                NSString *child = [path stringByAppendingPathComponent:name];
+                const char *cc = [child fileSystemRepresentation];
+                struct stat cs;
+                if (lstat(cc, &cs) != 0 || !S_ISDIR(cs.st_mode))
+                    continue;
+                if (cs.st_dev != st.st_dev && passed_over(cc))
+                    continue;
+                [todo addObject:child];
+            }
+            closedir(d);
+        }
+    }
+    if (next >= [todo count] || s->invalid || s->fd < 0 || s->watchesFull)
+        return;
+    if (next > 4096) {
+        [todo removeObjectsInRange:NSMakeRange(0, next)];
+        next = 0;
+    }
+    FSEventStreamRetain(s);
+    [todo retain];
+    dispatch_async(s->queue, ^{
+        walk(s, todo, next, WATCH_CHUNK);
+        [todo release];
+        FSEventStreamRelease(s);
+    });
+}
+
 static void watch_tree(FSEventStreamRef s, NSString *path)
 {
-    int wd = inotify_add_watch(s->fd, [path fileSystemRepresentation], WATCHED | IN_DONT_FOLLOW);
-    if (wd < 0)
-        return;
-    s->watches[@(wd)] = path;
-    BOOL dir = NO;
-    if (![[NSFileManager defaultManager] fileExistsAtPath:path isDirectory:&dir] || !dir)
-        return;
-    struct stat st;
-    if (lstat([path fileSystemRepresentation], &st) == 0 && S_ISLNK(st.st_mode))
-        return;
-    for (NSString *name in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:path error:NULL]) {
-        NSString *child = [path stringByAppendingPathComponent:name];
-        if (lstat([child fileSystemRepresentation], &st) == 0 && S_ISDIR(st.st_mode))
-            watch_tree(s, child);
-    }
+    walk(s, [NSMutableArray arrayWithObject:path], 0, WATCH_AT_ONCE);
 }
 
 static BOOL is_root(FSEventStreamRef s, NSString *path) { return [s->roots containsObject:path]; }
@@ -296,6 +388,8 @@ FSEventStreamRef FSEventStreamCreate(CFAllocatorRef allocator, FSEventStreamCall
     for (NSString *p in (NSArray *)pathsToWatch)
         [roots addObject:standard(p)];
     s->roots = [roots copy];
+    if (getenv("FERRY_FSEVENTS_TRACE"))
+        fprintf(stderr, "ferry: an FSEvents stream on %s\n", [[roots componentsJoinedByString:@", "] UTF8String]);
     s->flags = flags;
     s->latency = latency > 0 ? latency : 0;
     s->since = sinceWhen;

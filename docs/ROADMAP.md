@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.392 "Sigil" (done)
+
+Sigil 2.8.6, the e-book editor, from its official Mac download (Dean: "improve compatibility"). It is a Qt 6 app in C++ that previews each chapter with Qt WebEngine, draws its windows through Metal, and carries its own Python 3 for its checks and plugins. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A file-system events stream on a whole disk starts at once: folders are watched a few hundred at a time in the background, other mounts like /proc are passed over, and a limit stops the walk; Qt's save dialog watched / and froze while every folder was walked first | Ferry Foundation | done |
+| 2 | A window keeps the view handling a key alive until it has finished; Return in Qt's file dialog closed the dialog, freed its view from inside its own key handler, and crashed the app a moment later | Ferry AppKit | done |
+| 3 | A Metal drawable presented by hand after its command buffer was scheduled shows the finished drawing; Qt presents that way while a dialog is open, and Sigil's window went black behind every dialog | Ferry Metal | done |
+| 4 | Courier New, Arial and Times New Roman are listed under their Mac names; Sigil's code font box showed Apple Color Emoji in place of the Courier New it asks for | Ferry Core Text | done |
+| 5 | Tests: a folder deep in a large tree reported, and a stream on / started at once; a view freed by its own key, key-up or modifier change while handling it | Ferry tests | done |
+| 6 | Sigil used: a chapter typed in its code view with the preview following; the book saved as an EPUB through the save dialog; the well-formed check finding no problems; Preferences | Ferry | done |
+
 ## 1.391 "OpenToonz" (done)
 
 OpenToonz 1.7.1, the 2D animation studio, from its official Mac installer package (Dean: "improve compatibility"). It is a Qt 5 app in C++ with OpenGL viewers, and its installer's own script unpacks the studio's shared files (brushes, palettes, rooms, sample projects) beside it. It was run with no network.

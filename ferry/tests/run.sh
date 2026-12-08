@@ -1298,6 +1298,8 @@ run_one appkit_document_presenter "$here/appkit/document_presenter.m" "$here/app
     -fobjc-arc -fblocks -framework Cocoa
 # Editing table and outline cells in place (Ferry 0.16.0).
 run_one appkit_editing "$here/appkit/editing.m" "$here/appkit/editing.out" -fobjc-arc -framework Cocoa
+# the responder held while it handles a key that takes it away (freemac 1.392, Sigil)
+run_one appkit_held_responder "$here/appkit/held_responder.m" "$here/appkit/held_responder.out" -framework Cocoa
 # Formatters on text fields, cells and edited table cells (Ferry 0.17.0).
 run_one appkit_formatters "$here/appkit/formatters.m" "$here/appkit/formatters.out" -fobjc-arc -framework Cocoa
 # PDFKit on Poppler: a document's pages, text, outline and notes, and PDFView (freemac 1.NEXT, Skim).

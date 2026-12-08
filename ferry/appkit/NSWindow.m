@@ -2500,12 +2500,16 @@ static int button_index(NSEventType t)
             [_overlay mouseMoved:e];
         else if (_sheetHost)
             [_sheetHost mouseMoved:e];
-        else if (_acceptsMoved)
-            [[self firstResponder] mouseMoved:e];
+        else if (_acceptsMoved) {
+            NSResponder *r = [[self firstResponder] retain];
+            [r mouseMoved:e];
+            [r release];
+        }
         break;
     case NSEventTypeScrollWheel: {
-        NSView *v = [self _viewAt:[e locationInWindow]];
+        NSView *v = [[self _viewAt:[e locationInWindow]] retain];
         [(v ?: (id)self) scrollWheel:e];
+        [v release];
         break;
     }
     case NSEventTypeKeyDown:
@@ -2515,16 +2519,33 @@ static int button_index(NSEventType t)
         }
         if (([e modifierFlags] & NSEventModifierFlagCommand) && [self performKeyEquivalent:e])
             break;
-        [[self firstResponder] keyDown:e];
+        /* The responder is held while it handles the key, as a Mac's
+         * AppKit holds what it's working with: Return in Qt's file dialog
+         * closed the dialog, whose view went in an autorelease pool drained
+         * inside its own keyDown:, which then wrote into it, and the app
+         * crashed later on the damaged memory (freemac 1.392, Sigil). The
+         * mouse's view was held already. */
+        {
+            NSResponder *r = [[self firstResponder] retain];
+            [r keyDown:e];
+            [r release];
+        }
         break;
     case NSEventTypeKeyUp:
         if (_overlay)
             break;
-        [[self firstResponder] keyUp:e];
+        {
+            NSResponder *r = [[self firstResponder] retain];
+            [r keyUp:e];
+            [r release];
+        }
         break;
-    case NSEventTypeFlagsChanged:
-        [[self firstResponder] flagsChanged:e];
+    case NSEventTypeFlagsChanged: {
+        NSResponder *r = [[self firstResponder] retain];
+        [r flagsChanged:e];
+        [r release];
         break;
+    }
     default:
         break;
     }
