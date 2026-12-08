@@ -199,10 +199,19 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     for c in n.children { _eachNode(c, f) }
 }
 
-@frozen public struct _OffsetEffect: ViewModifier, Equatable, _PassThroughModifier {
+@frozen public struct _OffsetEffect: ViewModifier, Equatable, _PrimitiveModifier {
     public typealias Body = Never
     public var offset: CGSize
     @inlinable public init(offset: CGSize) { self.offset = offset }
+    /// Its content, moved where it is drawn but laid out where it was, in a
+    /// node of its own so a list of views moves together (freemac 1.399).
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let inner = cx.resolve(content, at: 0)
+        guard offset != .zero, offset.width.isFinite, offset.height.isFinite else { return inner }
+        let n = RNode(.padding(NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)), children: [inner])
+        n.shift = offset
+        return n
+    }
 }
 
 @frozen public struct _ScaleEffect: ViewModifier, Equatable, _PassThroughModifier {
@@ -328,6 +337,13 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
             }
             mark(n)
         }
+        // a frame with an ideal size keeps to it, as with no size proposed
+        // (freemac 1.399: CodeEdit's panel tab bars, 40 points wide)
+        let w = horizontal ? n.idealWidth : nil, h = vertical ? n.idealHeight : nil
+        if w != nil || h != nil {
+            return RNode(.frame(width: w, height: h, minWidth: nil, maxWidth: nil, minHeight: nil, maxHeight: nil,
+                                alignment: .center), children: [n])
+        }
         return n
     }
 }
@@ -378,17 +394,32 @@ struct _AspectLayout: Layout {
     }
 }
 
-@frozen public struct _SafeAreaIgnoringLayout: ViewModifier, _PassThroughModifier {
+@frozen public struct _SafeAreaIgnoringLayout: ViewModifier, _PrimitiveModifier {
     public typealias Body = Never
     public var edges: Edge.Set
     @inlinable public init(edges: Edge.Set = .all) { self.edges = edges }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _ignoringSafeArea(cx.resolve(content, at: 0), edges)
+    }
 }
 
-@frozen public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, _PassThroughModifier {
+@frozen public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, _PrimitiveModifier {
     public typealias Body = Never
     public var regions: SafeAreaRegions
     public var edges: Edge.Set
     @inlinable init(regions: SafeAreaRegions, edges: Edge.Set) { self.regions = regions; self.edges = edges }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        regions.contains(.container) ? _ignoringSafeArea(cx.resolve(content, at: 0), edges) : cx.resolve(content, at: 0)
+    }
+}
+
+/// A node marked as reaching past the safe area along some edges; a group
+/// is wrapped first so the mark isn't lost when it is flattened.
+func _ignoringSafeArea(_ n: RNode, _ edges: Edge.Set) -> RNode {
+    let m = n.flattened.count == 1 && n.flattened[0] === n ? n
+        : RNode(.padding(NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)), children: [n])
+    m.ignoredEdges |= edges.rawValue
+    return m
 }
 
 /// Views that don't take clicks while it is false.
@@ -600,7 +631,10 @@ func _layer(_ n: RNode, _ alignment: Alignment) -> RNode {
     @inlinable public init(name: Name) { self.name = name }
 }
 
-/// A view set along one of this view's edges: Ferry stacks the two.
+/// A view set along one of this view's edges (safeAreaInset): it takes its
+/// own size along that edge, and the view beside it takes the rest, or all
+/// of the room under it when it ignores the safe area there (freemac 1.399:
+/// CodeEdit's tab bar over its editor).
 @frozen public struct _InsetViewModifier<Content: View>: ViewModifier, _PrimitiveModifier {
     public typealias Body = Never
     @usableFromInline var content: Content
@@ -610,12 +644,95 @@ func _layer(_ n: RNode, _ alignment: Alignment) -> RNode {
         self.properties = (regions, spacing, edge, alignmentKey)
     }
     func _resolve(_ main: any View, _ cx: ResolveContext) -> RNode {
+        let zero = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         let n = cx.resolve(main, at: 0)
         let inset = cx.child("inset").resolve(content)
         let e = properties.edge
-        let axis: Axis2 = (e == .top || e == .bottom) ? .vertical : .horizontal
-        let first = e == .top || e == .leading
-        return RNode(.stack(axis, properties.spacing ?? 0, alignment: 0), children: first ? [inset, n] : [n, inset])
+        let vertical = e == .top || e == .bottom
+        let spacing = properties.spacing ?? 0
+        let over = _ignoresEdge(n, Edge.Set(e))
+        let mainBox = RNode(.padding(zero), children: [n]), insetBox = RNode(.padding(zero), children: [inset])
+        // the inset's own extent along the edge's axis
+        func extent(_ p: Proposal) -> CGSize {
+            _insetSize(insetBox, vertical ? Proposal(p.width, nil) : Proposal(nil, p.height))
+        }
+        let layout = _CustomLayout(
+            size: { p, _ in
+                let i = extent(p)
+                if vertical {
+                    let along = i.height + spacing
+                    let m = _LayoutEngine.size(mainBox, over ? p : Proposal(p.width, p.height.map { max(0, $0 - along) }))
+                    return CGSize(width: max(m.width, i.width), height: over ? max(m.height, i.height) : m.height + along)
+                }
+                let along = i.width + spacing
+                let m = _LayoutEngine.size(mainBox, over ? p : Proposal(p.width.map { max(0, $0 - along) }, p.height))
+                return CGSize(width: over ? max(m.width, i.width) : m.width + along, height: max(m.height, i.height))
+            },
+            place: { r, _ in
+                let i = extent(Proposal(r.width, r.height))
+                var ir = r, mr = r
+                switch e {
+                case .top:
+                    ir.size.height = min(i.height, r.height)
+                    if !over { mr.origin.y += ir.height + spacing; mr.size.height = max(0, r.height - ir.height - spacing) }
+                case .bottom:
+                    ir.size.height = min(i.height, r.height); ir.origin.y = r.maxY - ir.height
+                    if !over { mr.size.height = max(0, r.height - ir.height - spacing) }
+                case .leading:
+                    ir.size.width = min(i.width, r.width)
+                    if !over { mr.origin.x += ir.width + spacing; mr.size.width = max(0, r.width - ir.width - spacing) }
+                case .trailing:
+                    ir.size.width = min(i.width, r.width); ir.origin.x = r.maxX - ir.width
+                    if !over { mr.size.width = max(0, r.width - ir.width - spacing) }
+                }
+                _LayoutEngine.place(mainBox, mr)
+                _LayoutEngine.place(insetBox, ir)
+            })
+        return RNode(.custom(layout), children: [mainBox, insetBox])
+    }
+}
+
+/// Whether a node, or the one wrapper it sits in, ignores the safe area
+/// along all of the given edges.
+func _ignoresEdge(_ n: RNode, _ edges: Edge.Set) -> Bool {
+    var c: RNode? = n
+    while let x = c {
+        if x.ignoredEdges & edges.rawValue == edges.rawValue { return true }
+        c = _wrapped(x)
+    }
+    return false
+}
+
+/// The one node a group, a plain wrapper or an overlay's primary holds.
+func _wrapped(_ n: RNode) -> RNode? {
+    switch n.kind {
+    case .group:
+        let kids = n.children.flatMap { $0.flattened }
+        return kids.count == 1 ? kids[0] : nil
+    case .padding(let i) where i.top == 0 && i.left == 0 && i.bottom == 0 && i.right == 0:
+        let kids = n.children.flatMap { $0.flattened }
+        return kids.count == 1 ? kids[0] : nil
+    case .layered(let primary, _):
+        return primary < n.children.count ? n.children[primary] : nil
+    default: return nil
+    }
+}
+
+/// An inset's natural size: a GeometryReader in it, which would take any
+/// room it is given, measures as what it holds.
+func _insetSize(_ n: RNode, _ p: Proposal) -> CGSize {
+    var c = n
+    while true {
+        if case .geometry = c.kind {
+            var s = CGSize.zero
+            for k in c.children.flatMap({ $0.flattened }) {
+                let ks = _LayoutEngine.size(k, p)
+                s = CGSize(width: max(s.width, ks.width), height: max(s.height, ks.height))
+            }
+            return CGSize(width: p.width ?? s.width, height: p.height ?? s.height)
+        }
+        guard let inner = _wrapped(c) else { return _LayoutEngine.size(n, p) }
+        c = inner
     }
 }
 

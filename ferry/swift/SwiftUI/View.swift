@@ -217,6 +217,7 @@ extension ForEach: _PrimitiveView where Content: View {
 
 extension ForEach: _ViewList where Content: View {
     var _listedViews: [any View] { data.map { content($0) } }
+    var _listedKeys: [AnyHashable] { data.map { AnyHashable(id($0)) } }
 }
 
 extension ForEach where Content: View {

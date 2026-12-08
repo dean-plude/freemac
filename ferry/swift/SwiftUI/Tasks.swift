@@ -13,6 +13,30 @@ import AppKit
 import Combine
 
 /// What a view keeps of work it started: cancelled with the view's state.
+/// The action a subscription calls: the one from the latest pass.
+final class _LatestAction<Output> {
+    var action: ((Output) -> Void)?
+}
+
+/// The objects a value is made on, a few levels down: two publishers made on
+/// the same objects send the same values. Class instances are not looked
+/// inside, so this ends.
+func _objectsKey(_ value: Any) -> [ObjectIdentifier] {
+    var out: [ObjectIdentifier] = []
+    func walk(_ v: Any, _ depth: Int) {
+        let m = Mirror(reflecting: v)
+        if m.displayStyle == .class {
+            out.append(ObjectIdentifier(v as AnyObject))
+            return
+        }
+        if m.displayStyle == .optional, m.children.isEmpty { return }
+        guard depth < 4 else { return }
+        for c in m.children { walk(c.value, depth + 1) }
+    }
+    walk(value, 0)
+    return out
+}
+
 final class _ViewWork {
     var task: Task<Void, Never>?
     var id: AnyHashable?
@@ -76,13 +100,28 @@ extension View {
         self.publisher = publisher
         self.action = action
     }
+    /// The publisher is subscribed to once, and again when it is another
+    /// one: one made on other objects, as when a status bar's label is
+    /// handed the next tab's cursor publisher (freemac 1.399, CodeEdit). A
+    /// publisher of plain values, such as a timer made anew in a body, keeps
+    /// its subscription. Each value goes to the action of the latest pass.
     func _resolve(_ cx: ResolveContext) -> RNode {
         let n = cx.resolve(content, at: 0)
         let work = cx.host.slot(cx.path).work(-4)
         cx.host.visited.insert(cx.path)
-        if work.cancellable == nil {
-            let action = action
-            work.cancellable = publisher.sink { action($0) }
+        let box: _LatestAction<PublisherType.Output>
+        if let b = work.value as? _LatestAction<PublisherType.Output> {
+            box = b
+        } else {
+            box = _LatestAction()
+            work.value = box
+        }
+        box.action = action
+        let key = _objectsKey(publisher)
+        if work.cancellable == nil || (!key.isEmpty && work.id != AnyHashable(key)) {
+            work.cancellable?.cancel()
+            work.id = AnyHashable(key)
+            work.cancellable = publisher.sink { [weak box] in box?.action?($0) }
         }
         return n
     }

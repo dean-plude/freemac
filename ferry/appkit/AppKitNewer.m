@@ -1950,6 +1950,20 @@ static char refuses_key, expansion_key, destructive_key, prominence_key, identif
 {
     objc_setAssociatedObject(self, &expansion_key, a ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+/* The size the control best fits within the one given (macOS 10.10): its
+ * cell's for those bounds, so a wrapping label grows taller in a narrow
+ * width; a size with no limit asks for the natural size (freemac 1.399:
+ * CodeEdit sizes its file list's rows by it). */
+- (NSSize)sizeThatFits:(NSSize)size
+{
+    id cell = [self respondsToSelector:@selector(cell)] ? [self cell] : nil;
+    if (cell == nil) return [self fittingSize];
+    CGFloat w = (size.width <= 0 || size.width > 1e7) ? 1e7 : size.width;
+    CGFloat h = (size.height <= 0 || size.height > 1e7) ? 1e7 : size.height;
+    NSSize s = [cell cellSizeForBounds:NSMakeRect(0, 0, w, h)];
+    if (s.width > w) s.width = w;
+    return NSMakeSize(ceil(s.width), ceil(s.height));
+}
 @end
 
 /* What kind of thing a text view or field is for (NSTextContent, macOS 11),

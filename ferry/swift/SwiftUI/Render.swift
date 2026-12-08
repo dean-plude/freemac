@@ -65,6 +65,9 @@ final class RNode {
     /// The shape its views are drawn inside, for the rectangle it is placed
     /// in (clipShape, or a mask that is a shape) (freemac 1.305).
     var clip: ((CGRect) -> NSBezierPath)?
+    /// How far its views are moved from where they are laid out (offset),
+    /// which changes nothing around them (freemac 1.399: CodeEdit's panels).
+    var shift = CGSize.zero
     /// Where it was last placed, in its window's content view.
     var placed = CGRect.zero
     var path = ""
@@ -87,6 +90,11 @@ final class RNode {
     var tabLabel: String?               // what a tabItem names its tab (freemac 1.282)
     var lineLimit: Int?                 // a text's most lines, from .lineLimit (freemac 1.283)
     var keepsWidth = false              // in a fixedSize: a text that doesn't wrap
+    var idealWidth: CGFloat?            // a frame's ideal width and height, used with no size
+    var idealHeight: CGFloat?           // proposed and by fixedSize (freemac 1.399)
+    /// The edges whose safe area it ignores (Edge.Set's bits), so an inset
+    /// set along one lies over it instead of pushing it aside (freemac 1.399).
+    var ignoredEdges: Int8 = 0
     var fixesHeight = false             // under a vertical fixedSize: offered no height, so as tall as it would be
     var keepsHeight = false             // a scroll view in a vertical fixedSize: as tall as its content
     var picture: NSImage?               // an image's picture, for a menu item made from it
@@ -301,6 +309,9 @@ final class HostCore {
     var onUpdate: (() -> Void)?
     var keyHandlers: [_KeyHandler] = []   // the views' onKeyPress, innermost first (freemac 1.282)
     var keyMonitor: Any?
+    /// The views of an app's own roots that it hosts somewhere else, by
+    /// place, kept up to date as this host's bodies run again (freemac 1.399).
+    var elementSources: [String: _ElementSource] = [:]
     static var all: [Weak] = []
 
     final class Weak { weak var core: HostCore?; init(_ c: HostCore) { core = c } }

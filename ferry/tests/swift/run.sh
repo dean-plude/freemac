@@ -113,6 +113,12 @@
 #   swiftbar           what SwiftBar asks (freemac 1.398): a timer publisher
 #                      made directly, symbols named without a dot, and
 #                      relative dates ("Updated 5 seconds ago")
+#   codeedit_ui        what CodeEdit's window asks (freemac 1.399): bars set
+#                      on top of or beside content with safeAreaInset, content
+#                      running on under a bar where it ignores the safe area,
+#                      ForEach rows keeping their state by id, a new .id
+#                      starting a view afresh, and onReceive following the
+#                      publisher it is handed now
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -122,7 +128,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ghostty swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_pika swift_swiftbar swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ghostty swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_pika swift_swiftbar swift_codeedit_ui swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -209,6 +215,7 @@ else
     swift_one utm_vm
     swift_one pika
     swift_one swiftbar
+    swift_one codeedit_ui
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links

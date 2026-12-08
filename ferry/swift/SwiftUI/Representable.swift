@@ -50,7 +50,14 @@ final class _CoordinatorBox<C> {
 
 extension NSViewRepresentable {
     /// The node for the wrapped view; its coordinator lives in the place's slot.
+    /// The node, from a copy of the representable with its @EnvironmentObject,
+    /// @Binding and the like filled in for this place, so its coordinator and
+    /// views see them (freemac 1.399: CodeEdit's file browser).
     func _hostedNode(_ cx: ResolveContext) -> RNode {
+        cx.attached(self)._hostedNodeAttached(cx)
+    }
+
+    func _hostedNodeAttached(_ cx: ResolveContext) -> RNode {
         let slot = cx.host.slot(cx.path)
         let box: _CoordinatorBox<Coordinator>
         if let b = slot.values[-2] as? _CoordinatorBox<Coordinator> {

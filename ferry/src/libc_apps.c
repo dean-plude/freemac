@@ -868,6 +868,11 @@ static int spawn_exec(const char *path, struct mac_actions *const *mfa, const st
     return spawn_err(errno);
 }
 
+/* system()'s own shell is waited for by system(), so it is not one of the
+ * program's children to reap when SIGCHLD is ignored: noted, it could be
+ * reaped first and system() would see no status (freemac 1.399). */
+static __thread int spawn_for_system;
+
 static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *const *mfa,
                  struct mac_spawnattr *const *mattr, char *const argv[], char *const envp[])
 {
@@ -986,7 +991,7 @@ static int spawn(pid_t *pid, const char *file, int search, struct mac_actions *c
         char *const *ev = gcenv ? gcenv : fixed ? fixed : penv;
         const char *run = gc ? "/bin/sh" : shs ? "/bin/bash" : exe;
         rc = search && !gc && !shs ? posix_spawnp(pid, run, &fa, &attr, av, ev) : posix_spawn(pid, run, &fa, &attr, av, ev);
-        if (rc == 0 && pid)
+        if (rc == 0 && pid && !spawn_for_system)
             ferry_note_child(*pid);
         getconf_env_free(gcenv);
         terminfo_env_free(fixed);
@@ -1030,7 +1035,10 @@ static int mac_system(const char *cmd)
     sigaction(SIGQUIT, &ign, &old_quit);
     pid_t pid = -1;
     int status = -1;
-    if (spawn(&pid, "/bin/sh", 0, NULL, NULL, argv, *ferry_program_environ()) == 0) {
+    spawn_for_system = 1;
+    int spawned = spawn(&pid, "/bin/sh", 0, NULL, NULL, argv, *ferry_program_environ());
+    spawn_for_system = 0;
+    if (spawned == 0) {
         while (waitpid(pid, &status, 0) < 0)
             if (errno != EINTR) {
                 status = -1;

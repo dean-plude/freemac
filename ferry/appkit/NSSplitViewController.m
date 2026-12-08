@@ -269,6 +269,13 @@ static CGFloat accessory_height(NSView *v)
     [_viewController release];
     _viewController = vc;
 }
+/* Its animator (NSAnimatablePropertyContainer), which sets collapsed and
+ * the like straight away (freemac 1.399: CodeEdit hides its panes by it). */
+- (instancetype)animator { return AAnimatorFor(self); }
+- (NSDictionary *)animations { return @{}; }
+- (void)setAnimations:(NSDictionary *)animations {}
+- (id)animationForKey:(NSString *)key { return nil; }
++ (id)defaultAnimationForKey:(NSString *)key { return nil; }
 - (NSSplitViewItemBehavior)behavior { return _behavior; }
 - (BOOL)isCollapsed { return _collapsed; }
 - (void)setCollapsed:(BOOL)f
@@ -865,6 +872,23 @@ static CGFloat clamp_thickness(NSSplitViewItem *item, CGFloat t)
     if (sv == _splitView && _installed && [sv window])
         [self _shareKeeping:nil];
 }
+/* The rest of the split view's delegate, as a subclass that overrides one
+ * and calls super finds it (freemac 1.399: CodeEdit's split views). */
+- (BOOL)splitView:(NSSplitView *)sv shouldHideDividerAtIndex:(NSInteger)i { return NO; }
+- (BOOL)splitView:(NSSplitView *)sv shouldCollapseSubview:(NSView *)v forDoubleClickOnDividerAtIndex:(NSInteger)i
+{
+    return NO;
+}
+- (NSRect)splitView:(NSSplitView *)sv effectiveRect:(NSRect)r forDrawnRect:(NSRect)drawn ofDividerAtIndex:(NSInteger)i
+{
+    /* a thin divider is easier to take hold of a little wider */
+    if ([sv dividerStyle] == NSSplitViewDividerStyleThin && NSEqualRects(r, drawn))
+        return [sv isVertical] ? NSInsetRect(r, -3, 0) : NSInsetRect(r, 0, -3);
+    return r;
+}
+- (NSRect)splitView:(NSSplitView *)sv additionalEffectiveRectOfDividerAtIndex:(NSInteger)i { return NSZeroRect; }
+- (BOOL)splitView:(NSSplitView *)sv shouldAdjustSizeOfSubview:(NSView *)v { return YES; }
+- (CGFloat)splitView:(NSSplitView *)sv constrainSplitPosition:(CGFloat)p ofSubviewAt:(NSInteger)i { return p; }
 /* A pane the user collapsed by dragging, or opened again, is noted on its item. */
 - (void)splitViewDidResizeSubviews:(NSNotification *)note
 {

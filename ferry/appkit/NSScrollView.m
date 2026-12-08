@@ -289,7 +289,31 @@ static const CGFloat scroller_width = 15;
 - (BOOL)copiesOnScroll { return _copiesOnScroll; }
 - (void)setCopiesOnScroll:(BOOL)f { _copiesOnScroll = f; }
 - (NSEdgeInsets)contentInsets { return _insets; }
-- (void)setContentInsets:(NSEdgeInsets)i { _insets = i; }
+/* Room left around the document, which it can be scrolled into: a bar laid
+ * over the top of the view doesn't hide the first lines (freemac 1.399:
+ * CodeEdit's editor under its tab bar). A view showing the document's start
+ * keeps showing it from the new start. */
+- (void)setContentInsets:(NSEdgeInsets)i
+{
+    NSRect b = [self bounds];
+    CGFloat wasTop = [self isFlipped] ? -_insets.top : 0, wasLeft = -_insets.left;
+    BOOL atTop = _document && [self isFlipped] && b.origin.y <= wasTop + 0.5;
+    BOOL atLeft = _document && b.origin.x <= wasLeft + 0.5;
+    _insets = i;
+    if (!_document)
+        return;
+    if (atTop)
+        b.origin.y = -i.top;
+    if (atLeft)
+        b.origin.x = -i.left;
+    b = [self constrainBoundsRect:b];
+    if (!NSEqualPoints(b.origin, [self bounds].origin))
+        [self setBoundsOrigin:b.origin];
+    [self setNeedsDisplay:YES];
+    NSView *sv = [self superview];
+    if ([sv respondsToSelector:@selector(reflectScrolledClipView:)])
+        [(NSScrollView *)sv reflectScrolledClipView:self];
+}
 - (BOOL)automaticallyAdjustsContentInsets { return _adjustsInsets; }
 - (void)setAutomaticallyAdjustsContentInsets:(BOOL)f { _adjustsInsets = f; }
 
@@ -317,6 +341,11 @@ static const CGFloat scroller_width = 15;
     if (!_document)
         return r;
     NSRect d = [_document frame];
+    /* the content insets widen the range it can be scrolled over */
+    d.origin.x -= _insets.left;
+    d.size.width += _insets.left + _insets.right;
+    d.origin.y -= [self isFlipped] ? _insets.top : _insets.bottom;
+    d.size.height += _insets.top + _insets.bottom;
     r.origin.x = fmax(d.origin.x, fmin(r.origin.x, NSMaxX(d) - r.size.width));
     if ([self isFlipped] || d.size.height >= r.size.height)
         r.origin.y = fmax(d.origin.y, fmin(r.origin.y, NSMaxY(d) - r.size.height));
@@ -398,6 +427,22 @@ static const CGFloat scroller_width = 15;
 }
 @end
 
+/* Holds a scroll view's horizontally floating subviews, the document's way up. */
+@interface FerryFloatingLayer : NSView {
+@public
+    BOOL flipped;
+}
+@end
+@implementation FerryFloatingLayer
+- (BOOL)isFlipped { return flipped; }
+/* clicks it doesn't take go on to the document under it */
+- (NSView *)hitTest:(NSPoint)p
+{
+    NSView *v = [super hitTest:p];
+    return v == self ? nil : v;
+}
+@end
+
 /* ---- NSScrollView --------------------------------------------------------------------- */
 
 @implementation NSScrollView {
@@ -415,6 +460,7 @@ static const CGFloat scroller_width = 15;
     NSClipView *_headerClip;   /* shows the document's header view, if it has one */
     NSRulerView *_hRuler, *_vRuler;
     NSMutableArray *_floating;   /* [view, axis, offset] for each floating subview */
+    NSView *_floatingLayer;      /* holds the ones that float horizontally */
     NSView *_findBarView;        /* a text finder's bar, shown along the top or bottom */
 }
 
@@ -527,6 +573,7 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
 {
     [_findBarView release];
     [_floating release];
+    [_floatingLayer release];
     [_clip release];
     [_vertical release];
     [_horizontal release];
@@ -554,6 +601,9 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
     [wasClip release];
     if ([clip superview] != self)
         [self addSubview:clip positioned:NSWindowBelow relativeTo:nil];
+    NSEdgeInsets i = _contentInsets;
+    if (clip && (i.top || i.left || i.bottom || i.right))
+        [clip setContentInsets:i];
     [self tile];
 }
 - (id)documentView { return [_clip documentView]; }
@@ -692,7 +742,11 @@ static NSSize border_size(NSBorderType t) { return t == NSNoBorder ? NSZeroSize 
 - (CGFloat)maxMagnification { return _maxMag; }
 - (void)setMaxMagnification:(CGFloat)m { _maxMag = m; }
 - (NSEdgeInsets)contentInsets { return _contentInsets; }
-- (void)setContentInsets:(NSEdgeInsets)i { _contentInsets = i; }
+- (void)setContentInsets:(NSEdgeInsets)i
+{
+    _contentInsets = i;
+    [_clip setContentInsets:i];
+}
 - (NSEdgeInsets)scrollerInsets { return _scrollerInsets; }
 - (void)setScrollerInsets:(NSEdgeInsets)i { _scrollerInsets = i; }
 - (BOOL)automaticallyAdjustsContentInsets { return _adjustsInsets; }
@@ -943,10 +997,40 @@ static Class ruler_class;
     NSRect b = [_clip bounds];
     CGFloat offset = axis == NSEventGestureAxisHorizontal ? f.origin.x - b.origin.x : f.origin.y - b.origin.y;
     [_floating addObject:@[ view, @(axis), @(offset) ]];
-    [doc addSubview:view];
+    if (axis == NSEventGestureAxisHorizontal) {
+        /* One that floats horizontally is placed up and down from below
+         * the top content inset, as on a Mac: CodeEdit sets its gutter's y
+         * to the text's less that inset (freemac 1.399). It sits in a view
+         * of its own, over the document, whose y is shifted that much. */
+        if (!_floatingLayer)
+            _floatingLayer = [[FerryFloatingLayer alloc] initWithFrame:NSZeroRect];
+        ((FerryFloatingLayer *)_floatingLayer)->flipped = [doc isFlipped];
+        if ([_floatingLayer superview] != doc)
+            [doc addSubview:_floatingLayer];
+        [self _placeFloatingLayer];
+        [_floatingLayer addSubview:view];
+    } else
+        [doc addSubview:view];
+}
+/* The view the horizontally floating subviews are in covers the document,
+ * with its origin moved down by the top content inset. */
+- (void)_placeFloatingLayer
+{
+    NSView *doc = [_clip documentView];
+    if (!_floatingLayer || [_floatingLayer superview] != doc)
+        return;
+    NSRect d = [doc bounds];
+    CGFloat top = [_clip contentInsets].top;
+    NSRect want = NSMakeRect(d.origin.x, d.origin.y - top, d.size.width, d.size.height + top);
+    if (!NSEqualRects([_floatingLayer frame], want))
+        [_floatingLayer setFrame:want];
+    NSPoint origin = NSMakePoint(d.origin.x, d.origin.y - 2 * top);
+    if (!NSEqualPoints([_floatingLayer bounds].origin, origin))
+        [_floatingLayer setBoundsOrigin:origin];
 }
 - (void)_placeFloatingSubviews
 {
+    [self _placeFloatingLayer];
     NSRect b = [_clip bounds];
     for (NSArray *e in [[_floating copy] autorelease]) {
         NSView *v = [e objectAtIndex:0];
