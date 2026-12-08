@@ -46,7 +46,7 @@ const char *const ferry_passthrough[] = {
      * libc_more.c: they keep a program's own toolkit variables apart,
      * freemac 1.330) */
     "exit", "_exit", "_Exit", "abort", "atexit",
-    "system", "getpid", "getppid", "getuid", "geteuid", "getgid", "getegid", "setuid",
+    "getpid", "getppid", "getuid", "geteuid", "getgid", "getegid", "setuid",
     "setgid", "seteuid", "setegid", "getpgrp", "setpgid", "setsid", "getsid", "getlogin",
     "fork", "alarm", "pause", "sleep",
     "usleep", "nanosleep", "getgroups", "umask", "nice",

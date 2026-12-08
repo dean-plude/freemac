@@ -1,15 +1,23 @@
 execv: GTK_PATH /Applications/App.app/Contents/Resources/lib/gtk-3.0
 execv: GDK_PIXBUF_MODULE_FILE /tmp/app-loaders.cache
 execv: XDG_DATA_DIRS /Applications/App.app/Contents/Resources/share
+execv: FONTCONFIG_PATH /Applications/App.app/Contents/Resources/etc/fonts
 execv: carried name left no
 execv: other plain
 this system keeps its own values
-this system sees a carried name: no
+this system carries the app values on: yes
 execvp: GTK_PATH /Applications/App.app/Contents/Resources/lib/gtk-3.0
 execvp: GDK_PIXBUF_MODULE_FILE /tmp/app-loaders.cache
 execvp: XDG_DATA_DIRS /Applications/App.app/Contents/Resources/share
+execvp: FONTCONFIG_PATH /Applications/App.app/Contents/Resources/etc/fonts
 execvp: carried name left no
 execvp: other plain
 this system keeps its own values
-this system sees a carried name: no
+this system carries the app values on: yes
+shell-plain: GTK_PATH /Applications/App.app/Contents/Resources/lib/gtk-3.0
+shell-plain: XDG_DATA_DIRS /Applications/App.app/Contents/Resources/share
+shell-plain: carried name left no
+shell-sets: GTK_PATH /Applications/App.app/Contents/Resources/lib/gtk-2
+shell-sets: XDG_DATA_DIRS /Applications/App.app/Contents/Resources/share
+shell-sets: carried name left no
 exit=0

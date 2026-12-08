@@ -93,6 +93,15 @@ int main(void)
     show("fill colour restored", c, 1, 1);
     ctm = CGContextGetCTM(c);
     printf("ctm restored: %g %g %g %g %g %g\n", ctm.a, ctm.b, ctm.c, ctm.d, ctm.tx, ctm.ty);
+    /* A size has no direction: a flipped transform leaves it positive, as
+     * GTK's Mac backend divides by it (Synfig Studio, freemac 1.395). */
+    CGContextSaveGState(c);
+    CGContextTranslateCTM(c, 0, 40);
+    CGContextScaleCTM(c, 2, -3);
+    CGSize dev = CGContextConvertSizeToDeviceSpace(c, CGSizeMake(1, 1));
+    CGSize user = CGContextConvertSizeToUserSpace(c, CGSizeMake(6, 6));
+    printf("size through a flip: to device %g %g, to user %g %g\n", dev.width, dev.height, user.width, user.height);
+    CGContextRestoreGState(c);
     CGContextSaveGState(c);
     CGContextTranslateCTM(c, 10, 30);
     CGContextRotateCTM(c, M_PI / 2);

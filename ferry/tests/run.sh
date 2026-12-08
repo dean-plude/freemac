@@ -47,8 +47,8 @@ run_one() {
         case_paths_sensitive) FERRY_CASE_SENSITIVE=1 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         toolkit_env) XDG_DATA_DIRS=/usr/local/share:/usr/share "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # a launcher's toolkit settings reach the program it runs (freemac 1.385)
-        exec_toolkit_env) env -u GTK_PATH -u GDK_PIXBUF_MODULE_FILE XDG_DATA_DIRS=/usr/local/share:/usr/share \
-            "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        exec_toolkit_env) env -u GTK_PATH -u GDK_PIXBUF_MODULE_FILE -u FONTCONFIG_PATH XDG_DATA_DIRS=/usr/local/share:/usr/share \
+            FERRY_TEST_FERRY="$top/ferry" "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         exit_threads|fork_exit_threads) timeout 30 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # a home of its own, whose Library folders Ferry makes (freemac 1.386)
         appkit_hugin_calls)

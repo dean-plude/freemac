@@ -1516,11 +1516,15 @@ static int mac_lchmod(const char *path, mode_t mode)
  * directories are kept apart too (Rnote, freemac 1.350, Ferry 0.168.0): a
  * program that names only its own bundle's for its GTK would leave this
  * system's GTK with neither its MIME database nor its icons, and the Save
- * panel stopped over an icon it could no longer tell was an SVG. */
+ * panel stopped over an icon it could no longer tell was an SVG. Font
+ * settings too (Synfig Studio, freemac 1.395, Ferry 0.211.0): its launcher
+ * points fontconfig at its bundle's settings, and the fontconfig behind
+ * Ferry's own fonts then knew none of this system's, and set every menu
+ * and label in FreeSerif. */
 static const char *const toolkit_vars[] = {
     "GDK_PIXBUF_MODULE_FILE", "GDK_PIXBUF_MODULEDIR", "GTK_PATH", "GTK_EXE_PREFIX",
     "GTK_DATA_PREFIX", "GTK_IM_MODULE_FILE", "GIO_MODULE_DIR", "GIO_EXTRA_MODULES",
-    "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS", NULL};
+    "GSETTINGS_SCHEMA_DIR", "XDG_DATA_DIRS", "FONTCONFIG_PATH", "FONTCONFIG_FILE", NULL};
 static char *toolkit_values[sizeof toolkit_vars / sizeof toolkit_vars[0]];
 static pthread_mutex_t toolkit_lock = PTHREAD_MUTEX_INITIALIZER;
 static unsigned toolkit_changes; /* how often the program changed them */
@@ -1666,32 +1670,33 @@ char ***ferry_program_environ(void)
  * that a Mac program it starts reads them as its own (RawTherapee, freemac
  * 1.385, Ferry 0.201.0): its launcher points GTK at the image loaders in
  * the bundle and then starts the program proper, which found no loader for
- * its SVG icons. Returns NULL when ENVP needs no change; the result is one
- * block, freed with free. */
+ * its SVG icons. This system's values go along a second time, under
+ * FERRY_HOST_, with FERRY_HOST_TOOLKIT to say they were written: a shell
+ * script it starts may set the variables itself and then start a Mac
+ * program, and what the script changed is that program's own (Synfig,
+ * freemac 1.395, Ferry 0.211.0: its launcher script points GTK at the
+ * bundle's image loaders, and GTK stopped at its first icon). The result is
+ * one block, freed with free. */
 #define MAC_PREFIX "FERRY_MAC_"
+#define HOST_PREFIX "FERRY_HOST_"
+#define HOST_MARK HOST_PREFIX "TOOLKIT=1"
 char **ferry_child_env(char *const envp[])
 {
     if (!envp)
         return NULL;
     size_t n = 0, extra = 0;
-    int change = 0;
     for (; envp[n]; n++) {
         const char *eq = strchr(envp[n], '=');
-        if (eq && toolkit_var(envp[n], (size_t)(eq - envp[n])) >= 0) {
-            change = 1;
+        if (eq && toolkit_var(envp[n], (size_t)(eq - envp[n])) >= 0)
             extra += sizeof MAC_PREFIX + strlen(envp[n]);
-        }
     }
     for (int i = 0; toolkit_vars[i]; i++) {
         const char *v = getenv(toolkit_vars[i]);
-        if (v) {
-            extra += strlen(toolkit_vars[i]) + strlen(v) + 2;
-            change = 1;
-        }
+        if (v)
+            extra += 2 * (strlen(toolkit_vars[i]) + strlen(v) + 2) + sizeof HOST_PREFIX;
     }
-    if (!change)
-        return NULL;
-    size_t slots = 2 * n + sizeof toolkit_vars / sizeof toolkit_vars[0] + 1;
+    extra += sizeof HOST_MARK;
+    size_t slots = 2 * n + 2 * (sizeof toolkit_vars / sizeof toolkit_vars[0]) + 2;
     char **list = malloc(slots * sizeof *list + extra);
     if (!list)
         return NULL;
@@ -1699,6 +1704,8 @@ char **ferry_child_env(char *const envp[])
     size_t k = 0;
     for (size_t j = 0; j < n; j++) {
         const char *eq = strchr(envp[j], '=');
+        if (!strncmp(envp[j], HOST_PREFIX, sizeof HOST_PREFIX - 1))
+            continue; /* written again below, from this system's list */
         if (!eq || toolkit_var(envp[j], (size_t)(eq - envp[j])) < 0)
             list[k++] = envp[j];
         else {
@@ -1711,25 +1718,46 @@ char **ferry_child_env(char *const envp[])
         if (v) {
             list[k++] = text;
             text += sprintf(text, "%s=%s", toolkit_vars[i], v) + 1;
+            list[k++] = text;
+            text += sprintf(text, HOST_PREFIX "%s=%s", toolkit_vars[i], v) + 1;
         }
     }
+    list[k++] = text;
+    text += sprintf(text, "%s", HOST_MARK) + 1;
     list[k] = NULL;
     return list;
 }
 
 /* At start, the toolkit variables the program that started this one had
- * set become this program's own, and leave this system's list. */
+ * set become this program's own, and leave this system's list. So does a
+ * value that differs from this system's, when a Mac program started the
+ * script between them and wrote this system's values down: the script set
+ * it. This system's value then goes back in its list. */
 void ferry_take_mac_env(void)
 {
     char name[64];
+    int written = getenv(HOST_PREFIX "TOOLKIT") != NULL;
     for (int i = 0; toolkit_vars[i]; i++) {
         snprintf(name, sizeof name, MAC_PREFIX "%s", toolkit_vars[i]);
         const char *v = getenv(name);
-        if (!v)
-            continue;
-        toolkit_set(i, v);
+        if (v) {
+            toolkit_set(i, v);
+            unsetenv(name);
+        }
+        snprintf(name, sizeof name, HOST_PREFIX "%s", toolkit_vars[i]);
+        char *host = getenv(name) ? strdup(getenv(name)) : NULL;
         unsetenv(name);
+        const char *now = getenv(toolkit_vars[i]);
+        if (written && (now ? !host || strcmp(now, host) : host != NULL)) {
+            toolkit_set(i, now);
+            if (host)
+                setenv(toolkit_vars[i], host, 1);
+            else
+                unsetenv(toolkit_vars[i]);
+        }
+        free(host);
     }
+    unsetenv(HOST_PREFIX "TOOLKIT");
 }
 
 /* nftw: a Mac numbers the walk's options and the kinds of entry it reports

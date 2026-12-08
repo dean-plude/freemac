@@ -26,4 +26,6 @@ first line starts at the top: yes
 frame ink inside its rectangle: yes, none outside: yes
 short frame shows one line: yes
 centred line starts mid-way: yes, style reads back: yes
+font has A yes, a direction mark yes, a zero width space yes; its descriptor says the same yes
+marked time: 5 glyphs, as wide as without yes, colon from index 3
 exit=0

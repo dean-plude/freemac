@@ -36,6 +36,7 @@
 #include <pthread.h>
 #include <pwd.h>
 #include <signal.h>
+#include <sys/wait.h>
 #include <spawn.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -1013,6 +1014,38 @@ static int mac_posix_spawnp(pid_t *pid, const char *file, struct mac_actions *co
     return spawn(pid, file, 1, fa, attr, argv, envp);
 }
 
+/* system(3): the shell runs with the program's own list, as on a Mac, so a
+ * script it starts sees what the program set and starts Mac programs
+ * through Ferry (Synfig, freemac 1.395, Ferry 0.211.0: its launcher runs its
+ * script with system, and the script sets GTK's variables for the program
+ * it starts). The caller ignores interrupt and quit while it waits. */
+static int mac_system(const char *cmd)
+{
+    if (!cmd)
+        return 1;
+    char *argv[] = {"sh", "-c", (char *)cmd, NULL};
+    struct sigaction ign = {.sa_handler = SIG_IGN}, old_int, old_quit;
+    sigemptyset(&ign.sa_mask);
+    sigaction(SIGINT, &ign, &old_int);
+    sigaction(SIGQUIT, &ign, &old_quit);
+    pid_t pid = -1;
+    int status = -1;
+    if (spawn(&pid, "/bin/sh", 0, NULL, NULL, argv, *ferry_program_environ()) == 0) {
+        while (waitpid(pid, &status, 0) < 0)
+            if (errno != EINTR) {
+                status = -1;
+                break;
+            }
+    } else {
+        status = 127 << 8;
+    }
+    int e = errno;
+    sigaction(SIGINT, &old_int, NULL);
+    sigaction(SIGQUIT, &old_quit, NULL);
+    errno = e;
+    return status;
+}
+
 /* ---- exec ------------------------------------------------------------------------ */
 
 /* execve(2) and the rest of the exec family: a Mac program becomes Ferry
@@ -1977,6 +2010,7 @@ const struct ferry_symbol ferry_libc_apps_symbols[] = {
     {"tcgetsid", tcgetsid},
     {"mach_wait_until", mac_mach_wait_until},
     {"posix_spawn", mac_posix_spawn},
+    {"system", mac_system},
     {"execve", mac_execve},
     {"execv", mac_execv},
     {"execvp", mac_execvp},
