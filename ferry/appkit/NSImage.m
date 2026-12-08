@@ -271,7 +271,12 @@ static BOOL is_pdf(NSData *data) { return data.length >= 5 && !memcmp(data.bytes
 }
 - (BOOL (^)(NSRect))drawingHandler { return _handler; }
 /* The block draws in a space where the image is {0, 0, size}, flipped if
- * the image was made flipped, in a context that says so. */
+ * the image was made flipped, in a context that says so. It draws on a
+ * clear layer of its own, cut to the image, which then goes onto the
+ * destination as one picture, as a Mac draws such an image apart and then
+ * copies it: a block that tints what it drew with a source-atop fill (as
+ * MacVim's tab buttons do) tints only its own marks, rather than filling the
+ * whole rectangle over what is already there (freemac 1.397). */
 - (BOOL)drawInRect:(NSRect)rect
 {
     NSGraphicsContext *gc = [NSGraphicsContext currentContext];
@@ -286,10 +291,15 @@ static BOOL is_pdf(NSData *data) { return data.length >= 5 && !memcmp(data.bytes
         CGContextTranslateCTM(cg, 0, size.height);
         CGContextScaleCTM(cg, 1, -1);
     }
+    CGRect own = CGRectMake(0, 0, size.width, size.height);
+    CGContextClipToRect(cg, own);
+    CGContextBeginTransparencyLayerWithRect(cg, own, NULL);
+    CGContextSetBlendMode(cg, kCGBlendModeNormal);
     [NSGraphicsContext saveGraphicsState];
     [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithCGContext:cg flipped:_flipped]];
     BOOL ok = _handler((NSRect){NSZeroPoint, size});
     [NSGraphicsContext restoreGraphicsState];
+    CGContextEndTransparencyLayer(cg);
     CGContextRestoreGState(cg);
     return ok;
 }

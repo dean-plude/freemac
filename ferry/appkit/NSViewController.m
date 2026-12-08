@@ -174,9 +174,6 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
     id wasTopLevel = _topLevel;
     _topLevel = [top retain];
     [wasTopLevel release];
-    if (!_window)
-        fprintf(stderr, "ferry: the nib \"%s\" didn't connect a window to its window controller\n",
-                [name UTF8String]);
 }
 
 - (NSWindow *)window
@@ -193,9 +190,22 @@ static NSArray *load_nib(NSString *name, NSString *path, NSBundle *bundle, id ow
         extern __thread NSMutableArray *ANibDeferredVisibleWindows;
         NSMutableArray *outer = ANibDeferredVisibleWindows, *shown = [NSMutableArray array];
         ANibDeferredVisibleWindows = shown;
+        id wasTopLevel = _topLevel;
         [self loadWindow];
         ANibDeferredVisibleWindows = outer;
-        if (_window) {
+        /* A nib that loaded still means windowDidLoad when it connected no
+         * window: MacVim's preferences controller makes its own panel
+         * there, replacing any the nib gave (freemac 1.397). */
+        BOOL loaded = _window || _topLevel != wasTopLevel;
+        if (loaded && !_window) {
+            AStoryboardPerformTriggered(self, @"IBSegueTriggerWindowDidLoad");
+            [self windowDidLoad];
+            if (!_window)
+                fprintf(stderr, "ferry: the nib \"%s\" didn't connect a window to its window controller\n",
+                        [[self windowNibName] UTF8String]);
+            if (tell && [_document respondsToSelector:@selector(windowControllerDidLoadNib:)])
+                [_document windowControllerDidLoadNib:self];
+        } else if (_window) {
             if (_autosaveName)
                 [_window setFrameAutosaveName:_autosaveName];
             /* a document's windows cascade, each below and right of the

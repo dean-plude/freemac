@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.397 "MacVim" (done)
+
+MacVim release 184 (Vim 9.2), the Mac version of the Vim text editor, from its official Mac download, tried again past the editing that worked in 1.270 (Dean: "improve compatibility"). It is an AppKit app in Objective-C: each window's Vim runs as a separate process that talks to the app over Distributed Objects, and the text is drawn with Core Text. It was run with no network, with its update checks off.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An image drawn by a handler draws on a layer of its own, so a SourceAtop fill inside the handler tints only what the handler drew; MacVim's tab close and new tab buttons drew as black squares | Ferry AppKit | done |
+| 2 | A window controller whose nib connects no window still hears windowDidLoad, and may make its window there, as MacVim's settings controller does; its settings window never showed | Ferry AppKit | done |
+| 3 | A nib may connect an NSMatrix's delegate | Ferry AppKit | done |
+| 4 | Show Fonts sent to no one in particular reaches the font manager, so Vim's :set guifont=* opens the font panel | Ferry AppKit | done |
+| 5 | Tests: a tint drawn inside a handler's image, a nib with no window for its controller, a matrix's delegate, Show Fonts | Ferry tests | done |
+| 6 | MacVim used: a file typed and saved, syntax colours, tabs and a split, mouse clicks, accented text, the settings window and its panes, the Open panel, a font picked from the font panel, and Quit with its own check | Ferry | done |
+
 ## 1.396 "Freeplane" (done)
 
 Freeplane 1.13.5, the mind-mapping app, from its official Mac download (Dean: "improve compatibility"). It is a Java app: its launcher starts the Java runtime it carries (OpenJDK 21), which draws its Swing windows through Java's own Mac toolkit on AppKit, and it loads its parts as OSGi bundles. It was run with no network, with its update check and bug reports turned off.
