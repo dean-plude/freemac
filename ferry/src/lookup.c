@@ -26,6 +26,7 @@
 #include <sys/random.h>
 #include <time.h>
 #include <unistd.h>
+#include <wctype.h>
 
 #include "ferry.h"
 #include "cxx.h"
@@ -254,18 +255,22 @@ __attribute__((constructor)) static void make_runes(void)
 
 static struct mac_rune_locale *current_rune = &default_rune;
 
+/* ASCII from the table; past it, what the locale says (freemac 1.394) */
 static uint32_t mac_maskrune(int32_t c, unsigned long mask)
 {
-    return (c >= 0 && c < 256 ? default_rune.runetype[c] : 0) & mask;
+    if (c >= 0 && c < 128)
+        return default_rune.runetype[c] & mask;
+    return ferry_wide_ctype(c, 0, NULL) & mask;
 }
-/* in a locale: the same table, since Ferry's locales share the C one's character types */
 static uint32_t mac_maskrune_l(int32_t c, unsigned long mask, void *locale)
 {
-    (void)locale;
-    return mac_maskrune(c, mask);
+    if (c >= 0 && c < 128)
+        return default_rune.runetype[c] & mask;
+    return ferry_wide_ctype(c, 1, locale) & mask;
 }
-static int32_t mac_tolower(int32_t c) { return c >= 0 && c < 256 ? default_rune.maplower[c] : c; }
-static int32_t mac_toupper(int32_t c) { return c >= 0 && c < 256 ? default_rune.mapupper[c] : c; }
+/* past ASCII, the character's case in the thread's locale (freemac 1.394) */
+static int32_t mac_tolower(int32_t c) { return c >= 0 && c < 128 ? default_rune.maplower[c] : c < 0 ? c : (int32_t)towlower((wint_t)c); }
+static int32_t mac_toupper(int32_t c) { return c >= 0 && c < 128 ? default_rune.mapupper[c] : c < 0 ? c : (int32_t)towupper((wint_t)c); }
 
 /* ---- tables ------------------------------------------------------------------- */
 

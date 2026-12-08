@@ -1,7 +1,11 @@
 en_US.UTF-8: en_US.UTF-8
 asked back: en_US.UTF-8
 text is UTF-8: yes
+division sign printable: yes
+e acute a letter: yes
+Greek capital delta lowered: yes
 C: C
+division sign printable in C: no
 not a locale: (refused)
 one category: C/C/C/C/ja_JP.UTF-8/C
 from LANG: de_DE.UTF-8
