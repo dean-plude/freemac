@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.394 "Tux Paint" (done)
+
+Tux Paint 0.9.35, the drawing program for children, from its official Mac download (Dean: "improve compatibility"). It is written in C with SDL 2, draws its text with Pango, and loads its magic tools as plug-in libraries. It was run with no network.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Character classes past ASCII: a Mac program asks the C library whether a wider character is a letter, a digit, printable and so on, and Ferry answered no for all of them; it now asks the locale | Ferry libc | done |
+| 2 | Lower and upper case past ASCII, with and without a locale named | Ferry libc | done |
+| 3 | Tux Paint found no locale where ÷ prints, warned of it at start, and dropped accented letters typed into its text tool; both work now | Ferry | done |
+| 4 | Tests: ÷ printable in UTF-8 and not in C, é a letter, capital delta lowered | Ferry tests | done |
+| 5 | Tux Paint used: paint, lines, fill, stamps, text with é, ÷ and ñ, two magic tools, save, the Open screen, open again, export, a clean quit | Ferry | done |
+
 ## 1.393 "OpenBoard" (done)
 
 OpenBoard 1.7.7, the interactive whiteboard for schools, from its official Mac download (Dean: "improve compatibility"). It is a Qt 6 app in C++ that draws its windows through Metal, shows its hints and web pages with Qt WebEngine, and exports pages with Qt PDF. It was run with no network, and its update check was turned off in its own settings.

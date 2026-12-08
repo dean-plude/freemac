@@ -49,6 +49,8 @@ const char *ferry_symbol_name(const void *addr); /* the name a table gives an ad
 const char *ferry_objc_method_near(const void *addr, const void **start); /* objc/runtime.c */
 void *ferry_missing_stub(const char *raw_name);
 const char *ferry_host_locale(const char *name); /* a locale glibc has, for a Mac name (wchar.c) */
+/* the Mac's _CTYPE_ bits for a character past ASCII, in the thread's locale or the one given (wchar.c) */
+uint32_t ferry_wide_ctype(int32_t c, int use_loc, void *loc);
 const char *ferry_program_path(void);           /* the Mac program's real path */
 ssize_t ferry_self_exe(char *buf, size_t size); /* Ferry's own program, as readlink gives it */
 void ferry_program_args(int *argc, char ***argv);

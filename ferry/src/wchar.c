@@ -113,6 +113,35 @@ const char *ferry_host_locale(const char *name)
     return "C.UTF-8";
 }
 
+/* The Mac's character-type bits (the BSD _CTYPE_ ones that lookup.c lists)
+ * for a character past ASCII. A Mac program tests ASCII against a table and
+ * asks __maskrune for the rest, so these are what a UTF-8 locale says of é,
+ * ÷ or 中, and nothing in the C locale. Tux Paint looked for a locale in
+ * which ÷ is printable and found none (freemac 1.394). use_loc: the locale
+ * given rather than the thread's. */
+uint32_t ferry_wide_ctype(int32_t c, int use_loc, void *loc)
+{
+    if (c < 0 || c > 0x10ffff)
+        return 0;
+    locale_t l = use_loc ? to_linux((locale_t)loc) : LC_GLOBAL_LOCALE;
+    uint32_t t = 0;
+#define CLASS(fn, bit) \
+    if (l == LC_GLOBAL_LOCALE ? fn((wint_t)c) : fn##_l((wint_t)c, l)) t |= bit
+    CLASS(iswalpha, 0x00000100u);
+    CLASS(iswcntrl, 0x00000200u);
+    CLASS(iswdigit, 0x00000400u);
+    CLASS(iswgraph, 0x00000800u);
+    CLASS(iswlower, 0x00001000u);
+    CLASS(iswpunct, 0x00002000u);
+    CLASS(iswspace, 0x00004000u);
+    CLASS(iswupper, 0x00008000u);
+    CLASS(iswxdigit, 0x00010000u);
+    CLASS(iswblank, 0x00020000u);
+    CLASS(iswprint, 0x00040000u);
+#undef CLASS
+    return t;
+}
+
 static locale_t mac_newlocale(int mask, const char *name, locale_t base)
 {
     if (base == LC_GLOBAL_LOCALE)
@@ -223,8 +252,9 @@ CLASS_L2(ispunct, iswpunct)
 CLASS_L2(isspace, iswspace)
 CLASS_L2(isupper, iswupper)
 CLASS_L2(isxdigit, iswxdigit)
-static int mac_tolower_l(int c, locale_t loc) { return tolower_l(c, to_linux(loc)); }
-static int mac_toupper_l(int c, locale_t loc) { return toupper_l(c, to_linux(loc)); }
+/* runes: past ASCII, the character's case in the locale (freemac 1.394) */
+static int mac_tolower_l(int c, locale_t loc) { return c < 128 ? tolower_l(c, to_linux(loc)) : (int)towlower_l((wint_t)c, to_linux(loc)); }
+static int mac_toupper_l(int c, locale_t loc) { return c < 128 ? toupper_l(c, to_linux(loc)) : (int)towupper_l((wint_t)c, to_linux(loc)); }
 static wint_t mac_towlower_l(wint_t c, locale_t loc) { return towlower_l(c, to_linux(loc)); }
 static wint_t mac_towupper_l(wint_t c, locale_t loc) { return towupper_l(c, to_linux(loc)); }
 

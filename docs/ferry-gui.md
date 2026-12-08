@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Tux Paint (freemac 1.394, Ferry 0.210.0)
+
+Tux Paint 0.9.35, the drawing program for children, works from its official Mac download. It is written in C with SDL 2, draws its text with Pango, and loads its magic tools as plug-in libraries. Its tools run down the left: paint, stamps, lines, shapes, text, fill and magic; colours run along the bottom, and Tux the penguin gives tips under the canvas. Save puts the drawing in its own folder, and the Open screen shows each saved drawing as a thumbnail to open again or export to Pictures. It was run with no network.
+
+<img src="screenshots/ferry-tuxpaint.png" alt="Tux Paint 0.9.35 running through Ferry: a black zigzag, the words Café÷ñ in purple, a box painted blue, filled yellow and dark blue, and a penguin stamp, with Tux saying the image has been saved" width="600">
+
+<img src="screenshots/ferry-tuxpaint-open.png" alt="Tux Paint's Open screen with a thumbnail of the saved drawing and its Open, Slides, Template, Export, Erase and Back buttons" width="600">
+
+- **Characters past ASCII.** A Mac program reads the C library's table for ASCII, but asks the library about any wider character: is it a letter, a digit, printable. Ferry answered no for all of them. Tux Paint looks for a locale where ÷ prints, so it warned at start that it found none, and its text tool dropped every accented letter. Ferry now asks the locale, and changes case past ASCII too, so é, ñ and ÷ type as they should.
+- **Printing.** With no printer set up, Tux Paint says that none is available, which is right.
+
 ## OpenBoard (freemac 1.393, Ferry 0.209.0)
 
 OpenBoard 1.7.7, the interactive whiteboard for schools, works from its official Mac download. It is a Qt 6 app written in C++. Its board fills the screen; the pens, highlighter, eraser, shapes and text sit in a palette at the bottom, colours and line widths along the top, and the page list on the left shows each page as a thumbnail. Documents mode lists the lessons, and a lesson exports as a PDF. Its hints open as a web page drawn by Qt WebEngine. It was run with no network, and its update check was unticked in Preferences.
