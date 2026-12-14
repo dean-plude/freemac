@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Room to wrap (freemac 1.404, Ferry 0.220.0)
+
+Three small gaps in apps that already worked, each about how much room a view is given.
+
+<img src="screenshots/ferry-textmate-projects.png" alt="TextMate's Projects settings running through Ferry: the file browser options, the document tab options, and the Exclude, Include and Non-text file patterns, each in a field as wide as the pane" width="420">
+
+- **Widths held by constraints, in a grid.** A view with no natural width, such as an editable text field, can be held to a width by a constraint on itself or by one tying its width to another view's. A grid view now places it at that width rather than at the width its frame happened to have. TextMate's Exclude, Include and Non-text pattern fields were a quarter of their width.
+- **Labels in a stack.** A wrapping label in a stack of views one above the other, with no width chosen for it, is as wide as its text up to the stack's width, and wraps there. GitUp's commit message wrapped after two words in Quick View.
+- **Selected labels keep their lines.** A label that can be selected but not edited drew as a single line while it was selected. TextMate's notes in its Terminal settings did.
+
 ## Find in TextMate, and layout that settles (freemac 1.403, Ferry 0.219.0)
 
 TextMate's Find window, which the compatibility list had as untried, now works: Find, Replace All, and Find All with each match listed under its file. Its Preferences panes all open. The fixes reach other apps too.

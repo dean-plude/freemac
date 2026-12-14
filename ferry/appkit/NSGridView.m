@@ -337,11 +337,48 @@ static NSGridCell *new_cell(NSGridRow *row, NSGridColumn *column, NSView *view)
 }
 
 /* a view's size as the grid sees it */
+/* The width a view's constraints hold it to, when it has none of its own:
+ * its own (a width of 360), or another view's that its width is tied to
+ * (TextMate's three pattern fields in its Projects settings, one held at
+ * 360 points and the others as wide as it, were placed at their 96-point
+ * frames, freemac 1.404); -1 when nothing holds it. */
+static CGFloat tied_width(NSView *v, NSView *grid, int depth)
+{
+    NSSize fit;
+    if (AConstraintFittingSize(v, &fit) && fit.width > 0 &&
+        !AConstraintStretches(v, NO, NSLayoutPriorityWindowSizeStayPut))
+        return fit.width;
+    if (depth > 3)
+        return -1;
+    for (NSView *a = v; a; a = a == grid ? nil : [a superview])
+        for (NSLayoutConstraint *c in [a constraints]) {
+            if (![c isActive] || [c relation] != NSLayoutRelationEqual || [c firstAttribute] != NSLayoutAttributeWidth ||
+                [c secondAttribute] != NSLayoutAttributeWidth || [c multiplier] != 1 || [c constant] != 0 ||
+                [c priority] < NSLayoutPriorityRequired)
+                continue;
+            id o = [c firstItem] == v ? [c secondItem] : [c secondItem] == v ? [c firstItem] : nil;
+            if (![o isKindOfClass:[NSView class]] || o == v)
+                continue;
+            CGFloat w = tied_width(o, grid, depth + 1);
+            if (w > 0)
+                return w;
+        }
+    return -1;
+}
+
 static NSSize size_of(NSView *v)
 {
     if ([v isKindOfClass:[NSGridView class]] || [v isKindOfClass:[NSStackView class]])
         return [v fittingSize];
     NSSize s = [v intrinsicContentSize], f = [v frame].size;
+    if (s.width < 0) {
+        NSView *grid = [v superview];
+        while (grid && ![grid isKindOfClass:[NSGridView class]])
+            grid = [grid superview];
+        CGFloat w = tied_width(v, grid, 0);
+        if (w > 0)
+            f.width = w;
+    }
     return NSMakeSize(s.width >= 0 ? s.width : f.width, s.height >= 0 ? s.height : f.height);
 }
 

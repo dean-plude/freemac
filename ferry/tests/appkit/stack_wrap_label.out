@@ -1,0 +1,6 @@
+short message on one line: 1
+short message as wide as its text: 1
+long message no wider than the stack: 1
+long message wraps onto more lines: 1
+long message wider than its nib frame: 1
+exit=0
