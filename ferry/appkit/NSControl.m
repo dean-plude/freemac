@@ -489,6 +489,52 @@ static char tightening_key;
 }
 @end
 
+/* A title with line breaks in it is drawn a line at a time, one under the
+ * other, and measured as the widest line by the lines' height: Hex Fiend's
+ * "Skip one-byte matches between / different bytes" checkbox was
+ * drawn and sized as one long line, past the edge of its settings window
+ * (freemac 1.405). */
+static NSArray<NSAttributedString *> *title_lines(NSAttributedString *t)
+{
+    NSString *s = [t string];
+    if ([s rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location == NSNotFound)
+        return nil;
+    NSMutableArray *lines = [NSMutableArray array];
+    NSUInteger start = 0, n = [s length];
+    while (start <= n) {
+        NSRange r = [s rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet] options:0
+                                         range:NSMakeRange(start, n - start)];
+        NSUInteger end = r.location == NSNotFound ? n : r.location;
+        [lines addObject:[t attributedSubstringFromRange:NSMakeRange(start, end - start)]];
+        if (r.location == NSNotFound)
+            break;
+        start = end + 1;
+        if ([s characterAtIndex:end] == '\r' && start < n && [s characterAtIndex:start] == '\n')
+            start++;
+    }
+    return lines;
+}
+static NSSize title_size(NSAttributedString *t, CGFloat *lineHeight)
+{
+    NSArray *lines = title_lines(t);
+    if (!lines) {
+        NSSize s = ALineSize(t, NULL, NULL);
+        if (lineHeight)
+            *lineHeight = s.height;
+        return s;
+    }
+    CGFloat w = 0, h = 0;
+    for (NSAttributedString *l in lines) {
+        CGFloat a = 0, d = 0;
+        NSSize s = ALineSize([l length] ? l : AAttributed(@" ", [t length] ? [t attribute:NSFontAttributeName atIndex:0 effectiveRange:NULL] : nil, nil), &a, &d);
+        w = fmax(w, [l length] ? s.width : 0);
+        h = fmax(h, s.height);
+    }
+    if (lineHeight)
+        *lineHeight = h;
+    return NSMakeSize(w, h * [lines count]);
+}
+
 @implementation NSButton {
     NSString *_title, *_alternateTitle, *_key;
     NSAttributedString *_attributedTitle, *_attributedAlternateTitle;
@@ -1003,9 +1049,10 @@ static BOOL keeps_state(NSButtonType t)
 
 - (NSSize)intrinsicContentSize
 {
-    NSSize t = ALineSize([self attributedTitle], NULL, NULL);
+    CGFloat line = 0;
+    NSSize t = title_size([self attributedTitle], &line);
     if (_type == NSButtonTypeSwitch || _type == NSButtonTypeRadio)
-        return NSMakeSize(ceil(t.width) + 22, 18);
+        return NSMakeSize(ceil(t.width) + 22, 18 + ceil(t.height - line));
     NSCellImagePosition pos = [self imagePosition];
     NSSize im = pos != NSNoImage ? [drawable(_image) size] : NSZeroSize;
     /* A push button is a fixed height on a Mac, so an image beside its
@@ -1178,6 +1225,23 @@ static BOOL keeps_state(NSButtonType t)
         t = _attributedAlternateTitle ?: AAttributed(_alternateTitle, [self font], color);
     else if (!_attributedTitle)
         t = AAttributed(_title, [self font], color);
+    NSArray *lines = title_lines(t);
+    if (lines) {
+        CGFloat line = 0;
+        NSSize all = title_size(t, &line);
+        CGFloat top = [self isFlipped] ? NSMidY(rect) - all.height / 2 : NSMidY(rect) + all.height / 2;
+        for (NSAttributedString *l in lines) {
+            NSRect r = NSMakeRect(rect.origin.x, [self isFlipped] ? top : top - line, rect.size.width, line);
+            if ([l length])
+                [self _drawOneLine:l in:r];
+            top += [self isFlipped] ? line : -line;
+        }
+        return;
+    }
+    [self _drawOneLine:t in:rect];
+}
+- (void)_drawOneLine:(NSAttributedString *)t in:(NSRect)rect
+{
     CGFloat a, d;
     NSSize s = ALineSize(t, &a, &d);
     CGFloat x = rect.origin.x;

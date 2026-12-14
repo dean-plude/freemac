@@ -1340,6 +1340,15 @@ NSString *AMenuShortcut(NSMenuItem *item)
 
 + (Class)cellClass { return [NSPopUpButtonCell class]; }
 
+/* A pop-up button keeps to its height unless told otherwise, as on a Mac,
+ * where Interface Builder leaves that out of a nib: Hex Fiend's settings
+ * window, a little taller than Ferry's controls need, stretched its last
+ * pop-up rather than fitting itself to them (freemac 1.405). */
+- (NSLayoutPriority)_defaultContentHugging:(NSLayoutConstraintOrientation)o
+{
+    return o == NSLayoutConstraintOrientationVertical ? NSLayoutPriorityDefaultHigh : NSLayoutPriorityDefaultLow;
+}
+
 + (instancetype)popUpButtonWithMenu:(NSMenu *)menu target:(id)target action:(SEL)action
 {
     NSPopUpButton *b = [[[self alloc] initWithFrame:NSMakeRect(0, 0, 100, 25) pullsDown:NO] autorelease];

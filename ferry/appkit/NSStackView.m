@@ -110,7 +110,13 @@ void ALayoutWindowIfNeeded(NSView *contentView)
 }
 - (NSLayoutPriority)contentHuggingPriorityForOrientation:(NSLayoutConstraintOrientation)o
 {
-    return stored_priority(self, &hugging_key[o ? 1 : 0], NSLayoutPriorityDefaultLow);
+    return stored_priority(self, &hugging_key[o ? 1 : 0], [self _defaultContentHugging:o]);
+}
+/* how firmly a view keeps to its natural size when nothing (a nib, a
+ * setter) has said: low, but see NSPopUpButton */
+- (NSLayoutPriority)_defaultContentHugging:(NSLayoutConstraintOrientation)o
+{
+    return NSLayoutPriorityDefaultLow;
 }
 - (void)setContentHuggingPriority:(NSLayoutPriority)p forOrientation:(NSLayoutConstraintOrientation)o
 {
