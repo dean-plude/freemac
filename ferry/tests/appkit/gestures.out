@@ -1,0 +1,19 @@
+recognizers: 1, view set 1, state possible
+click: view down; Click ended at 31,40; view up
+after: possible
+click and move: view down; view drag; view up
+right click: 
+double click: view down; Click ended at 50,60; view up; view down; Click ended at 50,60; Click ended (double) at 50,60; view up
+refused: view down; view up
+disabled: view down; view up
+pan: view down; view drag; Pan began by 10,5 at 20,15; Pan changed by 30,20 at 40,30; Pan ended by 30,20 at 40,30
+pan speed: 1000,750 points a second
+click on the pan: view down; view up
+press: view down; Press began at 70,70; Press changed at 75,72; Press ended at 75,72
+short press: view down; view up
+delayed click: Click ended at 30,40
+delayed, then moved: view down; view drag; view up
+click on the view around: view down; Click ended at 50,130; view up
+an app's own: TwoRightClicks ended at 30,40
+magnification 0.0, rotation 90 degrees
+exit=0

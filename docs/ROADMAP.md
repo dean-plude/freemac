@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.411 "Gestures" (done)
+
+Mac apps can watch a view for a click, a double click, a long press or a drag with gesture recognizers instead of handling the mouse themselves; IINA uses them in its player window. Ferry had the classes, but they never fired. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Gesture recognizers follow mouse presses on their view and the views inside it: click (with a number of clicks and a button), long press (with its time and how far the mouse may move), pan (its translation and speed), and an app's own kind, written by overriding the mouse methods and setting the state | Ferry AppKit | done |
+| 2 | States from possible to began, changed, ended, cancelled or failed, the action sent at each, a delegate that can refuse one or keep it from trying, a recognizer turned off mid-press, and the location of the press | Ferry AppKit | done |
+| 3 | A recognizer that has begun takes the press, so the view gets no more of it; one that delays the press keeps the mouse down from the view until it fails, then delivers it | Ferry AppKit | done |
+| 4 | Tests: appkit_gestures (clicks, double and right clicks, moving off a click, a delegate's no, a press too short, pans and their speed, a delayed click, an app's own recognizer) | Ferry tests | done |
+| 5 | Guide section and compatibility row | Docs | done |
+
 ## 1.410 "Movies" (done)
 
 HandBrake, an app that already worked, plays a clip of the encode in its preview window (Live Preview) through AVFoundation's player, which Ferry lacked; and its picture controls, on a dark panel, drew as blank white buttons. Written in Ferry's own words.

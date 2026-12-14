@@ -1535,6 +1535,9 @@ run_one appkit_layout_bench "$here/appkit/layout_bench.m" "$here/appkit/layout_b
 run_one appkit_layout_alone "$here/appkit/layout_alone.m" "$here/appkit/layout_alone.out" -fobjc-arc -framework Cocoa
 # disclosure triangles and rounded disclosure buttons
 run_one appkit_disclosure "$here/appkit/disclosure.m" "$here/appkit/disclosure.out" -fobjc-arc -framework Cocoa
+# Gesture recognizers follow mouse presses (freemac 1.411): clicks, double
+# clicks, presses and pans, a delegate's no, delaying the press, one an app writes.
+run_one appkit_gestures "$here/appkit/gestures.m" "$here/appkit/gestures.out" -fobjc-arc -framework Cocoa
 run_one appkit_hud_table "$here/appkit/hud_table.m" "$here/appkit/hud_table.out" -fobjc-arc -framework Cocoa
 run_one appkit_error_rows "$here/appkit/error_rows.m" "$here/appkit/error_rows.out" -fobjc-arc -framework Cocoa
 run_one appkit_sparkle_prompt "$here/appkit/sparkle_prompt.m" "$here/appkit/sparkle_prompt.out" -fobjc-arc -framework Cocoa

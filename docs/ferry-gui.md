@@ -3580,6 +3580,14 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Gestures in Mac apps (freemac 1.411, Ferry 0.227.0)
+
+A Mac app can ask to hear about a click, a double click, a long press or a drag on a view by attaching a gesture recognizer to it, instead of handling the mouse itself. IINA uses them in its player window. Ferry had the classes, so these apps opened, but the recognizers never fired. They now follow the mouse.
+
+- **Clicks, presses and drags.** A click recognizer fires when the button comes up after the number of clicks it waits for, and gives up if the mouse moves away first. A press recognizer fires once the button has been held for its time, and gives up if the mouse wanders too far or comes up too soon. A pan recognizer starts once the mouse has moved, and reports how far it has gone and how fast. Each can be set to the left, right or other buttons, and an app can write its own kind.
+- **Who gets the press.** A recognizer watches presses on its view and on the views inside it. Once one has started, the rest of the press is its own and the view under the mouse gets no more of it, as on a Mac. A recognizer can ask to hold the mouse down back from the view until it gives up, so a view under a double-click recognizer doesn't act on the first click.
+- **The app's say.** An app's delegate can keep a recognizer from trying or from starting, and an app can turn one off, which cancels it if it is under way. The app's action hears each step: begun, changed, ended or cancelled.
+
 ## Movies in Mac apps (freemac 1.410, Ferry 0.226.0)
 
 HandBrake's preview window has a Live Preview button that encodes a few seconds of the video with the chosen settings and plays them back. It plays through AVFoundation's player, which Ferry didn't have, so nothing happened. It now plays: pause and play, the time bar, rewind, the end of the clip and the Tracks menu all work.

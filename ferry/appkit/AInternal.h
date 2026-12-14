@@ -716,6 +716,8 @@ NSEvent *ATrackingEvent(NSEventType type, NSPoint location, NSEvent *cause, NSWi
 /* The window's tracking for an event it is sent: YES when the event was
  * one of tracking's own and nothing more is to be done with it. */
 BOOL ATrackEvent(NSWindow *window, NSEvent *event);
+/* gesture recognizers see a mouse press first; YES: the view doesn't get this event */
+BOOL AGestureEvent(NSWindow *window, NSEvent *event, NSView *view);
 /* Whether moving the mouse matters to a window's tracking even when the
  * window doesn't take mouse-moved events, and the event GTK's pointer
  * leaving the window becomes. */

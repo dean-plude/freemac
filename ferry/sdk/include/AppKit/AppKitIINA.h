@@ -19,9 +19,10 @@
 @end
 
 /* ---- gesture recognizers ------------------------------------------------------------------
- * Kept with their view, target and action. They don't fire yet: Ferry's
- * windows get no trackpad gestures, and the view's own mouse methods
- * still see every click. */
+ * Click, press and pan recognizers follow mouse presses in their view and
+ * the views inside it (freemac 1.411). Ferry's windows get no trackpad
+ * pinches or rotations, so magnification and rotation recognizers never
+ * begin. */
 typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
     NSGestureRecognizerStatePossible, NSGestureRecognizerStateBegan, NSGestureRecognizerStateChanged,
     NSGestureRecognizerStateEnded, NSGestureRecognizerStateCancelled, NSGestureRecognizerStateFailed,
@@ -31,6 +32,9 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
 @protocol NSGestureRecognizerDelegate <NSObject>
 @optional
 - (BOOL)gestureRecognizerShouldBegin:(NSGestureRecognizer *)gestureRecognizer;
+- (BOOL)gestureRecognizer:(NSGestureRecognizer *)gestureRecognizer shouldAttemptToRecognizeWithEvent:(NSEvent *)event;
+- (BOOL)gestureRecognizer:(NSGestureRecognizer *)gestureRecognizer
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(NSGestureRecognizer *)other;
 @end
 @interface NSGestureRecognizer : NSObject <NSCoding>
 - (instancetype)initWithTarget:(id)target action:(SEL)action;
@@ -42,6 +46,29 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
 @property (readonly, weak) NSView *view;
 @property BOOL delaysPrimaryMouseButtonEvents, delaysSecondaryMouseButtonEvents;
 - (NSPoint)locationInView:(NSView *)view;
+- (BOOL)canPreventGestureRecognizer:(NSGestureRecognizer *)other;
+- (BOOL)canBePreventedByGestureRecognizer:(NSGestureRecognizer *)other;
+- (BOOL)shouldRequireFailureOfGestureRecognizer:(NSGestureRecognizer *)other;
+- (BOOL)shouldBeRequiredToFailByGestureRecognizer:(NSGestureRecognizer *)other;
+@end
+/* for a recognizer an app writes: it sees the press and sets its state */
+@interface NSGestureRecognizer (NSSubclassUse)
+@property (readwrite) NSGestureRecognizerState state;
+- (void)reset;
+- (void)mouseDown:(NSEvent *)event;
+- (void)rightMouseDown:(NSEvent *)event;
+- (void)otherMouseDown:(NSEvent *)event;
+- (void)mouseDragged:(NSEvent *)event;
+- (void)rightMouseDragged:(NSEvent *)event;
+- (void)otherMouseDragged:(NSEvent *)event;
+- (void)mouseUp:(NSEvent *)event;
+- (void)rightMouseUp:(NSEvent *)event;
+- (void)otherMouseUp:(NSEvent *)event;
+- (void)keyDown:(NSEvent *)event;
+- (void)keyUp:(NSEvent *)event;
+- (void)flagsChanged:(NSEvent *)event;
+- (void)magnifyWithEvent:(NSEvent *)event;
+- (void)rotateWithEvent:(NSEvent *)event;
 @end
 @interface NSClickGestureRecognizer : NSGestureRecognizer
 @property NSUInteger buttonMask, numberOfClicksRequired, numberOfTouchesRequired;
