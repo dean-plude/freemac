@@ -3,9 +3,9 @@
  * served from Ferry's AppKit file). Written for freemac from Apple's public
  * API documentation; not Apple's header. A player plays its sound through
  * NSSound, which hands the file to the system's own player (pw-play, paplay
- * or aplay). Cameras are read with capture sessions (from 1.257). The rest of
- * AVFoundation (movie files, playback of video, editing, the audio
- * engine) isn't here. */
+ * or aplay). Cameras are read with capture sessions (from 1.257), and
+ * movies play with AVPlayer (from 1.410, AVPlayer.h). The rest of
+ * AVFoundation (editing, exporting, the audio engine) isn't here. */
 #ifndef _FERRY_AVFOUNDATION_H_
 #define _FERRY_AVFOUNDATION_H_
 #import <Foundation/Foundation.h>
@@ -88,5 +88,7 @@ FOUNDATION_EXPORT AVFileType const AVFileTypeAC3 _FERRY_AV_SWIFT("ac3");
 
 #import <AVFoundation/AVCaptureDevice.h>
 #import <AVFoundation/AVCaptureSession.h>
+/* movies and their player (freemac 1.410, Ferry 0.226.0) */
+#import <AVFoundation/AVPlayer.h>
 
 #endif

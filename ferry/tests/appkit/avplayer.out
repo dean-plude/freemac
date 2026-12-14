@@ -1,0 +1,30 @@
+before loading: 0
+loaded: 1 status 2 playable 1
+duration: 2.0
+track 1 vide lang und size 64x48
+track 2 soun lang fra size 0x0
+video tracks: 1 audio tracks: 1
+not a movie: playable 0
+item before: status 0
+item: status 1 duration 2.0 size 64x48 tracks 2
+layer: ready 1 colour red gravity resizeAspect
+video rect: 80 0 160 120
+at 0.0, time control 0
+seeked: finished 1 at 1.5 colour blue
+two seeks: first 0 second 1 at 0.2 colour red
+sound track fra enabled 1
+volume 0.5
+playing: rate 1.0 time control 2
+ended 1: rate 0.0 at end 1 colour blue
+time observer ran: several times, last near the end yes
+played at the end: ended again 1, rate 0.0
+seen currentItem.status=0
+seen currentItem.status=1
+seen readyForDisplay=1
+seen rate=1
+seen rate=0
+seen rate=1
+seen rate=0
+bad item: status 2 error set
+no item: ready 0
+aspect rect: 33.3333 0 133.333 100

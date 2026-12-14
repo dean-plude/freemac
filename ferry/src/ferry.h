@@ -138,6 +138,7 @@ void *ferry_gl_symbol(const char *name);            /* EGL and OpenGL, for Ferry
 void *ferry_vk_symbol(const char *name);            /* Vulkan, for Metal on the graphics card (metal/) */
 void *ferry_capture_symbol(const char *name);       /* Xlib and its extensions, for screen capture (1.238) */
 void *ferry_camera_symbol(const char *name);        /* cameras, for AVFoundation's capture (camera.c, 1.257) */
+#include "ferry_movie.h"                            /* movies, for AVFoundation's player (player.c, 1.410) */
 /* sound codecs through this system's FFmpeg, for Core Audio (codec.c, 1.264) */
 struct ferry_acodec;
 int ferry_acodec_available(int encode, uint32_t id);

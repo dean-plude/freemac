@@ -297,6 +297,7 @@ static NSAppearance *app_appearance(void)
 }
 
 BOOL ADrawsDark(void) { return is_dark(current_appearance ?: app_appearance()); }
+BOOL AAppearanceIsDark(NSAppearance *a) { return is_dark(a); }
 
 /* AppleInterfaceStyle, which apps written before NSAppearance read, is Dark
  * in the global domain while freemac is dark, and isn't there otherwise,

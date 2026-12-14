@@ -174,6 +174,10 @@ run_one() {
             env -u WAYLAND_DISPLAY -u DISPLAY HOME="$build/home_$name" XDG_CONFIG_HOME= TMPDIR="$build/home_$name" \
                 FERRY_ACCESS_ASKER="$here/appkit/fake_asker.sh" "$top/ferry" "$exe" > "$build/$name.got" \
                 2> "$build/$name.err" ;;
+        appkit_avplayer)
+            # movies played with no sound card: their sound goes nowhere
+            env -u WAYLAND_DISPLAY -u DISPLAY FERRY_PLAYER_AUDIO=none FERRY_TEST_DATA="$here/appkit" \
+                timeout 120 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         appkit_avcapture_camera)
             # Ferry's test camera, with a home of its own whose camera answer is set by the test
             rm -rf "$build/home_$name"; mkdir -p "$build/home_$name"
@@ -1458,6 +1462,22 @@ run_one appkit_avcapture_access "$here/appkit/avcapture_access.m" "$here/appkit/
     -framework Foundation -framework AVFoundation
 # Cameras (freemac 1.257): Ferry's test camera read the way OBS's camera source reads one.
 run_one appkit_avcapture_camera "$here/appkit/avcapture_camera.m" "$here/appkit/avcapture_camera.out" -fobjc-arc
+# Movies (freemac 1.410): played through AVFoundation's player by GStreamer,
+# as HandBrake's live preview plays its clip; skipped where GStreamer or the
+# plugins for a WebM movie (VP8 pictures, Vorbis sound) aren't installed.
+gst_need=
+for plugin in coreelements playback app typefindfunctions matroska vpx vorbis videoconvertscale audioconvert volume; do
+    found=
+    for f in /usr/lib/*/gstreamer-1.0/libgst$plugin.so /usr/lib/gstreamer-1.0/libgst$plugin.so; do
+        [ -e "$f" ] && found=1
+    done
+    [ -n "$found" ] || gst_need="$gst_need $plugin"
+done
+if [ -n "$gst_need" ]; then
+    echo "skip appkit_avplayer (need GStreamer's$gst_need)"
+else
+    run_one appkit_avplayer "$here/appkit/avplayer.m" "$here/appkit/avplayer.out" -fobjc-arc -fblocks
+fi
 # Cameras and scanners as OpenToonz looks for them (freemac 1.391): ImageCaptureCore's
 # browser and the TWAIN manager, with none to find.
 run_one appkit_imagecapture "$here/appkit/imagecapture.m" "$here/appkit/imagecapture.out" -fobjc-arc \

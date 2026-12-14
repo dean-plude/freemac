@@ -51,6 +51,8 @@ SRC += src/pcsc.c
 SRC += src/vmnet.c
 # cameras, for AVFoundation's capture (freemac 1.257)
 SRC += src/camera.c
+# movies, for AVFoundation's player, through this system's GStreamer (freemac 1.410)
+SRC += src/player.c
 # AAC and other sound codecs through this system's FFmpeg, for Core Audio (freemac 1.264)
 SRC += src/codec.c
 # FERRY_PROFILE, where a program spends its time (freemac 1.293)
@@ -228,7 +230,7 @@ include media/media.mk
 ferry: $(OBJ)
 	$(CC) $(CFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
-src/%.o: src/%.c src/ferry.h src/macho.h src/objc/objc-private.h
+src/%.o: src/%.c src/ferry.h src/ferry_movie.h src/macho.h src/objc/objc-private.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # C++ programs (src/cxx.c): this system's libc++, opened when a program links it.

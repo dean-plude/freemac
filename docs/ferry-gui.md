@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Movies in Mac apps (freemac 1.410, Ferry 0.226.0)
+
+HandBrake's preview window has a Live Preview button that encodes a few seconds of the video with the chosen settings and plays them back. It plays through AVFoundation's player, which Ferry didn't have, so nothing happened. It now plays: pause and play, the time bar, rewind, the end of the clip and the Tracks menu all work.
+
+<img src="screenshots/ferry-handbrake-live-preview.png" alt="HandBrake running through Ferry with its preview window playing a clip of a test pattern; the player's controls show a pause button, 00:02.800 played and 00:02.219 left, and a Tracks menu" width="700">
+
+- **The player.** A Mac app opens a movie as an asset, wraps it in a player item and hands that to a player, which draws into a player layer. Ferry now has those classes and the calls apps use with them: loading an asset's duration and tracks in the background, the item's status and size, seeking with a handler that says whether the seek finished, play and pause, the volume, observers called as the time goes by or at chosen times, and the notice that the movie reached its end. An app that watches these values with key-value observing hears each change.
+- **Decoding on the Linux side.** The movie is opened and decoded by GStreamer, as other Linux players do. Frames come back as pictures for the layer, sized and placed by its gravity, and the sound goes to the PC's speakers. What plays depends on the GStreamer plugins installed: on a plain install that is WebM (VP8 or VP9 video with Vorbis or Opus sound). HandBrake previews in the format chosen for the encode, so its preview plays when that is WebM. H.264 and AAC need GStreamer's libav plugins. A file that can't be played fails with an error the app shows, as on a Mac.
+- **Tracks with no language.** A track whose file names no language reports und, the code for an undetermined one, as on a Mac. HandBrake had crashed looking up the name of a missing language.
+- **Light on dark.** HandBrake's picture controls (Live Preview, Crop, Scale To Screen) sit on a dark panel it gives a dark appearance. Ferry drew controls light on dark only in a HUD window, so these buttons came out white with white titles. Controls in any view with a dark appearance, chosen by the app, its window or a view around them, are now drawn light on dark, which also fixes push buttons in an app set to dark.
+
+<img src="screenshots/ferry-handbrake-picture-controls.png" alt="HandBrake's preview window with its picture controls showing: Source and Output 640 by 360, a slider, and grey Live Preview, Scale To Screen and Crop buttons with light titles" width="500">
+
 ## Stats's setup window (freemac 1.409, Ferry 0.225.0)
 
 The first time Stats runs, it opens a setup window: a welcome page, a choice of which readings to show in the menu bar, start at login, how often to look for updates, and a last page. Through Ferry the window was empty, with the Previous and Next buttons at the top. It now looks as it should, page by page.
