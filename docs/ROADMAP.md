@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.408 "Open with" (done)
+
+A document opened from the desktop reaches the Mac app as a Mac's Finder hands it over, from Blockbench, an app that already worked. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An app started by its program's path, as the desktop and the Dock start one, is set up as the app it is, as when it's started by the app's own path; an Electron app opened from the desktop had stopped at once, without its sandbox and graphics switches. A helper app inside another, and another program in Contents/MacOS, are left as they were | Ferry | done |
+| 2 | Files the desktop opens an app with come in an open request (FERRY_OPEN_FILES), not on its command line, so they reach an app that reads its own command line and tells AppKit to leave it alone, as Electron does; a request is the process's alone, and an app whose program is a script gets the files as words | Ferry, Ferry AppKit | done |
+| 3 | The desktop's opener and `ferry --open` (the Mac's open) send files that way | Desktop, Ferry | done |
+| 4 | Tests: appkit_open_request, electron_args by the program's path and for a helper app, the opener's tests | Ferry tests, Desktop tests | done |
+| 5 | Guide section, screenshot and compatibility row | Docs | done |
+
 ## 1.407 "Feed icons" (done)
 
 Gaps NetNewsWire showed reading a test feed: its article header had a broken picture where the feed's icon goes, and its New Feed sheet put the address in the middle of a tall box while it was typed. Plus a web view call apps use to run a piece of JavaScript that waits. Written in Ferry's own words.

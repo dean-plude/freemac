@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Documents opened from the desktop (freemac 1.408, Ferry 0.224.0)
+
+Double-clicking a document on the desktop, or choosing an app with Open With, now opens it in a Mac app the way a Mac's Finder does: the app is asked to open the file, rather than finding the file's name on its command line.
+
+<img src="screenshots/ferry-blockbench-opened.png" alt="Blockbench running through Ferry with robot.bbmodel opened from the desktop: a blue cube on a red one in the 3D view, and body and head listed in the outliner" width="560">
+
+- **An open request, not words.** Some apps read their command line themselves and tell AppKit to leave it alone, as Electron apps do, so a file named there never opened: Blockbench showed its start screen instead of the model. The desktop now hands the files over in an open request, which reaches the app however it treats its command line. A program the app starts doesn't open them again. An app whose program is a script still gets the files as words.
+- **Electron apps from the desktop.** The desktop starts a Mac app by its program's path, inside the app. Ferry now sets such an app up as the app it is, as it does when started by the app's own path. Before, an Electron app opened from the desktop went without its switches for running with no Mac sandbox and drawing in software, and stopped at once.
+- **`ferry --open`**, the Mac's `open`, sends files the same way.
+
 ## Feed icons in NetNewsWire's articles (freemac 1.407, Ferry 0.223.0)
 
 NetNewsWire puts the feed's icon at the top right of each article. Through Ferry it showed a broken picture there. Two gaps, which other apps share, plus two more found along the way.

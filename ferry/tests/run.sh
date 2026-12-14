@@ -84,7 +84,14 @@ run_one() {
             cp "$exe" "$app/Contents/MacOS/ElectronArgs"
             { "$top/ferry" "$app" /tmp/a.mp4 && echo "-" &&
                 "$top/ferry" "$app" --inspect /tmp/b.mp4 -- --not-a-switch &&
-                echo "-" && "$top/ferry" "$app" --disable-gpu; } > "$build/$name.got" 2> "$build/$name.err" ;;
+                echo "-" && "$top/ferry" "$app" --disable-gpu &&
+                # by its program's path, as the desktop starts it (1.408)
+                echo "-" && "$top/ferry" "$app/Contents/MacOS/ElectronArgs" &&
+                # a helper app inside it is left as it was
+                mkdir -p "$app/Contents/Frameworks/Helper.app/Contents/MacOS" &&
+                cp "$exe" "$app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper" &&
+                echo "-" && "$top/ferry" "$app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper" --type=gpu; } \
+                > "$build/$name.got" 2> "$build/$name.err" ;;
         launch_env)
             # an app whose Info.plist lists variables under LSEnvironment, started
             # with one of them set by hand and then without it
@@ -1708,6 +1715,34 @@ if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$app/Contents/MacOS/OpenApp" "$here/ap
 else
     rm -rf "$run"
     echo "FAIL appkit_open_running (did not compile)"; sed 's/^/    /' "$build/appkit_open_running.cc.log"
+    fail=$((fail + 1))
+fi
+# Files the desktop opens an app with come in an open request, as a Mac's
+# Finder sends them, even to an app that tells AppKit its command line is
+# its own, as Electron does (freemac 1.408): twice, the second time with a
+# request meant for another process, which is left alone.
+home="$build/home_open_request"
+rm -rf "$home"; mkdir -p "$home/work"
+for f in Model Texture Word; do printf x > "$home/work/$f.txt"; done
+if "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$build/open_request" "$here/appkit/open_request.m" -framework Cocoa \
+        2> "$build/appkit_open_request.cc.log"; then
+    nl='
+'
+    (cd "$home/work" && env -u WAYLAND_DISPLAY -u DISPLAY -u FERRY_OPEN_FILES_PID HOME="$home" \
+        FERRY_OPEN_FILES="$home/work/Model.txt$nl$home/work/Texture.txt" "$top/ferry" "$build/open_request" Word.txt
+        echo "exit=$?"
+        env -u WAYLAND_DISPLAY -u DISPLAY HOME="$home" FERRY_OPEN_FILES="$home/work/Model.txt" FERRY_OPEN_FILES_PID=1 \
+            "$top/ferry" "$build/open_request"
+        echo "exit=$?") > "$build/appkit_open_request.got" 2> "$build/appkit_open_request.err"
+    if diff -u "$here/appkit/open_request.out" "$build/appkit_open_request.got" > "$build/appkit_open_request.diff"; then
+        echo "ok   appkit_open_request"; pass=$((pass + 1))
+    else
+        echo "FAIL appkit_open_request"; sed 's/^/    /' "$build/appkit_open_request.diff"
+        sed 's/^/    stderr: /' "$build/appkit_open_request.err"
+        fail=$((fail + 1))
+    fi
+else
+    echo "FAIL appkit_open_request (did not compile)"; sed 's/^/    /' "$build/appkit_open_request.cc.log"
     fail=$((fail + 1))
 fi
 # Images (M7), in an app bundle the test writes its image files into: it

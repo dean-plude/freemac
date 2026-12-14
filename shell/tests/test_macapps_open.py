@@ -183,7 +183,9 @@ class Opening(unittest.TestCase):
 
     def test_started_with_the_files(self):
         """No copy running (or a socket left by one that crashed): Ferry runs
-        the app with the files."""
+        the app and gives it the files as a Mac's Finder does, in an open
+        request (FERRY_OPEN_FILES), not on its command line, where an
+        Electron app doesn't look for them."""
         stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         stale.bind(self.socket)
         stale.close()
@@ -191,10 +193,25 @@ class Opening(unittest.TestCase):
         child.wait.side_effect = subprocess.TimeoutExpired("ferry", 3)
         with mock.patch.object(macapps.shutil, "which", return_value="/usr/bin/ferry"), \
                 mock.patch.object(macapps, "LOG_DIR", self.dir), \
+                mock.patch.dict(os.environ, {"FERRY_OPEN_FILES_PID": "7"}), \
                 mock.patch.object(subprocess, "Popen", return_value=child) as popen:
-            self.assertEqual(macapps.open_app(self.app, ["/films/a.mkv"]), 0)
+            self.assertEqual(macapps.open_app(self.app, ["/films/a.mkv", "/films/b.mkv"]), 0)
         program = os.path.join(self.app, "Contents", "MacOS", "Player")
-        self.assertEqual(popen.call_args[0][0], ["ferry", program, "/films/a.mkv"])
+        self.assertEqual(popen.call_args[0][0], ["ferry", program])
+        env = popen.call_args[1]["env"]
+        self.assertEqual(env["FERRY_OPEN_FILES"], "/films/a.mkv\n/films/b.mkv")
+        self.assertNotIn("FERRY_OPEN_FILES_PID", env)
+
+    def test_started_alone(self):
+        child = mock.Mock()
+        child.wait.side_effect = subprocess.TimeoutExpired("ferry", 3)
+        with mock.patch.object(macapps.shutil, "which", return_value="/usr/bin/ferry"), \
+                mock.patch.object(macapps, "LOG_DIR", self.dir), \
+                mock.patch.object(subprocess, "Popen", return_value=child) as popen:
+            self.assertEqual(macapps.open_app(self.app), 0)
+        program = os.path.join(self.app, "Contents", "MacOS", "Player")
+        self.assertEqual(popen.call_args[0][0], ["ferry", program])
+        self.assertIsNone(popen.call_args[1]["env"])
 
 
 class DockEntry(unittest.TestCase):

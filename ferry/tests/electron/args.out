@@ -13,4 +13,10 @@
 -
 1: --disable-gpu
 2: --no-sandbox
+-
+1: --no-sandbox
+2: --disable-gpu
+3: --enable-unsafe-swiftshader
+-
+1: --type=gpu
 exit=0

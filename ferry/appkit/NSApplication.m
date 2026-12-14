@@ -1444,6 +1444,25 @@ static void listen_for_open_requests(void)
 {
     NSArray *args = [[NSProcessInfo processInfo] arguments];
     NSMutableArray *files = [NSMutableArray array];
+    /* The files the desktop opened the app with (Ferry's FERRY_OPEN_FILES,
+     * one path a line). On a Mac the Finder sends them in an open request,
+     * not as words on the command line, so they reach even an app that
+     * reads its own command line and turns the next rule off: Electron does,
+     * and Blockbench didn't open a model double-clicked in the Finder
+     * (freemac 1.408). Taken once, by the process they were meant for. */
+    const char *list = getenv("FERRY_OPEN_FILES"), *owner = getenv("FERRY_OPEN_FILES_PID");
+    if (list && owner && atoi(owner) == (int)getpid()) {
+        for (NSString *line in [[NSString stringWithUTF8String:list] componentsSeparatedByString:@"\n"]) {
+            NSString *path = [line stringByStandardizingPath];
+            if ([path isAbsolutePath] && [[NSFileManager defaultManager] fileExistsAtPath:path] &&
+                ![files containsObject:path])
+                [files addObject:path];
+        }
+    }
+    if (list && owner) {
+        unsetenv("FERRY_OPEN_FILES");
+        unsetenv("FERRY_OPEN_FILES_PID");
+    }
     /* An app that reads its own command line turns this off, as on a Mac:
      * wxWidgets sets NSTreatUnknownArgumentsAsOpen to NO, and KiCad would
      * otherwise open its project twice and find it locked (freemac 1.296). */
@@ -1461,8 +1480,9 @@ static void listen_for_open_requests(void)
         NSString *path = [a stringByStandardizingPath];
         if (![path isAbsolutePath])
             path = [[[NSFileManager defaultManager] currentDirectoryPath] stringByAppendingPathComponent:path];
-        if ([[NSFileManager defaultManager] fileExistsAtPath:path])
-            [files addObject:[path stringByStandardizingPath]];
+        path = [path stringByStandardizingPath];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:path] && ![files containsObject:path])
+            [files addObject:path];
     }
     if ([self _openFiles:files])
         return;
