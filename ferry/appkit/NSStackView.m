@@ -575,8 +575,12 @@ static CGFloat own_length(NSView *v, BOOL vertical, CGFloat length)
  * give; else no length (-1). */
 static NSSize natural_size(NSView *v)
 {
-    if ([v isKindOfClass:[NSStackView class]])
-        return [v fittingSize];
+    /* a stack's own size constraints count too (freemac 1.409: Stats's
+     * setup footer, a row of two buttons held 60 points tall) */
+    if ([v isKindOfClass:[NSStackView class]]) {
+        NSSize s = [v fittingSize];
+        return NSMakeSize(own_length(v, NO, s.width), own_length(v, YES, s.height));
+    }
     NSSize s = [v intrinsicContentSize], fit;
     s.width = own_length(v, NO, s.width);
     s.height = own_length(v, YES, s.height);
@@ -877,6 +881,35 @@ static NSSize size_of(NSView *v)
         for (NSUInteger i = 0; i < n && k; i++)
             if (pr[i] == best && (!anyLoose || loose[i]))
                 len[i] = fmax(len[i] + extra / k, 0);
+        break;
+    }
+    case NSStackViewDistributionGravityAreas: {
+        /* As on a Mac, where nothing holds the length of a view with no
+         * length of its own (no intrinsic size, no size constraints,
+         * nothing inside it to fit) while the stack's hugging pulls its
+         * gravity areas together: such views take the room left over
+         * between them (freemac 1.409: Stats's setup window, a page
+         * holder above a 60-point footer, which kept its zero height and
+         * left the window empty with the buttons at the top). */
+        NSUInteger k = 0;
+        BOOL loose[n ? n : 1];
+        CGFloat free = extra;
+        for (NSUInteger i = 0; i < n; i++) {
+            NSSize ns = natural_size(shown[i]), fit;
+            /* a grid view too, which places its content in whatever room
+             * it has by its own placement settings (Stats's welcome page
+             * centres its grid's rows that way) */
+            loose[i] = ((h ? ns.width : ns.height) < 0 && ![shown[i] isKindOfClass:[NSStackView class]] &&
+                        (!AConstraintFittingSize(shown[i], &fit) || (h ? fit.width : fit.height) <= 0)) ||
+                       (extra > 0 && [shown[i] isKindOfClass:[NSGridView class]]);
+            if (loose[i]) {
+                free += len[i];     /* its frame's length was only a stand-in */
+                k++;
+            }
+        }
+        for (NSUInteger i = 0; i < n && k && free > 0; i++)
+            if (loose[i])
+                len[i] = free / k;
         break;
     }
     case NSStackViewDistributionFillEqually:

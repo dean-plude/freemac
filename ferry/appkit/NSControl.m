@@ -1172,6 +1172,12 @@ static BOOL keeps_state(NSButtonType t)
             BOOL imageFirst = pos != NSImageRight && pos != NSImageTrailing;
             CGFloat total = s.width + 4 + ceil(t.width);
             CGFloat x0 = _alignment == NSTextAlignmentLeft ? rect.origin.x : NSMidX(rect) - total / 2;
+            /* too wide for the button: the picture keeps its place at its
+             * edge and the title is the part cut off (freemac 1.409: the
+             * 30-point picture buttons on Stats's last setup page, whose
+             * titles only name them) */
+            if (total > rect.size.width)
+                x0 = imageFirst ? rect.origin.x : NSMaxX(rect) - total;
             img.origin.x = imageFirst ? x0 : x0 + total - s.width;
             text.origin.x = imageFirst ? x0 + s.width + 4 : x0;
             text.size.width = ceil(t.width) + 1;

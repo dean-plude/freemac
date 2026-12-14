@@ -7,6 +7,9 @@ ways Ferry's reader (appkit/AAssetCar.m) takes them:
     Runs    rows run-length coded, two rows sharing one (Keka's buttons)
     Banded  two bands of rows, each gzip compressed (Keka's drop picture)
 
+and an app icon's set (freemac 1.409): AppIcon at 4 and 8 points at 2x,
+and its biggest picture again at 1x, as Stats's catalogue keeps its own.
+
     make_car.py OUT.car
 
 The layout is the one AAssetCar.m reads: a BOM store whose named blocks
@@ -16,15 +19,15 @@ import gzip
 import struct
 import sys
 
-ATTRS = (17, 12)    # identifier, scale
+ATTRS = (17, 12, 8)    # identifier, scale, a size (dimension)
 
 
 def pixel(b, g, r, a):
     return bytes((b, g, r, a))
 
 
-def csi(name, w, h, body):
-    head = b"ISTC" + struct.pack("<IIIII", 1, 0, w, h, 100) + b"BGRA"
+def csi(name, w, h, body, scale=1):
+    head = b"ISTC" + struct.pack("<IIIII", 1, 0, w, h, 100 * scale) + b"BGRA"
     head += struct.pack("<II", 0, 0) + struct.pack("<HH", 12, 0)
     head += name.encode().ljust(128, b"\0")
     head += struct.pack("<I", 0) + bytes(12)    # no TLV
@@ -57,6 +60,10 @@ def runs():
     start = len(head) + 4 * 3
     offs = struct.pack("<III", start, start + len(row0), start)
     return csi("Runs.png", 4, 3, mlec(1, [head + offs + row0 + row1]))
+
+
+def icon(px, scale):
+    return csi("AppIcon.png", px, px, mlec(0, [pixel(255, 0, 0, 255) * (px * px)]), scale)
 
 
 def banded():
@@ -109,7 +116,11 @@ def main(out):
     renditions = []
     for ident, (name, rendition) in enumerate(pictures, 1):
         facets.append((name.encode(), bytes(4) + struct.pack("<HHH", 1, 17, ident)))
-        renditions.append((struct.pack("<HH", ident, 1), rendition))
+        renditions.append((struct.pack("<HHH", ident, 1, 0), rendition))
+    ident = len(pictures) + 1
+    facets.append((b"AppIcon", bytes(4) + struct.pack("<HHH", 1, 17, ident)))
+    for size, (px, scale) in enumerate(((8, 2), (16, 2), (16, 1)), 1):
+        renditions.append((struct.pack("<HHH", ident, scale, size), icon(px, scale)))
     bom.tree("FACETKEYS", facets)
     bom.tree("RENDITIONS", renditions)
     with open(out, "wb") as f:

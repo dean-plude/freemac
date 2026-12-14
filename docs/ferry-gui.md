@@ -3580,6 +3580,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Stats's setup window (freemac 1.409, Ferry 0.225.0)
+
+The first time Stats runs, it opens a setup window: a welcome page, a choice of which readings to show in the menu bar, start at login, how often to look for updates, and a last page. Through Ferry the window was empty, with the Previous and Next buttons at the top. It now looks as it should, page by page.
+
+<img src="screenshots/ferry-stats-setup-welcome.png" alt="Stats's setup window running through Ferry: Welcome to Stats, the Stats icon and a line of thanks in the middle, and Previous and Next buttons at the bottom" width="500">
+
+<img src="screenshots/ferry-stats-setup-presets.png" alt="Stats's setup window on its Select preset page: Default chosen, with Basic, Recommended and Extended below it, each with a preview of its menu bar readings" width="500">
+
+- **Room for a view with no size of its own.** Stats builds the window as a column: a holder for the page, which has no size of its own, above a footer 60 points tall. A Mac gives the holder the room the footer leaves. Ferry left it at no height, so the page had nowhere to show and the footer sat at the top. Such a view now takes the room left over, and a grid view in a row is as wide as the row, placing its content by its own settings (Stats centres its welcome page that way).
+- **A column's own height.** The footer, a row of two buttons, is held 60 points tall. A row inside a column now keeps a size it is held to, instead of only its buttons' height.
+- **App icons at their size.** The welcome page shows the app's icon, from its asset catalogue. An icon's set holds pictures from 16 to 512 points; Stats's also keeps its 1024-pixel picture at 1x. Ferry took that as the icon's size, which made the page 1024 points wide. The icon is now as big as its biggest picture at 2x.
+- **Picture buttons with titles.** The last page has a row of small picture buttons whose titles only name them. A button too small for both its picture and its title now shows the picture whole and cuts off the title, as on a Mac, instead of a sliver of each.
+
+<img src="screenshots/ferry-stats-setup-done.png" alt="Stats's last setup page: The configuration is completed, a short message, a row of five small round picture buttons, and Previous and Finish" width="500">
+
 ## Documents opened from the desktop (freemac 1.408, Ferry 0.224.0)
 
 Double-clicking a document on the desktop, or choosing an app with Open With, now opens it in a Mac app the way a Mac's Finder does: the app is asked to open the file, rather than finding the file's name on its command line.

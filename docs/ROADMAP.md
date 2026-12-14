@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.409 "Setup pages" (done)
+
+Stats, an app that already worked, opens a setup window the first time it runs. Through Ferry it was empty, with its Previous and Next buttons at the top. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | In a stack view's gravity areas, a view with no length of its own (no intrinsic size, no size constraints, nothing inside it to fit) takes the room left over between the areas, as on a Mac, instead of keeping its frame's length; a grid view takes it too and places its content by its own settings | Ferry AppKit | done |
+| 2 | A stack view in a stack view keeps its own size constraints (Stats's footer is held 60 points tall) | Ferry AppKit | done |
+| 3 | An app icon's set from an asset catalogue is as big as its biggest picture at 2x (512 points), not the 1024-pixel picture some catalogues also keep at 1x | Ferry AppKit | done |
+| 4 | A button whose picture and title don't fit shows its picture whole at its edge and cuts off the title, instead of centring both and cutting off each | Ferry AppKit | done |
+| 5 | The screen-capture test no longer leaves its two picture producers running after it ends | Ferry tests | done |
+| 6 | Tests: appkit_stack_gravity, appkit_asset_icon (make_car.py writes an icon set) | Ferry tests | done |
+| 7 | Guide section, screenshots and compatibility row | Docs | done |
+
 ## 1.408 "Open with" (done)
 
 A document opened from the desktop reaches the Mac app as a Mac's Finder hands it over, from Blockbench, an app that already worked. Written in Ferry's own words.
