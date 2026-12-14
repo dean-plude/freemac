@@ -525,6 +525,14 @@ static void surface_use(id contents, BOOL use)
         return _values[key];
     if ([self respondsToSelector:NSSelectorFromString(key)])
         return [super valueForKey:key];
+    /* a subclass's own value read by an is or get method, as
+     * AVPlayerLayer's readyForDisplay is (freemac 1.410) */
+    if ([key length]) {
+        NSString *Key = [[[key substringToIndex:1] uppercaseString] stringByAppendingString:[key substringFromIndex:1]];
+        if ([self respondsToSelector:NSSelectorFromString([@"is" stringByAppendingString:Key])] ||
+            [self respondsToSelector:NSSelectorFromString([@"get" stringByAppendingString:Key])])
+            return [super valueForKey:key];
+    }
     return [self _ferryValueForKey:key];
 }
 

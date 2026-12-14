@@ -528,10 +528,15 @@ static char subtitle_key;
 }
 - (BOOL)isReleasedWhenClosed { return _released; }
 - (void)setReleasedWhenClosed:(BOOL)flag { _released = flag; }
+/* A view draws its controls light on dark in a HUD panel, and wherever its
+ * appearance is a dark one: the app's, its window's or one it or a view
+ * around it chose, as HandBrake's picture controls do (freemac 1.410) */
 BOOL AViewIsDark(NSView *view)
 {
     NSWindow *w = [view window];
-    return w && ([w styleMask] & NSWindowStyleMaskHUDWindow) != 0;
+    if (w && ([w styleMask] & NSWindowStyleMaskHUDWindow) != 0)
+        return YES;
+    return view && AAppearanceIsDark([view effectiveAppearance]);
 }
 
 NSColor *ADarkText(NSColor *c)
@@ -1264,6 +1269,11 @@ static void dump_view(NSView *v, int depth)
     fprintf(stderr, "%*sview %s %p (%g,%g %gx%g) bounds (%g,%g %gx%g) flipped %d hidden %d\n", depth * 2, "",
             object_getClassName(v), (void *)v, f.origin.x, f.origin.y, f.size.width, f.size.height, b.origin.x,
             b.origin.y, b.size.width, b.size.height, [v isFlipped], [v isHidden]);
+    /* a button's title, style and appearance, for one drawn wrong (freemac 1.410) */
+    if ([v isKindOfClass:[NSButton class]])
+        fprintf(stderr, "%*s  button \"%s\" bezel %ld bordered %d image %d appearance %s\n", depth * 2, "",
+                [[(NSButton *)v title] UTF8String] ?: "", (long)[(NSButton *)v bezelStyle], [(NSButton *)v isBordered],
+                [(NSButton *)v image] != nil, [[[v effectiveAppearance] name] UTF8String] ?: "-");
     if ([v layer])
         dump_layer([v layer], depth + 1);
     for (NSView *sub in [v subviews])

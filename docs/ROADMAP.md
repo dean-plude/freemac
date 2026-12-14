@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.410 "Movies" (done)
+
+HandBrake, an app that already worked, plays a clip of the encode in its preview window (Live Preview) through AVFoundation's player, which Ferry lacked; and its picture controls, on a dark panel, drew as blank white buttons. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | AVFoundation's player: AVAsset and AVURLAsset (loading in the background, duration, tracks with their kind, size and language), AVPlayerItem (status, error, tracks, duration, size, seeks with a handler), AVPlayer (play, pause, rate, volume, the time, periodic and boundary observers, the end of the movie, which a play there reaches again at once), AVPlayerLayer (its picture, gravity, ready for display, video rect), AVPlayerItemVideoOutput and AVMakeRectWithAspectRatioInsideRect | Ferry AVFoundation | done |
+| 2 | Movies are opened and decoded by GStreamer on the Linux side, which plays what the PC's GStreamer plugins can (WebM with VP8 or VP9 and Vorbis or Opus on a plain install), with the sound to PulseAudio; a file it can't play fails with an error the app can show | Ferry | done |
+| 3 | A track with no language reports und, as on a Mac (HandBrake crashed on none) | Ferry AVFoundation | done |
+| 4 | Key-value observers of a layer's property read through its own getter (an is-getter included) | Ferry Quartz Core | done |
+| 5 | Controls in a view whose appearance is dark (the app's, its window's or one a view chose) draw light on dark, as in a HUD panel; push buttons had drawn white with white titles | Ferry AppKit | done |
+| 6 | Tests: appkit_avplayer (a short WebM clip: load, tracks, seek, play to the end, a bad file), with GStreamer's packages in the CI setup | Ferry tests | done |
+| 7 | Guide section, screenshots and compatibility row | Docs | done |
+
 ## 1.409 "Setup pages" (done)
 
 Stats, an app that already worked, opens a setup window the first time it runs. Through Ferry it was empty, with its Previous and Next buttons at the top. Written in Ferry's own words.

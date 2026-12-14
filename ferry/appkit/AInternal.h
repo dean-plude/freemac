@@ -194,6 +194,7 @@ void AMarkNeedsLayout(NSView *view);
  * appearance an object set for itself, and following the desktop's changes */
 BOOL ADesktopDark(void);
 BOOL ADrawsDark(void);
+BOOL AAppearanceIsDark(NSAppearance *a);
 NSAppearance *AOwnAppearance(id object);
 NSAppearance *ABeginDrawingAppearance(id object);
 void AEndDrawingAppearance(NSAppearance *saved);

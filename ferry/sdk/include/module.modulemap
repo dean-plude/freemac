@@ -157,6 +157,7 @@ module AVFoundation [system] {
     header "AVFoundation/AVFoundation.h"
     header "AVFoundation/AVCaptureDevice.h"
     header "AVFoundation/AVCaptureSession.h"
+    header "AVFoundation/AVPlayer.h"
     export *
     link framework "AVFoundation"
 }

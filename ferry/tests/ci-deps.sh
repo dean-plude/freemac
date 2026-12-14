@@ -18,6 +18,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   zlib1g libbz2-1.0 liblzma5 libcurl4-openssl-dev libblas3 liblapack3 \
   libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
   libfluidsynth3 fluid-soundfont-gm pulseaudio pulseaudio-utils \
+  libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
   libvulkan1 libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools \
   libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri libglu1-mesa \
   pipewire wireplumber libpipewire-0.3-dev \
