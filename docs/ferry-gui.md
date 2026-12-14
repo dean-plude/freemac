@@ -3580,6 +3580,14 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Standard menus for SwiftUI apps (freemac 1.406, Ferry 0.222.0)
+
+A SwiftUI app's main menu is now laid out as SwiftUI lays out a Mac app's. Before, it had the app menu and the app's own menus only.
+
+- **The standard menus.** The app menu, File, Edit, View, the app's own menus, Window and Help, each with the items a Mac puts there: About, Hide, Hide Others, Show All and Quit; New Window (for an app with a window group) and Close; Undo, Redo, Cut, Copy, Paste, Delete and Select All; Enter Full Screen; Minimize, Zoom and Bring All to Front; and the app's Help. A Format menu shows when the app adds to it. Their keys work as on a Mac, and in freemac's menu bar Topline shows them.
+- **The app's command groups in their places.** An app adds to these menus with CommandGroup, before the standard items in a place, after them or instead of them. Ferry dropped those groups before. CodeEdit puts its Settings… there, in place of the app menu's own, so it was in no menu and Cmd-comma did nothing.
+- **Sidebar and toolbar commands.** SidebarCommands adds Show Sidebar to View, and ToolbarCommands Show Toolbar and Customize Toolbar….
+
 ## Two-line titles and pop-ups that keep their height (freemac 1.405, Ferry 0.221.0)
 
 Two gaps in Hex Fiend's settings window, which other apps share.

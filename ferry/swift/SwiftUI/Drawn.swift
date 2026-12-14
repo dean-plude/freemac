@@ -227,9 +227,9 @@ extension EnvironmentValues {
 }
 
 extension Scene {
-    /// Leaves the scene's commands out of the menus; Ferry's windows add
-    /// none of their own.
-    public func commandsRemoved() -> some Scene { _ModifiedScene(base: self) { _ in } }
+    /// Leaves the scene's own commands out of the menus: a window group's
+    /// New Window (freemac 1.406).
+    public func commandsRemoved() -> some Scene { _ModifiedScene(base: self) { $0.isGroup = false } }
 }
 
 // ---- sidebars and scrolling
