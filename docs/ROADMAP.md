@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.404 "Room to wrap" (done)
+
+Smaller gaps in apps that already worked: TextMate's settings and GitUp's Quick View. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A view in a grid with no natural width takes the width its constraints hold it to: its own, or that of a view whose width it is tied to. TextMate's three pattern fields in its Projects settings, one held at 360 points and the others as wide as it, were 96 points wide | Ferry AppKit | done |
+| 2 | A wrapping label in a vertical stack view, with no width set for it, is as wide as its text up to the stack's width and wraps there. GitUp's commit message in Quick View wrapped after two words | Ferry AppKit | done |
+| 3 | A label you can select but not edit keeps its lines while it is selected. TextMate's notes in its Terminal settings drew as one line once clicked | Ferry AppKit | done |
+| 4 | Tests: appkit_stack_wrap_label, appkit_grid_tied_width | Ferry tests | done |
+| 5 | Guide section, compatibility rows, README cell and a screenshot of TextMate's Projects settings | Docs | done |
+
 ## 1.403 "Find" (done)
 
 TextMate's Find window and its line numbers, from the open problems in the compatibility list (TextMate's "Find panel and preferences untried"). Written in Ferry's own words.

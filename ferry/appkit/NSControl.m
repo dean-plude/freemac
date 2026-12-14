@@ -1758,6 +1758,24 @@ static BOOL keeps_state(NSButtonType t)
 
 - (NSSize)intrinsicContentSize
 {
+    /* a wrapping label with no width to wrap at, in a stack of views one
+     * above the other, is as wide as its text up to the stack's width and
+     * wraps there, rather than at whatever width its frame had: GitUp's
+     * commit message wrapped after two words (freemac 1.404) */
+    NSView *sup = [self superview];
+    if ([self _wrapsFromTop] && !_editable && _preferredWidth <= 0 && [sup isKindOfClass:[NSStackView class]] &&
+        [(NSStackView *)sup orientation] == NSUserInterfaceLayoutOrientationVertical) {
+        NSEdgeInsets in = [(NSStackView *)sup edgeInsets];
+        CGFloat room = NSWidth([sup bounds]) - in.left - in.right;
+        if (room > 4) {
+            CGFloat w = fmin([self _textSizeUnbounded:YES].width, floor(room));
+            CGFloat saved = _preferredWidth;
+            _preferredWidth = w - 4;
+            NSSize t = [self _textSize];
+            _preferredWidth = saved;
+            return NSMakeSize(w, t.height);
+        }
+    }
     NSSize s = [self _textSize];
     /* an editable field has no width of its own, as on a Mac: its frame or
      * its constraints give it one, not what is typed (freemac 1.225); so
@@ -2494,7 +2512,7 @@ static BOOL keeps_state(NSButtonType t)
 - (NSAttributedString *)_drawn:(NSString *)shown font:(NSFont *)font color:(NSColor *)color keepColor:(BOOL)keep
 {
     NSAttributedString *plain = AAttributed(shown, font, color);
-    id value = _editing ? nil : [self objectValue];
+    id value = _editing && _editable ? nil : [self objectValue];
     if (![value isKindOfClass:[NSAttributedString class]] || ![[value string] isEqualToString:shown])
         return plain;
     NSMutableAttributedString *m = [[plain mutableCopy] autorelease];
@@ -2543,7 +2561,10 @@ static BOOL keeps_state(NSButtonType t)
     /* a label whose text has line breaks shows each line, as on a Mac (1.263) */
     BOOL lines = !_editable && !_singleLine &&
                  [[self stringValue] rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location != NSNotFound;
-    if (!_editing && (wrapping || lines)) {
+    /* (so does a label that can only be selected, when it is selected:
+     * TextMate's Terminal settings opened with its notes picked, and drew
+     * them as one line, freemac 1.404) */
+    if ((!_editing || !_editable) && (wrapping || lines)) {
         NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
         [style setAlignment:_alignment];
         if (!wrapping)

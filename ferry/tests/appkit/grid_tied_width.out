@@ -1,0 +1,5 @@
+a field held at 300 is 300 wide: 1
+a field tied to it is as wide: 1
+the grid is wide enough for them: 1
+a field held by nothing keeps its own width: 1
+exit=0
