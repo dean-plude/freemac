@@ -30,6 +30,10 @@ EOF
 run=$(mktemp -d /tmp/ferry-wl.XXXXXX)
 pids=
 cleanup() {
+    # The producers start inside $(...), whose own copy of pids is lost:
+    # they leave their numbers in files instead (they were left running
+    # after each test run before freemac 1.409).
+    for f in "$home"/*.pid; do [ -f "$f" ] && pids="$pids $(cat "$f")"; done
     for p in $pids; do kill "$p" 2> /dev/null; done
     for p in $pids; do wait "$p" 2> /dev/null; done
     rm -rf "$run"
@@ -48,7 +52,7 @@ wireplumber > "$home/wireplumber.log" 2>&1 &
 pids="$pids $!"
 node() { # NAME FORMAT W H PATTERN: the producer's node id
     "$producer" "$@" > "$home/$1.out" 2> "$home/$1.err" &
-    pids="$pids $!"
+    echo $! > "$home/$1.pid"
     for i in $(seq 1 100); do grep -q "^node" "$home/$1.out" 2> /dev/null && break; sleep 0.1; done
     sed -n 's/^node //p' "$home/$1.out"
 }

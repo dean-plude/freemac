@@ -1102,6 +1102,9 @@ run_one appkit_intrinsic_again "$here/appkit/intrinsic_again.m" "$here/appkit/in
 run_one appkit_textmate_find "$here/appkit/textmate_find.m" "$here/appkit/textmate_find.out" -fobjc-arc -framework Cocoa
 run_one appkit_rich_label "$here/appkit/rich_label.m" "$here/appkit/rich_label.out" -fobjc-arc -framework Cocoa
 run_one appkit_stack_wrap_label "$here/appkit/stack_wrap_label.m" "$here/appkit/stack_wrap_label.out" -fobjc-arc -framework Cocoa
+# gravity areas: a holder with no size of its own takes the room left
+# over, as in Stats's setup window (freemac 1.409)
+run_one appkit_stack_gravity "$here/appkit/stack_gravity.m" "$here/appkit/stack_gravity.out" -fobjc-arc -framework Cocoa
 run_one appkit_grid_tied_width "$here/appkit/grid_tied_width.m" "$here/appkit/grid_tied_width.out" -fobjc-arc -framework Cocoa
 run_one appkit_two_line_title "$here/appkit/two_line_title.m" "$here/appkit/two_line_title.out" -fobjc-arc -framework Cocoa
 run_one foundation_netfs "$here/foundation/netfs.m" "$here/foundation/netfs.out" -fblocks -framework Foundation -framework NetFS
@@ -1614,6 +1617,26 @@ if python3 -I "$here/appkit/make_car.py" "$build/assetcar.car" 2> "$build/appkit
 else
     echo "FAIL appkit_assetcar (did not build)"; sed 's/^/    /' "$build/appkit_assetcar.py.log" "$build/appkit_assetcar.cc.log"
     fail=$((fail + 1))
+fi
+# and the same catalogue in an app's Resources, read by NSImage: its app
+# icon's set is as big as its biggest picture at 2x (freemac 1.409)
+name=appkit_asset_icon
+rm -rf "$build/asset_icon.app"
+mkdir -p "$build/asset_icon.app/Contents/Resources"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.freemac.test.asseticon</string></dict></plist>\n' \
+    > "$build/asset_icon.app/Contents/Info.plist"
+if cp "$build/assetcar.car" "$build/asset_icon.app/Contents/Resources/Assets.car" 2> "$build/$name.cc.log" &&
+   "$top/sdk/ferry-cc" -O1 -fobjc-arc -o "$build/asset_icon" "$here/appkit/asset_icon.m" -framework AppKit \
+        2>> "$build/$name.cc.log"; then
+    env -u DISPLAY -u WAYLAND_DISPLAY "$top/ferry" "$build/asset_icon" "$build/asset_icon.app" > "$build/$name.got" 2> "$build/$name.err"
+    echo "exit=$?" >> "$build/$name.got"
+    if diff -u "$here/appkit/asset_icon.out" "$build/$name.got" > "$build/$name.diff"; then
+        echo "ok   $name"; pass=$((pass + 1))
+    else
+        echo "FAIL $name"; sed 's/^/    /' "$build/$name.diff"; fail=$((fail + 1))
+    fi
+else
+    echo "FAIL $name (did not build)"; sed 's/^/    /' "$build/$name.cc.log"; fail=$((fail + 1))
 fi
 # An app started from its main nib (M5), with no display. The nibs come
 # from make_nibs.py; what Ferry says about the parts it can't use goes to

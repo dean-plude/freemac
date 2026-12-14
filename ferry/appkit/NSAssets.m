@@ -99,6 +99,17 @@ static NSImage *car_image(struct acar *car, NSString *name)
     int n = acar_image(car, [name UTF8String], b, 16);
     NSImage *im = [[[NSImage alloc] init] autorelease];
     NSSize size = NSZeroSize;
+    /* an app icon's set holds several sizes, which top out at 512 points
+     * (1024 pixels at 2x); a 1024-pixel picture also kept at 1x is that
+     * one again, not a bigger size (freemac 1.409: Stats's welcome page,
+     * whose icon, named "Stats", made the page 1024 points wide) */
+    CGFloat icon = 0;
+    BOOL sizes = NO;
+    for (int i = 0; i < n; i++) {
+        if (b[i].scale >= 2)
+            icon = fmax(icon, (CGFloat)b[i].width / b[i].scale);
+        sizes |= b[i].width / fmax(b[i].scale, 1) != b[0].width / fmax(b[0].scale, 1);
+    }
     for (int i = 0; i < n; i++) {
         NSBitmapImageRep *rep = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:b[i].width
                                                                          pixelsHigh:b[i].height bitsPerSample:8
@@ -111,7 +122,10 @@ static NSImage *car_image(struct acar *car, NSString *name)
             NSSize points = NSMakeSize((CGFloat)b[i].width / b[i].scale, (CGFloat)b[i].height / b[i].scale);
             [rep setSize:points];
             /* the 1x size, or the first one's, is the image's own */
-            if (size.width <= 0 || b[i].scale == 1)
+            if (sizes && icon > 0) {
+                if (points.width == icon && b[i].scale >= 2)
+                    size = points;
+            } else if (size.width <= 0 || b[i].scale == 1)
                 size = points;
             [im addRepresentation:rep];
         }

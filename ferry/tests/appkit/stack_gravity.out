@@ -1,0 +1,7 @@
+holder: 0,0 700x380
+footer: 275,380 150x60
+grid as wide as the row: 1
+title in the middle: 1
+picture at the left edge: 1
+picture at the right edge: 1
+exit=0
