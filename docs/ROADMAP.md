@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.407 "Feed icons" (done)
+
+Gaps NetNewsWire showed reading a test feed: its article header had a broken picture where the feed's icon goes, and its New Feed sheet put the address in the middle of a tall box while it was typed. Plus a web view call apps use to run a piece of JavaScript that waits. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A picture a program serves over its own URL scheme as TIFF bytes (NSImage's TIFFRepresentation) is shown in the web view, as a Mac's WebKit shows TIFF; WebKitGTK doesn't read TIFF, so it is handed over as PNG | Ferry WebKit | done |
+| 2 | A view drawn into a picture with cacheDisplayInRect:toBitmapImageRep: is laid out first, as a window's views are before they draw. NetNewsWire's icon view places its image in layout, and its picture came out empty | Ferry AppKit | done |
+| 3 | FERRY_SCHEME_TRACE prints what each answer over a program's own scheme holds | Ferry WebKit | done |
+| 4 | A text box with room for more than a line shows its text from the top, as it is typed in and when it isn't; one a line tall keeps its line in the middle | Ferry AppKit | done |
+| 5 | WKWebView's callAsyncJavaScript: the body runs as an async function with the arguments as named values, its promise is waited for, and a throw or a rejection comes back as an error | Ferry WebKit | done |
+| 6 | Tests: webkit_schemes, appkit_cache_layout, appkit_tall_field, webkit_async_js | Ferry tests | done |
+| 7 | Guide section, screenshots and compatibility row | Docs | done |
+
 ## 1.406 "Standard menus" (done)
 
 A SwiftUI app's main menu as SwiftUI lays out a Mac app's, from CodeEdit, an app that already worked. Written in Ferry's own words.

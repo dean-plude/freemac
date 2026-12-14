@@ -3580,6 +3580,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Feed icons in NetNewsWire's articles (freemac 1.407, Ferry 0.223.0)
+
+NetNewsWire puts the feed's icon at the top right of each article. Through Ferry it showed a broken picture there. Two gaps, which other apps share, plus two more found along the way.
+
+<img src="screenshots/ferry-netnewswire-header.png" alt="NetNewsWire running through Ferry: a test feed called freemac notes selected in the sidebar, its two articles in the timeline, and the article Ferry runs Mac apps open, with the feed's globe icon at the top right of the article, beside the feed's name" width="560">
+
+- **TIFF pictures in web views.** A program can serve pages and pictures to its web view itself, over a URL scheme of its own. NetNewsWire serves the feed icon so, as TIFF bytes, the usual way to get an AppKit image's bytes. A Mac's WebKit shows TIFF; WebKitGTK doesn't, so Ferry now hands such a picture to it as PNG.
+- **Views laid out before they're drawn into a picture.** A program can draw a view into a picture with cacheDisplayInRect:toBitmapImageRep:. The view is now laid out first, as a window's views are before they draw. NetNewsWire's icon view places its image in its layout, so the picture came out empty.
+- **FERRY_SCHEME_TRACE=1** prints what each answer over a program's own scheme holds: its size, its type and its first bytes.
+- **Tall text boxes start at the top.** NetNewsWire's New Feed sheet has an address box a few lines tall. While the address was typed it sat in the box's middle, then jumped to the top. A box with room for more than a line now shows its text from the top either way, as on a Mac; a box one line tall keeps its line in the middle.
+
+<img src="screenshots/ferry-netnewswire-new-feed.png" alt="NetNewsWire's New Feed sheet running through Ferry, with an address typed into the tall URL box, the text at the top of the box level with its label, and the Name and Folder fields and the Cancel and Add buttons below" width="500">
+
+- **JavaScript that waits.** WKWebView's `callAsyncJavaScript:arguments:inFrame:inContentWorld:completionHandler:` runs a piece of JavaScript as an async function. The arguments arrive as named values (strings, numbers, dates, arrays, dictionaries and null), a promise it returns is waited for, and a throw or a rejection comes back as an error. It can run in the page's world or in one of the program's own.
+
 ## Standard menus for SwiftUI apps (freemac 1.406, Ferry 0.222.0)
 
 A SwiftUI app's main menu is now laid out as SwiftUI lays out a Mac app's. Before, it had the app menu and the app's own menus only.

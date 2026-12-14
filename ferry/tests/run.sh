@@ -2195,6 +2195,14 @@ run_one appkit_keycastr "$here/appkit/keycastr_appkit.m" "$here/appkit/keycastr_
 # observers, views, defaults and the theme notification's observers.
 run_one appkit_appearance "$here/appkit/appearance.m" "$here/appkit/appearance.out" -fobjc-arc -fblocks \
     -framework Cocoa
+# a view drawn into a picture is laid out first (freemac 1.407,
+# NetNewsWire's article header icon)
+run_one appkit_cache_layout "$here/appkit/cache_layout.m" "$here/appkit/cache_layout.out" -fobjc-arc -fblocks \
+    -framework Cocoa
+# a tall field that wraps keeps its text at the top while typing, a one-line
+# field keeps it in the middle (freemac 1.407, NetNewsWire's New Feed box)
+run_one appkit_tall_field "$here/appkit/tall_field.m" "$here/appkit/tall_field.out" -fobjc-arc -fblocks \
+    -framework Cocoa
 # WebKit: WKWebView and the older WebView, shown by this system's WebKitGTK
 # (freemac 1.214, Ferry 0.40.0). First what needs neither WebKitGTK nor a
 # display: the classes, web views that stay empty with no display, and the
@@ -2254,13 +2262,19 @@ if [ -n "$webkit_found" ] && [ -n "${xvfb_pid:-}" ]; then
     # delegate, user style sheet and new windows (freemac 1.217, Ferry 0.42.0)
     run_one webkit_dom "$here/webkit/dom.m" "$here/webkit/dom.out" $webkit_flags
     run_one webkit_frames "$here/webkit/frames.m" "$here/webkit/frames.out" $webkit_flags
+    # a program's own scheme serving TIFF pictures, shown as on a Mac
+    # (freemac 1.407, NetNewsWire's article header icon)
+    run_one webkit_schemes "$here/webkit/schemes.m" "$here/webkit/schemes.out" $webkit_flags
+    # callAsyncJavaScript: arguments, awaited promises, thrown errors, worlds
+    # (freemac 1.407)
+    run_one webkit_async_js "$here/webkit/async_js.m" "$here/webkit/async_js.out" $webkit_flags
     if grep -q "Gtk-CRITICAL\|Gtk-WARNING\|GLib-GObject-CRITICAL" "$build/webkit_embed.err" 2>/dev/null; then
         echo "FAIL webkit_embed warnings from GTK"; sed 's/^/    stderr: /' "$build/webkit_embed.err"; fail=$((fail + 1))
     else
         echo "ok   webkit_embed with no warnings from GTK"; pass=$((pass + 1))
     fi
 else
-    echo "skip webkit_wkwebview, webkit_ui, webkit_legacy, webkit_embed, webkit_dom, webkit_frames (need WebKitGTK, libwebkit2gtk-4.1, and Xvfb)"
+    echo "skip webkit_wkwebview, webkit_ui, webkit_legacy, webkit_embed, webkit_dom, webkit_frames, webkit_schemes, webkit_async_js (need WebKitGTK, libwebkit2gtk-4.1, and Xvfb)"
 fi
 # Where windows go on an X display with no window manager (1.229): the
 # program runs until its windows are up, a picture of the screen is taken

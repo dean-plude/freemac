@@ -628,12 +628,10 @@ static void on_close(GtkWidget *web, void *data)
 
 /* ---- scripts ------------------------------------------------------------------------- */
 
-static void evaluated(void *source, GAsyncResult *result, void *data)
+/* A script's value or error, handed to the program's handler. */
+static void script_done(JSCValue *value, GError *error, void (^handler)(id, NSError *))
 {
-    @autoreleasepool {
-        void (^handler)(id, NSError *) = data;
-        GError *error = NULL;
-        JSCValue *value = WK(webkit_web_view_evaluate_javascript_finish)(source, result, &error);
+    {
         id object = nil;
         NSError *e = nil;
         if (value) {
@@ -680,8 +678,113 @@ static void evaluated(void *source, GAsyncResult *result, void *data)
         }
         if (handler)
             handler(e ? nil : object, e);
+    }
+}
+
+static void evaluated(void *source, GAsyncResult *result, void *data)
+{
+    @autoreleasepool {
+        void (^handler)(id, NSError *) = data;
+        GError *error = NULL;
+        JSCValue *value = WK(webkit_web_view_evaluate_javascript_finish)(source, result, &error);
+        script_done(value, error, handler);
         [handler release];
     }
+}
+
+static void called(void *source, GAsyncResult *result, void *data)
+{
+    @autoreleasepool {
+        void (^handler)(id, NSError *) = data;
+        GError *error = NULL;
+        JSCValue *value = WK(webkit_web_view_call_async_javascript_function_finish)(source, result, &error);
+        script_done(value, error, handler);
+        [handler release];
+    }
+}
+
+/* A value the program passes to callAsyncJavaScript, as JavaScript source:
+ * the kinds a Mac takes (strings, numbers, dates, arrays, dictionaries and
+ * NSNull). Returns nil for any other. */
+static NSString *js_source(id value)
+{
+    if (!value || value == [NSNull null])
+        return @"null";
+    if ([value isKindOfClass:[NSDate class]])
+        return [NSString stringWithFormat:@"new Date(%.17g)", [value timeIntervalSince1970] * 1000];
+    if ([value isKindOfClass:[NSNumber class]]) {
+        if (CFGetTypeID((CFTypeRef)value) == CFBooleanGetTypeID())
+            return [value boolValue] ? @"true" : @"false";
+        double d = [value doubleValue];
+        return isfinite(d) ? [NSString stringWithFormat:@"%.17g", d] : @"NaN";
+    }
+    if ([value isKindOfClass:[NSString class]]) {
+        NSData *json = [NSJSONSerialization dataWithJSONObject:@[ value ] options:0 error:NULL];
+        NSString *s = json ? [[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] autorelease] : nil;
+        return [s length] >= 2 ? [s substringWithRange:NSMakeRange(1, [s length] - 2)] : nil;
+    }
+    if ([value isKindOfClass:[NSArray class]]) {
+        NSMutableArray *parts = [NSMutableArray array];
+        for (id v in value) {
+            NSString *part = js_source(v);
+            if (!part)
+                return nil;
+            [parts addObject:part];
+        }
+        return [NSString stringWithFormat:@"[%@]", [parts componentsJoinedByString:@","]];
+    }
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSMutableArray *parts = [NSMutableArray array];
+        for (id key in value) {
+            NSString *k = [key isKindOfClass:[NSString class]] ? js_source(key) : nil, *v = js_source(value[key]);
+            if (!k || !v)
+                return nil;
+            [parts addObject:[NSString stringWithFormat:@"%@:%@", k, v]];
+        }
+        return [NSString stringWithFormat:@"({%@})", [parts componentsJoinedByString:@","]];
+    }
+    return nil;
+}
+
+/* The body runs as an async function whose parameters are the arguments'
+ * names (freemac 1.407); its result, a promise's once settled, goes to the
+ * handler. The arguments are written into the script as JavaScript values,
+ * the body wrapped in a function taking them, so WebKitGTK is given none of
+ * its own. */
+- (void)callAsyncJavaScript:(NSString *)body arguments:(NSDictionary<NSString *, id> *)arguments
+                    inFrame:(WKFrameInfo *)frame
+             inContentWorld:(WKContentWorld *)world
+          completionHandler:(void (^)(id, NSError *))handler
+{
+    NSMutableArray *names = [NSMutableArray array], *values = [NSMutableArray array];
+    for (NSString *name in [[arguments allKeys] sortedArrayUsingSelector:@selector(compare:)]) {
+        NSString *v = [name isKindOfClass:[NSString class]] ? js_source(arguments[name]) : nil;
+        if (!v) {
+            if (handler) {
+                NSError *e = wk_error(WKErrorUnknown,
+                                      @"An argument isn't a string, number, date, array, dictionary or null", nil);
+                void (^h)(id, NSError *) = [[handler copy] autorelease];
+                dispatch_async(dispatch_get_main_queue(), ^{ h(nil, e); });
+            }
+            return;
+        }
+        [names addObject:name];
+        [values addObject:v];
+    }
+    if (!_web) {
+        if (handler) {
+            NSError *e = wk_error(WKErrorUnknown, @"Web views need WebKitGTK and a display", nil);
+            void (^h)(id, NSError *) = [[handler copy] autorelease];
+            dispatch_async(dispatch_get_main_queue(), ^{ h(nil, e); });
+        }
+        return;
+    }
+    NSString *script = [NSString stringWithFormat:@"return await (async function(%@) {\n%@\n}).call(this, %@);",
+                                                  [names componentsJoinedByString:@", "], body ?: @"",
+                                                  [values componentsJoinedByString:@", "]];
+    WK(webkit_web_view_call_async_javascript_function)(_web, [script UTF8String], -1, NULL,
+                                                       [world ?: [WKContentWorld pageWorld] _gtkName], NULL, NULL,
+                                                       called, [handler copy]);
 }
 
 - (void)evaluateJavaScript:(NSString *)script completionHandler:(void (^)(id, NSError *))handler

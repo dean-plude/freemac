@@ -1,0 +1,9 @@
+tall wrapping field: text at the top
+tall wrapping field, typing in it: text at the top
+tall wrapping field, after: text at the top
+one-line field, typing in it: text in the middle
+one-line field: text in the middle
+wrapping field one line tall, typing in it: text in the middle
+tall one-line-mode field: text at the top
+tall one-line-mode field, typing in it: text at the top
+exit=0
