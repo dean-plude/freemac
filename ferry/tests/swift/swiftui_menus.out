@@ -1,0 +1,44 @@
+menu Notes
+  About Notes
+  ---
+  Preferences... ⌘,
+  ---
+  Hide Notes ⌘h
+  Hide Others ⌥⌘h
+  Show All
+  ---
+  Quit Notes ⌘q
+menu File
+  New Window ⌘n
+  New Note ⇧⌘n
+  ---
+  Close ⌘w
+menu Edit
+  Undo ⌘z
+  Redo ⌘Z
+  ---
+  Cut ⌘x
+  Copy ⌘c
+  Paste ⌘v
+  Delete
+  Select All ⌘a
+menu View
+  Show Sidebar ⌃⌘s
+  ---
+  Enter Full Screen ⌃⌘f
+menu Note
+  Pin
+menu Window
+  Minimize ⌘m
+  Zoom
+  ---
+  Bring All to Front
+menu Help
+  Notes Guide
+the Window menu is the windows menu: true
+the Help menu is the help menu: true
+Cmd-comma taken: true
+preferences open: true
+new note
+Shift-Cmd-N taken: true
+exit=0

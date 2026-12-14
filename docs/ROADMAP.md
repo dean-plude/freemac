@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.406 "Standard menus" (done)
+
+A SwiftUI app's main menu as SwiftUI lays out a Mac app's, from CodeEdit, an app that already worked. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A SwiftUI app's main menu has the app menu, File, Edit, View, the app's own menus, Window and Help, each with its standard items (About, Hide, Quit; New Window, Close; Undo, Cut, Copy, Paste, Select All; Enter Full Screen; Minimize, Zoom, Bring All to Front; Help), and Format when the app adds to it. Before, it had the app menu and the app's own menus only | Ferry SwiftUI | done |
+| 2 | An app's CommandGroups go in their places in those menus, before the standard items there, after them or instead of them. Ferry dropped them before, so CodeEdit's Settings… was in no menu and Cmd-comma did nothing | Ferry SwiftUI | done |
+| 3 | SidebarCommands and ToolbarCommands add Show Sidebar, Show Toolbar and Customize Toolbar… to View | Ferry SwiftUI | done |
+| 4 | Test: swift_swiftui_menus | Ferry tests | done |
+| 5 | Guide section and compatibility row | Docs | done |
+
 ## 1.405 "Two lines" (done)
 
 Hex Fiend's settings window, from an app that already worked. Written in Ferry's own words.

@@ -254,11 +254,24 @@ Classes:
   - Name: title
     PropertyKind: Instance
     Nullability: N
+- Name: NSResponder
+  Methods:
+  - Selector: "performKeyEquivalent:"
+    MethodKind: Instance
+    SwiftName: "performKeyEquivalent(with:)"
+- Name: NSView
+  Methods:
+  - Selector: "performKeyEquivalent:"
+    MethodKind: Instance
+    SwiftName: "performKeyEquivalent(with:)"
 - Name: NSMenu
   Methods:
   - Selector: "addItem:"
     MethodKind: Instance
     SwiftName: "addItem(_:)"
+  - Selector: "performKeyEquivalent:"
+    MethodKind: Instance
+    SwiftName: "performKeyEquivalent(with:)"
   - Selector: "popUpMenuPositioningItem:atLocation:inView:"
     MethodKind: Instance
     SwiftName: "popUp(positioning:at:in:)"

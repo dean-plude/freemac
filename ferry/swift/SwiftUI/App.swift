@@ -164,6 +164,10 @@ final class SceneSpec {
     var size: CGSize?
     var id: String?
     var menus: [(String, () -> any View)] = []
+    /// What its commands add to the standard menus (freemac 1.406).
+    var groups: [CommandGroupSpec] = []
+    /// A WindowGroup's: File > New Window opens another of its windows.
+    var isGroup = false
     /// A menu bar item's label, when it is views of the app's own.
     var label: (() -> any View)?
     /// A menu bar item's picture, when it is one of the app's own images.
@@ -270,6 +274,7 @@ public struct WindowGroup<Content: View>: Scene, _PrimitiveScene {
         let c = content
         let s = SceneSpec(.window, title: title, content: { c })
         s.id = id
+        s.isGroup = true
         return [s]
     }
 }
@@ -559,8 +564,10 @@ extension Scene {
     public func windowStyle<S: WindowStyle>(_ style: S) -> some Scene { _ModifiedScene(base: self) { _ in } }
     public func windowToolbarStyle<S: WindowToolbarStyle>(_ style: S) -> some Scene { _ModifiedScene(base: self) { _ in } }
     public func commands<C: Commands>(@CommandsBuilder content: () -> C) -> some Scene {
-        let menus = commandMenus(content())
-        return _ModifiedScene(base: self) { $0.menus += menus }
+        var found = FoundCommands()
+        findCommands(content(), into: &found)
+        let menus = found.menus, groups = found.groups
+        return _ModifiedScene(base: self) { $0.menus += menus; $0.groups += groups }
     }
 }
 
@@ -669,24 +676,29 @@ public struct CommandGroupPlacement {
     public static let help = CommandGroupPlacement(name: "help")
 }
 
-/// Items added to one of the standard menus. (Ferry takes them, and does
-/// not show them yet.)
+/// Items added to one of the standard menus, in its place there: before
+/// the items that are there by default, after them, or instead of them
+/// (freemac 1.406; until then Ferry took them and showed none, so that
+/// CodeEdit's Settings… could not be opened).
 public struct CommandGroup<Content: View>: Commands {
     public typealias Body = Never
     let placement: CommandGroupPlacement
+    let mode: CommandGroupSpec.Mode
     let content: Content
     public init(replacing group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
-        placement = group; content = addition()
+        placement = group; mode = .replacing; content = addition()
     }
     public init(after group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
-        placement = group; content = addition()
+        placement = group; mode = .after; content = addition()
     }
     public init(before group: CommandGroupPlacement, @ViewBuilder addition: () -> Content) {
-        placement = group; content = addition()
+        placement = group; mode = .before; content = addition()
     }
 }
 
+/// The sidebar's command, Show Sidebar, in the View menu.
 public struct SidebarCommands: Commands { public typealias Body = Never; public init() {} }
+/// The toolbar's commands, Show Toolbar and Customize Toolbar…, in the View menu.
 public struct ToolbarCommands: Commands { public typealias Body = Never; public init() {} }
 /// The standard Edit menu's text commands (UTM); a Ferry window's Edit menu
 /// already has them.
@@ -694,21 +706,63 @@ public struct TextEditingCommands: Commands { public typealias Body = Never; pub
 /// The standard Format menu's text commands; Ferry shows its own.
 public struct TextFormattingCommands: Commands { public typealias Body = Never; public init() {} }
 
-func commandMenus(_ c: any Commands) -> [(String, () -> any View)] {
-    if let t = c as? _TupleCommands { return t.items.flatMap { commandMenus($0) } }
-    if let t = c as? _TupleCommandItems { return t._items.flatMap { commandMenus($0) } }
-    if let m = c as? _CommandMenuItem { return [m._menu] }
-    return commandBodyMenus(c)
+/// An item of the standard menus, as AppKit sends it: its action goes to
+/// the first responder that takes it.
+struct StandardItem {
+    let title: String
+    let action: Selector
+    var key = ""
+    var modifiers: NSEvent.ModifierFlags = .command
+    /// nil: the first responder that takes the action
+    var target: AnyObject? = nil
 }
 
-/// An app's own Commands type: the menus its body makes.
-private func commandBodyMenus<C: Commands>(_ c: C) -> [(String, () -> any View)] {
-    C.Body.self == Never.self ? [] : commandMenus(c.body)
+/// What a CommandGroup adds, and where.
+struct CommandGroupSpec {
+    enum Mode { case replacing, before, after }
+    let placement: String
+    let mode: Mode
+    let views: (() -> any View)?
+    var items: [StandardItem] = []
+}
+
+/// The menus and groups of a scene's commands.
+struct FoundCommands {
+    var menus: [(String, () -> any View)] = []
+    var groups: [CommandGroupSpec] = []
+}
+
+func findCommands(_ c: any Commands, into found: inout FoundCommands) {
+    if let t = c as? _TupleCommands { for i in t.items { findCommands(i, into: &found) }; return }
+    if let t = c as? _TupleCommandItems { for i in t._items { findCommands(i, into: &found) }; return }
+    if let m = c as? _CommandMenuItem { found.menus.append(m._menu); return }
+    if let g = c as? _CommandGroupItem { found.groups.append(g._group); return }
+    if c is SidebarCommands {
+        found.groups.append(CommandGroupSpec(placement: "sidebar", mode: .replacing, views: nil, items: [
+            StandardItem(title: "Show Sidebar", action: Selector(("toggleSidebar:")), key: "s", modifiers: [.command, .control])]))
+        return
+    }
+    if c is ToolbarCommands {
+        found.groups.append(CommandGroupSpec(placement: "toolbar", mode: .replacing, views: nil, items: [
+            StandardItem(title: "Show Toolbar", action: Selector(("toggleToolbarShown:")), key: "t", modifiers: [.command, .option]),
+            StandardItem(title: "Customize Toolbar\u{2026}", action: Selector(("runToolbarCustomizationPalette:")))]))
+        return
+    }
+    findBodyCommands(c, into: &found)
+}
+
+/// An app's own Commands type: what its body makes.
+private func findBodyCommands<C: Commands>(_ c: C, into found: inout FoundCommands) {
+    if C.Body.self != Never.self { findCommands(c.body, into: &found) }
 }
 
 protocol _CommandMenuItem { var _menu: (String, () -> any View) { get } }
 extension CommandMenu: _CommandMenuItem {
     var _menu: (String, () -> any View) { let c = content; return (name, { c }) }
+}
+protocol _CommandGroupItem { var _group: CommandGroupSpec { get } }
+extension CommandGroup: _CommandGroupItem {
+    var _group: CommandGroupSpec { let c = content; return CommandGroupSpec(placement: placement.name, mode: mode, views: { c }) }
 }
 protocol _TupleCommandItems { var _items: [any Commands] { get } }
 extension TupleCommandContent: _TupleCommandItems { var _items: [any Commands] { items } }
@@ -814,6 +868,93 @@ final class MenuBuilder: NSObject, NSMenuDelegate {
         let i = NSMenuItem(title: title, action: #selector(ActionTarget.fire(_:)), keyEquivalent: "")
         i.target = t
         return i
+    }
+}
+
+/// One of the standard menus (freemac 1.406): its sections, each a run of
+/// places with their standard items, and the app's CommandGroups put in
+/// them. A separator comes between sections that have items. As
+/// MenuBuilder's menus, it is filled again as it is about to open, and when
+/// state a group's views read changes.
+final class StandardMenu: NSObject, NSMenuDelegate {
+    struct Place {
+        let name: String
+        let items: [StandardItem]
+        init(_ name: String, _ items: [StandardItem]) { self.name = name; self.items = items }
+    }
+    let sections: [[Place]]
+    let groups: [CommandGroupSpec]
+    var cores: [Int: HostCore] = [:]
+    var targets: [ActionTarget] = []
+
+    init(_ sections: [[Place]], groups: [CommandGroupSpec]) {
+        let names = Set(sections.flatMap { $0.map { $0.name } }.filter { !$0.isEmpty })
+        self.sections = sections
+        self.groups = groups.filter { names.contains($0.placement) }
+    }
+
+    var hasGroups: Bool { !groups.isEmpty }
+
+    func attach(_ menu: NSMenu) {
+        menu.delegate = self
+        for (i, g) in groups.enumerated() {
+            guard let views = g.views else { continue }
+            let core = HostCore(root: views)
+            core.onInvalidate = { [weak self, weak menu] in Scheduler.shared.later { if let menu { self?.fill(menu) } } }
+            cores[i] = core
+        }
+        fill(menu)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
+
+    func fill(_ menu: NSMenu) {
+        menu.removeAllItems()
+        targets = []
+        var any = false
+        for section in sections {
+            var items: [NSMenuItem] = []
+            for place in section {
+                let here = groups.enumerated().filter { $0.element.placement == place.name && !place.name.isEmpty }
+                for (i, g) in here where g.mode == .before { items += made(i, g) }
+                if here.contains(where: { $0.element.mode == .replacing }) {
+                    for (i, g) in here where g.mode == .replacing { items += made(i, g) }
+                } else {
+                    items += place.items.map(native)
+                }
+                for (i, g) in here where g.mode == .after { items += made(i, g) }
+            }
+            while items.first?.isSeparatorItem == true { items.removeFirst() }
+            while items.last?.isSeparatorItem == true { items.removeLast() }
+            if items.isEmpty { continue }
+            if any { menu.addItem(NSMenuItem.separator()) }
+            any = true
+            for i in items { menu.addItem(i) }
+        }
+    }
+
+    private func native(_ s: StandardItem) -> NSMenuItem {
+        let i = NSMenuItem(title: s.title, action: s.action, keyEquivalent: s.key)
+        i.keyEquivalentModifierMask = s.modifiers
+        i.target = s.target
+        return i
+    }
+
+    /// A group's items: its standard ones, or its views as menu items.
+    private func made(_ index: Int, _ g: CommandGroupSpec) -> [NSMenuItem] {
+        guard let core = cores[index] else { return g.items.map(native) }
+        core.visited = []
+        let tree = ResolveContext(host: core, path: "", environment: core.environment).resolve(core.root())
+        let scratch = NSMenu(title: "")
+        _fillMenu(scratch, from: tree) { action in
+            let t = ActionTarget()
+            t.action = action
+            self.targets.append(t)
+            return t
+        }
+        let items = scratch.itemArray
+        scratch.removeAllItems()
+        return items
     }
 }
 
@@ -960,6 +1101,7 @@ final class AppRunner: NSObject, NSApplicationDelegate {
     var statusItems: [(NSStatusItem, MenuBuilder?)] = []
     var labels: [StatusLabel] = []
     var menuBuilders: [MenuBuilder] = []
+    var standardMenus: [StandardMenu] = []
     var targets: [ActionTarget] = []
     var extraWindows: [NSWindow] = []
     var windowsByID: [String: NSWindow] = [:]
@@ -1047,36 +1189,99 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         return w
     }
 
+    /// The main menu, laid out as SwiftUI lays out a Mac app's (freemac
+    /// 1.406): the app menu, File, Edit, Format when the app adds to it,
+    /// View, the app's own menus, Window and Help, each with its standard
+    /// items, and what the app's CommandGroups put in their places, before
+    /// them, after them or instead of them. Until 1.406 there were the app
+    /// menu and the app's own menus only, and the groups were dropped.
     func buildMainMenu() {
+        let groups = scenes.flatMap { $0.groups }
+        func item(_ title: String, _ action: String, _ key: String = "",
+                  _ modifiers: NSEvent.ModifierFlags = .command) -> StandardItem {
+            StandardItem(title: title, action: Selector((action)), key: key, modifiers: modifiers)
+        }
+        typealias Place = StandardMenu.Place
         let main = NSMenu(title: "")
-        let appItem = NSMenuItem(title: name, action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(title: name)
-        appMenu.addItem(NSMenuItem(title: "About \(name)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""))
+        func add(_ title: String, _ sections: [[Place]], always: Bool = true) -> NSMenu? {
+            let menu = NSMenu(title: title)
+            let filler = StandardMenu(sections, groups: groups)
+            if !always && !filler.hasGroups { return nil }
+            standardMenus.append(filler)
+            filler.attach(menu)
+            let top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            top.submenu = menu
+            main.addItem(top)
+            return menu
+        }
+
+        var settingsItems: [StandardItem] = []
         if let settings = scenes.first(where: { if case .settings = $0.kind { return true }; return false }) {
-            appMenu.addItem(NSMenuItem.separator())
             let t = ActionTarget()
             t.action = { [unowned self] in self.openSettings(settings) }
             targets.append(t)
-            let i = NSMenuItem(title: "Settings\u{2026}", action: #selector(ActionTarget.fire(_:)), keyEquivalent: ",")
-            i.target = t
-            appMenu.addItem(i)
+            settingsItems = [StandardItem(title: "Settings\u{2026}", action: #selector(ActionTarget.fire(_:)), key: ",", target: t)]
         }
-        appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(NSMenuItem(title: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        appItem.submenu = appMenu
-        main.addItem(appItem)
+        var newItems: [StandardItem] = []
+        if let group = scenes.first(where: { $0.isGroup }) {
+            let t = ActionTarget()
+            t.action = { [unowned self] in
+                let w = self.window(for: group)
+                self.extraWindows.append(w)
+                w.makeKeyAndOrderFront(nil)
+            }
+            targets.append(t)
+            newItems = [StandardItem(title: "New Window", action: #selector(ActionTarget.fire(_:)), key: "n", target: t)]
+        }
+
+        _ = add(name, [
+            [Place("appInfo", [item("About \(name)", "orderFrontStandardAboutPanel:")])],
+            [Place("appSettings", settingsItems)],
+            [Place("systemServices", [])],
+            [Place("appVisibility", [item("Hide \(name)", "hide:", "h"),
+                                     item("Hide Others", "hideOtherApplications:", "h", [.command, .option]),
+                                     item("Show All", "unhideAllApplications:")])],
+            [Place("appTermination", [item("Quit \(name)", "terminate:", "q")])],
+        ])
+        _ = add("File", [
+            [Place("newItem", newItems)],
+            // saving documents and closing windows: Close is the app's to replace
+            [Place("saveItem", [item("Close", "performClose:", "w")])],
+            [Place("importExport", [])],
+            [Place("printItem", [])],
+        ])
+        _ = add("Edit", [
+            [Place("undoRedo", [item("Undo", "undo:", "z"), item("Redo", "redo:", "Z")])],
+            [Place("pasteboard", [item("Cut", "cut:", "x"), item("Copy", "copy:", "c"), item("Paste", "paste:", "v"),
+                                  item("Delete", "delete:"), item("Select All", "selectAll:", "a")])],
+            [Place("textEditing", [])],
+        ])
+        _ = add("Format", [[Place("textFormatting", [])]], always: false)
+        _ = add("View", [
+            [Place("toolbar", [])],
+            [Place("sidebar", [])],
+            [Place("", [item("Enter Full Screen", "toggleFullScreen:", "f", [.command, .control])])],
+        ])
         for s in scenes {
             for (title, content) in s.menus {
                 let b = MenuBuilder(content)
                 menuBuilders.append(b)
-                let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                let top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
                 let menu = NSMenu(title: title)
                 b.attach(menu)
-                item.submenu = menu
-                main.addItem(item)
+                top.submenu = menu
+                main.addItem(top)
             }
         }
+        let windowMenu = add("Window", [
+            [Place("windowSize", [item("Minimize", "performMiniaturize:", "m"), item("Zoom", "performZoom:")])],
+            [Place("windowArrangement", [item("Bring All to Front", "arrangeInFront:")])],
+            [Place("singleWindowList", []), Place("windowList", [])],
+        ])
+        let helpMenu = add("Help", [[Place("help", [item("\(name) Help", "showHelp:", "?")])]])
         NSApplication.shared.mainMenu = main
+        NSApplication.shared.windowsMenu = windowMenu
+        NSApplication.shared.helpMenu = helpMenu
     }
 
     func openSettings(_ s: SceneSpec) {
