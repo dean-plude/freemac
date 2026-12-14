@@ -1091,6 +1091,8 @@ run_one appkit_menu_badge "$here/appkit/menu_badge.m" "$here/appkit/menu_badge.o
 run_one appkit_help_manager "$here/appkit/help_manager.m" "$here/appkit/help_manager.out" -fblocks -framework Cocoa
 run_one appkit_sharing "$here/appkit/sharing.m" "$here/appkit/sharing.out" -fblocks -framework Cocoa
 run_one appkit_label_fit "$here/appkit/label_fit.m" "$here/appkit/label_fit.out" -framework Cocoa
+run_one appkit_intrinsic_again "$here/appkit/intrinsic_again.m" "$here/appkit/intrinsic_again.out" -fobjc-arc -framework Cocoa
+run_one appkit_textmate_find "$here/appkit/textmate_find.m" "$here/appkit/textmate_find.out" -fobjc-arc -framework Cocoa
 run_one foundation_netfs "$here/foundation/netfs.m" "$here/foundation/netfs.out" -fblocks -framework Foundation -framework NetFS
 run_one appkit_late_delegate "$here/appkit/late_delegate.m" "$here/appkit/late_delegate.out" -fobjc-arc -framework Cocoa
 # Idle windows that drew themselves again (freemac 1.293, Hex Fiend): a

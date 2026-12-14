@@ -489,7 +489,7 @@ static char tightening_key;
 
 @implementation NSButton {
     NSString *_title, *_alternateTitle, *_key;
-    NSAttributedString *_attributedTitle;
+    NSAttributedString *_attributedTitle, *_attributedAlternateTitle;
     NSButtonType _type;
     NSBezelStyle _bezel;
     NSControlStateValue _state;
@@ -649,6 +649,7 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
     [_alternateTitle release];
     [_key release];
     [_attributedTitle release];
+    [_attributedAlternateTitle release];
     [_tint release];
     [_bezelColor release];
     [_image release];
@@ -673,8 +674,22 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
     }
 }
 - (NSString *)title { return _attributedTitle ? [_attributedTitle string] : _title; }
+
+/* A button placed by constraints or in a stack view is laid out again when
+ * a new title changes its natural size, as on a Mac: TextMate's Find window
+ * shows how many were found in a button whose title was cut to its first
+ * letter (freemac 1.403). */
+- (BOOL)_measuresTitle
+{
+    NSView *s = [self superview];
+    return s && ([s isKindOfClass:[NSStackView class]] ||
+                 (AConstraintsInUse && ![self translatesAutoresizingMaskIntoConstraints]));
+}
+
 - (void)setTitle:(NSString *)t
 {
+    BOOL measure = [self _measuresTitle];
+    NSSize before = measure ? [self intrinsicContentSize] : NSZeroSize;
     _titleSet = YES;
     id wasTitle = _title;
     _title = [t ?: @"" copy];
@@ -683,6 +698,8 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
     _attributedTitle = nil;
     to_apps_cell(self, _cell, ^(NSCell *c) { [c setTitle:_title]; });
     [self setNeedsDisplay:YES];
+    if (measure && !NSEqualSizes(before, [self intrinsicContentSize]))
+        [self invalidateIntrinsicContentSize];
 }
 - (NSString *)alternateTitle { return _alternateTitle; }
 - (void)setAlternateTitle:(NSString *)t
@@ -690,10 +707,33 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
     id wasAlternateTitle = _alternateTitle;
     _alternateTitle = [t ?: @"" copy];
     [wasAlternateTitle release];
+    [_attributedAlternateTitle release];
+    _attributedAlternateTitle = nil;
+    [self setNeedsDisplay:YES];
+}
+/* TextMate's Find window gives its toggles attributed alternate titles
+ * (freemac 1.403: its Find window stopped at the missing method) */
+- (NSAttributedString *)attributedAlternateTitle
+{
+    return _attributedAlternateTitle ?: AAttributed(_alternateTitle ?: @"", [self font], nil);
+}
+- (void)setAttributedAlternateTitle:(NSAttributedString *)t
+{
+    [self setAlternateTitle:[t string]];
+    _attributedAlternateTitle = [t copy];
+}
+/* A toggle button that is on shows its alternate title, if it has one, as
+ * a Mac's does. */
+- (BOOL)_showsAlternateTitle
+{
+    return _state == NSControlStateValueOn && [_alternateTitle length] &&
+           (_type == NSButtonTypeToggle || _type == NSButtonTypePushOnPushOff);
 }
 - (NSAttributedString *)attributedTitle { return _attributedTitle ?: AAttributed(_title, [self font], nil); }
 - (void)setAttributedTitle:(NSAttributedString *)t
 {
+    BOOL measure = [self _measuresTitle];
+    NSSize before = measure ? [self intrinsicContentSize] : NSZeroSize;
     _titleSet = YES;
     id wasAttributedTitle = _attributedTitle;
     _attributedTitle = [t copy];
@@ -703,6 +743,8 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
           [(NSButtonCell *)c setAttributedTitle:t];
     });
     [self setNeedsDisplay:YES];
+    if (measure && !NSEqualSizes(before, [self intrinsicContentSize]))
+        [self invalidateIntrinsicContentSize];
 }
 - (NSBezelStyle)bezelStyle { return _bezel; }
 - (void)setBezelStyle:(NSBezelStyle)b
@@ -1130,7 +1172,9 @@ static BOOL keeps_state(NSButtonType t)
 - (void)_drawTitleIn:(NSRect)rect color:(NSColor *)color
 {
     NSAttributedString *t = [self attributedTitle];
-    if (!_attributedTitle)
+    if ([self _showsAlternateTitle])
+        t = _attributedAlternateTitle ?: AAttributed(_alternateTitle, [self font], color);
+    else if (!_attributedTitle)
         t = AAttributed(_title, [self font], color);
     CGFloat a, d;
     NSSize s = ALineSize(t, &a, &d);

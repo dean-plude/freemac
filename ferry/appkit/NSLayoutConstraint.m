@@ -48,6 +48,7 @@
 
 BOOL AConstraintsInUse;
 static BOOL solving;
+static BOOL intrinsic_changed_while_solving; /* see AConstraintsIntrinsicChanged */
 static int fit_depth;                 /* fitting solves inside one another */
 static double fit_pull;               /* > 0: the fitting root is pulled to grow at this priority */
 static BOOL fit_pull_vertical;
@@ -2365,7 +2366,20 @@ void ALayoutConstraintsIfNeeded(NSView *v)
     NSNumber *done = objc_getAssociatedObject(root, &solved_key);
     if (done && [done unsignedLongValue] == generation)
         return;
-    solve(root, NO);
+    /* A view whose natural size changed while the constraints were being
+     * solved (it heard that another view was resized by the solve) has them
+     * solved again, as a Mac lays a window out again until nothing more is
+     * asked of it, up to twice more: TextMate's line numbers follow the
+     * height of its text, which the first solve sets, and stayed two lines
+     * tall, with no numbers below the first line, until a click (freemac 1.403). */
+    for (int pass = 0; pass < 3; pass++) {
+        intrinsic_changed_while_solving = NO;
+        solve(root, NO);
+        if (!intrinsic_changed_while_solving)
+            break;
+        generation++;
+    }
+    intrinsic_changed_while_solving = NO;
     objc_setAssociatedObject(root, &solved_key, @(generation), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -2443,6 +2457,19 @@ void AConstraintsViewJoinedWindow(NSView *v)
 void AConstraintsViewChanged(NSView *v)
 {
     if (AConstraintsInUse && !solving)
+        changed(v);
+}
+
+/* A view's natural size changed (invalidateIntrinsicContentSize): while the
+ * constraints are being solved, they are solved once more when this solve is
+ * done (ALayoutConstraintsIfNeeded). */
+void AConstraintsIntrinsicChanged(NSView *v)
+{
+    if (!AConstraintsInUse)
+        return;
+    if (solving)
+        intrinsic_changed_while_solving = YES;
+    else
         changed(v);
 }
 

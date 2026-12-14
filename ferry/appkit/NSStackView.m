@@ -106,7 +106,7 @@ void ALayoutWindowIfNeeded(NSView *contentView)
     NSView *s = [self superview];
     if ([s isKindOfClass:[NSStackView class]])
         [s layout];
-    AConstraintsViewChanged(self);
+    AConstraintsIntrinsicChanged(self);
 }
 - (NSLayoutPriority)contentHuggingPriorityForOrientation:(NSLayoutConstraintOrientation)o
 {

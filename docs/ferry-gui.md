@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Find in TextMate, and layout that settles (freemac 1.403, Ferry 0.219.0)
+
+TextMate's Find window, which the compatibility list had as untried, now works: Find, Replace All, and Find All with each match listed under its file. Its Preferences panes all open. The fixes reach other apps too.
+
+<img src="screenshots/ferry-textmate-find.png" alt="TextMate running through Ferry: a C file with line numbers 1 to 7 and search marks beside the lines that match, and the Find window with count in its Find field and its three matches listed under demo.c, with Found 3 results for count below them" width="420">
+
+- **Layout that settles.** When the constraints of a window are solved, the views they move can tell others, and a view whose natural size depends on another may change its size while the solve is still running. That change was lost until something else asked for a new layout. Now the constraints are solved again, up to twice more, as on a Mac. TextMate's line numbers, which follow the height of the text beside them, showed only the first line until a click.
+- **Find window.** Toggle buttons with attributed alternate titles (shown while the toggle is on), fields in a grid that size only their height (they take their cell's width), and a status button whose new title widens it in its stack view.
+- **Find All.** An outline item is asked whether it can be opened at the moment it is opened, not only when it was added. TextMate adds each file before the matches found in it.
+
 ## Labels on one line and more to share with (freemac 1.402, Ferry 0.218.0)
 
 Two problems Transmission showed, which other apps share.

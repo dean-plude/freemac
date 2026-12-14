@@ -76,6 +76,7 @@ void AMeasureEnd(AMeasure m);
 BOOL AMeasureRecall(NSView *view, int kind, NSSize *size);
 void AMeasureRemember(NSView *view, int kind, NSSize size);
 void AConstraintsViewChanged(NSView *view);
+void AConstraintsIntrinsicChanged(NSView *view);
 void AConstraintsViewJoinedWindow(NSView *view);
 void AConstraintsViewRemoved(NSView *view, NSView *oldSuperview);
 void AConstraintsViewDying(NSView *view);
