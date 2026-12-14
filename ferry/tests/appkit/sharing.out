@@ -1,6 +1,6 @@
 email: found, title Email, menu title Mail, image 1
 AirDrop 0, Messages 0, Facebook 0, Reading List 0
-for text: 1 services; for a number: 0
+for text: 2 services; for a number: 0
 can share them: 1
 shared by email:
   will share 4 with Email
@@ -24,8 +24,8 @@ own service: can share a number 1
   handler ran 1
   will share 1 with Save to Board
   did share with Save to Board
-picker's item Share, with: [Mail] [Save to Board]
-  proposed 1
+picker's item Share, with: [Mail] [Copy] [Save to Board]
+  proposed 2
 chose Mail:
   chose Email
   will share 1 with Email
@@ -39,9 +39,22 @@ chose Save to Board: handler ran 2
   will share 1 with Save to Board
   did share with Save to Board
 shown beside a view in no window:
-  proposed 1
+  proposed 2
   chose nothing
 toolbar item: label Share, action set 1
-  proposed 1
+  proposed 2
   chose nothing
+for words: [Mail] [Copy]
+  will share 1 with Copy
+  did share with Copy
+clipboard: Copied words
+  will share 1 with Copy
+  did share with Copy
+clipboard's file: notes.txt
+for a picture file: [Mail] [Set Desktop Picture] [Copy]
+desktop picture for a text file 0, for two pictures 0
+  will share 1 with Set Desktop Picture
+  did share with Set Desktop Picture
+desktop settings name it: 1
+desktop picture now beach.png
 exit=0

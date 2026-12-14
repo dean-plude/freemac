@@ -426,11 +426,15 @@ enum _ShareLinkMenu {
 
     static func show(_ objects: [AnyObject], _ strings: [String]) {
         let menu = NSMenu(title: "Share")
+        var copies = false   // Ferry's services have a Copy of their own since 1.402
         for service in NSSharingService.sharingServices(forItems: objects) {
+            if service.menuItemTitle == "Copy" { copies = true }
             menu.addItem(item(service.menuItemTitle, service.image) { service.perform(withItems: objects) })
         }
-        if menu.numberOfItems > 0 { menu.addItem(NSMenuItem.separator()) }
-        menu.addItem(item("Copy", nil) { copy(strings) })
+        if !copies {
+            if menu.numberOfItems > 0 { menu.addItem(NSMenuItem.separator()) }
+            menu.addItem(item("Copy", nil) { copy(strings) })
+        }
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else {
             copy(strings)
             return

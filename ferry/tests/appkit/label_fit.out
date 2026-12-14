@@ -1,0 +1,8 @@
+a little too long for 80 points: 1
+Download to: in its nib's frame: 84x20, height 16; ink to row of one line, inside its width 1
+Group: in its nib's frame: 46x16, height 16; ink to row of one line, inside its width 1
+far too narrow: 60x20, height 32; ink to row of one line, inside its width 1
+room for two lines: 84x40, height 32; ink to row of two lines, inside its width 1
+fits as it is: 84x20, height 16; ink to row of one line, inside its width 1
+editable: height 32
+exit=0

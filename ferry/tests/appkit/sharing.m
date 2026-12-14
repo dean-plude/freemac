@@ -135,7 +135,7 @@ int main(void)
         printf("chose Mail:\n");
         [w say];
         printf("the mail program was given:\n%s", wait_log().UTF8String);
-        NSMenuItem *ownItem = [share.submenu itemAtIndex:1];
+        NSMenuItem *ownItem = [share.submenu itemAtIndex:share.submenu.numberOfItems - 1];
         [NSApp sendAction:ownItem.action to:ownItem.target from:ownItem];
         printf("chose Save to Board: handler ran %d\n", ran);
         [w say];
@@ -150,6 +150,48 @@ int main(void)
         [NSApp sendAction:ti.action to:ti.target from:ti];
         [w say];
         [ti release];
+
+        /* Copy: onto the clipboard, with no other program */
+        NSArray *forWords = [NSSharingService sharingServicesForItems:@[ @"Copied words" ]];
+        printf("for words:");
+        for (NSSharingService *s in forWords)
+            printf(" [%s]", s.menuItemTitle.UTF8String);
+        printf("\n");
+        NSSharingService *copy = forWords.lastObject;
+        copy.delegate = w;
+        [copy performWithItems:@[ @"Copied words" ]];
+        [w say];
+        printf("clipboard: %s\n", [[[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString] UTF8String]);
+        [copy performWithItems:@[ [NSURL fileURLWithPath:file] ]];
+        [w say];
+        printf("clipboard's file: %s\n",
+               [[[[NSURL URLFromPasteboard:[NSPasteboard generalPasteboard]] path] lastPathComponent] UTF8String]);
+
+        /* Set Desktop Picture: for one picture file, written to the desktop's settings */
+        NSString *png = [NSTemporaryDirectory() stringByAppendingPathComponent:@"beach.png"];
+        CGImageRef cg = [pic CGImageForProposedRect:NULL context:nil hints:nil];
+        [[[[[NSBitmapImageRep alloc] initWithCGImage:cg] autorelease]
+            representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:png atomically:YES];
+        NSURL *pngURL = [NSURL fileURLWithPath:png];
+        NSArray *forPicture = [NSSharingService sharingServicesForItems:@[ pngURL ]];
+        printf("for a picture file:");
+        for (NSSharingService *s in forPicture)
+            printf(" [%s]", s.menuItemTitle.UTF8String);
+        printf("\n");
+        printf("desktop picture for a text file %d, for two pictures %d\n",
+               [[NSSharingService sharingServiceNamed:NSSharingServiceNameUseAsDesktopPicture]
+                   canPerformWithItems:@[ [NSURL fileURLWithPath:file] ]],
+               [[NSSharingService sharingServiceNamed:NSSharingServiceNameUseAsDesktopPicture]
+                   canPerformWithItems:@[ pngURL, pngURL ]]);
+        NSSharingService *desk = [NSSharingService sharingServiceNamed:NSSharingServiceNameUseAsDesktopPicture];
+        desk.delegate = w;
+        [desk performWithItems:@[ pngURL ]];
+        [w say];
+        NSString *ini = [NSString stringWithContentsOfFile:[NSHomeDirectory() stringByAppendingPathComponent:@".config/wf-shell.ini"]
+                                                  encoding:NSUTF8StringEncoding error:NULL];
+        printf("desktop settings name it: %d\n", [ini rangeOfString:png].location != NSNotFound);
+        printf("desktop picture now %s\n",
+               [[[[NSWorkspace sharedWorkspace] desktopImageURLForScreen:[NSScreen mainScreen]] lastPathComponent] UTF8String]);
         [w release];
     }
     return 0;
