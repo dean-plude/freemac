@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.403 "Find" (done)
+
+TextMate's Find window and its line numbers, from the open problems in the compatibility list (TextMate's "Find panel and preferences untried"). Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A view whose natural size changes while the constraints are being solved has them solved again, up to twice more, as a Mac lays a window out until nothing more is asked. TextMate's line numbers follow the height of its text, which the first solve sets; they showed only the first line until a click | Ferry AppKit | done |
+| 2 | `NSButton` and `NSButtonCell` attributed alternate titles; a toggle button that is on shows its alternate title. TextMate's Find window stopped at the missing method and the app closed | Ferry AppKit | done |
+| 3 | A view in a grid with no width of its own (no natural width, no width constraint, none set yet) takes its cell's width. TextMate's Find and Replace fields were 0 points wide | Ferry AppKit | done |
+| 4 | A button placed by constraints or in a stack view is laid out again when a new title changes its natural size. TextMate's "Found 3 results" line showed only its first letter | Ferry AppKit | done |
+| 5 | An outline item is asked whether it can be opened when it is to be opened. TextMate's Find All put each file in before its matches and showed none of them | Ferry AppKit | done |
+| 6 | A label draws the runs of an attributed value: a bold word, another font or colour. TextMate's Find All results show each match in bold | Ferry AppKit | done |
+| 7 | Escape in a text field goes up the responder chain when no button takes it, and closes a panel that has a close button. TextMate's Find window closes with Escape | Ferry AppKit | done |
+| 8 | `-[NSCell calcDrawInfo:]` and `-[NSControl calcSize]`. Vienna's tab bar cells call the first, and Vienna closed at launch without it | Ferry AppKit | done |
+| 9 | Tests: appkit_intrinsic_again, appkit_textmate_find, appkit_rich_label | Ferry tests | done |
+| 10 | Guide section, compatibility row, README cell and a screenshot of TextMate's Find All results | Docs | done |
+
 ## 1.402 "One line" (done)
 
 Transmission's Add Torrent window and its Share button, from the open problems in the compatibility list (Dean: "improve compatibility"). Written in Ferry's own words.

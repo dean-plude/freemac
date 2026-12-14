@@ -293,6 +293,10 @@ static NSColor *cell_text_color(NSCell *cell, NSColor *own)
 }
 
 @implementation NSCell (NSCellDrawing)
+/* Works out how the cell will draw in a rectangle, before it draws: a
+ * plain cell keeps nothing, and a subclass adds its own, calling this
+ * first (MMTabBarView's tab cells in Vienna, freemac 1.404). */
+- (void)calcDrawInfo:(NSRect)r {}
 - (NSRect)drawingRectForBounds:(NSRect)r { return NSInsetRect(r, 2, 0); }
 - (NSRect)titleRectForBounds:(NSRect)r { return [self drawingRectForBounds:r]; }
 - (NSRect)imageRectForBounds:(NSRect)r { return [self drawingRectForBounds:r]; }

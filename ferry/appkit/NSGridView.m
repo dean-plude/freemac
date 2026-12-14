@@ -345,6 +345,21 @@ static NSSize size_of(NSView *v)
     return NSMakeSize(s.width >= 0 ? s.width : f.width, s.height >= 0 ? s.height : f.height);
 }
 
+/* A view with no width of its own (no natural width, no constraint on its
+ * width, and none set yet) takes its cell's width, where a Mac's
+ * constraints would leave it to the solver: TextMate's Find and Replace
+ * fields, which size only their height to their text, were placed 0 points
+ * wide and could not be seen (freemac 1.403). */
+static BOOL no_width(NSView *v)
+{
+    if ([v isKindOfClass:[NSGridView class]] || [v isKindOfClass:[NSStackView class]])
+        return NO;
+    if ([v intrinsicContentSize].width >= 0 || [v frame].size.width > 0)
+        return NO;
+    NSSize fit;
+    return !AConstraintFittingSize(v, &fit) || fit.width <= 0;
+}
+
 @implementation NSGridView
 - (void)_setup
 {
@@ -793,7 +808,10 @@ static void place(NSGridCellPlacement p, CGFloat start, CGFloat span, CGFloat le
             CGFloat ch = ys[r2] + heights[r2] - ys[r] - row->_top - _rows[r2]->_bottom;
             NSSize s = size_of(v);
             NSRect f;
-            place(resolved(cell->_x, col->_x, _x), cx, cw, s.width, &f.origin.x, &f.size.width);
+            NSGridCellPlacement px = resolved(cell->_x, col->_x, _x);
+            if (no_width(v))
+                px = NSGridCellPlacementFill;
+            place(px, cx, cw, s.width, &f.origin.x, &f.size.width);
             place(resolved(cell->_y, row->_y, _y), cy, ch, s.height, &f.origin.y, &f.size.height);
             if (!NSEqualRects([v frame], f))
                 [v setFrame:f];

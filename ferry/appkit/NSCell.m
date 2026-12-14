@@ -655,6 +655,12 @@ static char tightening_key;
     [_alternate release];
     _alternate = [t copy] ?: @"";
 }
+- (NSAttributedString *)attributedAlternateTitle
+{
+    NSDictionary *attrs = [self font] ? @{NSFontAttributeName : [self font]} : @{};
+    return [[[NSAttributedString alloc] initWithString:_alternate ?: @"" attributes:attrs] autorelease];
+}
+- (void)setAttributedAlternateTitle:(NSAttributedString *)t { [self setAlternateTitle:[t string]]; }
 - (NSString *)keyEquivalent { return _key; }
 - (void)setKeyEquivalent:(NSString *)k
 {

@@ -934,6 +934,7 @@ typedef NS_ENUM(NSUInteger, NSCellImagePosition) {
 - (void)takeDoubleValueFrom:(id)sender;
 - (void)performClick:(id)sender;
 - (void)sizeToFit;
+- (void)calcSize;
 @property (readonly) NSSize intrinsicContentSize;
 - (BOOL)abortEditing;
 - (void)validateEditing;
@@ -1048,6 +1049,7 @@ typedef NS_ENUM(NSUInteger, NSCellType) { NSNullCellType = 0, NSTextCellType = 1
 
 @interface NSButtonCell : NSActionCell
 @property (copy) NSString *alternateTitle, *keyEquivalent;
+@property (copy) NSAttributedString *attributedAlternateTitle;
 @property NSEventModifierFlags keyEquivalentModifierMask;
 @property NSBezelStyle bezelStyle;
 @property (getter=isTransparent) BOOL transparent;
@@ -1075,6 +1077,7 @@ typedef NS_ENUM(NSUInteger, NSCellType) { NSNullCellType = 0, NSTextCellType = 1
 + (instancetype FERRY_SWIFT_NONNULL)radioButtonWithTitle:(NSString *)title target:(id FERRY_SWIFT_NULLABLE)target action:(SEL FERRY_SWIFT_NULLABLE)action;
 @property (copy) NSString *title, *alternateTitle;
 @property (copy) NSAttributedString *attributedTitle;
+@property (copy) NSAttributedString *attributedAlternateTitle;
 @property NSBezelStyle bezelStyle;
 @property NSControlStateValue state;
 @property BOOL allowsMixedState;
@@ -2828,6 +2831,7 @@ typedef NS_OPTIONS(NSUInteger, NSStatusItemBehavior) {
 - (NSRect)titleRectForBounds:(NSRect)rect;
 - (NSRect)imageRectForBounds:(NSRect)rect;
 - (NSRect)drawingRectForBounds:(NSRect)rect;
+- (void)calcDrawInfo:(NSRect)rect;
 @end
 
 @interface NSColor (NSTableViewColors)

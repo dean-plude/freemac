@@ -456,6 +456,12 @@ static BOOL same_item(id a, id b) { return a == b || (a && b && [a isEqual:b]); 
 - (BOOL)_expand:(AOutlineNode *)n children:(BOOL)all
 {
     BOOL changed = NO;
+    /* A Mac asks whether an item can be opened when it is to be opened, not
+     * only when it was put in: TextMate puts each file into its Find All
+     * results before the matches it found in it, then opens it, and its
+     * matches never showed (freemac 1.403). */
+    if (n != _root && !n->expandable)
+        n->expandable = [self _itemIsExpandable:n->item];
     if (n != _root && n->expandable && !n->expanded) {
         if (![self _shouldExpand:n])
             return NO;

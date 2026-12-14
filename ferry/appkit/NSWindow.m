@@ -3096,6 +3096,16 @@ void AWindowsDisplayIfNeeded(void)
 - (void)setBecomesKeyOnlyIfNeeded:(BOOL)flag { _keyOnlyIfNeeded = flag; }
 - (BOOL)worksWhenModal { return _worksWhenModal; }
 - (void)setWorksWhenModal:(BOOL)flag { _worksWhenModal = flag; }
+
+/* Escape that nothing in the panel took closes it, as a panel with a
+ * close button does on a Mac (freemac 1.404, TextMate's Find window). */
+- (void)cancelOperation:(id)sender
+{
+    if ([self styleMask] & NSWindowStyleMaskClosable)
+        [self performClose:sender];
+    else
+        [[self nextResponder] doCommandBySelector:@selector(cancelOperation:)];
+}
 @end
 
 /* Whether a modal session in the window keeps the app from quitting: YES,

@@ -329,6 +329,14 @@ static BOOL lays_out_itself(NSView *v)
     NSSize old = _frame.size;
     if (NSEqualSizes(size, old))
         return;
+    /* FERRY_FRAME_TRACE=Class: each new size of that class's views, and who
+     * set it, for finding why a view kept a size it shouldn't (freemac 1.403) */
+    static const char *trace_frames = (const char *)-1;
+    if (trace_frames == (const char *)-1)
+        trace_frames = getenv("FERRY_FRAME_TRACE");
+    if (trace_frames && !strcmp(trace_frames, object_getClassName(self)))
+        fprintf(stderr, "ferry: %s %p size %gx%g -> %gx%g, from %s\n", trace_frames, (void *)self, old.width,
+                old.height, size.width, size.height, [[[NSThread callStackSymbols] description] UTF8String]);
     /* the bounds keep their scale */
     _bounds.size.width = old.width ? _bounds.size.width * size.width / old.width : size.width;
     _bounds.size.height = old.height ? _bounds.size.height * size.height / old.height : size.height;

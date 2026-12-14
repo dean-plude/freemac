@@ -1,0 +1,6 @@
+the bold word is drawn bold: 1
+the value's own font wins over the field's: 1
+a coloured run keeps its colour: 1
+Escape closes the panel: 1
+Escape reaches the window controller: 1, window stays: 1
+exit=0
