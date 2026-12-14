@@ -61,6 +61,9 @@ void ASendMenuItemAction(NSMenuItem *item);
 void ALayoutConstraintsIfNeeded(NSView *view);
 void ALayoutWindowIfNeeded(NSView *contentView);   /* constraints, then views marked as needing layout */
 BOOL AConstraintFittingSize(NSView *view, NSSize *size);
+@interface NSView (FerryDefaultHugging)
+- (NSLayoutPriority)_defaultContentHugging:(NSLayoutConstraintOrientation)o;
+@end
 void AViewAdoptLayoutGuide(NSView *view, NSLayoutGuide *guide);   /* AppKitNewer.m */
 BOOL AConstraintStretches(NSView *view, BOOL vertical, NSLayoutPriority priority);
 /* Where a view's baseline sits as its size changes (-_baselineRule:offset:). */

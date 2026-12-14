@@ -3580,6 +3580,15 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Two-line titles and pop-ups that keep their height (freemac 1.405, Ferry 0.221.0)
+
+Two gaps in Hex Fiend's settings window, which other apps share.
+
+<img src="screenshots/ferry-hexfiend-settings.png" alt="Hex Fiend's settings window running through Ferry: General, Binary Templates and Comparison sections, each pop-up at its own height, and the last checkbox's title on two lines, Skip one-byte matches between, then different bytes" width="300">
+
+- **Titles on more than one line.** A button title can have a line break in it. It is now drawn a line at a time, one under the other, and the button is as wide as its widest line and as tall as its lines. Hex Fiend's last checkbox was drawn as one long line, cut off at the edge of the window.
+- **Pop-ups keep their height.** A pop-up button keeps to its height unless a nib or the app says otherwise, as on a Mac. A window whose controls need a little less room than it has now becomes smaller to fit them; before, the one control in it that would give stretched. Hex Fiend's last pop-up was twice its height.
+
 ## Room to wrap (freemac 1.404, Ferry 0.220.0)
 
 Three small gaps in apps that already worked, each about how much room a view is given.

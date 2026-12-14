@@ -1096,6 +1096,7 @@ run_one appkit_textmate_find "$here/appkit/textmate_find.m" "$here/appkit/textma
 run_one appkit_rich_label "$here/appkit/rich_label.m" "$here/appkit/rich_label.out" -fobjc-arc -framework Cocoa
 run_one appkit_stack_wrap_label "$here/appkit/stack_wrap_label.m" "$here/appkit/stack_wrap_label.out" -fobjc-arc -framework Cocoa
 run_one appkit_grid_tied_width "$here/appkit/grid_tied_width.m" "$here/appkit/grid_tied_width.out" -fobjc-arc -framework Cocoa
+run_one appkit_two_line_title "$here/appkit/two_line_title.m" "$here/appkit/two_line_title.out" -fobjc-arc -framework Cocoa
 run_one foundation_netfs "$here/foundation/netfs.m" "$here/foundation/netfs.out" -fblocks -framework Foundation -framework NetFS
 run_one appkit_late_delegate "$here/appkit/late_delegate.m" "$here/appkit/late_delegate.out" -fobjc-arc -framework Cocoa
 # Idle windows that drew themselves again (freemac 1.293, Hex Fiend): a

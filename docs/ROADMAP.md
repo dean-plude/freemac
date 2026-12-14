@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.405 "Two lines" (done)
+
+Hex Fiend's settings window, from an app that already worked. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A button title with a line break is drawn a line at a time and measured as its widest line by its lines' height. Hex Fiend's "Skip one-byte matches between / different bytes" checkbox was drawn as one line, past the edge of its window | Ferry AppKit | done |
+| 2 | A pop-up button keeps to its height unless a nib or the app says otherwise, as on a Mac, so a window a little taller than its controls need fits itself to them. Hex Fiend's last pop-up in its settings was stretched to twice its height | Ferry AppKit | done |
+| 3 | Test: appkit_two_line_title | Ferry tests | done |
+| 4 | Guide section, compatibility row, README cell and a screenshot of Hex Fiend's settings | Docs | done |
+
 ## 1.404 "Room to wrap" (done)
 
 Smaller gaps in apps that already worked: TextMate's settings and GitUp's Quick View. Written in Ferry's own words.
