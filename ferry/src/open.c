@@ -167,11 +167,33 @@ static pid_t start_app(const char *app, char **files, int nfiles, char **args, i
     int a = 0;
     av[a++] = "ferry";
     av[a++] = (char *)app;
+    /* Files go in an open request, as a Mac's open sends them, not on the
+     * app's command line, which an Electron app doesn't read for files:
+     * FERRY_OPEN_FILES, one absolute path a line (freemac 1.408). Anything
+     * else named (a URL) stays a word. */
+    size_t room = 1;
     for (int i = 0; i < nfiles; i++)
-        av[a++] = files[i];
+        room += PATH_MAX + 1;
+    char *opens = nfiles ? calloc(1, room) : NULL;
+    for (int i = 0; i < nfiles; i++) {
+        char full[PATH_MAX];
+        if (opens && !has_scheme(files[i]) && realpath(files[i], full) && !strchr(full, '\n')) {
+            if (*opens)
+                strcat(opens, "\n");
+            strcat(opens, full);
+        } else {
+            av[a++] = files[i];
+        }
+    }
     for (int i = 0; i < nargs; i++)
         av[a++] = args[i];
+    if (opens && *opens) {
+        setenv("FERRY_OPEN_FILES", opens, 1);
+        unsetenv("FERRY_OPEN_FILES_PID");
+    }
     pid_t pid = start(av, 1);
+    unsetenv("FERRY_OPEN_FILES");
+    free(opens);
     free(av);
     return pid;
 }

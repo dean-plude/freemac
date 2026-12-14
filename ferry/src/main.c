@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.223.0"
+#define FERRY_VERSION "0.224.0"
 
 static void usage(FILE *out)
 {
@@ -466,7 +466,15 @@ static int run_bundle_script(const char *script, int argc, char **argv)
             setenv("BASH_FUNC_exec%%", body, 1);
         }
     }
-    char **args = calloc((size_t)argc + 3, sizeof *args);
+    /* files the desktop opened the app with go to a script as words, since
+     * no AppKit takes the open request (FERRY_OPEN_FILES, one a line) */
+    char *opens = getenv("FERRY_OPEN_FILES") ? strdup(getenv("FERRY_OPEN_FILES")) : NULL;
+    int nopens = 0;
+    for (char *c = opens; c && *c; c++)
+        nopens += *c == '\n';
+    unsetenv("FERRY_OPEN_FILES");
+    unsetenv("FERRY_OPEN_FILES_PID");
+    char **args = calloc((size_t)argc + (size_t)nopens + 4, sizeof *args);
     if (!args)
         return 126;
     int k = 0;
@@ -476,6 +484,15 @@ static int run_bundle_script(const char *script, int argc, char **argv)
     args[k++] = (char *)script;
     for (int j = 1; j < argc; j++)
         args[k++] = argv[j];
+    for (char *c = opens, *next; c && *c; c = next) {
+        next = strchr(c, '\n');
+        if (next)
+            *next++ = 0;
+        else
+            next = c + strlen(c);
+        if (*c)
+            args[k++] = c;
+    }
     if (ferry_verbose)
         fprintf(stderr, "ferry: the app's program is a script; running it with %s\n", run);
     execv(run, args);
@@ -590,6 +607,16 @@ int main(int argc, char **argv, char **envp)
     }
     if (getenv("FERRY_VERBOSE"))
         ferry_verbose = 1;
+    /* Files the desktop asks the app to open as it starts come in
+     * FERRY_OPEN_FILES, not on its command line, as a Mac's Finder sends
+     * them in an open request (AppKit's NSApplication opens them). They are
+     * this process's: marked with its number, so a program it starts, which
+     * inherits its environment, doesn't open them again (freemac 1.408). */
+    if (getenv("FERRY_OPEN_FILES") && !getenv("FERRY_OPEN_FILES_PID")) {
+        char pid[24];
+        snprintf(pid, sizeof pid, "%d", (int)getpid());
+        setenv("FERRY_OPEN_FILES_PID", pid, 1);
+    }
     ferry_take_mac_env();
     /* Every Intel Mac had at least a Core 2 processor, and Mac programs are
      * built to use its instructions (SSSE3). Some older PCs, and virtual
@@ -601,6 +628,21 @@ int main(int argc, char **argv, char **envp)
         fprintf(stderr, "ferry: this processor lacks SSSE3, which every Intel Mac had; a Mac program may stop "
                         "with \"Illegal instruction\" (in a virtual machine, give it the host's processor)\n");
     static char program[PATH_MAX];
+    /* An app started by its program's path, as the desktop and the Dock
+     * start one (Contents/MacOS/<its program>), is set up as the app it is,
+     * as when it's started by the app's own path. Electron's sandbox and
+     * graphics switches come with that, and without them Blockbench, opened
+     * from the desktop, stopped at once (freemac 1.408). Only the program of
+     * an app that isn't inside another: an Electron app's helper apps, and
+     * another program in Contents/MacOS (calibre's), are left as they were. */
+    static char whole_app[PATH_MAX];
+    if (!is_dir(argv[i]) && enclosing_app(argv[i], whole_app, sizeof whole_app)) {
+        char main_program[PATH_MAX], a[PATH_MAX], b[PATH_MAX];
+        const char *inner = strstr(whole_app, ".app/");
+        if (!inner && bundle_program(whole_app, main_program, sizeof main_program) && realpath(main_program, a) &&
+            realpath(argv[i], b) && !strcmp(a, b))
+            argv[i] = whole_app;
+    }
     if (is_dir(argv[i]) && !has_suffix(argv[i], ".pkg") && !has_suffix(argv[i], ".mpkg")) {
         if (!bundle_program(argv[i], program, sizeof program)) {
             fprintf(stderr, "ferry: %s isn't an app: it has no program in Contents/MacOS\n", argv[i]);

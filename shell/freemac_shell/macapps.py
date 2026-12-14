@@ -663,8 +663,16 @@ def open_app(path, files=()):
             f.write(path + "\n")
     except OSError:
         pass
+    # A Mac's Finder gives an app the files it opens in an open request, not
+    # on its command line, and some apps (Electron's) ignore files named
+    # there. Ferry passes FERRY_OPEN_FILES on as that request, or as words to
+    # an app whose program is a script (freemac 1.408).
+    env = None
+    if files:
+        env = dict(os.environ, FERRY_OPEN_FILES="\n".join(files))
+        env.pop("FERRY_OPEN_FILES_PID", None)
     with open(log, "wb") as sink:
-        child = subprocess.Popen(["ferry", program] + files, stdout=sink, stderr=subprocess.STDOUT,
+        child = subprocess.Popen(["ferry", program], stdout=sink, stderr=subprocess.STDOUT, env=env,
                                  start_new_session=True, cwd=os.path.dirname(program))
     try:
         status = child.wait(timeout=3)
