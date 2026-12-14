@@ -32,7 +32,7 @@ struct NotesCommands: Commands {
 }
 
 func keys(_ i: NSMenuItem) -> String {
-    let key: String = i.keyEquivalent ?? ""
+    let key = i.keyEquivalent
     guard !key.isEmpty else { return "" }
     let m = i.keyEquivalentModifierMask
     var marks = m.contains(.control) ? "\u{2303}" : ""
