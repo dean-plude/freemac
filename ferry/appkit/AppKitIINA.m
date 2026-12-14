@@ -4,6 +4,8 @@
  * documentation; no Apple code was read. */
 #import "AInternal.h"
 #import <objc/runtime.h>
+#import <objc/message.h>
+#include <math.h>
 #include <string.h>
 
 static id assoc(id obj, const void *key) { return objc_getAssociatedObject(obj, key); }
@@ -63,12 +65,30 @@ static void apply_aspect(NSWindow *w, NSSize ratio)
 
 /* ---- gesture recognizers --------------------------------------------------------------- */
 
+/* A recognizer watches the mouse presses that start in its view, before
+ * the view gets them, and says what it saw by its state; a change to
+ * Began, Changed, Ended or Cancelled sends its action to its target, and
+ * the delegate can stop it from beginning. The click, press and pan
+ * recognizers work from the mouse (freemac 1.411); a subclass an app
+ * writes gets the same mouse calls and sets its own state. Ferry's windows
+ * get no trackpad pinches or rotations, so magnification and rotation
+ * recognizers never begin. */
+
+static CGFloat moved_since(NSEvent *down, NSEvent *e)
+{
+    NSPoint a = [down locationInWindow], b = [e locationInWindow];
+    return hypot(b.x - a.x, b.y - a.y);
+}
+
 @implementation NSGestureRecognizer {
     id _target;                       /* not retained, as on a Mac */
     SEL _action;
     id _delegate;                     /* not retained */
     NSView *_view;                    /* not retained */
     BOOL _enabled, _delaysPrimary, _delaysSecondary;
+    NSGestureRecognizerState _state;
+@public
+    NSEvent *_down, *_last;           /* the press it is watching, and the latest event of it */
 }
 - (instancetype)initWithTarget:(id)target action:(SEL)action
 {
@@ -88,30 +108,75 @@ static void apply_aspect(NSWindow *w, NSSize ratio)
     }
     return self;
 }
+- (void)dealloc
+{
+    [_down release];
+    [_last release];
+    [super dealloc];
+}
 - (void)encodeWithCoder:(NSCoder *)coder { [coder encodeBool:_enabled forKey:@"NSGestureRecognizer.enabled"]; }
 - (id)target { return _target; }
 - (void)setTarget:(id)t { _target = t; }
 - (SEL)action { return _action; }
 - (void)setAction:(SEL)a { _action = a; }
-- (NSGestureRecognizerState)state { return NSGestureRecognizerStatePossible; }
+- (NSGestureRecognizerState)state { return _state; }
+- (void)setState:(NSGestureRecognizerState)state
+{
+    BOOL starting = _state == NSGestureRecognizerStatePossible &&
+                    (state == NSGestureRecognizerStateBegan || state == NSGestureRecognizerStateEnded);
+    if (starting && [_delegate respondsToSelector:@selector(gestureRecognizerShouldBegin:)] &&
+        ![_delegate gestureRecognizerShouldBegin:self])
+        state = NSGestureRecognizerStateFailed;
+    _state = state;
+    if (_target && _action && state != NSGestureRecognizerStatePossible && state != NSGestureRecognizerStateFailed)
+        ((void (*)(id, SEL, id))objc_msgSend)(_target, _action, self);
+}
+- (void)reset { _state = NSGestureRecognizerStatePossible; }
 - (id)delegate { return _delegate; }
 - (void)setDelegate:(id)d { _delegate = d; }
 - (BOOL)isEnabled { return _enabled; }
-- (void)setEnabled:(BOOL)e { _enabled = e; }
+- (void)setEnabled:(BOOL)e
+{
+    _enabled = e;
+    if (!e && (_state == NSGestureRecognizerStateBegan || _state == NSGestureRecognizerStateChanged))
+        [self setState:NSGestureRecognizerStateCancelled];
+}
 - (NSView *)view { return _view; }
 - (void)_setView:(NSView *)v { _view = v; }
 - (BOOL)delaysPrimaryMouseButtonEvents { return _delaysPrimary; }
 - (void)setDelaysPrimaryMouseButtonEvents:(BOOL)b { _delaysPrimary = b; }
 - (BOOL)delaysSecondaryMouseButtonEvents { return _delaysSecondary; }
 - (void)setDelaysSecondaryMouseButtonEvents:(BOOL)b { _delaysSecondary = b; }
+- (BOOL)delaysOtherMouseButtonEvents { return NO; }
+- (NSUInteger)_ferryButtons { return NSUIntegerMax; }   /* an app's own sees every button */
 - (NSPoint)locationInView:(NSView *)view
 {
-    NSWindow *w = [view window] ?: [_view window];
-    NSPoint p = [w mouseLocationOutsideOfEventStream];
+    NSPoint p = _last ? [_last locationInWindow] : [([view window] ?: [_view window]) mouseLocationOutsideOfEventStream];
     return view ? [view convertPoint:p fromView:nil] : p;
 }
+- (BOOL)canPreventGestureRecognizer:(NSGestureRecognizer *)other { return YES; }
+- (BOOL)canBePreventedByGestureRecognizer:(NSGestureRecognizer *)other { return YES; }
+- (BOOL)shouldRequireFailureOfGestureRecognizer:(NSGestureRecognizer *)other { return NO; }
+- (BOOL)shouldBeRequiredToFailByGestureRecognizer:(NSGestureRecognizer *)other { return NO; }
+- (void)mouseDown:(NSEvent *)e {}
+- (void)mouseDragged:(NSEvent *)e {}
+- (void)mouseUp:(NSEvent *)e {}
+- (void)rightMouseDown:(NSEvent *)e { [self mouseDown:e]; }
+- (void)rightMouseDragged:(NSEvent *)e { [self mouseDragged:e]; }
+- (void)rightMouseUp:(NSEvent *)e { [self mouseUp:e]; }
+- (void)otherMouseDown:(NSEvent *)e { [self mouseDown:e]; }
+- (void)otherMouseDragged:(NSEvent *)e { [self mouseDragged:e]; }
+- (void)otherMouseUp:(NSEvent *)e { [self mouseUp:e]; }
+- (void)keyDown:(NSEvent *)e {}
+- (void)keyUp:(NSEvent *)e {}
+- (void)flagsChanged:(NSEvent *)e {}
+- (void)tabletPoint:(NSEvent *)e {}
+- (void)magnifyWithEvent:(NSEvent *)e {}
+- (void)rotateWithEvent:(NSEvent *)e {}
+- (void)pressureChangeWithEvent:(NSEvent *)e {}
 @end
 
+/* a click: let go near where it was pressed, after as many clicks as it wants */
 @implementation NSClickGestureRecognizer {
     NSUInteger _mask, _clicks, _touches;
 }
@@ -126,12 +191,28 @@ static void apply_aspect(NSWindow *w, NSSize ratio)
 }
 - (NSUInteger)buttonMask { return _mask; }
 - (void)setButtonMask:(NSUInteger)m { _mask = m; }
+- (NSUInteger)_ferryButtons { return _mask; }
 - (NSUInteger)numberOfClicksRequired { return _clicks; }
 - (void)setNumberOfClicksRequired:(NSUInteger)n { _clicks = n; }
 - (NSUInteger)numberOfTouchesRequired { return _touches; }
 - (void)setNumberOfTouchesRequired:(NSUInteger)n { _touches = n; }
+- (void)mouseDragged:(NSEvent *)e
+{
+    if ([self state] == NSGestureRecognizerStatePossible && moved_since(_down, e) > 5)
+        [self setState:NSGestureRecognizerStateFailed];
+}
+- (void)mouseUp:(NSEvent *)e
+{
+    if ([self state] != NSGestureRecognizerStatePossible)
+        return;
+    if (moved_since(_down, e) <= 5 && (NSUInteger)[e clickCount] >= _clicks)
+        [self setState:NSGestureRecognizerStateEnded];
+    else
+        [self setState:NSGestureRecognizerStateFailed];
+}
 @end
 
+/* a press: held still long enough, then followed as it moves until let go */
 @implementation NSPressGestureRecognizer {
     NSUInteger _mask, _touches;
     NSTimeInterval _duration;
@@ -149,17 +230,48 @@ static void apply_aspect(NSWindow *w, NSSize ratio)
 }
 - (NSUInteger)buttonMask { return _mask; }
 - (void)setButtonMask:(NSUInteger)m { _mask = m; }
+- (NSUInteger)_ferryButtons { return _mask; }
 - (NSUInteger)numberOfTouchesRequired { return _touches; }
 - (void)setNumberOfTouchesRequired:(NSUInteger)n { _touches = n; }
 - (NSTimeInterval)minimumPressDuration { return _duration; }
 - (void)setMinimumPressDuration:(NSTimeInterval)d { _duration = d; }
 - (CGFloat)allowableMovement { return _movement; }
 - (void)setAllowableMovement:(CGFloat)m { _movement = m; }
+- (void)_ferryHeld
+{
+    if ([self state] == NSGestureRecognizerStatePossible && _down)
+        [self setState:NSGestureRecognizerStateBegan];
+}
+- (void)mouseDown:(NSEvent *)e
+{
+    [self performSelector:@selector(_ferryHeld) withObject:nil afterDelay:fmax(_duration, 0)
+                  inModes:@[NSRunLoopCommonModes, NSEventTrackingRunLoopMode]];
+}
+- (void)mouseDragged:(NSEvent *)e
+{
+    NSGestureRecognizerState s = [self state];
+    if (s == NSGestureRecognizerStatePossible && moved_since(_down, e) > _movement) {
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(_ferryHeld) object:nil];
+        [self setState:NSGestureRecognizerStateFailed];
+    } else if (s == NSGestureRecognizerStateBegan || s == NSGestureRecognizerStateChanged)
+        [self setState:NSGestureRecognizerStateChanged];
+}
+- (void)mouseUp:(NSEvent *)e
+{
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(_ferryHeld) object:nil];
+    NSGestureRecognizerState s = [self state];
+    if (s == NSGestureRecognizerStateBegan || s == NSGestureRecognizerStateChanged)
+        [self setState:NSGestureRecognizerStateEnded];
+    else if (s == NSGestureRecognizerStatePossible)
+        [self setState:NSGestureRecognizerStateFailed];
+}
 @end
 
+/* a pan: a press that moves; its translation is how far it has gone */
 @implementation NSPanGestureRecognizer {
     NSUInteger _mask, _touches;
-    NSPoint _translation;
+    NSPoint _start, _lastPoint, _velocity;  /* in the window */
+    NSTimeInterval _lastTime;
 }
 - (instancetype)initWithTarget:(id)target action:(SEL)action
 {
@@ -171,11 +283,59 @@ static void apply_aspect(NSWindow *w, NSSize ratio)
 }
 - (NSUInteger)buttonMask { return _mask; }
 - (void)setButtonMask:(NSUInteger)m { _mask = m; }
+- (NSUInteger)_ferryButtons { return _mask; }
 - (NSUInteger)numberOfTouchesRequired { return _touches; }
 - (void)setNumberOfTouchesRequired:(NSUInteger)n { _touches = n; }
-- (NSPoint)translationInView:(NSView *)view { return _translation; }
-- (void)setTranslation:(NSPoint)t inView:(NSView *)view { _translation = t; }
-- (NSPoint)velocityInView:(NSView *)view { return NSZeroPoint; }
+static NSPoint in_view(NSView *view, NSPoint p) { return view ? [view convertPoint:p fromView:nil] : p; }
+- (NSPoint)translationInView:(NSView *)view
+{
+    NSPoint now = _last ? [_last locationInWindow] : _start;
+    NSPoint a = in_view(view ?: [self view], _start), b = in_view(view ?: [self view], now);
+    return NSMakePoint(b.x - a.x, b.y - a.y);
+}
+- (void)setTranslation:(NSPoint)t inView:(NSView *)view
+{
+    /* moves the start so the translation now reads t */
+    NSView *v = view ?: [self view];
+    NSPoint now = in_view(v, _last ? [_last locationInWindow] : _start);
+    NSPoint start = NSMakePoint(now.x - t.x, now.y - t.y);
+    _start = v ? [v convertPoint:start toView:nil] : start;
+}
+- (NSPoint)velocityInView:(NSView *)view
+{
+    NSView *v = view ?: [self view];
+    NSPoint o = in_view(v, NSZeroPoint), d = in_view(v, _velocity);
+    return NSMakePoint(d.x - o.x, d.y - o.y);
+}
+- (void)mouseDown:(NSEvent *)e
+{
+    _start = _lastPoint = [e locationInWindow];
+    _lastTime = [e timestamp];
+    _velocity = NSZeroPoint;
+}
+- (void)mouseDragged:(NSEvent *)e
+{
+    NSPoint p = [e locationInWindow];
+    NSTimeInterval dt = [e timestamp] - _lastTime;
+    if (dt > 0.0005)
+        _velocity = NSMakePoint((p.x - _lastPoint.x) / dt, (p.y - _lastPoint.y) / dt);
+    _lastPoint = p;
+    _lastTime = [e timestamp];
+    NSGestureRecognizerState s = [self state];
+    if (s == NSGestureRecognizerStatePossible) {
+        if (moved_since(_down, e) >= 2)
+            [self setState:NSGestureRecognizerStateBegan];
+    } else if (s == NSGestureRecognizerStateBegan || s == NSGestureRecognizerStateChanged)
+        [self setState:NSGestureRecognizerStateChanged];
+}
+- (void)mouseUp:(NSEvent *)e
+{
+    NSGestureRecognizerState s = [self state];
+    if (s == NSGestureRecognizerStateBegan || s == NSGestureRecognizerStateChanged)
+        [self setState:NSGestureRecognizerStateEnded];
+    else if (s == NSGestureRecognizerStatePossible)
+        [self setState:NSGestureRecognizerStateFailed];
+}
 @end
 
 @implementation NSMagnificationGestureRecognizer {
@@ -193,6 +353,173 @@ static void apply_aspect(NSWindow *w, NSSize ratio)
 - (CGFloat)rotationInDegrees { return _rotation * 180 / M_PI; }
 - (void)setRotationInDegrees:(CGFloat)d { _rotation = d * M_PI / 180; }
 @end
+
+/* The window's mouse presses pass through here before the view under the
+ * mouse gets them. A press gathers the enabled recognizers of that view
+ * and the views around it that take its button, and each sees the press,
+ * its drags and its release. Once one has begun or ended, the rest of the
+ * press is its own and the view gets no more of it. One that delays the
+ * button keeps the press from the view until every recognizer has failed;
+ * if one is recognized, the view never sees it. */
+static NSMutableArray *watching;      /* the recognizers following the press */
+static NSEvent *held_down;            /* a press kept from its view */
+static NSView *held_view;
+static BOOL taken;                    /* a recognizer has the press */
+
+static BOOL running(NSGestureRecognizer *g)
+{
+    NSGestureRecognizerState s = [g state];
+    return s == NSGestureRecognizerStatePossible || s == NSGestureRecognizerStateBegan ||
+           s == NSGestureRecognizerStateChanged;
+}
+
+static BOOL delays(NSGestureRecognizer *g, NSEventType t)
+{
+    if (t == NSEventTypeLeftMouseDown)
+        return [g delaysPrimaryMouseButtonEvents];
+    if (t == NSEventTypeRightMouseDown)
+        return [g delaysSecondaryMouseButtonEvents];
+    return NO;
+}
+
+static void send_to(NSGestureRecognizer *g, NSEvent *e)
+{
+    [g->_last release];
+    g->_last = [e retain];
+    switch ([e type]) {
+    case NSEventTypeLeftMouseDown: [g mouseDown:e]; break;
+    case NSEventTypeRightMouseDown: [g rightMouseDown:e]; break;
+    case NSEventTypeOtherMouseDown: [g otherMouseDown:e]; break;
+    case NSEventTypeLeftMouseDragged: [g mouseDragged:e]; break;
+    case NSEventTypeRightMouseDragged: [g rightMouseDragged:e]; break;
+    case NSEventTypeOtherMouseDragged: [g otherMouseDragged:e]; break;
+    case NSEventTypeLeftMouseUp: [g mouseUp:e]; break;
+    case NSEventTypeRightMouseUp: [g rightMouseUp:e]; break;
+    case NSEventTypeOtherMouseUp: [g otherMouseUp:e]; break;
+    default: break;
+    }
+}
+
+static void drop_held(void)
+{
+    [held_down release];
+    held_down = nil;
+    [held_view release];
+    held_view = nil;
+}
+
+static void finish_press(void)
+{
+    for (NSGestureRecognizer *g in watching) {
+        [NSObject cancelPreviousPerformRequestsWithTarget:g];
+        [g->_down release];
+        g->_down = nil;
+        [g->_last release];
+        g->_last = nil;
+        [g reset];
+    }
+    [watching release];
+    watching = nil;
+    taken = NO;
+}
+
+BOOL AGestureEvent(NSWindow *window, NSEvent *e, NSView *view)
+{
+    NSEventType t = [e type];
+    BOOL down = t == NSEventTypeLeftMouseDown || t == NSEventTypeRightMouseDown || t == NSEventTypeOtherMouseDown;
+    BOOL up = t == NSEventTypeLeftMouseUp || t == NSEventTypeRightMouseUp || t == NSEventTypeOtherMouseUp;
+    if (down) {
+        if (watching)
+            finish_press();
+        drop_held();
+        NSUInteger button = t == NSEventTypeLeftMouseDown ? 0 : t == NSEventTypeRightMouseDown ? 1 : (NSUInteger)[e buttonNumber];
+        NSMutableArray *found = nil;
+        for (NSView *v = view; v; v = [v superview])
+            for (NSGestureRecognizer *g in [v gestureRecognizers]) {
+                if (![g isEnabled] || !([g _ferryButtons] & (1u << button)))
+                    continue;
+                id d = [g delegate];
+                if ([d respondsToSelector:@selector(gestureRecognizer:shouldAttemptToRecognizeWithEvent:)] &&
+                    !((BOOL (*)(id, SEL, id, id))objc_msgSend)(d, @selector(gestureRecognizer:shouldAttemptToRecognizeWithEvent:), g, e))
+                    continue;
+                if (!found)
+                    found = [NSMutableArray array];
+                [found addObject:g];
+            }
+        if (!found)
+            return NO;
+        watching = [found retain];
+        BOOL keep = NO;
+        for (NSGestureRecognizer *g in [[watching copy] autorelease]) {
+            [g->_down release];
+            g->_down = [e retain];
+            send_to(g, e);
+            if (delays(g, t) && running(g))
+                keep = YES;
+            if ([g state] == NSGestureRecognizerStateBegan || [g state] == NSGestureRecognizerStateChanged)
+                taken = YES;
+        }
+        if (taken)
+            return YES;
+        if (keep) {
+            held_down = [e retain];
+            held_view = [view retain];
+            return YES;
+        }
+        return NO;
+    }
+    if (!watching)
+        return NO;
+    BOOL ended = NO;
+    for (NSGestureRecognizer *g in [[watching copy] autorelease])
+        if (running(g)) {
+            send_to(g, e);
+            NSGestureRecognizerState s = [g state];
+            /* one that has begun follows the rest of the press alone; a click,
+             * recognized as it is let go, leaves the release to the view too,
+             * which had the press */
+            if (s == NSGestureRecognizerStateBegan || s == NSGestureRecognizerStateChanged)
+                taken = YES;
+            else if (s == NSGestureRecognizerStateEnded)
+                ended = YES;
+        }
+    if (up)
+        for (NSGestureRecognizer *g in watching)   /* still undecided at the release: not this one */
+            if ([g state] == NSGestureRecognizerStatePossible)
+                [g setState:NSGestureRecognizerStateFailed];
+    BOOL give = !taken;
+    if (held_down) {
+        BOOL waiting = NO;
+        for (NSGestureRecognizer *g in watching)
+            if ([g state] == NSGestureRecognizerStatePossible)
+                waiting = YES;
+        if (taken || ended) {
+            drop_held();     /* recognized: the view never had the press, so gets none of it */
+            give = NO;
+        }
+        else if (waiting)
+            give = NO;
+        else {
+            /* every recognizer failed: the view gets the press after all */
+            NSEvent *d = [held_down retain];
+            NSView *v = [held_view retain];
+            drop_held();
+            if ([d type] == NSEventTypeLeftMouseDown)
+                [v mouseDown:d];
+            else if ([d type] == NSEventTypeRightMouseDown)
+                [v rightMouseDown:d];
+            else
+                [v otherMouseDown:d];
+            [d release];
+            [v release];
+        }
+    }
+    if (up) {
+        drop_held();
+        finish_press();
+    }
+    return !give;
+}
 
 static char gestures_key;
 

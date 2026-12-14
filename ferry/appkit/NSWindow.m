@@ -2491,6 +2491,8 @@ static int button_index(NSEventType t)
             break;
         if (t == NSEventTypeLeftMouseDown && !_overlay && v != (NSView *)_first && [v acceptsFirstResponder])
             [self makeFirstResponder:v];
+        if (!_overlay && AGestureEvent(self, e, v))   /* a gesture recognizer has it (freemac 1.411) */
+            break;
         if (t == NSEventTypeLeftMouseDown)
             [v mouseDown:e];
         else if (t == NSEventTypeRightMouseDown)
@@ -2500,20 +2502,25 @@ static int button_index(NSEventType t)
         break;
     }
     case NSEventTypeLeftMouseDragged:
-        [_mouseView[0] mouseDragged:e];
+        if (!AGestureEvent(self, e, _mouseView[0]))
+            [_mouseView[0] mouseDragged:e];
         break;
     case NSEventTypeRightMouseDragged:
-        [_mouseView[1] rightMouseDragged:e];
+        if (!AGestureEvent(self, e, _mouseView[1]))
+            [_mouseView[1] rightMouseDragged:e];
         break;
     case NSEventTypeOtherMouseDragged:
-        [_mouseView[2] otherMouseDragged:e];
+        if (!AGestureEvent(self, e, _mouseView[2]))
+            [_mouseView[2] otherMouseDragged:e];
         break;
     case NSEventTypeLeftMouseUp:
     case NSEventTypeRightMouseUp:
     case NSEventTypeOtherMouseUp: {
         NSView *v = _mouseView[b];
         _mouseView[b] = nil;
-        if (t == NSEventTypeLeftMouseUp)
+        if (AGestureEvent(self, e, v))
+            ;
+        else if (t == NSEventTypeLeftMouseUp)
             [v mouseUp:e];
         else if (t == NSEventTypeRightMouseUp)
             [v rightMouseUp:e];
