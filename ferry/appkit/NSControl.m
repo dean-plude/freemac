@@ -437,6 +437,8 @@ static char tightening_key;
 }
 
 - (NSSize)intrinsicContentSize { return NSMakeSize(-1, -1); }
+/* Has the cell work out how it will draw in the control's bounds. */
+- (void)calcSize { [[self cell] calcDrawInfo:[self bounds]]; }
 - (void)sizeToFit
 {
     NSSize s = [self intrinsicContentSize];
@@ -1836,7 +1838,7 @@ static BOOL keeps_state(NSButtonType t)
 - (NSSize)_textSize { return [self _textSizeUnbounded:NO]; }
 - (NSSize)_textSizeUnbounded:(BOOL)unbounded
 {
-    NSAttributedString *s = AAttributed([self _shown:[self stringValue]], [self font], nil);
+    NSAttributedString *s = [self _drawn:[self _shown:[self stringValue]] font:[self font] color:nil keepColor:YES];
     NSSize t;
     if (!unbounded && [self _oneLineSqueezeWidth] > 0) {
         t = NSMakeSize([self _textRect].size.width, ALineSize(s, NULL, NULL).height);
@@ -2373,9 +2375,14 @@ static BOOL keeps_state(NSButtonType t)
         [table _endEditingWithMovement:NSTextMovementCancel];
         return;
     }
+    /* a button whose key is Escape takes it first; if none does, the
+     * command goes on up the responder chain, where a window controller
+     * or a panel may close the window (freemac 1.404, TextMate's Find
+     * window) */
     NSEvent *e = [[self window] currentEvent];
-    if (e && [e type] == NSEventTypeKeyDown)
-        [[self window] performKeyEquivalent:e];
+    if (e && [e type] == NSEventTypeKeyDown && [[self window] performKeyEquivalent:e])
+        return;
+    [[self nextResponder] doCommandBySelector:@selector(cancelOperation:)];
 }
 
 /* ---- layout and drawing -------------------------------------------------------------- */
@@ -2480,6 +2487,29 @@ static BOOL keeps_state(NSButtonType t)
                         : nil;
 }
 
+/* The text to draw: the field's font and colour, with the runs of an
+ * attributed value on top (a bold word, a colour), as on a Mac. When the
+ * field's colour was changed for a selected row, the value's own colours
+ * give way to it (freemac 1.404, TextMate's Find All results). */
+- (NSAttributedString *)_drawn:(NSString *)shown font:(NSFont *)font color:(NSColor *)color keepColor:(BOOL)keep
+{
+    NSAttributedString *plain = AAttributed(shown, font, color);
+    id value = _editing ? nil : [self objectValue];
+    if (![value isKindOfClass:[NSAttributedString class]] || ![[value string] isEqualToString:shown])
+        return plain;
+    NSMutableAttributedString *m = [[plain mutableCopy] autorelease];
+    [value enumerateAttributesInRange:NSMakeRange(0, [value length]) options:0
+                           usingBlock:^(NSDictionary *attrs, NSRange r, BOOL *stop) {
+        NSMutableDictionary *d = [[attrs mutableCopy] autorelease];
+        [d removeObjectForKey:NSParagraphStyleAttributeName];
+        if (keep)
+            [d removeObjectForKey:NSForegroundColorAttributeName];
+        if ([d count])
+            [m addAttributes:d range:r];
+    }];
+    return m;
+}
+
 - (void)drawRect:(NSRect)dirty
 {
     NSRect b = [self bounds];
@@ -2496,9 +2526,11 @@ static BOOL keeps_state(NSButtonType t)
     NSColor *color = _enabled ? [self textColor] : [NSColor disabledControlTextColor];
     if (AViewIsDark(self))
         color = ADarkText(color);
+    BOOL keepColor = !_enabled;
     /* on a selected table row (its cell's background is emphasized) the
      * usual label colours turn white, as on a Mac */
     if (_enabled && !_editing && [_cell backgroundStyle] == NSBackgroundStyleEmphasized) {
+        keepColor = YES;
         NSColor *c = [self textColor];
         if ([c isEqual:[NSColor labelColor]] || [c isEqual:[NSColor textColor]] || [c isEqual:[NSColor controlTextColor]])
             color = [NSColor whiteColor];
@@ -2516,10 +2548,9 @@ static BOOL keeps_state(NSButtonType t)
         [style setAlignment:_alignment];
         if (!wrapping)
             [style setLineBreakMode:_lineBreak];
-        NSAttributedString *s = [[[NSAttributedString alloc]
-            initWithString:[self stringValue]
-                attributes:@{NSFontAttributeName : font, NSForegroundColorAttributeName : color,
-                             NSParagraphStyleAttributeName : style}] autorelease];
+        NSMutableAttributedString *s =
+            [[[self _drawn:[self stringValue] font:font color:color keepColor:keepColor] mutableCopy] autorelease];
+        [s addAttribute:NSParagraphStyleAttributeName value:style range:NSMakeRange(0, [s length])];
         [s drawInRect:tr];
         return;
     }
@@ -2537,7 +2568,8 @@ static BOOL keeps_state(NSButtonType t)
             ADrawLine(ph, tr.origin.x, baseline);
     }
 
-    CTLineRef line = make_line(shown, font, color);
+    NSAttributedString *drawn = [self _drawn:shown font:font color:color keepColor:keepColor];
+    CTLineRef line = CTLineCreateWithAttributedString((CFAttributedStringRef)drawn);
     double width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
     /* a label too long for its room ends in an ellipsis when it truncates,
      * as on a Mac (SwiftUI's one-line texts, UTM's list, freemac 1.309).
@@ -2550,6 +2582,7 @@ static BOOL keeps_state(NSButtonType t)
         NSString *cut = truncated(shown, font, color, tr.size.width, _lineBreak);
         CFRelease(line);
         shown = cut;
+        drawn = AAttributed(shown, font, color);
         line = make_line(shown, font, color);
         width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
     }
@@ -2587,10 +2620,10 @@ static BOOL keeps_state(NSButtonType t)
         CGContextTranslateCTM(cg, x0, 0);
         CGContextScaleCTM(cg, tr.size.width / squeeze, 1);
         CGContextTranslateCTM(cg, -x0, 0);
-        ADrawLine(AAttributed(shown, font, color), x0, baseline);
+        ADrawLine(drawn, x0, baseline);
         CGContextRestoreGState(cg);
     } else if ([shown length])
-        ADrawLine(AAttributed(shown, font, color), round(x * 2) / 2, baseline);
+        ADrawLine(drawn, round(x * 2) / 2, baseline);
     if (_editing && focused && [self _selection].length == 0) {
         CGFloat cx = round(x + CTLineGetOffsetForStringIndex(line, (CFIndex)_caret, NULL)) + 0.5;
         [[NSColor textColor] setStroke];

@@ -3588,7 +3588,9 @@ TextMate's Find window, which the compatibility list had as untried, now works: 
 
 - **Layout that settles.** When the constraints of a window are solved, the views they move can tell others, and a view whose natural size depends on another may change its size while the solve is still running. That change was lost until something else asked for a new layout. Now the constraints are solved again, up to twice more, as on a Mac. TextMate's line numbers, which follow the height of the text beside them, showed only the first line until a click.
 - **Find window.** Toggle buttons with attributed alternate titles (shown while the toggle is on), fields in a grid that size only their height (they take their cell's width), and a status button whose new title widens it in its stack view.
-- **Find All.** An outline item is asked whether it can be opened at the moment it is opened, not only when it was added. TextMate adds each file before the matches found in it.
+- **Find All.** An outline item is asked whether it can be opened at the moment it is opened, not only when it was added. TextMate adds each file before the matches found in it. A label now draws the runs of an attributed value, so each match shows in bold.
+- **Escape.** In a text field, Escape presses a button whose key is Escape; if there is none, it goes on up the responder chain, and a panel with a close button closes. TextMate's Find window closes with it.
+- **Cells that measure first.** `calcDrawInfo:` on cells and `calcSize` on controls, which Vienna's tab bar calls; Vienna closed at launch without them.
 
 ## Labels on one line and more to share with (freemac 1.402, Ferry 0.218.0)
 

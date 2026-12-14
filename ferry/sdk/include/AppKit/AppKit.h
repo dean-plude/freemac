@@ -934,6 +934,7 @@ typedef NS_ENUM(NSUInteger, NSCellImagePosition) {
 - (void)takeDoubleValueFrom:(id)sender;
 - (void)performClick:(id)sender;
 - (void)sizeToFit;
+- (void)calcSize;
 @property (readonly) NSSize intrinsicContentSize;
 - (BOOL)abortEditing;
 - (void)validateEditing;
@@ -2830,6 +2831,7 @@ typedef NS_OPTIONS(NSUInteger, NSStatusItemBehavior) {
 - (NSRect)titleRectForBounds:(NSRect)rect;
 - (NSRect)imageRectForBounds:(NSRect)rect;
 - (NSRect)drawingRectForBounds:(NSRect)rect;
+- (void)calcDrawInfo:(NSRect)rect;
 @end
 
 @interface NSColor (NSTableViewColors)
