@@ -1,0 +1,14 @@
+page loaded: 1
+sum: 42 (number)
+promise: later! (string)
+await: Hello (string)
+values: [3,true,"quote \" and \\ and\nline","object",1971,null]
+text back: quote " and \ and
+line é (string)
+nothing: nil
+throws: error 4 Error: broken here
+rejects: error 4 Error: turned down
+page world sees the page: number (string)
+own world doesn't: undefined (string)
+own world sees the document: Hello (string)
+exit=0

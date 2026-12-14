@@ -2482,7 +2482,14 @@ static BOOL keeps_state(NSButtonType t)
     NSRect r = [self _textRect];
     NSFont *f = [self font];
     CGFloat a = [f ascender], d = -[f descender];
-    if (_bezeled || _bordered || !(_lineBreak == NSLineBreakByWordWrapping && _maxLines != 1)) {
+    /* a box with room for more than a line shows its text from the top,
+     * as it is typed in and when it isn't, whether it wraps or keeps to
+     * one line; one a line tall keeps its line in the middle (freemac
+     * 1.407: NetNewsWire's New Feed address box, a tall one-line box, had
+     * the address in its middle while it was typed, then at its top) */
+    BOOL tall = r.size.height >= 2 * (a + d) + 4;
+    BOOL centred = (_bezeled || _bordered) ? !tall : !(_lineBreak == NSLineBreakByWordWrapping && _maxLines != 1);
+    if (centred) {
         CGFloat y = floor(NSMidY(r) - (a + d) / 2 + d);
         return [self isFlipped] ? ceil(NSMidY(r) + (a + d) / 2 - d) : y;
     }

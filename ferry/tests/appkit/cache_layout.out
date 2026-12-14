@@ -1,0 +1,6 @@
+in a window: no, needs layout: 1
+laid out 1 time(s), image view at {{8, 8}, {32, 32}}
+picture 48x48: middle red, corner blue
+needs layout after: 0
+drawn again, laid out 1 time(s): middle red
+exit=0

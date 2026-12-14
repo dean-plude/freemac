@@ -182,6 +182,14 @@ void webkit_web_view_evaluate_javascript(WebKitWebView *view, const char *script
                                          const char *source_uri, GCancellable *cancellable,
                                          GAsyncReadyCallback callback, void *data);
 JSCValue *webkit_web_view_evaluate_javascript_finish(WebKitWebView *view, GAsyncResult *result, GError **error);
+/* a function body run as an async function, its promise awaited (WebKitGTK
+ * 2.40); Ferry passes no GVariant arguments, see callAsyncJavaScript */
+void webkit_web_view_call_async_javascript_function(WebKitWebView *view, const char *body, long length,
+                                                    void *arguments, const char *world_name, const char *source_uri,
+                                                    GCancellable *cancellable, GAsyncReadyCallback callback,
+                                                    void *data);
+JSCValue *webkit_web_view_call_async_javascript_function_finish(WebKitWebView *view, GAsyncResult *result,
+                                                                GError **error);
 /* printing a page, without a dialog, to the printer its settings name
  * (GTK's Print to File, into a PDF, for Ferry); "finished" or "failed" says
  * when it is done */

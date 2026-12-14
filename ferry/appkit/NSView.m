@@ -1426,6 +1426,10 @@ static int focus_depth;
  * top row being the rect's top edge. */
 - (void)cacheDisplayInRect:(NSRect)rect toBitmapImageRep:(NSBitmapImageRep *)rep
 {
+    /* laid out first, as a window is before it draws: a view made only to
+     * be drawn into a picture places its subviews in layout (NetNewsWire's
+     * article header icon, freemac 1.407) */
+    [self layoutSubtreeIfNeeded];
     NSGraphicsContext *gc = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
     if (!gc)
         return;

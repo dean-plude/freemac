@@ -40,6 +40,21 @@ static void on_main(void (^block)(void))
         dispatch_async(dispatch_get_main_queue(), block);
 }
 
+/* A Mac's WebKit shows TIFF pictures and WebKitGTK doesn't, and an AppKit
+ * program's own pictures are often TIFF, NSImage's TIFFRepresentation being
+ * the usual way to get an image's bytes (NetNewsWire's article header icon
+ * comes so, over its own scheme). Such an answer is given to WebKitGTK as
+ * PNG, the same picture (freemac 1.407). Returns nil for anything else. */
+static NSData *png_of_tiff(NSData *body)
+{
+    const unsigned char *b = [body bytes];
+    if ([body length] < 8 || !((b[0] == 'I' && b[1] == 'I' && b[2] == 42 && b[3] == 0) ||
+                               (b[0] == 'M' && b[1] == 'M' && b[2] == 0 && b[3] == 42)))
+        return nil;
+    NSBitmapImageRep *rep = [NSBitmapImageRep imageRepWithData:body];
+    return rep ? [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] : nil;
+}
+
 @implementation WKFerrySchemeTask
 - (NSURLRequest *)request { return _request; }
 
@@ -93,14 +108,26 @@ static void on_main(void (^block)(void))
       if (_done || !_gtk)
           return;
       NSData *body = _data ?: [NSData data];
+      NSString *mime = [_response MIMEType];
+      NSData *png = ([mime length] == 0 || [[mime lowercaseString] hasPrefix:@"image/tif"]) ? png_of_tiff(body) : nil;
+      if (png) {
+          body = png;
+          mime = @"image/png";
+      }
+      if (getenv("FERRY_SCHEME_TRACE")) {
+          const unsigned char *b = [body bytes];
+          fprintf(stderr, "scheme %s: %lu bytes, type %s, starts %02x %02x %02x %02x\n",
+                  [[[_request URL] absoluteString] UTF8String] ?: "?", (unsigned long)[body length],
+                  [mime UTF8String] ?: "(none)", [body length] > 0 ? b[0] : 0,
+                  [body length] > 1 ? b[1] : 0, [body length] > 2 ? b[2] : 0, [body length] > 3 ? b[3] : 0);
+      }
       GBytes *bytes = g_bytes_new([body bytes], [body length]);
       GInputStream *stream = g_memory_input_stream_new_from_bytes(bytes);
       g_bytes_unref(bytes);
       WebKitURISchemeResponse *r = WK(webkit_uri_scheme_response_new)(stream, (int64_t)[body length]);
       g_object_unref(stream);
-      NSString *mime = [_response MIMEType];
       if ([mime length]) {
-          NSString *charset = [_response textEncodingName];
+          NSString *charset = png ? nil : [_response textEncodingName];
           NSString *type = [charset length] ? [NSString stringWithFormat:@"%@; charset=%@", mime, charset] : mime;
           WK(webkit_uri_scheme_response_set_content_type)(r, [type UTF8String]);
       }
@@ -128,6 +155,9 @@ static void on_main(void (^block)(void))
 - (void)didFailWithError:(NSError *)error
 {
     NSString *message = [[error localizedDescription] copy] ?: @"The load failed";
+    if (getenv("FERRY_SCHEME_TRACE"))
+        fprintf(stderr, "scheme %s failed: %s\n", [[[_request URL] absoluteString] UTF8String] ?: "?",
+                [[error description] UTF8String] ?: "?");
     on_main(^{
       [self _failGtk:message code:WEBKIT_NETWORK_ERROR_FAILED];
       [message release];
