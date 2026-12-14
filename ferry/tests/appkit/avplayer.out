@@ -28,3 +28,4 @@ seen rate=0
 bad item: status 2 error set
 no item: ready 0
 aspect rect: 33.3333 0 133.333 100
+exit=0
