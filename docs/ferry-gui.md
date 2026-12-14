@@ -3580,6 +3580,15 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Labels on one line and more to share with (freemac 1.402, Ferry 0.218.0)
+
+Two problems Transmission showed, which other apps share.
+
+<img src="screenshots/ferry-transmission-add.png" alt="Transmission's Add Torrent window running through Ferry, with Download to, Group and Priority each on one line beside their controls" width="420">
+
+- **Labels stay on one line.** Ferry's interface font is a little wider than a Mac's, and an app's window leaves a label no more room than a Mac needs. A label set to wrap could then break over two lines in a space made for one: Transmission's "Download to:" did, and "Group:" lost its colon to a line it had no room to show. Now a wrapping label whose frame holds one line, and whose text is at most about a tenth too long for it, stays on one line, narrowed a little to fit. A label far too long, or one with room for more lines, wraps as before.
+- **Copy and Set Desktop Picture.** The Share menu offers two services that need no other program: Copy puts the shared items on the clipboard, and Set Desktop Picture, for one picture file, makes it the desktop picture. Email is still there wherever a mail app can be opened. Transmission's Share button had shown "Nothing to share with" where none could; it now offers Copy for the torrent file.
+
 ## Menu badges, the text cursor view, help and funopen (freemac 1.401, Ferry 0.217.0)
 
 Smaller pieces that apps written for newer macOS versions, and older C code, look for.

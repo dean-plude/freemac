@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * NSSharingService and NSSharingServicePicker (freemac 1.400, Ferry
  * 0.216.0): sharing by email, through the desktop's xdg-email, and the
- * picker's menu of services. What each does is in NSSharingService.h. */
+ * picker's menu of services. Since freemac 1.402 (Ferry 0.218.0) also
+ * Copy, onto the clipboard, and Set Desktop Picture for one picture file,
+ * which need no other program, so the menu is never empty. What each does
+ * is in NSSharingService.h. */
 #import "AInternal.h"
 #import <AppKit/NSSharingService.h>
 #include <stdlib.h>
@@ -27,6 +30,9 @@ NSSharingServiceName const NSSharingServiceNamePostVideoOnVimeo = @"freemac.shar
 NSSharingServiceName const NSSharingServiceNamePostVideoOnYouku = @"freemac.share.youku";
 NSSharingServiceName const NSSharingServiceNamePostVideoOnTudou = @"freemac.share.tudou";
 NSSharingServiceName const NSSharingServiceNameCloudSharing = @"freemac.share.cloud";
+
+/* Copy has no public name on a Mac; Ferry's own, for its menu */
+static NSString *const AShareCopy = @"freemac.share.copy";
 
 /* the mail program: $FERRY_SHARE_EMAIL, else xdg-email on the PATH */
 static NSString *email_program(void)
@@ -58,6 +64,72 @@ static NSImage *envelope(void)
     return im;
 }
 
+/* two sheets, one over the other */
+static NSImage *sheets(void)
+{
+    return [NSImage imageWithSize:NSMakeSize(16, 16) flipped:NO drawingHandler:^BOOL(NSRect r) {
+      [[NSColor colorWithWhite:0.35 alpha:1] setStroke];
+      NSBezierPath *back = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(5.5, 5.5, 8, 9) xRadius:1.5 yRadius:1.5];
+      [back setLineWidth:1.2];
+      [back stroke];
+      [[NSColor whiteColor] setFill];
+      NSBezierPath *front = [NSBezierPath bezierPathWithRoundedRect:NSMakeRect(2.5, 1.5, 8, 9) xRadius:1.5 yRadius:1.5];
+      [front fill];
+      [front setLineWidth:1.2];
+      [front stroke];
+      return YES;
+    }];
+}
+
+/* a framed picture: a hill under a sky */
+static NSImage *framed_picture(void)
+{
+    return [NSImage imageWithSize:NSMakeSize(16, 16) flipped:NO drawingHandler:^BOOL(NSRect r) {
+      NSRect frame = NSMakeRect(1, 3, 14, 10);
+      [[NSColor colorWithCalibratedRed:0.55 green:0.78 blue:0.98 alpha:1] setFill];
+      [[NSBezierPath bezierPathWithRoundedRect:frame xRadius:1.5 yRadius:1.5] fill];
+      NSBezierPath *hill = [NSBezierPath bezierPath];
+      [hill moveToPoint:NSMakePoint(1, 4)];
+      [hill lineToPoint:NSMakePoint(6, 9)];
+      [hill lineToPoint:NSMakePoint(9, 6.5)];
+      [hill lineToPoint:NSMakePoint(15, 10)];
+      [hill lineToPoint:NSMakePoint(15, 4)];
+      [hill closePath];
+      [[NSColor colorWithCalibratedRed:0.25 green:0.62 blue:0.3 alpha:1] setFill];
+      [hill fill];
+      [[NSColor colorWithWhite:0.3 alpha:1] setStroke];
+      NSBezierPath *edge = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(frame, 0.5, 0.5) xRadius:1.5 yRadius:1.5];
+      [edge setLineWidth:1];
+      [edge stroke];
+      return YES;
+    }];
+}
+
+/* what an item stands for: a preview item's own item */
+static id unwrap(id item)
+{
+    return [item conformsToProtocol:@protocol(NSPreviewRepresentableActivityItem)]
+               ? [(id<NSPreviewRepresentableActivityItem>)item item] : item;
+}
+
+/* the one picture file among the items, or nil */
+static NSURL *single_picture_file(NSArray *items)
+{
+    if ([items count] != 1)
+        return nil;
+    id it = unwrap([items objectAtIndex:0]);
+    if (![it isKindOfClass:[NSURL class]] || ![it isFileURL])
+        return nil;
+    static NSSet *kinds;
+    if (!kinds)
+        kinds = [[NSSet alloc] initWithObjects:@"png", @"jpg", @"jpeg", @"gif", @"tif", @"tiff", @"bmp", @"webp",
+                                                @"heic", @"heif", @"avif", @"jxl", nil];
+    if (![kinds containsObject:[[[it path] pathExtension] lowercaseString]])
+        return nil;
+    BOOL dir = NO;
+    return [[NSFileManager defaultManager] fileExistsAtPath:[it path] isDirectory:&dir] && !dir ? it : nil;
+}
+
 @implementation NSSharingService {
     NSString *_name, *_title, *_menuTitle, *_subject, *_body, *_account;
     NSImage *_image, *_alternate;
@@ -69,24 +141,35 @@ static NSImage *envelope(void)
 
 + (NSSharingService *)sharingServiceNamed:(NSSharingServiceName)name
 {
-    if (![name isEqualToString:NSSharingServiceNameComposeEmail])
+    NSString *title, *menuTitle;
+    NSImage *image;
+    if ([name isEqualToString:NSSharingServiceNameComposeEmail]) {
+        if (!email_program())
+            return nil;
+        title = @"Email", menuTitle = @"Mail", image = envelope();
+    } else if ([name isEqualToString:NSSharingServiceNameUseAsDesktopPicture]) {
+        title = menuTitle = @"Set Desktop Picture", image = framed_picture();
+    } else if ([name isEqualToString:AShareCopy]) {
+        title = menuTitle = @"Copy", image = sheets();
+    } else {
         return nil;
-    if (!email_program())
-        return nil;
+    }
     NSSharingService *s = [[[self alloc] init] autorelease];
     s->_name = [name copy];
-    s->_title = [@"Email" copy];
-    s->_menuTitle = [@"Mail" copy];
-    s->_image = [envelope() retain];
+    s->_title = [title copy];
+    s->_menuTitle = [menuTitle copy];
+    s->_image = [image retain];
     return s;
 }
 
 + (NSArray *)sharingServicesForItems:(NSArray *)items
 {
     NSMutableArray *a = [NSMutableArray array];
-    NSSharingService *mail = [self sharingServiceNamed:NSSharingServiceNameComposeEmail];
-    if (mail && [mail canPerformWithItems:items])
-        [a addObject:mail];
+    for (NSString *name in @[ NSSharingServiceNameComposeEmail, NSSharingServiceNameUseAsDesktopPicture, AShareCopy ]) {
+        NSSharingService *s = [self sharingServiceNamed:name];
+        if (s && [items count] && [s canPerformWithItems:items])
+            [a addObject:s];
+    }
     return a;
 }
 
@@ -196,6 +279,14 @@ static BOOL email_parts(NSArray *items, NSMutableString *body, NSMutableArray *f
 {
     if (_handler)
         return YES;
+    if ([_name isEqualToString:NSSharingServiceNameUseAsDesktopPicture])
+        return single_picture_file(items) != nil;
+    if ([_name isEqualToString:AShareCopy]) {
+        for (id item in items)
+            if (![unwrap(item) respondsToSelector:@selector(writableTypesForPasteboard:)])
+                return NO;
+        return [items count] > 0;
+    }
     if (![_name isEqualToString:NSSharingServiceNameComposeEmail])
         return NO;
     for (id item in items) {
@@ -226,8 +317,40 @@ static BOOL email_parts(NSArray *items, NSMutableString *body, NSMutableArray *f
             [_delegate sharingService:self didShareItems:items];
         return;
     }
-    if (![_name isEqualToString:NSSharingServiceNameComposeEmail] || ![self canPerformWithItems:items]) {
+    if (![self canPerformWithItems:items]) {
         [self _failWithItems:items reason:@"These items can't be shared this way."];
+        return;
+    }
+    if ([_name isEqualToString:AShareCopy]) {
+        NSMutableArray *objects = [NSMutableArray array];
+        for (id item in items)
+            [objects addObject:unwrap(item)];
+        NSPasteboard *pb = [NSPasteboard generalPasteboard];
+        [pb clearContents];
+        if (![pb writeObjects:objects]) {
+            [self _failWithItems:items reason:@"These items couldn't be copied."];
+            return;
+        }
+        if ([_delegate respondsToSelector:@selector(sharingService:didShareItems:)])
+            [_delegate sharingService:self didShareItems:items];
+        return;
+    }
+    if ([_name isEqualToString:NSSharingServiceNameUseAsDesktopPicture]) {
+        NSError *e = nil;
+        NSWorkspace *ws = [NSWorkspace sharedWorkspace];
+        BOOL ok = YES;
+        NSArray *screens = [NSScreen screens];
+        for (NSScreen *screen in [screens count] ? screens : @[ [NSNull null] ])
+            ok &= [ws setDesktopImageURL:single_picture_file(items)
+                               forScreen:[screen isKindOfClass:[NSScreen class]] ? screen : nil
+                                 options:@{}
+                                   error:&e];
+        if (!ok) {
+            [self _failWithItems:items reason:@"The picture couldn't be set as the desktop picture."];
+            return;
+        }
+        if ([_delegate respondsToSelector:@selector(sharingService:didShareItems:)])
+            [_delegate sharingService:self didShareItems:items];
         return;
     }
     NSMutableString *body = [NSMutableString string];

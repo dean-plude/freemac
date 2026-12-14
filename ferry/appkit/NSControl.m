@@ -1762,12 +1762,41 @@ static BOOL keeps_state(NSButtonType t)
 {
     [self setFrameSize:[self _textSizeUnbounded:YES]];
 }
+/* A wrapping label that a Mac shows on one line stays on one line, a
+ * little narrowed when it is a few points too long. Ferry's fonts are a
+ * little wider than a Mac's and a nib leaves a label no more room than a
+ * Mac needs, so "Download to:" in Transmission's Add window went onto two
+ * lines and "Group:" lost its colon to a second line it had no room for
+ * (freemac 1.402). It holds when the label's frame has room for one line
+ * only and its text is at most about a tenth too wide. Returns the
+ * text's width on one line, or 0 when it wraps as usual. */
+- (CGFloat)_oneLineSqueezeWidth
+{
+    if (_editable || _editing || _bezeled || _bordered || _preferredWidth > 0 ||
+        _lineBreak != NSLineBreakByWordWrapping || _maxLines == 1)
+        return 0;
+    NSString *text = [self _shown:[self stringValue]];
+    if (![text length] || [text rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location != NSNotFound)
+        return 0;
+    NSRect tr = [self _textRect];
+    NSFont *f = [self font];
+    CGFloat line = [f ascender] - [f descender];
+    if (tr.size.width <= 0 || tr.size.height <= 0 || tr.size.height >= 2 * line)
+        return 0;
+    CGFloat one = ALineSize(AAttributed(text, f, nil), NULL, NULL).width;
+    if (one <= tr.size.width || one > tr.size.width * 1.1 + 1)
+        return 0;
+    return one;
+}
+
 - (NSSize)_textSize { return [self _textSizeUnbounded:NO]; }
 - (NSSize)_textSizeUnbounded:(BOOL)unbounded
 {
     NSAttributedString *s = AAttributed([self _shown:[self stringValue]], [self font], nil);
     NSSize t;
-    if (_lineBreak == NSLineBreakByWordWrapping && _maxLines != 1) {
+    if (!unbounded && [self _oneLineSqueezeWidth] > 0) {
+        t = NSMakeSize([self _textRect].size.width, ALineSize(s, NULL, NULL).height);
+    } else if (_lineBreak == NSLineBreakByWordWrapping && _maxLines != 1) {
         CGFloat w = _preferredWidth > 0 ? _preferredWidth
                   : (!unbounded && [self frame].size.width > 0 ? [self frame].size.width - 4 : 1e6);
         /* never so narrow that a word must break between its letters:
@@ -2433,7 +2462,8 @@ static BOOL keeps_state(NSButtonType t)
             color = [NSColor colorWithWhite:1 alpha:0.8];
     }
 
-    BOOL wrapping = _lineBreak == NSLineBreakByWordWrapping && _maxLines != 1;
+    CGFloat squeeze = [self _oneLineSqueezeWidth];
+    BOOL wrapping = _lineBreak == NSLineBreakByWordWrapping && _maxLines != 1 && squeeze <= 0;
     /* a label whose text has line breaks shows each line, as on a Mac (1.263) */
     BOOL lines = !_editable && !_singleLine &&
                  [[self stringValue] rangeOfCharacterFromSet:[NSCharacterSet newlineCharacterSet]].location != NSNotFound;
@@ -2506,7 +2536,16 @@ static BOOL keeps_state(NSButtonType t)
             NSRectFill(NSMakeRect(x0, fmin(top, lineBottom), x1 - x0, fabs(top - lineBottom)));
         }
     }
-    if ([shown length])
+    if ([shown length] && squeeze > 0) {
+        /* narrowed to its room, from its left edge */
+        CGFloat x0 = tr.origin.x;
+        CGContextSaveGState(cg);
+        CGContextTranslateCTM(cg, x0, 0);
+        CGContextScaleCTM(cg, tr.size.width / squeeze, 1);
+        CGContextTranslateCTM(cg, -x0, 0);
+        ADrawLine(AAttributed(shown, font, color), x0, baseline);
+        CGContextRestoreGState(cg);
+    } else if ([shown length])
         ADrawLine(AAttributed(shown, font, color), round(x * 2) / 2, baseline);
     if (_editing && focused && [self _selection].length == 0) {
         CGFloat cx = round(x + CTLineGetOffsetForStringIndex(line, (CFIndex)_caret, NULL)) + 0.5;

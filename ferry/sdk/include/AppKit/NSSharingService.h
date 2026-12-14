@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Ferry SDK: NSSharingService and NSSharingServicePicker (freemac 1.400,
  * Ferry 0.216.0). Written for freemac from Apple's public documentation;
- * not Apple's header. The one service the desktop offers is email: the
+ * not Apple's header. The desktop offers three services. Email: the
  * items become a new message in the user's mail app, opened by xdg-email
  * (from xdg-utils), with text and links in its body and files attached;
- * nothing is sent until the user sends it there. The others a Mac names
+ * nothing is sent until the user sends it there. Set Desktop Picture
+ * (NSSharingServiceNameUseAsDesktopPicture), for one picture file, which
+ * becomes the desktop picture. Copy (since freemac 1.402), which puts the
+ * items on the clipboard and has no public name. The others a Mac names
  * (AirDrop, Messages, the social networks, Notes, Reading List, photo
  * libraries, iCloud sharing) aren't here, so sharingServiceNamed: gives nil
  * for them. An app's own services (initWithTitle:image:alternateImage:
