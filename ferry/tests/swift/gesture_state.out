@@ -1,0 +1,15 @@
+  while dragging: lift 20 holding false moved 0
+drag with a gesture state: lifted 20; lifted 30; ended
+  after: lift 0 holding false moved 30
+press let go too soon: pressing true; pressing false
+press held: pressing true; held; pressing false
+press moved away: pressing true; pressing false
+drag before the hold: press
+  while dragging: lift 0 holding true moved 30
+hold, then drag: press; press; drag 30; sequence ended at 30
+  after: lift 0 holding false moved 30
+tap both together: together: tap true, spot 30,15
+one click on the exclusive pair: exclusive one
+double click on the exclusive pair: exclusive two
+tap told where: tapped at 12,30
+exit=0

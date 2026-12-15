@@ -268,7 +268,8 @@ extension View {
     public func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10,
                                    pressing: ((Bool) -> Void)? = nil,
                                    perform action: @escaping () -> Void) -> some View {
-        _wrap { n, _ in n }
+        onLongPressGesture(minimumDuration: minimumDuration, maximumDistance: maximumDistance,
+                           perform: action, onPressingChanged: pressing)
     }
 }
 
