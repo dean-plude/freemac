@@ -14,6 +14,7 @@ struct _FontSpec: Hashable {
     var size: CGFloat
     var weight: Font.Weight
     var design: Font.Design = .default
+    var italic = false              // slanted (freemac 1.418)
 }
 
 /// A font's box: as on a Mac a font is one reference to one (freemac 1.279).
@@ -49,17 +50,22 @@ struct _FontSpec: Hashable {
     init(size: CGFloat, weight: Weight, design: Design = .default) {
         provider = AnyFontBox(_FontSpec(size: size, weight: weight, design: design))
     }
+    init(spec: _FontSpec) { provider = AnyFontBox(spec) }
     var size: CGFloat {
         get { provider.spec.size }
-        set { self = Font(size: newValue, weight: weight, design: design) }
+        set { var s = provider.spec; s.size = newValue; self = Font(spec: s) }
     }
     var weight: Weight {
         get { provider.spec.weight }
-        set { self = Font(size: size, weight: newValue, design: design) }
+        set { var s = provider.spec; s.weight = newValue; self = Font(spec: s) }
     }
     var design: Design {
         get { provider.spec.design }
-        set { self = Font(size: size, weight: weight, design: newValue) }
+        set { var s = provider.spec; s.design = newValue; self = Font(spec: s) }
+    }
+    var isItalic: Bool {
+        get { provider.spec.italic }
+        set { var s = provider.spec; s.italic = newValue; self = Font(spec: s) }
     }
 
     // The point sizes macOS's text styles are documented with.
@@ -117,10 +123,17 @@ struct _FontSpec: Hashable {
     public func bold() -> Font { weight(.bold) }
     public func monospaced() -> Font { var f = self; f.design = .monospaced; return f }
     public func monospacedDigit() -> Font { self }
-    public func italic() -> Font { self }
+    /// The font slanted, as its italic face or an oblique one (freemac 1.418).
+    public func italic() -> Font { var f = self; f.isItalic = true; return f }
 
     var nsFont: NSFont {
-        if design == .monospaced, let f = NSFont.userFixedPitchFont(ofSize: size) { return f }
+        let f = uprightFont
+        return isItalic ? NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask) : f
+    }
+    private var uprightFont: NSFont {
+        if design == .monospaced, let f = NSFont.userFixedPitchFont(ofSize: size) {
+            return weight.value >= Weight.semibold.value ? NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask) : f
+        }
         if weight == .regular { return NSFont.systemFont(ofSize: size) }
         if weight == .bold { return NSFont.boldSystemFont(ofSize: size) }
         return NSFont.systemFont(ofSize: size, weight: NSFont.Weight(rawValue: weight.value))
@@ -455,6 +468,31 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
             : String(format: found, arguments: arguments.map { $0.value })
     }
 
+    /// The key's text read as Markdown, when it has marks for it; the
+    /// values put into it have their marks kept as plain characters.
+    func markdown(table: String?, bundle: Bundle) -> AttributedString? {
+        let found = bundle.localizedString(forKey: key, value: key, table: table) ?? key
+        guard found.contains(where: { "*_~`[\\".contains($0) }) else { return nil }
+        var escaped = self
+        escaped.arguments = arguments.map { a in
+            guard let s = a.value as? NSString else { return a }
+            var e = ""
+            for ch in s as String {
+                if "\\`*_{}[]()#+-.!~".contains(ch) { e.append("\\") }
+                e.append(ch)
+            }
+            return FormatArgument(value: e as NSString)
+        }
+        let text = escaped.resolved(table: table, bundle: bundle)
+        guard let a = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
+            return nil
+        }
+        // nothing marked: the plain text, unescaped
+        if a.runs.count == 1, a.runs.first.map({ Text._modifiers(of: $0).isEmpty }) == true,
+           String(a.characters) == resolved(table: table, bundle: bundle) { return nil }
+        return a
+    }
+
     public static func == (a: LocalizedStringKey, b: LocalizedStringKey) -> Bool { a.key == b.key }
 }
 
@@ -462,6 +500,94 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
 @usableFromInline class AnyTextStorage {
     let string: String
     init(_ string: String) { self.string = string }
+}
+
+/// Words in stretches that each look their own way: two texts joined with
+/// +, Markdown's bold and italic, an attributed string's runs (freemac 1.418).
+final class _RunsTextStorage: AnyTextStorage {
+    let runs: [(String, [Text.Modifier])]
+    init(_ runs: [(String, [Text.Modifier])]) {
+        self.runs = runs
+        super.init(runs.map { $0.0 }.joined())
+    }
+}
+
+/// A change to how text looks that Text.Modifier has no case for: a line
+/// under or through it, a typeface's design, a link's colour (freemac 1.418).
+final class _TextLookModifier {
+    enum Kind {
+        case underline(Bool, Color?)
+        case strikethrough(Bool, Color?)
+        case design(Font.Design?)
+        case link
+    }
+    let kind: Kind
+    init(_ kind: Kind) { self.kind = kind }
+}
+
+/// How a stretch of text looks, from the changes made to it in order: a
+/// later change of the same kind wins, and bold or italic apply to whatever
+/// font it has, the environment's included, as on a Mac (freemac 1.418).
+struct _TextLook: Equatable {
+    var font: Font?
+    var weight: Font.Weight?
+    var italic = false
+    var design: Font.Design?
+    var color: Color?
+    var underline = false
+    var underlineColor: Color?
+    var strikethrough = false
+    var strikethroughColor: Color?
+    var kerning: CGFloat = 0
+    var baseline: CGFloat = 0
+    var link = false
+
+    init(_ modifiers: [Text.Modifier]) {
+        for m in modifiers {
+            switch m {
+            case .color(let c): color = c
+            case .font(let f): font = f
+            case .italic: italic = true
+            case .weight(let w): weight = w
+            case .kerning(let k), .tracking(let k): kerning = k
+            case .baseline(let b): baseline = b
+            case .rounded: design = .rounded
+            case .anyTextModifier(let o):
+                guard let look = o as? _TextLookModifier else { continue }
+                switch look.kind {
+                case .underline(let on, let c): underline = on; underlineColor = c
+                case .strikethrough(let on, let c): strikethrough = on; strikethroughColor = c
+                case .design(let d): design = d
+                case .link: link = true
+                }
+            }
+        }
+    }
+    /// Its font, given the one around it; nil when it has none of its own.
+    func font(over base: Font?) -> Font? {
+        if weight == nil && !italic && design == nil { return font }
+        var f = font ?? base ?? .body
+        if let weight { f.weight = weight }
+        if italic { f.isItalic = true }
+        if let design { f.design = design }
+        return f
+    }
+    /// Whether it draws more than a font and a colour show.
+    var decorated: Bool { underline || strikethrough || kerning != 0 || baseline != 0 || link }
+}
+
+/// One stretch of a text as it is drawn.
+struct _TextRun: Equatable {
+    var string: String
+    var font: Font?
+    var look: _TextLook
+}
+
+/// The text changes a view gives the texts inside it (italic(),
+/// underline(), kerning() and the like on a view), outermost first.
+struct _TextLookKey: EnvironmentKey {
+    static let defaultValue: [Text.Modifier] = []
+    static func _valuesEqual(_ a: [Text.Modifier], _ b: [Text.Modifier]) -> Bool { a.count == b.count && a.isEmpty }
 }
 
 /// Words on the screen. As on a Mac (freemac 1.279) a text holds its words
@@ -487,18 +613,64 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     @usableFromInline var modifiers: [Modifier] = []
 
     @inlinable public init(verbatim content: String) { storage = .verbatim(content) }
-    public init(_ s: String) { storage = .verbatim(s) }
-    public init<S: StringProtocol>(_ s: S) { storage = .verbatim(String(s)) }
-    /// Text with styled runs: Ferry draws its characters.
-    public init(_ attributedContent: AttributedString) { storage = .verbatim(String(attributedContent)) }
+    /// A string's words as they are. As on a Mac, a string literal is a
+    /// LocalizedStringKey instead, looked up and read for Markdown (1.418).
+    @_disfavoredOverload public init<S: StringProtocol>(_ s: S) { storage = .verbatim(String(s)) }
+    /// Text with styled runs, each drawn as its attributes say: bold,
+    /// italic and code from Markdown, SwiftUI's font, colour and lines
+    /// (freemac 1.418).
+    @_disfavoredOverload public init(_ attributedContent: AttributedString) {
+        let runs = attributedContent.runs.map { r -> (String, [Modifier]) in
+            (String(attributedContent[r.range].characters), Text._modifiers(of: r))
+        }
+        if runs.count == 1, runs[0].1.isEmpty { storage = .verbatim(runs[0].0); return }
+        storage = .anyTextStorage(_RunsTextStorage(runs))
+    }
+    static func _modifiers(of r: AttributedString.Runs.Run) -> [Modifier] {
+        var m: [Modifier] = []
+        if let intent = r[AttributeScopes.FoundationAttributes.InlinePresentationIntentAttribute.self] {
+            m += _modifiers(of: intent)
+        }
+        if r[AttributeScopes.FoundationAttributes.LinkAttribute.self] != nil {
+            m.append(.anyTextModifier(_TextLookModifier(.link)))
+        }
+        if let f = r[AttributeScopes.SwiftUIAttributes.FontAttribute.self] { m.append(.font(f)) }
+        if let c = r[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] { m.append(.color(c)) }
+        if let u = r[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] {
+            m.append(.anyTextModifier(_TextLookModifier(.underline(true, u.color))))
+        }
+        if let st = r[AttributeScopes.SwiftUIAttributes.StrikethroughStyleAttribute.self] {
+            m.append(.anyTextModifier(_TextLookModifier(.strikethrough(true, st.color))))
+        }
+        return m
+    }
+    static func _modifiers(of intent: InlinePresentationIntent) -> [Modifier] {
+        var m: [Modifier] = []
+        if intent.contains(.stronglyEmphasized) { m.append(.weight(.bold)) }
+        if intent.contains(.emphasized) { m.append(.italic) }
+        if intent.contains(.code) { m.append(.anyTextModifier(_TextLookModifier(.design(.monospaced)))) }
+        if intent.contains(.strikethrough) { m.append(.anyTextModifier(_TextLookModifier(.strikethrough(true, nil)))) }
+        return m
+    }
     /// A value put into words by a format style.
     public init<F: FormatStyle>(_ input: F.FormatInput, format: F) where F.FormatInput: Equatable, F.FormatOutput == String {
         storage = .verbatim(format.format(input))
     }
     /// The text a key gives in a strings table of the bundle (the main
     /// one unless another is given), or the key itself.
+    /// Its words may use Markdown's inline marks, **bold**, *italic*,
+    /// `code`, ~~struck~~ and [links](...), as on a Mac (freemac 1.418);
+    /// the values put into it are taken as they are.
     public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil) {
-        storage = .anyTextStorage(AnyTextStorage(key.resolved(table: tableName, bundle: bundle ?? Bundle.main)))
+        let b = bundle ?? Bundle.main
+        guard let marked = key.markdown(table: tableName, bundle: b) else {
+            storage = .anyTextStorage(AnyTextStorage(key.resolved(table: tableName, bundle: b)))
+            return
+        }
+        let runs = marked.runs.map { r -> (String, [Modifier]) in
+            (String(marked[r.range].characters), Text._modifiers(of: r))
+        }
+        storage = .anyTextStorage(_RunsTextStorage(runs))
     }
 
     var string: String {
@@ -523,6 +695,14 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
         for case .color(let x) in modifiers { c = x }
         return c
     }
+    /// Its stretches, each with the changes made to it: the text's own
+    /// first, then the stretch's, which win (freemac 1.418).
+    var runs: [(String, [Modifier])] {
+        if case .anyTextStorage(let t) = storage, let r = t as? _RunsTextStorage {
+            return r.runs.map { ($0.0, modifiers + $0.1) }
+        }
+        return [(string, modifiers)]
+    }
 
     var _title: String { string }
 
@@ -531,27 +711,49 @@ func titleOf(_ v: any View, in cx: ResolveContext) -> String {
     public func bold() -> Text { adding(.weight(.bold)) }
     public func bold(_ isActive: Bool) -> Text { isActive ? bold() : self }
     public func fontWeight(_ w: Font.Weight?) -> Text { adding(.weight(w)) }
-    public func fontDesign(_ design: Font.Design?) -> Text { self }
+    public func fontDesign(_ design: Font.Design?) -> Text { adding(.anyTextModifier(_TextLookModifier(.design(design)))) }
     public func italic() -> Text { adding(.italic) }
     /// Raises the text above its baseline, or lowers it (freemac 1.286).
     public func baselineOffset(_ offset: CGFloat) -> Text { adding(.baseline(offset)) }
     public func italic(_ isActive: Bool) -> Text { isActive ? italic() : self }
-    public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
-    public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text { self }
+    /// A line under the text, or through it (freemac 1.418).
+    public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text {
+        adding(.anyTextModifier(_TextLookModifier(.underline(isActive, color))))
+    }
+    public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text {
+        adding(.anyTextModifier(_TextLookModifier(.strikethrough(isActive, color))))
+    }
+    public func underline(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
+        underline(isActive, color: color)
+    }
+    public func strikethrough(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
+        strikethrough(isActive, color: color)
+    }
     public func accessibilityLabel(_ label: LocalizedStringKey) -> Text { self }
     public func accessibilityLabel(_ label: Text) -> Text { self }
     public func monospacedDigit() -> Text { self }
     public func foregroundColor(_ c: Color?) -> Text { adding(.color(c)) }
 
+    /// The two texts one after the other, each looking as it did
+    /// (freemac 1.418; before, the second took on the first's look).
     public static func + (a: Text, b: Text) -> Text {
-        Text(storage: .anyTextStorage(AnyTextStorage(a.string + b.string)), modifiers: a.modifiers)
+        Text(storage: .anyTextStorage(_RunsTextStorage(a.runs + b.runs)), modifiers: [])
     }
     init(storage: Storage, modifiers: [Modifier]) { self.storage = storage; self.modifiers = modifiers }
 
     func _resolve(_ cx: ResolveContext) -> RNode {
         let n = RNode(.text(string))
-        n.font = font
-        n.foreground = color
+        let around = cx.environment[_TextLookKey.self]
+        let whole = _TextLook(around + modifiers)
+        n.font = whole.font(over: cx.environment.font)
+        n.foreground = whole.color
+        // stretches that look different, or a line, spacing or a raised
+        // baseline, are drawn as an attributed string (freemac 1.418)
+        let runs = self.runs.map { (s, m) -> _TextRun in
+            let look = _TextLook(around + m)
+            return _TextRun(string: s, font: look.font(over: n.font ?? cx.environment.font), look: look)
+        }
+        if runs.count > 1 || runs.contains(where: { $0.look.decorated }) { n.textRuns = runs }
         return n
     }
 }
@@ -855,7 +1057,19 @@ public struct Toggle<Label: View>: View, _PrimitiveView {
         }
         let hidden = cx.environment[_LabelsHiddenKey.self]
         guard cx.environment[_ToggleStyleKey.self] == "switch" else {
-            return RNode(.toggle(hidden ? "" : titleOf(label, in: cx), isOn))
+            let n = RNode(.toggle(hidden ? "" : titleOf(label, in: cx), isOn))
+            // a label text's own look: a done item struck through, in grey,
+            // as a to-do list shows it (freemac 1.418)
+            if !hidden, let t = Optional(cx.child("label").resolve(label)), case .text(let s) = t.kind {
+                if let runs = t.textRuns {
+                    n.textRuns = runs
+                } else if t.foreground != nil || (t.font != nil && t.font != cx.environment.font) {
+                    var look = _TextLook([])
+                    look.color = t.foreground
+                    n.textRuns = [_TextRun(string: s, font: t.font, look: look)]
+                }
+            }
+            return n
         }
         // the switch style: the label's views, and a switch after them (freemac 1.231)
         let labelNode = cx.child("label").resolve(label)

@@ -820,6 +820,12 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
     id wasAttributedTitle = _attributedTitle;
     _attributedTitle = [t copy];
     [wasAttributedTitle release];
+    /* its title is the attributed title's words, as on a Mac (freemac 1.418) */
+    if (t && ![[t string] isEqualToString:_title]) {
+        id wasTitle = _title;
+        _title = [[t string] copy];
+        [wasTitle release];
+    }
     to_apps_cell(self, _cell, ^(NSCell *c) {
       if ([c isKindOfClass:[NSButtonCell class]])
           [(NSButtonCell *)c setAttributedTitle:t];

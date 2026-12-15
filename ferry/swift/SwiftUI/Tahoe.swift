@@ -233,7 +233,7 @@ extension Text {
         public static var secondary: Scale { Scale(_kind: 1) }
     }
 
-    public init(_ resource: LocalizedStringResource) {
+    @_disfavoredOverload public init(_ resource: LocalizedStringResource) {
         self.init(storage: .anyTextStorage(AnyTextStorage(String(localized: resource))), modifiers: [])
     }
     /// Spaces the text's letters apart by the points given.
@@ -573,10 +573,10 @@ public struct DefaultButtonLabel: View {
     let role: ButtonRole
     public var body: some View {
         switch role.name {
-        case "cancel": Text("Cancel")
-        case "destructive": Text("Delete")
-        case "close": Text("Close")
-        default: Text("OK")
+        case "cancel": Text(verbatim: "Cancel")
+        case "destructive": Text(verbatim: "Delete")
+        case "close": Text(verbatim: "Close")
+        default: Text(verbatim: "OK")
         }
     }
 }

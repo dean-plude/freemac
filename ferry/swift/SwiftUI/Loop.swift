@@ -122,8 +122,10 @@ extension Image: Equatable {
 }
 
 extension View {
-    /// The design of the text in a view: Ferry draws its own fonts.
-    public func fontDesign(_ design: Font.Design?) -> some View { self }
+    /// The design of the text in a view: monospaced and the rest (1.418).
+    public func fontDesign(_ design: Font.Design?) -> some View {
+        _textLook(.anyTextModifier(_TextLookModifier(.design(design))))
+    }
 
     /// The accent colour of a view's controls, as any style. A Mac's
     /// SwiftUI writes it into the environment, and apps built for one count

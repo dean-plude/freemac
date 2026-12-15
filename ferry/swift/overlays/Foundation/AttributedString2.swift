@@ -374,6 +374,22 @@ extension AttributedString {
             }
             return nil
         }
+        // where an emphasis ends: not after a space, and at the end of a
+        // longer run of its marker ("***both***" is bold round italic)
+        func closer(_ marker: [Character], from: Int, inWord: Bool) -> Int? {
+            var start = from
+            while let found = find(marker, from: start) {
+                var j = found
+                while j + marker.count < c.count && c[j + marker.count] == marker[0] { j += 1 }
+                let after = j + marker.count
+                if j > from && !c[j - 1].isWhitespace &&
+                   !(inWord && after < c.count && (c[after].isLetter || c[after].isNumber)) {
+                    return j
+                }
+                start = j + 1
+            }
+            return nil
+        }
         var i = 0
         while i < c.count {
             let ch = c[i]
@@ -395,9 +411,13 @@ extension AttributedString {
             for (marker, add) in [(Array("**"), InlinePresentationIntent.stronglyEmphasized),
                                   (Array("__"), .stronglyEmphasized), (Array("~~"), .strikethrough),
                                   (Array("*"), .emphasized), (Array("_"), .emphasized)] {
+                // an underscore inside a word is only a letter, as in
+                // "file_name_here" (CommonMark's rule, freemac 1.418)
+                let inWord = marker[0] == "_"
                 guard i + marker.count < c.count, Array(c[i..<i + marker.count]) == marker,
                       !c[i + marker.count].isWhitespace,
-                      let end = find(marker, from: i + marker.count), end > i + marker.count else { continue }
+                      !(inWord && i > 0 && (c[i - 1].isLetter || c[i - 1].isNumber)),
+                      let end = closer(marker, from: i + marker.count, inWord: inWord) else { continue }
                 flush()
                 out += _inlineMarkdown(Array(c[(i + marker.count)..<end]), baseURL: baseURL, intent: intent.union(add), link: link)
                 i = end + marker.count

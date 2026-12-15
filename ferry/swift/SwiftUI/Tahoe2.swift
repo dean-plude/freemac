@@ -104,7 +104,7 @@ public struct AutomaticDisclosureGroupStyle: DisclosureGroupStyle {
         VStack(alignment: .leading, spacing: 4) {
             Button { configuration.isExpanded.toggle() } label: {
                 HStack(spacing: 4) {
-                    Text(configuration.isExpanded ? "\u{25BE}" : "\u{25B8}")
+                    Text(verbatim: configuration.isExpanded ? "\u{25BE}" : "\u{25B8}")
                     configuration.label
                 }
             }

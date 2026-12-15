@@ -97,7 +97,7 @@ window "Groceries" 320x278
 window "Settings" 200x101
   text "Sound" at 20,20 39x14
   slider 0.5 at 20,38 160x21
-  text "volume 0.5" at 20,65 72x16
+  text "volume 0.500000" at 20,65 113x16
 status item "" with a picture
   item "Add Figs"
   ---

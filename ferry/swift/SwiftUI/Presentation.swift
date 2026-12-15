@@ -69,7 +69,7 @@ public struct Alert {
             Button(label: label, style: .cancel, action: action)
         }
         public static func cancel(_ action: (() -> Void)? = {}) -> Alert.Button {
-            Button(label: Text("Cancel"), style: .cancel, action: action)
+            Button(label: Text(verbatim: "Cancel"), style: .cancel, action: action)
         }
         public static func destructive(_ label: Text, action: (() -> Void)? = {}) -> Alert.Button {
             Button(label: label, style: .destructive, action: action)

@@ -65,6 +65,7 @@ struct SettingsView: View {
         Form {
             Section("Sound") {
                 Slider(value: $volume, in: 0...1)
+                // a Double put into a text key shows six places, as on a Mac (1.418)
                 Text("volume \(volume)")
             }
         }

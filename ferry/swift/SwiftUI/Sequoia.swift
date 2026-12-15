@@ -83,7 +83,7 @@ extension Text {
 
 extension View {
     /// Spaces the letters of the text inside apart by the points given.
-    public func tracking(_ tracking: CGFloat) -> some View { _wrap { n, _ in n } }
+    public func tracking(_ tracking: CGFloat) -> some View { _textLook(.tracking(tracking)) }
 }
 
 // ---- hover and the pointer -----------------------------------------------------

@@ -74,6 +74,7 @@ final class RNode {
     var unmeasured = false   // a GeometryReader not yet given its size (freemac 1.293)
     var font: Font?
     var foreground: Color?
+    var textRuns: [_TextRun]?           // a text's stretches that look their own ways (1.418)
     var enabled = true
     var help: String?
     var tag: AnyHashable?
@@ -304,6 +305,7 @@ final class HostCore {
     var slots: [String: Slot] = [:]
     var visited: Set<String> = []
     var views: [String: NSView] = [:]
+    var shownRuns: [String: [_TextRun]] = [:]   // the stretches each text field shows (1.418)
     var targets: [String: ActionTarget] = [:]
     var fieldDelegates: [String: _FieldDelegate] = [:]
     var appearHandlers: [() -> Void] = []
@@ -380,6 +382,7 @@ final class HostCore {
             views[path] = nil
             targets[path] = nil
             fieldDelegates[path] = nil
+            shownRuns[path] = nil
         }
         // state kept only for the views still there
         slots = slots.filter { visited.contains($0.key) }
@@ -549,6 +552,7 @@ final class HostCore {
         views[path]?.removeFromSuperview()
         let v = make()
         views[path] = v
+        shownRuns[path] = nil
         return v
     }
 
@@ -570,6 +574,15 @@ final class HostCore {
             if f.stringValue != s { f.stringValue = s }
             f.font = n.font?.nsFont ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
             f.textColor = n.foreground?.nsColor ?? NSColor.labelColor
+            // stretches in their own fonts, colours and lines (freemac 1.418)
+            if let runs = n.textRuns {
+                if shownRuns[p] != runs {
+                    shownRuns[p] = runs
+                    f.attributedStringValue = _attributed(runs)
+                }
+            } else if shownRuns.removeValue(forKey: p) != nil {
+                f.stringValue = s
+            }
             // a text wraps to the width it is given, as on a Mac (freemac 1.283)
             let lines = n.lineLimit ?? 0
             // one line ends in an ellipsis when it is cut short (freemac 1.309)
@@ -613,7 +626,18 @@ final class HostCore {
             made = b
         case .toggle(let title, let binding):
             let b = view(p) { NSButton(checkboxWithTitle: title, target: nil, action: nil) }
-            if b.title != title { b.title = title }
+            if b.title != title { b.title = title; shownRuns[p] = nil }
+            // its label's own look (freemac 1.418): every stretch in the
+            // checkbox's font and colour unless it has its own
+            if let runs = n.textRuns {
+                if shownRuns[p] != runs {
+                    shownRuns[p] = runs
+                    b.attributedTitle = _attributed(runs, font: b.font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize),
+                                                    color: NSColor.controlTextColor)
+                }
+            } else if shownRuns.removeValue(forKey: p) != nil {
+                b.title = title
+            }
             b.state = binding.wrappedValue ? .on : .off
             let t = target(p) { [weak b] in binding.wrappedValue = b?.state == NSControl.StateValue.on }
             b.target = t
@@ -961,4 +985,29 @@ func _dumpTree(_ n: RNode, _ d: Int) {
     if let v = n.view, v._ferryClipPaths != nil { a += " clipped \(v._ferryClipPaths!.count)" }
     fputs(String(repeating: "  ", count: d) + "\(k) [\(f)]\(a)\n", stderr)
     for c in n.children { _dumpTree(c, d + 1) }
+}
+
+/// A text's stretches as AppKit draws them: the field's font and colour
+/// unless a stretch has its own (freemac 1.418).
+func _attributed(_ runs: [_TextRun], font: NSFont? = nil, color: NSColor? = nil) -> NSAttributedString {
+    let out = NSMutableAttributedString()
+    for r in runs {
+        var a: [NSAttributedString.Key: Any] = [:]
+        if let f = r.font { a[.font] = f.nsFont } else if let font { a[.font] = font }
+        if let c = r.look.color { a[.foregroundColor] = c.nsColor }
+        else if r.look.link { a[.foregroundColor] = NSColor.linkColor }
+        else if let color { a[.foregroundColor] = color }
+        if r.look.underline {
+            a[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            if let c = r.look.underlineColor { a[.underlineColor] = c.nsColor }
+        }
+        if r.look.strikethrough {
+            a[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+            if let c = r.look.strikethroughColor { a[.strikethroughColor] = c.nsColor }
+        }
+        if r.look.kerning != 0 { a[.kern] = r.look.kerning }
+        if r.look.baseline != 0 { a[NSAttributedString.Key("NSBaselineOffset")] = r.look.baseline }
+        out.append(NSAttributedString(string: r.string, attributes: a))
+    }
+    return out
 }
