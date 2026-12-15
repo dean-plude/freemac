@@ -143,12 +143,20 @@ extension View {
     }
 }
 
-/// A view placed with its centre at a point of its parent; Ferry leaves it
-/// where its parent lays it out.
-@frozen public struct _PositionLayout: ViewModifier, _PassThroughModifier {
+/// A view placed with its centre at a point of the room its parent gives
+/// it, which it takes all of (freemac 1.420; before, Ferry left it where
+/// its parent laid it out).
+@frozen public struct _PositionLayout: ViewModifier, _PrimitiveModifier {
     public typealias Body = Never
     public var position: CGPoint
     @inlinable public init(position: CGPoint) { self.position = position }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let inner = cx.resolve(content, at: 0)
+        guard position.x.isFinite, position.y.isFinite else { return inner }
+        let n = RNode(.padding(NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)), children: [inner])
+        n.pin = position
+        return n
+    }
 }
 
 extension View {

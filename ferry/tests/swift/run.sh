@@ -150,6 +150,11 @@
 #                      font when none matches; the serif design (freemac 1.419)
 #   tints              a prominent button filled with the accent colour or
 #                      what tint() sets around it (freemac 1.419)
+#   gestures           drag gestures follow the mouse, a double tap waits for
+#                      its second click, simultaneousGesture (freemac 1.420)
+#   positions          .position puts a view's centre at a point of its
+#                      room, a drag there is measured in that room, and a
+#                      tap on a picture reaches its tap gesture (freemac 1.420)
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -159,7 +164,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ghostty swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_pika swift_swiftbar swift_codeedit_ui swift_swiftui_menus swift_settings_sidebar swift_scroll_wheel swift_scroll_sideways swift_scroll_to swift_scroll_keys swift_toggle_wrap swift_text_styles swift_custom_fonts swift_tints swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ghostty swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_pika swift_swiftbar swift_codeedit_ui swift_swiftui_menus swift_settings_sidebar swift_scroll_wheel swift_scroll_sideways swift_scroll_to swift_scroll_keys swift_toggle_wrap swift_text_styles swift_custom_fonts swift_tints swift_gestures swift_positions swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -257,6 +262,8 @@ else
     swift_one text_styles
     swift_one custom_fonts
     swift_one tints
+    swift_one gestures
+    swift_one positions
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links
