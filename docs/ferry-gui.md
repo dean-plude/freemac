@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Typefaces and tints (freemac 1.419, Ferry 0.235.0)
+
+SwiftUI apps can now pick their own typeface and colour their main buttons. A heading set in Georgia or another named face is drawn in that face, or in the closest one the system has, instead of the system font. Text in the serif design is drawn in a serif. A prominent button, such as an app's Save button, is filled with the accent colour, or with the colour the app tints it, and its words are white, as on a Mac. Before, it was drawn like any other button.
+
+<img src="screenshots/ferry-swiftui-fonts-tints.png" alt="A small SwiftUI recipe card running through Ferry: a Lemon Tart heading in a serif face, an italic serif subtitle, a fixed-width baking line, an orange dot beside a saved count, and three buttons: an orange Save, a red Remove and a plain Share" width="340">
+
+- **Faces by name.** A face the system has is used as it is. A well-known face it lacks is drawn in one like it: Georgia in a serif, Courier in a fixed-width face. A face the app brings in its bundle works too. A name nothing matches falls back to the system font, as on a Mac.
+- **Tints.** tint() and accentColor() set on a view or a group of views colour the prominent buttons inside, and anything drawn in the tint colour.
+- **AppKit too.** An AppKit button given a bezel colour is redrawn in it at once, with white words over a dark colour.
+
 ## Styled text (freemac 1.418, Ferry 0.234.0)
 
 Text in SwiftUI apps now looks the way the app asks for. Words marked up with Markdown, such as "Press **Return** to *start*", show in bold and italic instead of with their asterisks, and code, struck-through words and links get their own look. A line through a finished item on a to-do list, an underline, spaced-out letters and raised text are drawn too. Before, all of these showed as plain text.

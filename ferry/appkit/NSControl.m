@@ -878,6 +878,7 @@ BOOL AKeySetAfterState(id button) { return objc_getAssociatedObject(button, &key
     id wasBezelColor = _bezelColor;
     _bezelColor = [c retain];
     [wasBezelColor release];
+    [self setNeedsDisplay:YES];
 }
 - (NSImage *)image { return _image; }
 - (void)setImage:(NSImage *)image
@@ -1518,8 +1519,16 @@ static BOOL keeps_state(NSButtonType t)
         fill = _highlighted ? [NSColor colorWithWhite:0.85 alpha:1] : [NSColor whiteColor];
         edge = [NSColor colorWithWhite:0 alpha:0.22];
     }
-    if (_bezelColor && !_highlighted)
+    if (_bezelColor && !_highlighted) {
         fill = _bezelColor;
+        /* the words in white over a dark bezel colour, as a Mac draws a
+         * tinted button's (freemac 1.419) */
+        CGFloat c[4] = {1, 1, 1, 1};
+        [fill getRed:&c[0] green:&c[1] blue:&c[2] alpha:&c[3]];
+        if (c[3] > 0.5 && 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 0.7)
+            text = [NSColor colorWithWhite:1 alpha:dim];
+        edge = nil;
+    }
     AFillRoundedRect(bezel, 5, [fill colorWithAlphaComponent:[fill alphaComponent] * dim], edge);
     if (focused)
         AFillRoundedRect(NSInsetRect(bezel, -2.5, -2.5), 7.5, nil, [NSColor keyboardFocusIndicatorColor]);

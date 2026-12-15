@@ -75,6 +75,7 @@ final class RNode {
     var font: Font?
     var foreground: Color?
     var textRuns: [_TextRun]?           // a text's stretches that look their own ways (1.418)
+    var bezel: Color?                   // a prominent button's fill, its tint (1.419)
     var enabled = true
     var help: String?
     var tag: AnyHashable?
@@ -612,6 +613,8 @@ final class HostCore {
             let size: NSControl.ControlSize = n.controlSize == .large ? .large : n.controlSize == .small ? .small
                 : n.controlSize == .mini ? .mini : .regular
             if b.controlSize != size { b.controlSize = size }
+            let bezel = n.bezel?.nsColor
+            if b.bezelColor != bezel { b.bezelColor = bezel }
             made = b
         case .clickArea(let title, let action):
             // over a plain button's label: takes its clicks, and draws nothing
