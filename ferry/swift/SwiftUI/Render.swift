@@ -76,6 +76,8 @@ final class RNode {
     var foreground: Color?
     var textRuns: [_TextRun]?           // a text's stretches that look their own ways (1.418)
     var bezel: Color?                   // a prominent button's fill, its tint (1.419)
+    var gesture: _GestureParts?         // a click area's drag or double click (1.420)
+    var pin: CGPoint?                   // .position: its content's centre, in the room it is given (1.420)
     var enabled = true
     var help: String?
     var tag: AnyHashable?
@@ -618,7 +620,15 @@ final class HostCore {
             made = b
         case .clickArea(let title, let action):
             // over a plain button's label: takes its clicks, and draws nothing
-            let b = view(p + "@click") { _ClickArea(title: title, target: nil, action: nil) }
+            let b: _ClickArea
+            if let parts = n.gesture {
+                // one that follows the mouse: a drag, or a tap of several clicks (1.420)
+                let g = view(p + "@gesture") { _GestureArea(title: title, target: nil, action: nil) }
+                g.parts = parts
+                b = g
+            } else {
+                b = view(p + "@click") { _ClickArea(title: title, target: nil, action: nil) }
+            }
             b.isTransparent = true
             if b.title != title { b.title = title }
             b.target = target(p, action)
@@ -876,7 +886,7 @@ extension HostCore {
 /// button, another view's tap) takes its own clicks: only the clicks that
 /// reach no such control are the area's (freemac 1.282, Maccy's popup,
 /// whose whole content has a tap gesture over its search field and rows).
-final class _ClickArea: NSButton {
+class _ClickArea: NSButton {
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
         guard let siblings = superview?.subviews, let mine = siblings.firstIndex(where: { $0 === self }) else { return hit }
@@ -891,9 +901,70 @@ final class _ClickArea: NSButton {
         if let t = v as? NSTextView { return t.isEditable || t.isSelectable }
         if let f = v as? NSTextField { return f.isEnabled && (f.isEditable || f.isSelectable) }
         if v is _ClickArea { return (v as! NSControl).isEnabled }
+        // a picture takes its clicks only when one can be dropped on it (1.420)
+        if let i = v as? NSImageView { return i.isEditable }
         if let b = v as? NSButton { return b.isEnabled && !b.isTransparent }
         if let c = v as? NSControl { return c.isEnabled }
         return false
+    }
+}
+
+/// A click area with a gesture of its own (freemac 1.420): a drag gets the
+/// mouse once it has moved far enough, and is told where it is as it moves
+/// and when it is let go, measured from the view's top left (or the
+/// window's, for the global space); a tap waits for its number of clicks.
+/// A click that is neither still reaches what is under it.
+final class _GestureArea: _ClickArea {
+    var parts = _GestureParts()
+    /// Where the gesture's own view starts, from this area's top left: the
+    /// whole room of a view placed with .position, the area only over the
+    /// view itself, so a drag is measured as the app's view sees it.
+    var spaceOffset = CGPoint.zero
+    private var start: NSPoint?
+    private var dragging = false
+
+    private func place(_ e: NSEvent) -> CGPoint {
+        if parts.global, let content = window?.contentView {
+            let p = content.convert(e.locationInWindow, from: nil)
+            return CGPoint(x: p.x, y: content.isFlipped ? p.y : content.bounds.height - p.y)
+        }
+        let p = convert(e.locationInWindow, from: nil)
+        return CGPoint(x: p.x + spaceOffset.x, y: (isFlipped ? p.y : bounds.height - p.y) + spaceOffset.y)
+    }
+    private func value(_ e: NSEvent) -> DragGesture.Value {
+        let here = place(e)
+        return DragGesture.Value(time: Date(), location: here, startLocation: start ?? here)
+    }
+    override func mouseDown(_ e: NSEvent) {
+        guard isEnabled else { return }
+        start = place(e)
+        dragging = false
+        // a drag that needs no distance starts with the press, as on a Mac
+        if parts.drag && parts.minimumDistance <= 0 {
+            dragging = true
+            let v = value(e)
+            for f in parts.changed { f(v) }
+        }
+    }
+    override func mouseDragged(_ e: NSEvent) {
+        guard parts.drag, let start else { return }
+        let here = place(e)
+        if !dragging {
+            guard hypot(here.x - start.x, here.y - start.y) >= parts.minimumDistance else { return }
+            dragging = true
+        }
+        let v = value(e)
+        for f in parts.changed { f(v) }
+    }
+    override func mouseUp(_ e: NSEvent) {
+        defer { start = nil; dragging = false }
+        guard start != nil else { return }
+        if dragging {
+            let v = value(e)
+            for f in parts.ended { f(v) }
+        } else if let tap = parts.tap, e.clickCount >= parts.tapCount, e.clickCount % parts.tapCount == 0 {
+            tap()
+        }
     }
 }
 

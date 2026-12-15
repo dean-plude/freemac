@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.420 "Gestures" (done)
+
+In SwiftUI apps a drag gesture did nothing, a tap that waits for a double click acted on the first click, gestures added alongside or ahead of a view's own were ignored, .position left a view where its parent put it, and a tap on a picture never reached the app. All of these now work as on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | DragGesture follows the mouse once past its minimum distance (at once with none), reports where it is in the view's own space or the window's, and when it is let go | Ferry SwiftUI | done |
+| 2 | onTapGesture(count:) and TapGesture(count:) wait for their number of clicks | Ferry SwiftUI | done |
+| 3 | simultaneousGesture and highPriorityGesture act as gesture does; a button inside a draggable view keeps its own click | Ferry SwiftUI | done |
+| 4 | .position puts a view's centre at a point of the room it is given, which it takes all of; a drag on it is measured in that room and taken only over the view itself | Ferry SwiftUI | done |
+| 5 | A tap on a picture reaches its tap gesture | Ferry SwiftUI | done |
+| 6 | Colour shorthands for fill and foregroundStyle (.blue, .red and the rest) | Ferry SwiftUI | done |
+| 7 | Tests: gestures, positions | Ferry tests | done |
+| 8 | Guide section and screenshot | Docs | done |
+
 ## 1.419 "Typefaces and tints" (done)
 
 SwiftUI apps that asked for a typeface by name, such as a serif heading in Georgia, were drawn in the system font, as was text in the serif design. A prominent button was drawn like any other button, white with dark words, and tint() changed nothing. Named typefaces and the serif design are now drawn as asked, and a prominent button is filled with the app's accent colour or its tint, as on a Mac. Written in Ferry's own words.

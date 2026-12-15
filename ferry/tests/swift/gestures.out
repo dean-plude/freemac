@@ -1,0 +1,10 @@
+small move: nothing
+drag: drag 20,10 to 40,15; drag 20,10 to 60,20; dropped, moved 40,10
+moved 40
+press with no distance: pressed at 5,15
+one click on the double tap: nothing
+double click: double tapped
+click alongside: tapped alongside
+click the button: button clicked
+drag beside the button: dragged around the button
+exit=0

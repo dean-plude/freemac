@@ -99,6 +99,7 @@ enum _LayoutEngine {
 
     /// Whether a node takes more room along an axis when there is more.
     static func flexible(_ n: RNode, _ a: Axis2) -> Bool {
+        if n.pin != nil { return true }   // .position takes all the room it's given (1.420)
         switch n.kind {
         case .spacer: return a == parentAxis(n)
         case .color, .scroll, .shape, .geometry: return true
@@ -143,6 +144,12 @@ enum _LayoutEngine {
     static func size(_ n: RNode, _ offered: Proposal) -> CGSize {
         // a view kept at its own height is offered none (freemac 1.367)
         let p = n.fixesHeight ? Proposal(offered.width, nil) : offered
+        if n.pin != nil {
+            // .position: all the room it is offered, or its content's size where none is (1.420)
+            if let w = p.width, let h = p.height { return CGSize(width: w, height: h) }
+            let c = childSize(n, Proposal(nil, nil))
+            return CGSize(width: p.width ?? c.width, height: p.height ?? c.height)
+        }
         switch n.kind {
         case .empty: return .zero
         case .group:
@@ -465,9 +472,29 @@ enum _LayoutEngine {
 
     // ---- placing
 
+    /// Where the views of a view placed with .position were put, once
+    /// placed: through the single wrappers around it (1.420).
+    static func pinnedRect(_ n: RNode) -> CGRect? {
+        if n.pin != nil {
+            let kids = n.children.flatMap { $0.flattened }
+            guard let first = kids.first else { return nil }
+            return kids.dropFirst().reduce(first.placed) { $0.union($1.placed) }
+        }
+        return n.children.count == 1 ? pinnedRect(n.children[0]) : nil
+    }
+
     static func place(_ n: RNode, _ r: CGRect) {
         let r = n.shift == .zero ? r : r.offsetBy(dx: n.shift.width, dy: n.shift.height)
         n.placed = r
+        if let pin = n.pin {
+            // each view inside at its own size, its centre at the point (1.420)
+            for c in n.children.flatMap({ $0.flattened }) {
+                let s = size(c, Proposal(r.width, r.height))
+                place(c, CGRect(x: r.minX + pin.x - s.width / 2, y: r.minY + pin.y - s.height / 2,
+                                width: s.width, height: s.height))
+            }
+            return
+        }
         switch n.kind {
         case .empty: return
         case .menu:
@@ -518,8 +545,17 @@ enum _LayoutEngine {
             set(n.view, r)
             placeChildren(n, r)
         case .layered(let primary, let alignment):
+            // over a view placed with .position, a gesture's area lies over
+            // the view itself, not the room around it, and measures from
+            // the room's top left as the app's view does (1.420)
             for (i, c) in n.children.enumerated() {
                 if i == primary { place(c, r); continue }
+                if case .clickArea = c.kind, primary < n.children.count, let inner = pinnedRect(n.children[primary]) {
+                    place(c, inner)
+                    (c.view as? _GestureArea)?.spaceOffset = CGPoint(x: inner.minX - r.minX, y: inner.minY - r.minY)
+                    continue
+                }
+                (c.view as? _GestureArea)?.spaceOffset = .zero
                 let s = size(c, Proposal(r.width, r.height))
                 place(c, CGRect(x: r.minX + (r.width - s.width) * CGFloat(alignment.h + 1) / 2,
                                 y: r.minY + (r.height - s.height) * CGFloat(alignment.v + 1) / 2,

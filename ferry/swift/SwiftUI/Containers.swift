@@ -199,6 +199,55 @@ extension Never: Gesture { public typealias Value = Never }
 /// A gesture Ferry acts on: a tap, and what to do once it's done.
 protocol _TapGestureAction { var _tapAction: (() -> Void)? { get } }
 
+/// What Ferry reads from a gesture (freemac 1.420): how many clicks make
+/// its tap and what the tap does, or that it is a drag, how far the mouse
+/// must move to start it and what to do as it moves and when it ends.
+struct _GestureParts {
+    var tapCount = 1
+    var tap: (() -> Void)?
+    var drag = false
+    var minimumDistance: CGFloat = 10
+    var global = false
+    var changed: [(DragGesture.Value) -> Void] = []
+    var ended: [(DragGesture.Value) -> Void] = []
+    /// whether there is anything for a view's own area to do
+    var acts: Bool { tap != nil || drag }
+}
+protocol _GestureReading { func _read(into parts: inout _GestureParts) }
+func _gestureParts<G: Gesture>(_ g: G) -> _GestureParts {
+    var p = _GestureParts()
+    (g as? _GestureReading)?._read(into: &p)
+    return p
+}
+extension TapGesture: _GestureReading {
+    func _read(into parts: inout _GestureParts) { parts.tapCount = max(1, count) }
+}
+extension DragGesture: _GestureReading {
+    func _read(into parts: inout _GestureParts) {
+        parts.drag = true
+        parts.minimumDistance = minimumDistance
+        if case .global = coordinateSpace { parts.global = true }
+    }
+}
+extension _EndedGesture: _GestureReading {
+    func _read(into parts: inout _GestureParts) {
+        (content as? _GestureReading)?._read(into: &parts)
+        let action = action
+        if parts.drag {
+            parts.ended.append { v in if let x = v as? Content.Value { action(x) } }
+        } else if content is TapGesture || Content.Value.self == Void.self {
+            parts.tap = { action(() as! Content.Value) }
+        }
+    }
+}
+extension _ChangedGesture: _GestureReading {
+    func _read(into parts: inout _GestureParts) {
+        (content as? _GestureReading)?._read(into: &parts)
+        let action = action
+        if parts.drag { parts.changed.append { v in if let x = v as? Content.Value { action(x) } } }
+    }
+}
+
 public struct TapGesture: Gesture {
     public typealias Value = Void
     public typealias Body = Never
@@ -251,24 +300,44 @@ extension Gesture {
 struct _TapView<Content: View>: View, _PrimitiveView {
     typealias Body = Never
     let content: Content
-    let action: () -> Void
+    let parts: _GestureParts
+    init(content: Content, action: @escaping () -> Void, count: Int = 1) {
+        self.content = content
+        var p = _GestureParts()
+        p.tap = action
+        p.tapCount = max(1, count)
+        parts = p
+    }
+    init(content: Content, parts: _GestureParts) { self.content = content; self.parts = parts }
     func _resolve(_ cx: ResolveContext) -> RNode {
         let n = cx.resolve(content, at: 0)
-        let area = RNode(.clickArea(n.allText, action))
+        // a gesture Ferry doesn't act on leaves the views' clicks to them
+        guard parts.acts else { return n }
+        let area = RNode(.clickArea(n.allText, parts.tap ?? {}))
         area.path = cx.path + "/tap"
         area.enabled = cx.environment.isEnabled
+        // a double click's tap, or a drag: an area that follows the mouse (1.420)
+        if parts.drag || parts.tapCount > 1 { area.gesture = parts }
         return RNode(.layered(primary: 0, alignment: .center), children: [n, area])
     }
 }
 
 extension View {
     public func gesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View {
-        _TapView(content: self, action: (gesture as? _TapGestureAction)?._tapAction ?? {})
+        _TapView(content: self, parts: _gestureParts(gesture))
     }
-    public func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View { self }
-    public func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View { self }
+    /// A gesture that works alongside the views' own (freemac 1.420; before,
+    /// it did nothing)
+    public func simultaneousGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View {
+        _TapView(content: self, parts: _gestureParts(gesture))
+    }
+    public func highPriorityGesture<T: Gesture>(_ gesture: T, including mask: GestureMask = .all) -> some View {
+        _TapView(content: self, parts: _gestureParts(gesture))
+    }
+    /// A tap of this many clicks: a double click's action waits for the
+    /// second click (freemac 1.420)
     public func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> some View {
-        _TapView(content: self, action: action)
+        _TapView(content: self, action: action, count: count)
     }
     @inlinable public func onHover(perform action: @escaping (Bool) -> Void) -> some View {
         modifier(_HoverRegionModifier(callback: action))

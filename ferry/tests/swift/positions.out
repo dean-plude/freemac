@@ -1,0 +1,9 @@
+note: 30,20 40x20
+star: 143,23 15x15
+text centre: 101,100
+drag the empty board: nothing
+drag the note: note at 70,50; note at 90,60
+note: 70,50 40x20
+click the star: star
+text: stars 1
+exit=0

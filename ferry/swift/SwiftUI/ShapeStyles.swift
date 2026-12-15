@@ -97,6 +97,26 @@ extension TintShapeStyle: _ColorStyle {
         return env.accentColor ?? Color.accentColor
     }
 }
+/// The colours as styles, as in .fill(.blue) or .foregroundStyle(.red)
+/// (freemac 1.420).
+extension ShapeStyle where Self == Color {
+    @_alwaysEmitIntoClient public static var black: Color { Color.black }
+    @_alwaysEmitIntoClient public static var white: Color { Color.white }
+    @_alwaysEmitIntoClient public static var gray: Color { Color.gray }
+    @_alwaysEmitIntoClient public static var red: Color { Color.red }
+    @_alwaysEmitIntoClient public static var green: Color { Color.green }
+    @_alwaysEmitIntoClient public static var blue: Color { Color.blue }
+    @_alwaysEmitIntoClient public static var orange: Color { Color.orange }
+    @_alwaysEmitIntoClient public static var yellow: Color { Color.yellow }
+    @_alwaysEmitIntoClient public static var pink: Color { Color.pink }
+    @_alwaysEmitIntoClient public static var purple: Color { Color.purple }
+    @_alwaysEmitIntoClient public static var clear: Color { Color.clear }
+    @_alwaysEmitIntoClient public static var mint: Color { Color.mint }
+    @_alwaysEmitIntoClient public static var teal: Color { Color.teal }
+    @_alwaysEmitIntoClient public static var cyan: Color { Color.cyan }
+    @_alwaysEmitIntoClient public static var indigo: Color { Color.indigo }
+    @_alwaysEmitIntoClient public static var brown: Color { Color.brown }
+}
 extension ShapeStyle where Self == TintShapeStyle {
     @_alwaysEmitIntoClient public static var tint: TintShapeStyle { TintShapeStyle() }
 }

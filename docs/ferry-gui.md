@@ -3580,6 +3580,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Dragging, double clicks and placed views (freemac 1.420, Ferry 0.236.0)
+
+SwiftUI apps can now be worked with the mouse the way they are on a Mac. A note on a board, a slider made by the app itself or a window's handle follows the mouse when dragged, and a view that waits for a double click acts on the second click, not the first. Views an app places at a point of their own, with .position, now go there. Before, a drag did nothing, a double click acted on the first click, and placed views piled up in the corner.
+
+<img src="screenshots/ferry-swiftui-gestures.png" alt="A small SwiftUI board running through Ferry: a grey hint line reading Drag the note, double-click the star, a yellow Buy milk note dragged up and to the right, and a blue star in the corner with Stars: 3 under it" width="340">
+
+- **Drags.** A drag starts once the mouse has moved a little, or at once where the app asks for that, and the app is told where the mouse is as it moves and when it is let go, measured as the app's view sees it. A button inside a view that can be dragged still takes its own click.
+- **Double clicks.** A tap that needs two clicks waits for the second, and the first does nothing.
+- **Placed views.** A view placed at a point is drawn with its centre there, and only the view itself, not the room around it, takes the mouse.
+- **Extra gestures.** A tap or drag added alongside the views' own, or ahead of them, now works as any other.
+- **Pictures.** A tap on a picture, such as a star or an icon, now reaches the app. Before, the picture kept the click.
+
 ## Typefaces and tints (freemac 1.419, Ferry 0.235.0)
 
 SwiftUI apps can now pick their own typeface and colour their main buttons. A heading set in Georgia or another named face is drawn in that face, or in the closest one the system has, instead of the system font. Text in the serif design is drawn in a serif. A prominent button, such as an app's Save button, is filled with the accent colour, or with the colour the app tints it, and its words are white, as on a Mac. Before, it was drawn like any other button.
