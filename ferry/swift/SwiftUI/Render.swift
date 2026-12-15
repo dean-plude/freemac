@@ -97,6 +97,8 @@ final class RNode {
     var ignoredEdges: Int8 = 0
     var fixesHeight = false             // under a vertical fixedSize: offered no height, so as tall as it would be
     var keepsHeight = false             // a scroll view in a vertical fixedSize: as tall as its content
+    var scrollRange: CGFloat = 0        // a scroll view: how much taller its content is than it (1.413)
+    var scrollOffset: CGFloat = 0       // and how far down it is scrolled
     var picture: NSImage?               // an image's picture, for a menu item made from it
     var itemPictures: [NSImage?] = []   // a pop-up's items' pictures
     var focus: _FocusLink?              // a text field's tie to a focus state (freemac 1.282)
@@ -312,6 +314,10 @@ final class HostCore {
     /// The views of an app's own roots that it hosts somewhere else, by
     /// place, kept up to date as this host's bodies run again (freemac 1.399).
     var elementSources: [String: _ElementSource] = [:]
+    /// How far down each scroll view is scrolled, by its place (freemac 1.413).
+    var scrollOffsets: [String: CGFloat] = [:]
+    /// The part of the window each view inside a scroll view shows in.
+    var shown: [ObjectIdentifier: CGRect] = [:]
     static var all: [Weak] = []
 
     final class Weak { weak var core: HostCore?; init(_ c: HostCore) { core = c } }
@@ -383,6 +389,33 @@ final class HostCore {
         for h in handlers { h() }
     }
 
+    /// The wheel over a scroll view that has more than it shows scrolls it:
+    /// the innermost one there that can still go that way, as on a Mac
+    /// (freemac 1.413). dy is in points, up the screen to go toward the top.
+    func scroll(at p: CGPoint, by dy: CGFloat) -> Bool {
+        guard let tree, dy != 0 else { return false }
+        var under: [RNode] = []
+        func walk(_ n: RNode, _ visible: CGRect?) {
+            var inner = visible
+            if case .scroll = n.kind, n.scrollRange > 0 {
+                let r = visible?.intersection(n.placed) ?? n.placed
+                if r.contains(p) { under.append(n) }
+                inner = r
+            }
+            for c in n.children { walk(c, inner) }
+        }
+        walk(tree, nil)
+        for n in under.reversed() {
+            let to = min(max(0, n.scrollOffset - dy), n.scrollRange)
+            if abs(to - n.scrollOffset) < 0.5 { continue }
+            scrollOffsets[n.path] = to
+            layout()
+            container?.needsDisplay = true
+            return true
+        }
+        return false
+    }
+
     /// The size the content would like, given a proposal (nil: its ideal size).
     func fittingSize(_ proposal: CGSize?) -> CGSize {
         if tree == nil, container != nil { update() }
@@ -395,8 +428,12 @@ final class HostCore {
         let bounds = container.bounds
         let size = _LayoutEngine.size(tree, Proposal(bounds.width, bounds.height))
         let origin = CGPoint(x: max(0, (bounds.width - size.width) / 2), y: max(0, (bounds.height - size.height) / 2))
+        _LayoutEngine.scrollOffsets = scrollOffsets
         _LayoutEngine.place(tree, CGRect(origin: origin, size: size))
-        _applyClips(tree, [])
+        _LayoutEngine.scrollOffsets = [:]
+        var shown: [ObjectIdentifier: CGRect] = [:]
+        _applyClips(tree, [], nil, &shown)
+        self.shown = shown
         if _traceDump { _dumpTree(tree, 0) }
     }
 
@@ -742,19 +779,29 @@ final class ColorView: NSView {
 }
 
 /// Gives each view the shapes it is to be drawn inside: every clipShape
-/// and mask above it (freemac 1.305).
-func _applyClips(_ n: RNode, _ outer: [RNode]) {
-    let cs = n.clip != nil ? outer + [n] : outer
+/// and mask above it (freemac 1.305), and every scroll view it is in that
+/// has more than it shows (freemac 1.413). A view wholly outside what a
+/// scroll view shows is hidden; the others note the part of the window
+/// they show in, so a click outside it reaches what is there instead.
+func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inout [ObjectIdentifier: CGRect]) {
+    var scrolls = false
+    if case .scroll = n.kind { scrolls = n.scrollRange > 0 }
+    let cs = n.clip != nil || scrolls ? outer + [n] : outer
     if let v = n.view {
         if cs.isEmpty {
             if v._ferryClipPaths != nil { v._ferryClipPaths = nil }
         } else {
             v._ferryClipPaths = cs.compactMap { c in
-                c.clip?(c.placed.offsetBy(dx: -v.frame.minX, dy: -v.frame.minY))
+                let r = c.placed.offsetBy(dx: -v.frame.minX, dy: -v.frame.minY)
+                return c.clip?(r) ?? NSBezierPath(rect: r)
             }
         }
+        let out = visible.map { !$0.intersects(v.frame) } ?? false
+        if v.isHidden != out { v.isHidden = out }
+        if let visible { shown[ObjectIdentifier(v)] = visible }
     }
-    for k in n.children { _applyClips(k, cs) }
+    let inner = scrolls ? (visible?.intersection(n.placed) ?? n.placed) : visible
+    for k in n.children { _applyClips(k, cs, inner, &shown) }
 }
 
 /// Runs things soon, on the main thread, after the event being handled.

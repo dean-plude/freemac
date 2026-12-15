@@ -62,6 +62,28 @@ public class _HostingViewBase: NSView {
 
     public override var isFlipped: Bool { true }
 
+    /// The wheel scrolls the scroll view under it (freemac 1.413); a
+    /// notch of a mouse's wheel goes three lines.
+    public override func scrollWheel(_ e: NSEvent) {
+        let p = convert(e.locationInWindow, from: nil)
+        let dy = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY : e.scrollingDeltaY * 30
+        if !core.scroll(at: p, by: dy) { super.scrollWheel(e) }
+    }
+
+    /// A click reaches a view inside a scroll view only in the part that
+    /// shows; elsewhere it goes to what is there (freemac 1.413).
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !core.shown.isEmpty else { return super.hitTest(point) }
+        guard !isHidden else { return nil }
+        let local = superview.map { convert(point, from: $0) } ?? point
+        guard bounds.contains(local) else { return nil }
+        for v in subviews.reversed() {
+            if let r = core.shown[ObjectIdentifier(v)], !r.contains(local) { continue }
+            if let hit = v.hitTest(local) { return hit }
+        }
+        return self
+    }
+
     public override func resizeSubviews(withOldSize old: NSSize) {
         if core.tree == nil { core.update() } else { core.layout() }
     }

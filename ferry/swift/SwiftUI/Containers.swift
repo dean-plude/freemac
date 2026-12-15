@@ -308,6 +308,13 @@ final class _HoverView: NSView {
         addTrackingArea(a)
         area = a
         super.updateTrackingAreas()
+        // moved out from under the pointer, as a row is when its list
+        // scrolls: the new area starts outside, so it is left now, as
+        // the old area would have been (freemac 1.413)
+        if inside, let w = window, !bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) {
+            inside = false
+            onPointer?(nil, true)
+        }
     }
     private func tell(_ e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil)

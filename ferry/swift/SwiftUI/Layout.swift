@@ -33,6 +33,10 @@ private extension Axis2 {
 private var parentAxes: [ObjectIdentifier: Axis2] = [:]
 
 enum _LayoutEngine {
+    /// Where each scroll view is scrolled to, down from its top, by its
+    /// place in the tree: the host laying out sets it (freemac 1.413).
+    nonisolated(unsafe) static var scrollOffsets: [String: CGFloat] = [:]
+
     static let defaultSpacing: CGFloat = 8
 
     static func parentAxis(_ n: RNode) -> Axis2 { parentAxes[ObjectIdentifier(n)] ?? .vertical }
@@ -468,9 +472,14 @@ enum _LayoutEngine {
                                 width: s.width, height: s.height))
             }
         case .scroll:
-            placeStack(n.children.flatMap { $0.flattened }, .vertical, 0, -1,
-                       CGRect(x: r.minX, y: r.minY, width: r.width,
-                              height: stackSize(n.children.flatMap { $0.flattened }, .vertical, 0, Proposal(r.width, nil)).size.height))
+            // its content at its full height, moved up by as far as it is
+            // scrolled; what falls outside it is clipped (freemac 1.413)
+            let kids = n.children.flatMap { $0.flattened }
+            let height = stackSize(kids, .vertical, 0, Proposal(r.width, nil)).size.height
+            n.scrollRange = max(0, (height - r.height).rounded())
+            n.scrollOffset = min(max(0, scrollOffsets[n.path] ?? 0), n.scrollRange)
+            placeStack(kids, .vertical, 0, -1,
+                       CGRect(x: r.minX, y: r.minY - n.scrollOffset, width: r.width, height: height))
         case .padding(let e):
             placeChildren(n, CGRect(x: r.minX + e.left, y: r.minY + e.top,
                                     width: max(0, r.width - e.left - e.right), height: max(0, r.height - e.top - e.bottom)))

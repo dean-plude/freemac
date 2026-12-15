@@ -651,6 +651,15 @@ NSEvent *ATrackingWindowExitEvent(NSWindow *window, NSPoint location)
     return ATrackingEvent(NSEventTypeMouseExited, location, nil, window, WINDOW_EXIT, NULL, nil);
 }
 
+/* After the wheel scrolled what is under the pointer: the areas it is now
+ * in and out of, so a row that moved under it is hovered and the one that
+ * moved away is not, as on a Mac (freemac 1.413). */
+void ATrackAfterScroll(NSWindow *w, NSEvent *e)
+{
+    if (e && [e type] == NSEventTypeScrollWheel)
+        track(w, e, NO);
+}
+
 BOOL ATrackEvent(NSWindow *w, NSEvent *e)
 {
     switch ([e type]) {

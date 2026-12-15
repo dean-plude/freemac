@@ -2544,6 +2544,7 @@ static int button_index(NSEventType t)
         NSView *v = [[self _viewAt:[e locationInWindow]] retain];
         [(v ?: (id)self) scrollWheel:e];
         [v release];
+        ATrackAfterScroll(self, e);
         break;
     }
     case NSEventTypeKeyDown:
