@@ -3580,6 +3580,15 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Jumping to a row in SwiftUI scroll views (freemac 1.415, Ferry 0.231.0)
+
+SwiftUI apps move their scroll views with `ScrollViewReader`: a chat or a log shows its newest line, a list shows the row just picked, a Back to top button goes to the top. Ferry handed apps a reader that did nothing, so those jumps never happened. They work now.
+
+<img src="screenshots/ferry-swiftui-scroll-to.png" alt="A small SwiftUI test app running through Ferry: a log of 60 steps with First, Step 30 and Latest buttons above it; Step 30 was pressed, so the log has jumped to step 30, highlighted in the middle of the list" width="420">
+
+- **By identity.** A row is found by its `ForEach` element's id or by an `.id(...)` given to it, inside the nearest scroll view around it.
+- **Anchors.** With an anchor such as `.top`, `.center` or `.bottom`, that point of the row lines up with the same point of the scroll view, as far as the scroll view can go. With no anchor, the scroll view moves only as far as it must for the row to show, and not at all when it already shows.
+
 ## Scroll views that scroll sideways (freemac 1.414, Ferry 0.230.0)
 
 SwiftUI scroll views made to go sideways, `ScrollView(.horizontal)`, now scroll left and right. Before, Ferry treated every scroll view as one that goes up and down, so a row of items wider than the window was squeezed into it or cut off at its right edge. Apps use these for rows of pictures, colours, tags and tabs.

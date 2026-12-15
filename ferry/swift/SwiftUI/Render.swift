@@ -103,6 +103,7 @@ final class RNode {
     var scrollsDown = true              // and one that scrolls up and down
     var scrollRangeX: CGFloat = 0       // how much wider its content is than it
     var scrollOffsetX: CGFloat = 0      // and how far right it is scrolled
+    var scrollIDs: [AnyHashable] = []   // its identities, as ScrollViewProxy.scrollTo finds it (1.415)
     var picture: NSImage?               // an image's picture, for a menu item made from it
     var itemPictures: [NSImage?] = []   // a pop-up's items' pictures
     var focus: _FocusLink?              // a text field's tie to a focus state (freemac 1.282)
@@ -200,7 +201,9 @@ final class ResolveContext {
     }
 
     func resolve(_ view: any View, key: AnyHashable) -> RNode {
-        child("#\(key.hashValue)").resolve(view)
+        let n = child("#\(key.hashValue)").resolve(view)
+        n.scrollIDs.append(key)
+        return n
     }
 
     /// The node for a view, here.
@@ -429,6 +432,56 @@ final class HostCore {
         return false
     }
 
+    /// Where a ScrollViewProxy asked to go, by a view's identity, for the
+    /// next layout (freemac 1.415).
+    var pendingScroll: (AnyHashable, UnitPoint?)?
+
+    func scrollTo(_ id: AnyHashable, anchor: UnitPoint?) {
+        pendingScroll = (id, anchor)
+        Scheduler.shared.later { [weak self] in
+            guard let self, self.pendingScroll != nil else { return }
+            self.layout()
+            self.container?.needsDisplay = true
+        }
+    }
+
+    /// Moves the innermost scroll view around the view with this identity
+    /// so that it shows: with an anchor, that point of it lines up with the
+    /// same point of the scroll view; without one, it moves only as far as
+    /// it must. Returns whether anything moved.
+    private func _scrollTarget(_ tree: RNode, _ id: AnyHashable, _ anchor: UnitPoint?) -> Bool {
+        func extent(_ n: RNode) -> CGRect {
+            if case .group = n.kind {
+                return n.children.map(extent).filter { !$0.isNull }.reduce(CGRect.null) { $0.union($1) }
+            }
+            return n.placed
+        }
+        func find(_ n: RNode, _ scroll: RNode?) -> (RNode, RNode)? {
+            if let scroll, n.scrollIDs.contains(id) { return (n, scroll) }
+            var inner = scroll
+            if case .scroll = n.kind { inner = n }
+            for c in n.children { if let f = find(c, inner) { return f } }
+            return nil
+        }
+        guard let (n, s) = find(tree, nil) else { return false }
+        let r = extent(n), vp = s.placed
+        guard !r.isNull else { return false }
+        func to(_ off: CGFloat, _ lo: CGFloat, _ hi: CGFloat, _ vlo: CGFloat, _ vhi: CGFloat,
+                _ a: CGFloat?, _ range: CGFloat) -> CGFloat {
+            var v = off
+            if let a { v = off + (lo - vlo) - a * ((vhi - vlo) - (hi - lo)) }
+            else if lo < vlo { v = off + (lo - vlo) }
+            else if hi > vhi { v = off + min(hi - vhi, lo - vlo) }
+            return min(max(0, v.rounded()), range)
+        }
+        let y = to(s.scrollOffset, r.minY, r.maxY, vp.minY, vp.maxY, anchor?.y, s.scrollRange)
+        let x = to(s.scrollOffsetX, r.minX, r.maxX, vp.minX, vp.maxX, anchor?.x, s.scrollRangeX)
+        if y == s.scrollOffset && x == s.scrollOffsetX { return false }
+        scrollOffsets[s.path] = y
+        scrollOffsets[s.path + "#x"] = x
+        return true
+    }
+
     /// The size the content would like, given a proposal (nil: its ideal size).
     func fittingSize(_ proposal: CGSize?) -> CGSize {
         if tree == nil, container != nil { update() }
@@ -443,6 +496,13 @@ final class HostCore {
         let origin = CGPoint(x: max(0, (bounds.width - size.width) / 2), y: max(0, (bounds.height - size.height) / 2))
         _LayoutEngine.scrollOffsets = scrollOffsets
         _LayoutEngine.place(tree, CGRect(origin: origin, size: size))
+        if let (id, anchor) = pendingScroll {
+            pendingScroll = nil
+            if _scrollTarget(tree, id, anchor) {
+                _LayoutEngine.scrollOffsets = scrollOffsets
+                _LayoutEngine.place(tree, CGRect(origin: origin, size: size))
+            }
+        }
         _LayoutEngine.scrollOffsets = [:]
         var shown: [ObjectIdentifier: CGRect] = [:]
         _applyClips(tree, [], nil, &shown)

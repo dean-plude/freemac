@@ -1,0 +1,10 @@
+a proxy was handed over: true
+Line 0 at the top: 2.0
+to Line 49, no anchor: it shows at the bottom: 82.0
+to Line 10 at the top: 2.0
+to Line 30 in the middle: 42.0
+to Line 31, already showing: nothing moves: 42.0
+to the end by its .id: 82.0
+back to the top: 2.0
+an id that isn't there moves nothing: 2.0
+exit=0

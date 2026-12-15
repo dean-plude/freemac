@@ -145,15 +145,22 @@ public struct AsyncImage<Content: View>: View {
 
 // ---- scroll readers
 
-/// Scrolls to a view by its identity: Ferry's scroll views don't move yet.
+/// Scrolls to a view by its identity, its id or its ForEach element's,
+/// in the innermost scroll view around it (freemac 1.415).
 public struct ScrollViewProxy {
-    public func scrollTo<ID: Hashable>(_ id: ID, anchor: UnitPoint? = nil) {}
+    weak var _host: HostCore?
+    public func scrollTo<ID: Hashable>(_ id: ID, anchor: UnitPoint? = nil) {
+        _host?.scrollTo(AnyHashable(id), anchor: anchor)
+    }
 }
 
-public struct ScrollViewReader<Content: View>: View {
+public struct ScrollViewReader<Content: View>: View, _PrimitiveView {
+    public typealias Body = Never
     public var content: (ScrollViewProxy) -> Content
     public init(@ViewBuilder content: @escaping (ScrollViewProxy) -> Content) { self.content = content }
-    public var body: some View { content(ScrollViewProxy()) }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        cx.resolve(content(ScrollViewProxy(_host: cx.hostIfAny)), at: 0)
+    }
 }
 
 // ---- drag gestures
