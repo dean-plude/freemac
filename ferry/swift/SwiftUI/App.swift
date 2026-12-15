@@ -66,8 +66,9 @@ public class _HostingViewBase: NSView {
     /// notch of a mouse's wheel goes three lines.
     public override func scrollWheel(_ e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil)
-        let dy = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY : e.scrollingDeltaY * 30
-        if !core.scroll(at: p, by: dy) { super.scrollWheel(e) }
+        let k: CGFloat = e.hasPreciseScrollingDeltas ? 1 : 30
+        if !core.scroll(at: p, by: e.scrollingDeltaY * k, across: e.scrollingDeltaX * k,
+                        wheelOnly: !e.hasPreciseScrollingDeltas) { super.scrollWheel(e) }
     }
 
     /// A click reaches a view inside a scroll view only in the part that

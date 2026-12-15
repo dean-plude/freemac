@@ -99,6 +99,10 @@ final class RNode {
     var keepsHeight = false             // a scroll view in a vertical fixedSize: as tall as its content
     var scrollRange: CGFloat = 0        // a scroll view: how much taller its content is than it (1.413)
     var scrollOffset: CGFloat = 0       // and how far down it is scrolled
+    var scrollsAcross = false           // a scroll view that scrolls sideways (1.414)
+    var scrollsDown = true              // and one that scrolls up and down
+    var scrollRangeX: CGFloat = 0       // how much wider its content is than it
+    var scrollOffsetX: CGFloat = 0      // and how far right it is scrolled
     var picture: NSImage?               // an image's picture, for a menu item made from it
     var itemPictures: [NSImage?] = []   // a pop-up's items' pictures
     var focus: _FocusLink?              // a text field's tie to a focus state (freemac 1.282)
@@ -391,13 +395,16 @@ final class HostCore {
 
     /// The wheel over a scroll view that has more than it shows scrolls it:
     /// the innermost one there that can still go that way, as on a Mac
-    /// (freemac 1.413). dy is in points, up the screen to go toward the top.
-    func scroll(at p: CGPoint, by dy: CGFloat) -> Bool {
-        guard let tree, dy != 0 else { return false }
+    /// (freemac 1.413). dy is in points, up the screen to go toward the top;
+    /// dx likewise, toward the left. A mouse's wheel, which only turns up
+    /// and down, scrolls a view that only goes sideways when nothing under
+    /// the pointer goes up and down (freemac 1.414).
+    func scroll(at p: CGPoint, by dy: CGFloat, across dx: CGFloat = 0, wheelOnly: Bool = false) -> Bool {
+        guard let tree, dy != 0 || dx != 0 else { return false }
         var under: [RNode] = []
         func walk(_ n: RNode, _ visible: CGRect?) {
             var inner = visible
-            if case .scroll = n.kind, n.scrollRange > 0 {
+            if case .scroll = n.kind, n.scrollRange > 0 || n.scrollRangeX > 0 {
                 let r = visible?.intersection(n.placed) ?? n.placed
                 if r.contains(p) { under.append(n) }
                 inner = r
@@ -405,13 +412,19 @@ final class HostCore {
             for c in n.children { walk(c, inner) }
         }
         walk(tree, nil)
-        for n in under.reversed() {
-            let to = min(max(0, n.scrollOffset - dy), n.scrollRange)
-            if abs(to - n.scrollOffset) < 0.5 { continue }
-            scrollOffsets[n.path] = to
+        func moved(_ n: RNode, _ dx: CGFloat, _ dy: CGFloat) -> Bool {
+            let toY = min(max(0, n.scrollOffset - dy), n.scrollRange)
+            let toX = min(max(0, n.scrollOffsetX - dx), n.scrollRangeX)
+            if abs(toY - n.scrollOffset) < 0.5 && abs(toX - n.scrollOffsetX) < 0.5 { return false }
+            scrollOffsets[n.path] = toY
+            scrollOffsets[n.path + "#x"] = toX
             layout()
             container?.needsDisplay = true
             return true
+        }
+        for n in under.reversed() where moved(n, dx, dy) { return true }
+        if wheelOnly && dx == 0 {
+            for n in under.reversed() where n.scrollRange == 0 && moved(n, dy, 0) { return true }
         }
         return false
     }
@@ -785,7 +798,7 @@ final class ColorView: NSView {
 /// they show in, so a click outside it reaches what is there instead.
 func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inout [ObjectIdentifier: CGRect]) {
     var scrolls = false
-    if case .scroll = n.kind { scrolls = n.scrollRange > 0 }
+    if case .scroll = n.kind { scrolls = n.scrollRange > 0 || n.scrollRangeX > 0 }
     let cs = n.clip != nil || scrolls ? outer + [n] : outer
     if let v = n.view {
         if cs.isEmpty {

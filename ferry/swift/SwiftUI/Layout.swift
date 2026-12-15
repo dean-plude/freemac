@@ -202,8 +202,13 @@ enum _LayoutEngine {
             }
             return s
         case .scroll:
-            let content = stackSize(n.children.flatMap { $0.flattened }, .vertical, 0, Proposal(p.width, nil)).size
-            return CGSize(width: p.width ?? content.width, height: p.height ?? (n.keepsHeight ? content.height : min(content.height, 400)))
+            // what scrolls sideways is offered no width, and a view that
+            // only scrolls sideways is as tall as its content (freemac 1.414)
+            let content = stackSize(n.children.flatMap { $0.flattened }, .vertical, 0,
+                                    Proposal(n.scrollsAcross ? nil : p.width, n.scrollsDown ? nil : p.height)).size
+            let width = p.width ?? (n.scrollsAcross ? min(content.width, 400) : content.width)
+            if !n.scrollsDown { return CGSize(width: width, height: content.height) }
+            return CGSize(width: width, height: p.height ?? (n.keepsHeight ? content.height : min(content.height, 400)))
         case .padding(let e):
             let inner = Proposal(p.width.map { max(0, $0 - e.left - e.right) }, p.height.map { max(0, $0 - e.top - e.bottom) })
             let c = childSize(n, inner)
@@ -474,12 +479,18 @@ enum _LayoutEngine {
         case .scroll:
             // its content at its full height, moved up by as far as it is
             // scrolled; what falls outside it is clipped (freemac 1.413)
+            // and likewise moved left in one that scrolls sideways (1.414)
             let kids = n.children.flatMap { $0.flattened }
-            let height = stackSize(kids, .vertical, 0, Proposal(r.width, nil)).size.height
-            n.scrollRange = max(0, (height - r.height).rounded())
+            let content = stackSize(kids, .vertical, 0,
+                                    Proposal(n.scrollsAcross ? nil : r.width, n.scrollsDown ? nil : r.height)).size
+            let width = n.scrollsAcross ? max(r.width, content.width) : r.width
+            let height = n.scrollsDown ? content.height : r.height
+            n.scrollRange = n.scrollsDown ? max(0, (height - r.height).rounded()) : 0
             n.scrollOffset = min(max(0, scrollOffsets[n.path] ?? 0), n.scrollRange)
+            n.scrollRangeX = n.scrollsAcross ? max(0, (width - r.width).rounded()) : 0
+            n.scrollOffsetX = min(max(0, scrollOffsets[n.path + "#x"] ?? 0), n.scrollRangeX)
             placeStack(kids, .vertical, 0, -1,
-                       CGRect(x: r.minX, y: r.minY - n.scrollOffset, width: r.width, height: height))
+                       CGRect(x: r.minX - n.scrollOffsetX, y: r.minY - n.scrollOffset, width: width, height: height))
         case .padding(let e):
             placeChildren(n, CGRect(x: r.minX + e.left, y: r.minY + e.top,
                                     width: max(0, r.width - e.left - e.right), height: max(0, r.height - e.top - e.bottom)))
