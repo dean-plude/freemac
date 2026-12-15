@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.418 "Styled text" (done)
+
+SwiftUI apps' text showed Markdown's marks as they were typed ("Press **Return**"), joined texts all took the first one's look, and italic, underline, strikethrough, letter spacing and raised text were not drawn. A to-do list's done items showed no line through them. All of these now look as they do on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A text's own words are read for Markdown's inline marks: bold, italic, code, strikethrough and links; values put into it, and text given verbatim or as a string, are taken as they are; an underscore inside a word stays a letter | Ferry SwiftUI, Foundation | done |
+| 2 | Texts joined with + each keep their own font, weight and colour; an AttributedString's runs are drawn with their Markdown and SwiftUI attributes | Ferry SwiftUI | done |
+| 3 | italic(), underline(), strikethrough(), kerning(), tracking(), baselineOffset() and fontDesign() draw, on a text or on the views around it; bold() keeps the font the environment gives | Ferry SwiftUI | done |
+| 4 | A checkbox's label text keeps its look: a done item struck through and grey | Ferry SwiftUI | done |
+| 5 | Text drawn by Ferry's AppKit draws a line through it and raised or lowered text (strikethrough, baseline offset); an underline takes AppKit's colour key; an attributed button title sets the title's words | Ferry graphics, AppKit | done |
+| 6 | Test: text_styles | Ferry tests | done |
+| 7 | Guide section and screenshot | Docs | done |
+
 ## 1.417 "Checkbox captions that wrap" (done)
 
 A SwiftUI checkbox whose caption was longer than its pane had room for ran past the window's edge, and pushed other views in the pane off to the side with it. Its caption now wraps under itself, as on a Mac. Written in Ferry's own words.

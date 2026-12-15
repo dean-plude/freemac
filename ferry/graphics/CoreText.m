@@ -936,9 +936,23 @@ static GLayout *make_layout(NSAttributedString *as, NSRange range, BOOL one_para
                                                                             : PANGO_UNDERLINE_SINGLE),
                                          s, e);
                                 double u[4];
-                                if (rgba_of(attrs[(id)kCTUnderlineColorAttributeName], u))
+                                if (rgba_of(attrs[(id)kCTUnderlineColorAttributeName], u) ||
+                                    rgba_of(attrs[@"NSUnderlineColor"], u))
                                     add_attr(list, pango_attr_underline_color_new(c16(u[0]), c16(u[1]), c16(u[2])), s, e);
                             }
+                            /* AppKit's line through the text and its colour, which
+                             * Ferry's AppKit draws through here: SwiftUI's
+                             * strikethrough, a to-do list's done items (freemac 1.418) */
+                            if ([attrs[@"NSStrikethrough"] integerValue] & 0xff) {
+                                add_attr(list, pango_attr_strikethrough_new(TRUE), s, e);
+                                double c[4];
+                                if (rgba_of(attrs[@"NSStrikethroughColor"], c))
+                                    add_attr(list, pango_attr_strikethrough_color_new(c16(c[0]), c16(c[1]), c16(c[2])), s, e);
+                            }
+                            /* raised (or lowered) text, in points up from the baseline */
+                            id rise = attrs[@"NSBaselineOffset"];
+                            if ([rise isKindOfClass:[NSNumber class]] && [rise doubleValue] != 0)
+                                add_attr(list, pango_attr_rise_new((int)lround([rise doubleValue] * PANGO_SCALE)), s, e);
                             if ([attrs[(id)kCTStrokeWidthAttributeName] doubleValue] != 0)
                                 GWarnOnce("outlined text (kCTStrokeWidthAttributeName)");
                             id att = attrs[attachment_key];

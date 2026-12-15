@@ -201,8 +201,20 @@ extension View {
     public func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> some View { self }
     public func navigationSplitViewColumnWidth(_ width: CGFloat) -> some View { self }
     public func navigationSplitViewColumnWidth(min: CGFloat? = nil, ideal: CGFloat, max: CGFloat? = nil) -> some View { self }
-    public func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { self }
-    public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View { self }
+    /// A line through, or under, the texts inside (freemac 1.418).
+    public func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View {
+        _textLook(.anyTextModifier(_TextLookModifier(.strikethrough(isActive, color))))
+    }
+    public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View {
+        _textLook(.anyTextModifier(_TextLookModifier(.underline(isActive, color))))
+    }
+    /// The letters of the texts inside spaced apart, and raised (1.418).
+    public func kerning(_ kerning: CGFloat) -> some View { _textLook(.kerning(kerning)) }
+    public func baselineOffset(_ baselineOffset: CGFloat) -> some View { _textLook(.baseline(baselineOffset)) }
+    /// Adds a change to how the texts inside look; nil adds none.
+    func _textLook(_ m: Text.Modifier?) -> _Modified<Self> {
+        _environment { if let m { $0[_TextLookKey.self].append(m) } }
+    }
 }
 
 extension Text {

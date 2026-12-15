@@ -1,0 +1,32 @@
+"Press Return to start" font 13
+  "Press ": plain
+  "Return": font 13 bold
+  " to ": plain
+  "start": font 13 italic
+"Run make or skip it, see the notes" font 13
+  "Run ": plain
+  "make": font 13 fixed
+  " or ": plain
+  "skip": strikethrough
+  " it, see ": plain
+  "the notes": colour
+"Hello **not bold**, file_name_here" font 13
+"Plain bold and red" font 13
+  "Plain ": plain
+  "bold": font 13 bold
+  " and red": colour
+"Underlined" font 13
+  "Underlined": underline
+"Done item" font 13
+  "Done item": strikethrough
+"Slanted" font 13 italic
+"Spaced" font 13
+  "Spaced": kern 2
+"Raised" font 13
+  "Raised": raised 4
+"From around" font 13 italic
+  "From around": font 13 italic, underline
+"Big and bold" font 22 bold
+"**verbatim**" font 13
+kerning widens it: true
+exit=0

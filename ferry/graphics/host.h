@@ -255,6 +255,10 @@ PangoAttribute *pango_attr_foreground_alpha_new(uint16_t alpha);
 PangoAttribute *pango_attr_letter_spacing_new(int letter_spacing);
 PangoAttribute *pango_attr_underline_new(int underline);
 PangoAttribute *pango_attr_underline_color_new(uint16_t red, uint16_t green, uint16_t blue);
+/* (freemac 1.418) a line through text, and text raised off its baseline */
+PangoAttribute *pango_attr_strikethrough_new(int strikethrough);
+PangoAttribute *pango_attr_strikethrough_color_new(uint16_t red, uint16_t green, uint16_t blue);
+PangoAttribute *pango_attr_rise_new(int rise);
 
 PangoFontMap *pango_cairo_font_map_get_default(void);
 void pango_cairo_context_set_resolution(PangoContext *context, double dpi);

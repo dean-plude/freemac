@@ -177,7 +177,8 @@ extension View {
     public func border<S: ShapeStyle>(_ content: S, width: CGFloat = 1) -> some View {
         overlay(Rectangle().stroke(content, lineWidth: width * 2).clipped())
     }
-    public func italic(_ isActive: Bool = true) -> some View { _wrap { n, _ in n } }
+    /// The texts inside slanted (freemac 1.418).
+    public func italic(_ isActive: Bool = true) -> some View { _textLook(isActive ? .italic : nil) }
     public func monospaced(_ isActive: Bool = true) -> some View {
         transformEnvironment(\.font) { f in if isActive { f = (f ?? .body).monospaced() } }
     }
