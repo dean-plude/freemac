@@ -432,6 +432,38 @@ final class HostCore {
         return false
     }
 
+    /// Page Up, Page Down, Home and End from a view inside a scroll view
+    /// move the innermost one around it that has more than it shows, as a
+    /// Mac's scroll view takes the keys the views in it leave alone
+    /// (freemac 1.416). step is -1 or 1 for a page, -2 or 2 for an end.
+    func scrollKey(from v: NSView, step: Int) -> Bool {
+        guard let tree else { return false }
+        var found: RNode?
+        func walk(_ n: RNode, _ around: RNode?) -> Bool {
+            var inner = around
+            if case .scroll = n.kind, n.scrollRange > 0 { inner = n }
+            if let nv = n.view, nv === v || v.isDescendant(of: nv) { found = inner; return true }
+            for c in n.children where walk(c, inner) { return true }
+            return false
+        }
+        _ = walk(tree, nil)
+        guard let n = found else { return false }
+        let page = max(n.placed.height - 10, n.placed.height / 2)
+        let to: CGFloat
+        switch step {
+        case -1: to = n.scrollOffset - page
+        case 1: to = n.scrollOffset + page
+        case -2: to = 0
+        default: to = n.scrollRange
+        }
+        let y = min(max(0, to), n.scrollRange)
+        guard abs(y - n.scrollOffset) >= 0.5 else { return true }
+        scrollOffsets[n.path] = y
+        layout()
+        container?.needsDisplay = true
+        return true
+    }
+
     /// Where a ScrollViewProxy asked to go, by a view's identity, for the
     /// next layout (freemac 1.415).
     var pendingScroll: (AnyHashable, UnitPoint?)?
@@ -851,6 +883,15 @@ final class ColorView: NSView {
     }
 }
 
+/// Whether a view, or a field editor working for it, has the keyboard's
+/// focus.
+func _holdsFocus(_ v: NSView) -> Bool {
+    guard let first = v.window?.firstResponder as? NSView else { return false }
+    if first === v || first.isDescendant(of: v) { return true }
+    if let t = first as? NSTextView, let d = t.delegate as? NSView, d === v { return true }
+    return false
+}
+
 /// Gives each view the shapes it is to be drawn inside: every clipShape
 /// and mask above it (freemac 1.305), and every scroll view it is in that
 /// has more than it shows (freemac 1.413). A view wholly outside what a
@@ -869,7 +910,10 @@ func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inou
                 return c.clip?(r) ?? NSBezierPath(rect: r)
             }
         }
-        let out = visible.map { !$0.intersects(v.frame) } ?? false
+        // the view with the keyboard's focus stays, clipped to nothing,
+        // as on a Mac: hiding it would take the focus away, and keys such
+        // as Page Down would stop after the first (freemac 1.416)
+        let out = (visible.map { !$0.intersects(v.frame) } ?? false) && !_holdsFocus(v)
         if v.isHidden != out { v.isHidden = out }
         if let visible { shown[ObjectIdentifier(v)] = visible }
     }

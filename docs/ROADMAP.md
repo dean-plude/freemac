@@ -1194,6 +1194,18 @@ ScrollViewReader handed apps a proxy that did nothing, so a log never showed its
 | 3 | Test: scroll_to (ids, .id, anchors, no anchor, a row already showing, an id that isn't there) | Ferry tests | done |
 | 4 | Guide section and screenshot | Docs | done |
 
+## 1.416 "Scrolling from the keyboard" (done)
+
+Page Up, Page Down, Home and End did nothing in a scroll view whose content doesn't take keys itself, such as a picture, a form or a SwiftUI pane, in AppKit and SwiftUI apps alike. They scroll it now, as on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | NSScrollView takes Page Up, Page Down, Home and End that the views inside it pass on, and answers scrollPageUp:, scrollPageDown:, scrollToBeginningOfDocument: and scrollToEndOfDocument: | Ferry AppKit | done |
+| 2 | A SwiftUI scroll view does the same for the focused view inside it; a page keeps 10 points of the last one in view | Ferry SwiftUI | done |
+| 3 | A focused SwiftUI view scrolled out of sight keeps the focus (it was hidden, which took the focus away) | Ferry SwiftUI | done |
+| 4 | Tests: appkit_scrolling (page keys on a tall document), scroll_keys (SwiftUI, focus kept, with Shift and from outside a scroll view) | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.414 "Scroll views that scroll sideways" (done)
 
 SwiftUI scroll views made to go sideways were laid out as ones that go up and down, so a row of items wider than the window was squeezed into it or cut off. They now scroll left and right. Written in Ferry's own words.

@@ -1,0 +1,11 @@
+both toggles shown: true true
+Row 0 at first: 49.0
+Page Down: a page less 10 points: -41.0
+again: -131.0
+Page Up: -41.0
+End: the last row at the bottom: 111.0
+the toggle scrolled out of view keeps the focus: true
+Home: back to the top: 49.0
+with Shift it is not a scroll: 49.0 passed on: 1
+from outside the scroll view nothing moves: 49.0 passed on: 2
+exit=0

@@ -3,7 +3,8 @@
  * how a scroll view lays out its clip view and scrollers, scrolling by
  * point, by scroller and by rectangle, a text view that wraps, grows and
  * is edited from the keyboard's commands, RTF and HTML read into
- * attributed strings and RTF written back, and the text drawn. */
+ * attributed strings and RTF written back, and the text drawn. Page Up,
+ * Page Down, Home and End scroll it from the keyboard. */
 #import <Cocoa/Cocoa.h>
 
 static void rect(const char *what, NSRect r)
@@ -58,6 +59,20 @@ int main(void)
                [[sv horizontalScroller] doubleValue]);
         [[sv contentView] scrollToPoint:NSMakePoint(-20, 5000)];
         rect("kept inside the document", [sv documentVisibleRect]);
+        /* keys the document leaves alone scroll it (freemac 1.416) */
+        {
+            NSString *keys[] = { @"\uF72D", @"\uF72D", @"\uF72C", @"\uF72B", @"\uF729" };
+            const char *names[] = { "Page Down", "Page Down again", "Page Up", "End", "Home" };
+            for (int i = 0; i < 5; i++) {
+                NSEvent *k = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
+                                             timestamp:0 windowNumber:0 context:nil characters:keys[i]
+                                charactersIgnoringModifiers:keys[i] isARepeat:NO keyCode:0];
+                [doc keyDown:k];
+                char what[64];
+                snprintf(what, sizeof what, "after %s", names[i]);
+                rect(what, [sv documentVisibleRect]);
+            }
+        }
         [doc scrollRectToVisible:NSMakeRect(300, 400, 20, 20)];
         rect("after scrollRectToVisible", [sv documentVisibleRect]);
         rect("visibleRect of the document", [doc visibleRect]);

@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Scrolling from the keyboard (freemac 1.416, Ferry 0.232.0)
+
+Page Up, Page Down, Home and End now scroll a scroll view, in AppKit and SwiftUI apps alike, when the view with the keyboard's focus doesn't use those keys itself. Before, they did nothing there, so a long settings pane, a picture or a form could only be moved with the mouse.
+
+<img src="screenshots/ferry-swiftui-scroll-keys.png" alt="A small SwiftUI test app running through Ferry: a Notifications list of apps with checkboxes, moved two pages down with the Page Down key, so Home to Dictionary show and the focused Calendar checkbox at the top is out of view" width="380">
+
+- **A page at a time.** Page Down and Page Up move by the height of the scroll view, keeping a little of the last page in view so the eye can follow. Home and End go to the top and the bottom.
+- **Only keys left over.** A text view or a list that uses these keys itself, to move its cursor or its selection, still gets them first. A key with Shift, Control, Option or Command held is not taken.
+- **Focus stays.** A focused control scrolled out of sight keeps the focus, as on a Mac, so the keys go on working and typing still reaches it.
+
 ## Jumping to a row in SwiftUI scroll views (freemac 1.415, Ferry 0.231.0)
 
 SwiftUI apps move their scroll views with `ScrollViewReader`: a chat or a log shows its newest line, a list shows the row just picked, a Back to top button goes to the top. Ferry handed apps a reader that did nothing, so those jumps never happened. They work now.

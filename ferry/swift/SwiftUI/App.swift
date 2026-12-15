@@ -71,6 +71,19 @@ public class _HostingViewBase: NSView {
                         wheelOnly: !e.hasPreciseScrollingDeltas) { super.scrollWheel(e) }
     }
 
+    /// Page Up, Page Down, Home and End that the focused view leaves alone
+    /// scroll the scroll view it is in (freemac 1.416).
+    public override func keyDown(_ e: NSEvent) {
+        let keys: [Int: Int] = [NSPageUpFunctionKey: -1, NSPageDownFunctionKey: 1,
+                                NSHomeFunctionKey: -2, NSEndFunctionKey: 2]
+        let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+        if mods.isEmpty, let u = e.charactersIgnoringModifiers?.unicodeScalars.first,
+           e.charactersIgnoringModifiers?.unicodeScalars.count == 1, let step = keys[Int(u.value)],
+           let from = window?.firstResponder as? NSView, from !== self,
+           core.scrollKey(from: from, step: step) { return }
+        super.keyDown(e)
+    }
+
     /// A click reaches a view inside a scroll view only in the part that
     /// shows; elsewhere it goes to what is there (freemac 1.413).
     public override func hitTest(_ point: NSPoint) -> NSView? {

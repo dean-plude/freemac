@@ -7,6 +7,11 @@ knob 0.08 at 0.00
 scrolled to the bottom: 50,0 183x83
 knob at 1.00, horizontal at 0.23
 kept inside the document: 0,917 183x83
+after Page Down: 0,844 183x83
+after Page Down again: 0,771 183x83
+after Page Up: 0,844 183x83
+after End: 0,0 183x83
+after Home: 0,917 183x83
 after scrollRectToVisible: 137,400 183x83
 visibleRect of the document: 137,400 183x83
 enclosing scroll view found: 1
