@@ -732,6 +732,7 @@ NSTrackingArea *ATrackingAreaNumbered(NSWindow *window, NSInteger number);
 /* A view's geometry changed, or it moves between windows: its tracking
  * areas are updated and its window's cursor rectangles built again. */
 void ATrackingGeometryChanged(NSView *view);
+void ATrackAfterScroll(NSWindow *window, NSEvent *event);
 void ATrackingViewMoving(NSView *view, NSWindow *from, NSWindow *to);
 /* Where the menu bar last said a menu bar item was clicked, in the
  * screen's pixels from its top left; negative when it hasn't said

@@ -1576,8 +1576,6 @@ static CGEventType cg_type(NSEventType t)
             charactersIgnoringModifiers:characters_of(e, YES)
                               isARepeat:[e->fields[@(kCGKeyboardEventAutorepeat)] boolValue]
                                 keyCode:(unsigned short)[e->fields[@(kCGKeyboardEventKeycode)] unsignedIntValue]];
-    } else if (type == NSEventTypeScrollWheel) {
-        return nil;     /* Ferry's scroll events come from GTK only */
     } else {
         /* the screen point, as AppKit has it, then in the window's terms */
         NSRect main = AScreenFrame(NO);
@@ -1587,6 +1585,20 @@ static CGEventType cg_type(NSEventType t)
             if (!w && [c isVisible] && NSPointInRect(screen, [c frame]))
                 w = c;
         NSPoint at = w ? NSMakePoint(screen.x - [w frame].origin.x, screen.y - [w frame].origin.y) : screen;
+        if (type == NSEventTypeScrollWheel) {
+            /* a turn an app made (CGEventCreateScrollWheelEvent): in lines,
+             * or in points when continuous, up the screen positive, as on
+             * a Mac (freemac 1.413) */
+            BOOL precise = [e->fields[@(kCGScrollWheelEventIsContinuous)] boolValue];
+            double d[2];
+            for (int axis = 0; axis < 2; axis++) {
+                NSNumber *points = e->fields[@(kCGScrollWheelEventPointDeltaAxis1 + axis)];
+                NSNumber *fixed = e->fields[@(kCGScrollWheelEventFixedPtDeltaAxis1 + axis)];
+                NSNumber *lines = e->fields[@(kCGScrollWheelEventDeltaAxis1 + axis)];
+                d[axis] = precise ? [(points ?: fixed) doubleValue] : [(fixed ?: lines) doubleValue];
+            }
+            return AScrollEvent(at, flags, w, d[1], d[0], precise);
+        }
         NSInteger clicks = [e->fields[@(kCGMouseEventClickState)] integerValue];
         out = [NSEvent mouseEventWithType:type location:at modifierFlags:flags timestamp:time
                              windowNumber:[w windowNumber] context:nil eventNumber:0 clickCount:clicks

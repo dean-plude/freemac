@@ -1,0 +1,11 @@
+a wheel event from a CGEvent: true -2.0 precise false
+Row 0 starts under the header: true
+Row 30 is hidden: true
+three lines down moves it up 90: 90.0
+no further than its end: true Row 39 shows: true
+Row 0 is hidden: true
+a row reaches under the header: Row 33
+a click there is the header's: Header
+back at the top: true
+the wheel over the header moves nothing: true
+exit=0

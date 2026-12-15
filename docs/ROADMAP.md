@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.413 "Scroll views that scroll" (done)
+
+SwiftUI's scroll views, lists and grouped forms were laid out at their full length and never moved, so whatever was past the bottom of a window was out of reach: most of CodeEdit's settings pages run longer than the window. They now scroll with the mouse wheel or a touchpad. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The wheel over a scroll view, list or grouped form moves what is in it, up to its ends and no further; the innermost one under the pointer that can still go that way takes it | Ferry SwiftUI | done |
+| 2 | What scrolls out of view is clipped at the scroll view's edges, hidden once wholly outside it, and takes no clicks where it doesn't show, which go to what is there instead | Ferry SwiftUI | done |
+| 3 | After a scroll, the areas under the pointer hear it come in and go out, so the row now under it is hovered and the one that moved away is not | Ferry AppKit, SwiftUI | done |
+| 4 | NSEvent(cgEvent:) makes wheel events from ones an app built, in lines or points | Ferry AppKit | done |
+| 5 | Test: scroll_wheel (scrolling to both ends, clipping, hiding, clicks where rows don't show) | Ferry tests | done |
+| 6 | Guide section, screenshot and compatibility row | Docs | done |
+
 ## 1.412 "Settings windows" (done)
 
 CodeEdit's Settings… crashed it, and most of its menu commands were missing. Its commands sit in a group, and some behind an if, which Ferry's SwiftUI dropped; once Settings… was there, CodeEdit opened its settings window and then looked for it by its scene's id, which Ferry's windows didn't carry, and stopped. Written in Ferry's own words.

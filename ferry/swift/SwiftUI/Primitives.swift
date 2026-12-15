@@ -1208,8 +1208,8 @@ public struct Divider: View, _PrimitiveView {
     }
 }
 
-/// Views that can be scrolled. (Ferry lays them out, top-aligned; it does
-/// not yet scroll them.)
+/// Views that can be scrolled, up and down, with the wheel or a
+/// touchpad (freemac 1.413). (Not yet sideways.)
 public struct ScrollView<Content: View>: View, _PrimitiveView {
     public typealias Body = Never
     let content: Content

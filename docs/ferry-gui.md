@@ -3580,6 +3580,19 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Scroll views in SwiftUI apps (freemac 1.413, Ferry 0.229.0)
+
+SwiftUI's scroll views, lists and grouped forms now scroll with the mouse wheel or a touchpad. Before, Ferry laid them out at their full length and never moved them, so whatever ran past the bottom of the window was out of reach. CodeEdit's list of themes is now there to the end, with its Import button.
+
+<img src="screenshots/ferry-codeedit-settings-themes-scrolled.png" alt="CodeEdit's settings window running through Ferry on its Themes page, scrolled to the end of its list: light and dark themes from High Contrast (Light) to Solarized (Dark), each with its colours, and the Import button below them" width="600">
+
+- **Scrolling.** A turn of the wheel over a scroll view moves what is in it, three lines a notch, or by as much as a touchpad moves. It goes no further than either end. With one scroll view inside another, the inner one moves first, and the outer one once the inner one can go no further that way.
+- **Edges.** What scrolls out of view is cut off at the scroll view's edges, so it no longer draws over a header or a toolbar above it. Rows wholly out of view are hidden, and a click where a row doesn't show goes to whatever is there instead.
+- **Hovering.** When rows move under a still pointer, the row now under it lights up and the one that moved away doesn't stay lit, as on a Mac. This works for scrolling in AppKit apps too.
+- **Wheel events an app makes.** An app can build a wheel event and turn it into an NSEvent, as some mouse tools do. That now gives a scroll event, in lines or points.
+
+Scroll views go up and down only for now, not sideways.
+
 ## Settings windows in SwiftUI apps (freemac 1.412, Ferry 0.228.0)
 
 CodeEdit's Settings… item crashed it, and most of the items in its menus were missing. Both now work: Cmd-comma opens its settings window, and the sidebar there picks each page.
@@ -3591,7 +3604,7 @@ CodeEdit's Settings… item crashed it, and most of the items in its menus were 
 - **Commands in a group.** A SwiftUI app lists its menu commands in code, and can wrap some in a group or put them behind an if. CodeEdit puts nearly all of its commands in a group, and its Source Control menu behind an if. Ferry only read commands listed one after another, so these were dropped. Groups, ifs and ifs with an else are now read like any other list.
 - **Finding a window by its name.** A window a SwiftUI app opens for one of its scenes carries that scene's id as its identifier, and an app can look for it among its windows by that. CodeEdit opens its settings and then does just that, stopping if none is found; Ferry's windows had no identifier, so it stopped. They now carry it. The app menu is also named from the app's bundle, as on a Mac (CodeEdit, not the CodeEditApp its code calls itself).
 - **Sidebars of links.** A settings sidebar is often a list of links to values, each a page, and a click makes that value the list's selection. Ferry drew the links but forgot their values, so a click did nothing. Each link is now a row the list can choose, shaded when it is chosen.
-- **Room for the page.** CodeEdit puts an invisible item 10 points wide with no height of its own in the window's toolbar. Ferry let it stretch, so it took half the window and the pages started halfway down. A toolbar is now only as tall as its items need. A window that grows to fit what it shows stops at the screen's size and moves up to stay on it: CodeEdit's list of themes had made the window taller than the screen. Pages longer than the window are cut off for now, as SwiftUI's scroll views don't yet scroll in Ferry.
+- **Room for the page.** CodeEdit puts an invisible item 10 points wide with no height of its own in the window's toolbar. Ferry let it stretch, so it took half the window and the pages started halfway down. A toolbar is now only as tall as its items need. A window that grows to fit what it shows stops at the screen's size and moves up to stay on it: CodeEdit's list of themes had made the window taller than the screen. Pages longer than the window scroll since 1.413.
 
 `FERRY_SWIFTUI_SCENES=1` prints what Ferry made of a SwiftUI app's scenes and their command groups, and with `FERRY_KEY_TRACE=1` a key shortcut nothing took also prints how many menus the main menu has.
 
