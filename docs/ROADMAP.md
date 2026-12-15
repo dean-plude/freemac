@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.414 "Scroll views that scroll sideways" (done)
+
+SwiftUI scroll views made to go sideways were laid out as ones that go up and down, so a row of items wider than the window was squeezed into it or cut off. They now scroll left and right. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | ScrollView(.horizontal) gives its content its full width, is as tall as it, and a sideways swipe moves it to its ends and no further | Ferry SwiftUI | done |
+| 2 | A mouse's wheel, which only turns up and down, moves a row that only goes sideways when nothing under the pointer goes up and down | Ferry SwiftUI | done |
+| 3 | A scroll view made to go both ways scrolls both ways | Ferry SwiftUI | done |
+| 4 | Test: scroll_sideways (both ends, a mouse's wheel, a touchpad's swipe, hiding what is out of view) | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.413 "Scroll views that scroll" (done)
 
 SwiftUI's scroll views, lists and grouped forms were laid out at their full length and never moved, so whatever was past the bottom of a window was out of reach: most of CodeEdit's settings pages run longer than the window. They now scroll with the mouse wheel or a touchpad. Written in Ferry's own words.

@@ -1208,15 +1208,22 @@ public struct Divider: View, _PrimitiveView {
     }
 }
 
-/// Views that can be scrolled, up and down, with the wheel or a
-/// touchpad (freemac 1.413). (Not yet sideways.)
+/// Views that can be scrolled with the wheel or a touchpad: up and down
+/// (freemac 1.413), and sideways (freemac 1.414).
 public struct ScrollView<Content: View>: View, _PrimitiveView {
     public typealias Body = Never
     let content: Content
+    let axes: Axis.Set
     public init(_ axes: Axis.Set = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> Content) {
         self.content = content()
+        self.axes = axes
     }
-    func _resolve(_ cx: ResolveContext) -> RNode { RNode(.scroll, children: [cx.resolve(content, at: 0)]) }
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        let n = RNode(.scroll, children: [cx.resolve(content, at: 0)])
+        n.scrollsAcross = axes.contains(.horizontal)
+        n.scrollsDown = axes.contains(.vertical) || !n.scrollsAcross
+        return n
+    }
 }
 
 /// Rows, one under the other, leading-aligned.

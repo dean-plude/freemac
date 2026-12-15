@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Scroll views that scroll sideways (freemac 1.414, Ferry 0.230.0)
+
+SwiftUI scroll views made to go sideways, `ScrollView(.horizontal)`, now scroll left and right. Before, Ferry treated every scroll view as one that goes up and down, so a row of items wider than the window was squeezed into it or cut off at its right edge. Apps use these for rows of pictures, colours, tags and tabs.
+
+<img src="screenshots/ferry-swiftui-scroll-sideways.png" alt="A small SwiftUI test app running through Ferry: a row of colour swatches from Orange to Teal, scrolled part of the way along with the mouse wheel, the Red swatch out of view to the left" width="520">
+
+- **Sideways.** A touchpad's swipe left or right moves the row, no further than either end. A row that only goes sideways is as tall as what is in it, as on a Mac.
+- **A mouse's wheel.** Most PC mice only turn up and down. Over a row that only goes sideways, with nothing under the pointer that goes up and down, the wheel moves the row instead, so mouse users can reach the end of it too.
+- **Both ways.** A scroll view made to go both ways, `ScrollView([.horizontal, .vertical])`, gets its content at its full width and height and scrolls in both.
+
 ## Scroll views in SwiftUI apps (freemac 1.413, Ferry 0.229.0)
 
 SwiftUI's scroll views, lists and grouped forms now scroll with the mouse wheel or a touchpad. Before, Ferry laid them out at their full length and never moved them, so whatever ran past the bottom of the window was out of reach. CodeEdit's list of themes is now there to the end, with its Import button.
@@ -3591,7 +3601,7 @@ SwiftUI's scroll views, lists and grouped forms now scroll with the mouse wheel 
 - **Hovering.** When rows move under a still pointer, the row now under it lights up and the one that moved away doesn't stay lit, as on a Mac. This works for scrolling in AppKit apps too.
 - **Wheel events an app makes.** An app can build a wheel event and turn it into an NSEvent, as some mouse tools do. That now gives a scroll event, in lines or points.
 
-Scroll views go up and down only for now, not sideways.
+Pages longer than the window scroll since 1.413, and rows wider than their view scroll sideways since 1.414.
 
 ## Settings windows in SwiftUI apps (freemac 1.412, Ferry 0.228.0)
 

@@ -1,0 +1,12 @@
+a sideways swipe from a CGEvent: -50.0 0.0 precise true
+Item 0 at the left, its full width: true true
+as tall as the row: true
+Item 10 is hidden: true
+a swipe left of 50 moves it 50: 50.0
+three lines of a mouse's wheel move it 90 more, in all: 140.0
+no further than its end: true Item 19 shows: true
+Item 0 is hidden: true
+back at the start: true
+the wheel below the row moves nothing: true
+both ways, a swipe moves it left and up: 70.0 40.0
+exit=0
