@@ -87,7 +87,15 @@ public struct TintShapeStyle: ShapeStyle {
     public init() {}
 }
 extension TintShapeStyle: _ColorStyle {
-    func _color(_ env: EnvironmentValues) -> Color? { env.accentColor ?? Color.accentColor }
+    /// what tint() set, then the accent colour (freemac 1.419)
+    func _color(_ env: EnvironmentValues) -> Color? {
+        if let tint = env.tint {
+            var outer = env
+            outer.tint = nil
+            if let c = tint._color(outer) { return c }
+        }
+        return env.accentColor ?? Color.accentColor
+    }
 }
 extension ShapeStyle where Self == TintShapeStyle {
     @_alwaysEmitIntoClient public static var tint: TintShapeStyle { TintShapeStyle() }

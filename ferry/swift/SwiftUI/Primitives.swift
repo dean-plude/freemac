@@ -15,6 +15,7 @@ struct _FontSpec: Hashable {
     var weight: Font.Weight
     var design: Font.Design = .default
     var italic = false              // slanted (freemac 1.418)
+    var name: String?               // a typeface by its name, Font.custom (freemac 1.419)
 }
 
 /// A font's box: as on a Mac a font is one reference to one (freemac 1.279).
@@ -95,7 +96,8 @@ struct _FontSpec: Hashable {
     }
     /// A font made from a Core Text font: Ferry keeps its size.
     public init(_ font: CTFont) {
-        self.init(size: CTFontGetSize(font), weight: .regular)
+        self.init(spec: _FontSpec(size: CTFontGetSize(font), weight: .regular,
+                                  name: CTFontCopyPostScriptName(font).map { $0.takeRetainedValue() as String }))
     }
     @_disfavoredOverload
     public static func system(_ style: TextStyle, design: Design = .default) -> Font { _system(style, design: design) }
@@ -117,7 +119,16 @@ struct _FontSpec: Hashable {
         f.design = design
         return f
     }
-    public static func custom(_ name: String, size: CGFloat) -> Font { Font(size: size, weight: .regular) }
+    /// A typeface by its name: one the system has, or one the app brings
+    /// in its bundle; the system font when there is none (freemac 1.419).
+    public static func custom(_ name: String, size: CGFloat) -> Font {
+        Font(spec: _FontSpec(size: size, weight: .regular, name: name))
+    }
+    /// The same, its size scaled with a text style's: Ferry keeps it as given.
+    public static func custom(_ name: String, size: CGFloat, relativeTo textStyle: TextStyle) -> Font {
+        custom(name, size: size)
+    }
+    public static func custom(_ name: String, fixedSize: CGFloat) -> Font { custom(name, size: fixedSize) }
 
     public func weight(_ w: Weight) -> Font { var f = self; f.weight = w; return f }
     public func bold() -> Font { weight(.bold) }
@@ -131,6 +142,13 @@ struct _FontSpec: Hashable {
         return isItalic ? NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask) : f
     }
     private var uprightFont: NSFont {
+        if let name = provider.spec.name, design != .monospaced, let f = NSFont(name: name, size: size) {
+            return weight.value >= Weight.semibold.value ? NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask) : f
+        }
+        // the serif design: the system's serif face (freemac 1.419)
+        if design == .serif, let f = NSFont(name: "serif", size: size) {
+            return weight.value >= Weight.semibold.value ? NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask) : f
+        }
         if design == .monospaced, let f = NSFont.userFixedPitchFont(ofSize: size) {
             return weight.value >= Weight.semibold.value ? NSFontManager.shared.convert(f, toHaveTrait: .boldFontMask) : f
         }
@@ -1000,6 +1018,10 @@ public struct Button<Label: View>: View, _PrimitiveView {
             let n = RNode(.button(title, action))
             n.picture = picture
             n.controlSize = cx.environment[_ControlSizeKey.self]
+            // a prominent button is filled with the tint (freemac 1.419)
+            if cx.environment[_ButtonStyleKey.self] == "prominent" {
+                n.bezel = TintShapeStyle()._color(cx.environment)
+            }
             // a label that takes the width it's given gives it to the button
             n.wide = _LayoutEngine.flexible(labelNode, .horizontal)
             return n

@@ -1,0 +1,6 @@
+button Save: accent
+button Delete: red
+button Go: green
+button Inner: orange
+button Plain: none
+exit=0

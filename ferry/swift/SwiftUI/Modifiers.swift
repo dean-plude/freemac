@@ -335,7 +335,11 @@ extension View {
     @inlinable public func environmentObject<T: ObservableObject>(_ object: T) -> some View {
         environment(T.environmentStore, object)
     }
-    public func tint(_ color: Color?) -> some View { self }
+    /// The accent colour of the controls inside (freemac 1.419; before,
+    /// it changed nothing).
+    public func tint(_ color: Color?) -> some View {
+        environment(\.tint, color.map { AnyShapeStyle($0) })
+    }
 }
 
 // ---- drawing

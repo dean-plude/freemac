@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.419 "Typefaces and tints" (done)
+
+SwiftUI apps that asked for a typeface by name, such as a serif heading in Georgia, were drawn in the system font, as was text in the serif design. A prominent button was drawn like any other button, white with dark words, and tint() changed nothing. Named typefaces and the serif design are now drawn as asked, and a prominent button is filled with the app's accent colour or its tint, as on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Font.custom draws in the face it names, a face that stands in for it (Georgia in a serif, Courier in a fixed-width face) or one the app brings; a name nothing matches gives the system font; bold() and italic() apply to it; Font(CTFont) keeps the face | Ferry SwiftUI | done |
+| 2 | The serif design (Font.system(design: .serif), fontDesign(.serif)) draws in the system's serif face | Ferry SwiftUI | done |
+| 3 | A prominent button is filled with the accent colour, or what tint() or accentColor() set around it; tint() also colours the .tint style | Ferry SwiftUI | done |
+| 4 | An AppKit button's bezel colour redraws it when set, and its words turn white over a dark bezel colour | Ferry AppKit | done |
+| 5 | Tests: custom_fonts, tints | Ferry tests | done |
+| 6 | Guide section and screenshot | Docs | done |
+
 ## 1.418 "Styled text" (done)
 
 SwiftUI apps' text showed Markdown's marks as they were typed ("Press **Return**"), joined texts all took the first one's look, and italic, underline, strikethrough, letter spacing and raised text were not drawn. A to-do list's done items showed no line through them. All of these now look as they do on a Mac. Written in Ferry's own words.
