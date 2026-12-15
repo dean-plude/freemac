@@ -1183,15 +1183,15 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
-## 1.415 "Jumping to a row" (done)
+## 1.417 "Checkbox captions that wrap" (done)
 
-ScrollViewReader handed apps a proxy that did nothing, so a log never showed its newest line and a list never moved to the row just picked. Its scrollTo now moves the scroll view. Written in Ferry's own words.
+A SwiftUI checkbox whose caption was longer than its pane had room for ran past the window's edge, and pushed other views in the pane off to the side with it. Its caption now wraps under itself, as on a Mac. Written in Ferry's own words.
 
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
-| 1 | ScrollViewProxy.scrollTo finds a row by its ForEach id or its .id, in the nearest scroll view around it | Ferry SwiftUI | done |
-| 2 | With an anchor the row lines up with that point of the scroll view; without one the scroll view moves only as far as it must | Ferry SwiftUI | done |
-| 3 | Test: scroll_to (ids, .id, anchors, no anchor, a row already showing, an id that isn't there) | Ferry tests | done |
+| 1 | A checkbox or radio button set to wrap its words wraps its title to the width beside its box when its frame has room for a second line, with the box beside the first line; one line high, it stays on one line | Ferry AppKit | done |
+| 2 | A SwiftUI checkbox offered less width than its caption takes that width and the height of its wrapped lines; a row wraps it like a text; .fixedSize keeps one line | Ferry SwiftUI | done |
+| 3 | Test: toggle_wrap (short, long, beside a switch, fixed size) | Ferry tests | done |
 | 4 | Guide section and screenshot | Docs | done |
 
 ## 1.416 "Scrolling from the keyboard" (done)
@@ -1205,6 +1205,17 @@ Page Up, Page Down, Home and End did nothing in a scroll view whose content does
 | 3 | A focused SwiftUI view scrolled out of sight keeps the focus (it was hidden, which took the focus away) | Ferry SwiftUI | done |
 | 4 | Tests: appkit_scrolling (page keys on a tall document), scroll_keys (SwiftUI, focus kept, with Shift and from outside a scroll view) | Ferry tests | done |
 | 5 | Guide section and screenshot | Docs | done |
+
+## 1.415 "Jumping to a row" (done)
+
+ScrollViewReader handed apps a proxy that did nothing, so a log never showed its newest line and a list never moved to the row just picked. Its scrollTo now moves the scroll view. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | ScrollViewProxy.scrollTo finds a row by its ForEach id or its .id, in the nearest scroll view around it | Ferry SwiftUI | done |
+| 2 | With an anchor the row lines up with that point of the scroll view; without one the scroll view moves only as far as it must | Ferry SwiftUI | done |
+| 3 | Test: scroll_to (ids, .id, anchors, no anchor, a row already showing, an id that isn't there) | Ferry tests | done |
+| 4 | Guide section and screenshot | Docs | done |
 
 ## 1.414 "Scroll views that scroll sideways" (done)
 

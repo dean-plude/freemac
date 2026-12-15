@@ -200,6 +200,11 @@ typedef NS_ENUM(NSInteger, NSTintProminence) {
 @property BOOL hasDestructiveAction;    /* kept */
 @property NSTintProminence tintProminence;
 @end
+/* Ferry's own: the size a checkbox or radio button takes with its title
+ * wrapped to a width, as SwiftUI's toggles lay out (freemac 1.417). */
+@interface NSButton (FerryWrap)
+- (NSSize)_ferrySizeWrappedToWidth:(CGFloat)width;
+@end
 @interface NSSlider (FerryNewer)
 @property NSTintProminence tintProminence;
 @end
