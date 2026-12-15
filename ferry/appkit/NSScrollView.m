@@ -1119,6 +1119,41 @@ static Class ruler_class;
     o.y += [_clip isFlipped] ? -dy : dy;
     [_clip scrollToPoint:o];
 }
+/* Page Up and Page Down move a page, less the page scroll kept in view;
+ * Home and End go to the top and the bottom. A key the views inside it
+ * leave alone comes up the responder chain to here, as on a Mac: an image,
+ * a form or a SwiftUI pane scrolls from the keyboard (freemac 1.416). */
+- (void)_scrollDownBy:(CGFloat)dy
+{
+    if (![_clip documentView])
+        return;
+    NSPoint o = [_clip bounds].origin;
+    o.y += [_clip isFlipped] ? dy : -dy;
+    [_clip scrollToPoint:o];
+}
+- (CGFloat)_pageStep { return fmax([_clip bounds].size.height - _pageV, [_clip bounds].size.height / 2); }
+- (void)scrollPageUp:(id)sender { [self _scrollDownBy:-[self _pageStep]]; }
+- (void)scrollPageDown:(id)sender { [self _scrollDownBy:[self _pageStep]]; }
+- (void)scrollLineUp:(id)sender { [self _scrollDownBy:-_lineV * 4]; }
+- (void)scrollLineDown:(id)sender { [self _scrollDownBy:_lineV * 4]; }
+- (void)scrollToBeginningOfDocument:(id)sender { [self _scrollDownBy:-1e9]; }
+- (void)scrollToEndOfDocument:(id)sender { [self _scrollDownBy:1e9]; }
+- (void)keyDown:(NSEvent *)e
+{
+    NSString *c = [e charactersIgnoringModifiers];
+    unichar ch = [c length] == 1 ? [c characterAtIndex:0] : 0;
+    NSEventModifierFlags m = [e modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagOption |
+                                                  NSEventModifierFlagControl | NSEventModifierFlagShift);
+    if ([_clip documentView] && !m) {
+        switch (ch) {
+        case NSPageUpFunctionKey: [self scrollPageUp:nil]; return;
+        case NSPageDownFunctionKey: [self scrollPageDown:nil]; return;
+        case NSHomeFunctionKey: [self scrollToBeginningOfDocument:nil]; return;
+        case NSEndFunctionKey: [self scrollToEndOfDocument:nil]; return;
+        }
+    }
+    [super keyDown:e];
+}
 - (void)drawRect:(NSRect)dirty
 {
     CGFloat hRuler = [self _hRulerThickness], vRuler = [self _vRulerThickness];
