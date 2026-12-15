@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.415 "Jumping to a row" (done)
+
+ScrollViewReader handed apps a proxy that did nothing, so a log never showed its newest line and a list never moved to the row just picked. Its scrollTo now moves the scroll view. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | ScrollViewProxy.scrollTo finds a row by its ForEach id or its .id, in the nearest scroll view around it | Ferry SwiftUI | done |
+| 2 | With an anchor the row lines up with that point of the scroll view; without one the scroll view moves only as far as it must | Ferry SwiftUI | done |
+| 3 | Test: scroll_to (ids, .id, anchors, no anchor, a row already showing, an id that isn't there) | Ferry tests | done |
+| 4 | Guide section and screenshot | Docs | done |
+
 ## 1.414 "Scroll views that scroll sideways" (done)
 
 SwiftUI scroll views made to go sideways were laid out as ones that go up and down, so a row of items wider than the window was squeezed into it or cut off. They now scroll left and right. Written in Ferry's own words.
