@@ -1,0 +1,7 @@
+short, one line: 12 12 56 18
+long, wrapped to two lines: 12 38 212 34
+inside the window: true
+a switch's caption: 12 80 153 32
+its switch inside the window: true
+fixed size, one line: 12 120 233 18
+exit=0

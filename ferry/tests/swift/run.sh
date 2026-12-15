@@ -141,6 +141,8 @@
 #                      anchor or only as far as it must
 #   scroll_keys        Page Up, Page Down, Home and End (freemac 1.416) from a
 #                      focused view scroll the scroll view it is in
+#   toggle_wrap        a checkbox's long caption wraps under itself in a
+#                      narrow pane (freemac 1.417); .fixedSize keeps one line
 #   mixed              an Objective-C program using a Swift class, through
 #                      the header ferry-swiftc writes (-emit-objc-header-path),
 #                      the Swift built as a library beside it (@rpath)
@@ -150,7 +152,7 @@
 # either missing they are skipped. Ferry's own Swift modules are brought up
 # to date first (swift/build-modules.sh does nothing when they are).
 
-swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ghostty swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_pika swift_swiftbar swift_codeedit_ui swift_swiftui_menus swift_settings_sidebar swift_scroll_wheel swift_scroll_sideways swift_scroll_to swift_scroll_keys swift_mixed"
+swift_tests="swift_hello swift_foundation swift_appkit_window swift_swiftui_counter swift_swiftui_app swift_swiftui_hosting swift_swiftui_grid swift_dispatch swift_concurrency swift_values swift_combine swift_services swift_appkit_names swift_swiftui_tasks swift_swiftui_drawing swift_swiftui_styles swift_flutter_plugins swift_netnewswire swift_codeedit swift_regex swift_sonoma swift_maccy swift_settings_layout swift_clipy swift_ghostty swift_ice_settings swift_coteditor swift_aerospace swift_aerospace_ui swift_pika swift_swiftbar swift_codeedit_ui swift_swiftui_menus swift_settings_sidebar swift_scroll_wheel swift_scroll_sideways swift_scroll_to swift_scroll_keys swift_toggle_wrap swift_mixed"
 swift_tc=${FERRY_SWIFT_TOOLCHAIN:-}
 if [ -z "$swift_tc" ] && command -v swift-frontend > /dev/null 2>&1; then
     swift_tc=$(dirname "$(dirname "$(command -v swift-frontend)")")
@@ -244,6 +246,7 @@ else
     swift_one scroll_sideways
     swift_one scroll_to
     swift_one scroll_keys
+    swift_one toggle_wrap
 
     # mixed: mixed.swift becomes libMixed.dylib and Mixed-Swift.h, which
     # mixed.m imports and links

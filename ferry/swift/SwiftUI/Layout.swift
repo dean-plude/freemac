@@ -73,6 +73,7 @@ enum _LayoutEngine {
     /// it is one line (freemac 1.309).
     static func hasText(_ n: RNode) -> Bool {
         if case .text = n.kind { return !n.keepsWidth }
+        if case .toggle = n.kind { return !n.keepsWidth }   // a checkbox's caption (freemac 1.417)
         if case .frame(let w, _, _, _, _, _, _) = n.kind, w != nil { return false }
         return n.children.contains { hasText($0) }
     }
@@ -154,7 +155,14 @@ enum _LayoutEngine {
             return CGSize(width: max(p.width ?? s.width, s.width), height: s.height)
         case .text:
             return textSize(n, p)
-        case .button, .toggle, .switchToggle, .image, .stepper, .picker:
+        case .toggle:
+            // a checkbox given less room than its caption wraps the caption
+            // under itself, as on a Mac (freemac 1.417)
+            let s = natural(n.view)
+            guard !n.keepsWidth, let w = p.width, w < s.width, w >= 40, let b = n.view as? NSButton else { return s }
+            if b.lineBreakMode != .byWordWrapping { b.lineBreakMode = .byWordWrapping }
+            return b._ferrySizeWrapped(toWidth: w)
+        case .button, .switchToggle, .image, .stepper, .picker:
             return natural(n.view)
         case .clickArea:
             return CGSize(width: p.width ?? 0, height: p.height ?? 0)

@@ -535,6 +535,40 @@ static NSSize title_size(NSAttributedString *t, CGFloat *lineHeight)
     return NSMakeSize(w, h * [lines count]);
 }
 
+/* A title broken into the lines it takes in a given width: its own line
+ * breaks, then each line wrapped at spaces where it is wider than that
+ * (freemac 1.417). A word wider than the width keeps a line to itself. */
+static NSArray<NSAttributedString *> *title_wrapped(NSAttributedString *t, CGFloat width)
+{
+    NSArray *own = title_lines(t) ?: @[ t ];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSAttributedString *l in own) {
+        if (ALineSize(l, NULL, NULL).width <= width) {
+            [out addObject:l];
+            continue;
+        }
+        NSString *s = [l string];
+        NSUInteger n = [s length], start = 0, fit = NSNotFound;
+        for (NSUInteger i = 0; i <= n; i++) {
+            if (i < n && [s characterAtIndex:i] != ' ')
+                continue;
+            NSAttributedString *part = [l attributedSubstringFromRange:NSMakeRange(start, i - start)];
+            if (ALineSize(part, NULL, NULL).width <= width || fit == NSNotFound) {
+                fit = i;
+                if (i < n)
+                    continue;
+            }
+            [out addObject:[l attributedSubstringFromRange:NSMakeRange(start, fit - start)]];
+            if (fit >= n)
+                break;
+            start = fit + 1;
+            fit = NSNotFound;
+            i = start - 1;
+        }
+    }
+    return out;
+}
+
 @implementation NSButton {
     NSString *_title, *_alternateTitle, *_key;
     NSAttributedString *_attributedTitle, *_attributedAlternateTitle;
@@ -1232,9 +1266,13 @@ static BOOL keeps_state(NSButtonType t)
     else if (!_attributedTitle)
         t = AAttributed(_title, [self font], color);
     NSArray *lines = title_lines(t);
+    CGFloat line = 0;
+    NSSize all = title_size(t, &line);
+    if ([self _wrapsTitleIn:rect]) {
+        lines = title_wrapped(t, rect.size.width);
+        all.height = line * [lines count];
+    }
     if (lines) {
-        CGFloat line = 0;
-        NSSize all = title_size(t, &line);
         CGFloat top = [self isFlipped] ? NSMidY(rect) - all.height / 2 : NSMidY(rect) + all.height / 2;
         for (NSAttributedString *l in lines) {
             NSRect r = NSMakeRect(rect.origin.x, [self isFlipped] ? top : top - line, rect.size.width, line);
@@ -1245,6 +1283,35 @@ static BOOL keeps_state(NSButtonType t)
         return;
     }
     [self _drawOneLine:t in:rect];
+}
+/* A checkbox or radio button whose line break mode is word wrapping wraps
+ * its title to the width beside its box, as a Mac does, when its frame has
+ * room for a second line; in a frame one line high it stays on one line,
+ * so a nib's checkbox a little narrower than Ferry's text isn't cut in two
+ * (freemac 1.417). */
+- (BOOL)_wrapsTitleIn:(NSRect)rect
+{
+    if ((_type != NSButtonTypeSwitch && _type != NSButtonTypeRadio) || [self lineBreakMode] != NSLineBreakByWordWrapping)
+        return NO;
+    CGFloat line = 0;
+    NSSize all = title_size([self attributedTitle], &line);
+    return all.width > rect.size.width + 0.5 && rect.size.height >= 18 + line - 1;
+}
+/* The size a checkbox or radio button takes with its title wrapped to fit
+ * a width (Ferry's own, for SwiftUI's toggles). */
+- (NSSize)_ferrySizeWrappedToWidth:(CGFloat)width
+{
+    NSSize whole = [self intrinsicContentSize];
+    if ((_type != NSButtonTypeSwitch && _type != NSButtonTypeRadio) || width >= whole.width)
+        return whole;
+    CGFloat line = 0;
+    NSAttributedString *t = [self attributedTitle];
+    title_size(t, &line);
+    NSArray *lines = title_wrapped(t, fmax(width - 22, 1));
+    CGFloat w = 0;
+    for (NSAttributedString *l in lines)
+        w = fmax(w, ALineSize(l, NULL, NULL).width);
+    return NSMakeSize(fmin(ceil(w) + 22, whole.width), 18 + ceil(line * ([lines count] - 1)));
 }
 - (void)_drawOneLine:(NSAttributedString *)t in:(NSRect)rect
 {
@@ -1319,6 +1386,10 @@ static BOOL keeps_state(NSButtonType t)
     if (_type == NSButtonTypeSwitch || _type == NSButtonTypeRadio) {
         CGFloat size = 14;
         NSRect box = NSMakeRect(b.origin.x + 1, floor(NSMidY(b) - size / 2), size, size);
+        /* beside the first line of a wrapped title (freemac 1.417) */
+        NSRect title = NSMakeRect(NSMaxX(box) + 6, b.origin.y, NSMaxX(b) - NSMaxX(box) - 6, b.size.height);
+        if ([self _wrapsTitleIn:title])
+            box.origin.y = [self isFlipped] ? b.origin.y + 2 : NSMaxY(b) - 2 - size;
         BOOL on = _state != NSControlStateValueOff;
         NSColor *fill = on ? (_highlighted ? [accent() shadowWithLevel:0.2] : accent())
                       : dark ? [NSColor colorWithWhite:1 alpha:_highlighted ? 0.3 : 0.15]
