@@ -39,6 +39,7 @@ the Window menu is the windows menu: true
 the Help menu is the help menu: true
 Cmd-comma taken: true
 preferences open: true
+the window carries its scene's id: true
 new note
 Shift-Cmd-N taken: true
 exit=0

@@ -170,6 +170,7 @@ public struct NavigationLink<Label: View, Destination: View>: View, _PrimitiveVi
     public typealias Body = Never
     let label: Label
     let destination: Destination?
+    var value: AnyHashable? = nil
 
     public init(destination: Destination, @ViewBuilder label: () -> Label) {
         self.label = label()
@@ -186,6 +187,10 @@ public struct NavigationLink<Label: View, Destination: View>: View, _PrimitiveVi
 
     func _resolve(_ cx: ResolveContext) -> RNode {
         let n = cx.resolve(label, at: 0)
+        // a link to a value is a row of the list it is in, tagged with
+        // the value, so a click on it makes it the list's selection, as
+        // CodeEdit's settings sidebar picks its pages (freemac 1.412)
+        if let value, n.tag == nil { n.tag = value }
         guard let destination, let push = cx.environment[_NavigationPushKey.self] else { return n }
         let shown = AnyView(destination)
         let area = RNode(.clickArea(n.allText, { push(shown) }))
@@ -207,12 +212,14 @@ extension NavigationLink where Label == Text {
 
 extension NavigationLink where Destination == Never {
     /// A link to a value: a list's selection or a navigationDestination
-    /// shows it. Ferry shows the label.
+    /// shows it. Ferry shows the label, a row the list it is in can choose.
     public init<P: Hashable>(value: P?, @ViewBuilder label: () -> Label) {
         self.init(_label: label(), destination: nil)
+        self.value = value.map { AnyHashable($0) }
     }
     public init<P: Hashable>(_ titleKey: LocalizedStringKey, value: P?) where Label == Text {
         self.init(_label: Text(titleKey), destination: nil)
+        self.value = value.map { AnyHashable($0) }
     }
 }
 

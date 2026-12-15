@@ -108,6 +108,11 @@ struct _ToolbarFrame<Content: View>: View {
                     ForEach(0..<topRest.count, id: \.self) { topRest[$0].view }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
+                // a toolbar is as tall as its items are, as a window's
+                // toolbar is: an item with no height of its own, as the
+                // spacer CodeEdit's settings put in theirs, would otherwise
+                // take half the window from the content (freemac 1.412)
+                .fixedSize(horizontal: false, vertical: true)
             }
             content
             if !bottom.isEmpty {
@@ -117,6 +122,7 @@ struct _ToolbarFrame<Content: View>: View {
                     ForEach(0..<bottomRest.count, id: \.self) { bottomRest[$0].view }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

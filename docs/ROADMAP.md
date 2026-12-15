@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.412 "Settings windows" (done)
+
+CodeEdit's Settings… crashed it, and most of its menu commands were missing. Its commands sit in a group, and some behind an if, which Ferry's SwiftUI dropped; once Settings… was there, CodeEdit opened its settings window and then looked for it by its scene's id, which Ferry's windows didn't carry, and stopped. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Commands in a Group, behind an if or in an if with an else are kept, so CodeEdit's menus have all of their items | Ferry SwiftUI | done |
+| 2 | A scene's window carries the scene's id as its identifier, as an app finds it by; the app menu is named from the app's bundle (CodeEdit, not CodeEditApp) | Ferry SwiftUI | done |
+| 3 | A link to a value in a list is a row the list can choose, so a settings sidebar picks its pages; a toolbar item with no height of its own no longer takes half the window from the content | Ferry SwiftUI | done |
+| 4 | A grouped form is laid out as one that scrolls, and a window that grows to fit its content stays on the screen | Ferry SwiftUI | done |
+| 5 | Tests: swiftui_menus (commands in a group and behind ifs, a window's id), settings_sidebar (links to values chosen with a click, a toolbar item with no height, a grouped form) | Ferry tests | done |
+| 6 | Guide section, screenshots and compatibility row | Docs | done |
+
 ## 1.411 "Gestures" (done)
 
 Mac apps can watch a view for a click, a double click, a long press or a drag with gesture recognizers instead of handling the mouse themselves; IINA uses them in its player window. Ferry had the classes, but they never fired. Written in Ferry's own words.

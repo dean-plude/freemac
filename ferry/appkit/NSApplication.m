@@ -1862,6 +1862,8 @@ static BOOL wanted(NSEvent *e, NSEventMask mask) { return (mask & NSEventMaskFro
             fprintf(stderr, "ferry: key equivalent '%s': %s\n", [[e charactersIgnoringModifiers] UTF8String] ?: "",
                     byWindow ? "the key window took it" : byMenu ? "a menu took it" : "nothing took it");
         if (getenv("FERRY_KEY_TRACE") && !byWindow && !byMenu)
+            fprintf(stderr, "ferry:   main menu %p, %ld menus\n", (void *)_mainMenu, (long)[_mainMenu numberOfItems]);
+        if (getenv("FERRY_KEY_TRACE") && !byWindow && !byMenu)
             for (NSMenuItem *top in [_mainMenu itemArray])
                 for (NSMenuItem *it in [[top submenu] itemArray])
                     if ([[it keyEquivalent] length])

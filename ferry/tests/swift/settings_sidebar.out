@@ -1,0 +1,5 @@
+the page starts near the top: true
+the sidebar starts near the top: true
+rows to click: ["General", "Themes", "Terminal"]
+a click chooses: Themes true
+exit=0

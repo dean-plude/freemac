@@ -352,6 +352,12 @@ public struct FormStyleConfiguration {
 struct _CustomFormStyleKey: EnvironmentKey {
     static var defaultValue: ((FormStyleConfiguration) -> AnyView)? { nil }
 }
+/// Whether forms are grouped, which scroll in the room they have, as a
+/// grouped form does on a Mac (freemac 1.412: CodeEdit's settings pages,
+/// whose list of themes made the window taller than the screen).
+struct _GroupedFormKey: EnvironmentKey {
+    static var defaultValue: Bool { false }
+}
 
 /// A built-in style's body: the form as Ferry lays it out.
 public struct _BuiltinFormBody: View, _PrimitiveView {
@@ -439,6 +445,7 @@ extension View {
         _environment {
             if style is AutomaticFormStyle || style is ColumnsFormStyle || style is GroupedFormStyle {
                 $0[_CustomFormStyleKey.self] = nil
+                $0[_GroupedFormKey.self] = style is GroupedFormStyle
             } else {
                 $0[_CustomFormStyleKey.self] = {
                     AnyView(style.makeBody(configuration: $0)._environment { $0[_CustomFormStyleKey.self] = nil })
