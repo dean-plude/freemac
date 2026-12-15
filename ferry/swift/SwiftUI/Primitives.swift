@@ -1302,9 +1302,15 @@ public struct Form<Content: View>: View, _PrimitiveView {
 
 /// A form as Ferry lays it out: its controls one under the other.
 func _formNode(_ content: any View, _ cx: ResolveContext) -> RNode {
-    RNode(.padding(NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)), children: [
+    let form = RNode(.padding(NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)), children: [
         RNode(.stack(.vertical, 12, alignment: -1), children: [cx.resolve(content, at: 0)]),
     ])
+    // a grouped form scrolls in the room it has, asking for all of its
+    // height; its window is no taller than the screen
+    guard cx.environment[_GroupedFormKey.self] else { return form }
+    let scroll = RNode(.scroll, children: [form])
+    scroll.keepsHeight = true
+    return scroll
 }
 
 /// Views under a header, and over a footer, in a list or a form. As on a

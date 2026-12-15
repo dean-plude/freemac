@@ -7,25 +7,39 @@
 // opens a window of its own with Cmd-comma), one after File's New Window,
 // one instead of Help's, and SidebarCommands in View. Until 1.406 Ferry
 // made the app menu and the app's own menus only, and dropped the groups.
+// Commands in a Group or behind an if are kept, and a scene's window
+// carries the scene's id as its identifier (freemac 1.412).
 import AppKit
 import SwiftUI
+
+nonisolated(unsafe) var guide = true, notes = true
 
 struct NotesCommands: Commands {
     @Environment(\.openWindow) var openWindow
     var body: some Commands {
-        CommandGroup(replacing: .appSettings) {
-            Button("Preferences...") { openWindow(id: "prefs") }
-                .keyboardShortcut(",")
+        // in a group, and behind an if and an if with an else, as CodeEdit
+        // puts most of its commands (freemac 1.412: Ferry dropped them)
+        Group {
+            CommandGroup(replacing: .appSettings) {
+                Button("Preferences...") { openWindow(id: "prefs") }
+                    .keyboardShortcut(",")
+            }
+            CommandGroup(after: .newItem) {
+                Button("New Note") { print("new note") }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+            }
         }
-        CommandGroup(after: .newItem) {
-            Button("New Note") { print("new note") }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
+        if guide {
+            CommandGroup(replacing: .help) {
+                Button("Notes Guide") {}
+            }
         }
-        CommandGroup(replacing: .help) {
-            Button("Notes Guide") {}
-        }
-        CommandMenu("Note") {
-            Button("Pin") {}
+        if notes {
+            CommandMenu("Note") {
+                Button("Pin") {}
+            }
+        } else {
+            CommandMenu("Other") {}
         }
         SidebarCommands()
     }
@@ -61,6 +75,8 @@ func check() {
     print("the Help menu is the help menu:", NSApp.helpMenu != nil && NSApp.helpMenu === bar?.item(withTitle: "Help")?.submenu)
     print("Cmd-comma taken:", press(",", .command))
     print("preferences open:", NSApp.windows.contains { $0.title == "Preferences" && $0.isVisible })
+    // found by its scene's id, as CodeEdit finds its settings (freemac 1.412)
+    print("the window carries its scene's id:", NSApp.windows.contains { $0.identifier?.rawValue == "prefs" && $0.isVisible })
     print("Shift-Cmd-N taken:", press("n", [.command, .shift]))
     NSApp.terminate(nil)
 }

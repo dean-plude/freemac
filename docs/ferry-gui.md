@@ -3580,6 +3580,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Settings windows in SwiftUI apps (freemac 1.412, Ferry 0.228.0)
+
+CodeEdit's Settings… item crashed it, and most of the items in its menus were missing. Both now work: Cmd-comma opens its settings window, and the sidebar there picks each page.
+
+<img src="screenshots/ferry-codeedit-settings-general.png" alt="CodeEdit's settings window running through Ferry on its General page: a sidebar of pages from General to Language Servers on the left, and settings for appearance, file icons, tab bars, issues, saving and the window on the right" width="600">
+
+<img src="screenshots/ferry-codeedit-settings-text-editing.png" alt="CodeEdit's settings window on its Text Editing page, chosen in the sidebar: indent and tab widths, line wrapping, the gutter and minimap, the font, its size and weight, line height and bracket highlighting" width="600">
+
+- **Commands in a group.** A SwiftUI app lists its menu commands in code, and can wrap some in a group or put them behind an if. CodeEdit puts nearly all of its commands in a group, and its Source Control menu behind an if. Ferry only read commands listed one after another, so these were dropped. Groups, ifs and ifs with an else are now read like any other list.
+- **Finding a window by its name.** A window a SwiftUI app opens for one of its scenes carries that scene's id as its identifier, and an app can look for it among its windows by that. CodeEdit opens its settings and then does just that, stopping if none is found; Ferry's windows had no identifier, so it stopped. They now carry it. The app menu is also named from the app's bundle, as on a Mac (CodeEdit, not the CodeEditApp its code calls itself).
+- **Sidebars of links.** A settings sidebar is often a list of links to values, each a page, and a click makes that value the list's selection. Ferry drew the links but forgot their values, so a click did nothing. Each link is now a row the list can choose, shaded when it is chosen.
+- **Room for the page.** CodeEdit puts an invisible item 10 points wide with no height of its own in the window's toolbar. Ferry let it stretch, so it took half the window and the pages started halfway down. A toolbar is now only as tall as its items need. A window that grows to fit what it shows stops at the screen's size and moves up to stay on it: CodeEdit's list of themes had made the window taller than the screen. Pages longer than the window are cut off for now, as SwiftUI's scroll views don't yet scroll in Ferry.
+
+`FERRY_SWIFTUI_SCENES=1` prints what Ferry made of a SwiftUI app's scenes and their command groups, and with `FERRY_KEY_TRACE=1` a key shortcut nothing took also prints how many menus the main menu has.
+
 ## Gestures in Mac apps (freemac 1.411, Ferry 0.227.0)
 
 A Mac app can ask to hear about a click, a double click, a long press or a drag on a view by attaching a gesture recognizer to it, instead of handling the mouse itself. IINA uses them in its player window. Ferry had the classes, so these apps opened, but the recognizers never fired. They now follow the mouse.

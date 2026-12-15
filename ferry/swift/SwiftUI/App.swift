@@ -27,14 +27,34 @@ public class _HostingViewBase: NSView {
         core.onUpdate = { [unowned self] in self.fitWindow() }
     }
 
-    /// A window's content grows to hold what its views now need.
+    /// A window's content grows to hold what its views now need, up to
+    /// the screen's size: past it the window would be out of reach, as
+    /// CodeEdit's settings were, taller than the screen with its themes
+    /// listed (freemac 1.412).
     func fitWindow() {
         guard let w = window, w.contentView === self else { return }
-        let want = core.fittingSize(nil)
+        var want = core.fittingSize(nil)
+        let room = _HostingViewBase.room(for: w, bar: w.frame.height - bounds.height)
+        want = NSMakeSize(min(want.width, room.width), min(want.height, room.height))
         let have = bounds.size
         if want.width > have.width || want.height > have.height {
             w.setContentSize(NSMakeSize(max(want.width, have.width), max(want.height, have.height)))
+            // and moves up or left, if it must, to stay on the screen
+            if let vf = (w.screen ?? NSScreen.main)?.visibleFrame {
+                var f = w.frame
+                f.origin.y = max(vf.minY, min(f.origin.y, vf.maxY - f.height))
+                f.origin.x = max(vf.minX, min(f.origin.x, vf.maxX - f.width))
+                if f.origin != w.frame.origin { w.setFrameOrigin(f.origin) }
+            }
         }
+    }
+
+    /// The most a window's content can be: the screen's room for windows,
+    /// less the window's title bar.
+    static func room(for w: NSWindow?, bar: CGFloat = 28) -> NSSize {
+        guard let screen = w?.screen ?? NSScreen.main else { return NSMakeSize(.infinity, .infinity) }
+        let r = screen.visibleFrame
+        return NSMakeSize(r.width, max(100, r.height - max(bar, 0)))
     }
 
     @available(*, unavailable)
@@ -602,6 +622,16 @@ public struct TupleCommandContent<T>: Commands {
 }
 public struct EmptyCommands: Commands { public typealias Body = Never; public init() {} }
 
+/// Commands grouped, an if without an else, and an if with one, as a
+/// commands builder makes them (freemac 1.412): CodeEdit puts nearly all of
+/// its menus' commands in a group, and its Source Control menu behind an if,
+/// and Ferry had dropped them, Settings… with them.
+extension Group: Commands where Content: Commands {
+    @inlinable public init(@CommandsBuilder content: () -> Content) { self.content = content() }
+}
+extension Optional: Commands where Wrapped: Commands { public typealias Body = Never }
+extension _ConditionalContent: Commands where TrueContent: Commands, FalseContent: Commands { public typealias Body = Never }
+
 @resultBuilder
 public struct CommandsBuilder {
     public static func buildBlock() -> EmptyCommands { EmptyCommands() }
@@ -633,6 +663,10 @@ public struct CommandsBuilder {
     public static func buildBlock<C0: Commands, C1: Commands, C2: Commands, C3: Commands, C4: Commands, C5: Commands, C6: Commands, C7: Commands, C8: Commands, C9: Commands>(_ c0: C0, _ c1: C1, _ c2: C2, _ c3: C3, _ c4: C4, _ c5: C5, _ c6: C6, _ c7: C7, _ c8: C8, _ c9: C9) -> TupleCommandContent<(C0, C1, C2, C3, C4, C5, C6, C7, C8, C9)> {
         TupleCommandContent((c0, c1, c2, c3, c4, c5, c6, c7, c8, c9))
     }
+    public static func buildIf<C: Commands>(_ c: C?) -> C? { c }
+    public static func buildOptional<C: Commands>(_ c: C?) -> C? { c }
+    public static func buildEither<T: Commands, F: Commands>(first: T) -> _ConditionalContent<T, F> { _ConditionalContent(_storage: .trueContent(first)) }
+    public static func buildEither<T: Commands, F: Commands>(second: F) -> _ConditionalContent<T, F> { _ConditionalContent(_storage: .falseContent(second)) }
 }
 
 /// A menu of the app's own, in the menu bar.
@@ -735,6 +769,7 @@ struct FoundCommands {
 func findCommands(_ c: any Commands, into found: inout FoundCommands) {
     if let t = c as? _TupleCommands { for i in t.items { findCommands(i, into: &found) }; return }
     if let t = c as? _TupleCommandItems { for i in t._items { findCommands(i, into: &found) }; return }
+    if let g = c as? _GroupedCommands { if let inner = g._inner { findCommands(inner, into: &found) }; return }
     if let m = c as? _CommandMenuItem { found.menus.append(m._menu); return }
     if let g = c as? _CommandGroupItem { found.groups.append(g._group); return }
     if c is SidebarCommands {
@@ -763,6 +798,17 @@ extension CommandMenu: _CommandMenuItem {
 protocol _CommandGroupItem { var _group: CommandGroupSpec { get } }
 extension CommandGroup: _CommandGroupItem {
     var _group: CommandGroupSpec { let c = content; return CommandGroupSpec(placement: placement.name, mode: mode, views: { c }) }
+}
+protocol _GroupedCommands { var _inner: (any Commands)? { get } }
+extension Group: _GroupedCommands where Content: Commands { var _inner: (any Commands)? { content } }
+extension Optional: _GroupedCommands where Wrapped: Commands { var _inner: (any Commands)? { self } }
+extension _ConditionalContent: _GroupedCommands where TrueContent: Commands, FalseContent: Commands {
+    var _inner: (any Commands)? {
+        switch storage {
+        case .trueContent(let t): return t
+        case .falseContent(let f): return f
+        }
+    }
 }
 protocol _TupleCommandItems { var _items: [any Commands] { get } }
 extension TupleCommandContent: _TupleCommandItems { var _items: [any Commands] { items } }
@@ -1054,7 +1100,13 @@ extension App {
                 }
             }
         }
-        AppRunner.run(scenes, name: String(describing: Self.self))
+        // the app's name as its bundle gives it, as the app menu shows it
+        // ("CodeEdit", not the type's "CodeEditApp"), or the type's when it
+        // has no bundle (freemac 1.412)
+        let info = Bundle.main.infoDictionary ?? [:]
+        let bundled = [info["CFBundleName"], info["CFBundleDisplayName"]]
+            .compactMap { $0 as? String }.first { !$0.isEmpty }
+        AppRunner.run(scenes, name: bundled ?? String(describing: Self.self))
     }
 }
 
@@ -1120,6 +1172,14 @@ final class AppRunner: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        if ProcessInfo.processInfo.environment["FERRY_SWIFTUI_SCENES"] != nil {
+            // what Ferry made of the app's scenes (freemac 1.412)
+            fputs("swiftui: app \"\(name)\", \(scenes.count) scenes\n", stderr)
+            for s in scenes {
+                fputs("swiftui: scene \(s.kind) \"\(s.title)\" id \(s.id ?? "-") groups \(s.groups.count) menus \(s.menus.count)\n", stderr)
+                for g in s.groups { fputs("swiftui:   group \(g.mode) \(g.placement) views \(g.views != nil) items \(g.items.count)\n", stderr) }
+            }
+        }
         buildMainMenu()
         for s in scenes {
             switch s.kind {
@@ -1175,11 +1235,17 @@ final class AppRunner: NSObject, NSApplicationDelegate {
 
     func window(for s: SceneSpec) -> NSWindow {
         let host = _HostingViewBase(root: s.content)
-        let size = s.size ?? host.idealSize
+        var size = s.size ?? host.idealSize
+        let room = _HostingViewBase.room(for: nil)
+        size = NSMakeSize(min(size.width, room.width), min(size.height, room.height))
         let w = NSWindow(contentRect: NSMakeRect(0, 0, max(size.width, 120), max(size.height, 40)),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
                          backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
+        // A scene's window carries the scene's id, as SwiftUI's do: CodeEdit
+        // opens its settings and then looks for the window by this name
+        // among NSApp's windows, stopping when none has it (freemac 1.412).
+        if let id = s.id { w.identifier = NSUserInterfaceItemIdentifier(rawValue: id) }
         w.contentView = host
         w.title = host.core.title ?? (s.title.isEmpty ? name : s.title)
         w.center()
