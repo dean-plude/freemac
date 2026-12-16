@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Coming and going (freemac 1.427, Ferry 0.243.0)
+
+SwiftUI apps that show and hide views with a transition now do it smoothly. A row added to a list can slide in from the side, a banner can drop in from the top, a card that is deleted can shrink and fade, and a message can fade in and out. A view on its way out stays on screen while the views around it close up, then goes. Before, views appeared and disappeared at once.
+
+<img src="screenshots/ferry-swiftui-transitions.png" alt="Three moments of a small SwiftUI window running through Ferry titled Coming and going: a green Saved banner dropping in from the top while a Pay the bills row slides in from the right; the first row, Buy milk, shrinking away while the rows below move up; and a Book the dentist row sliding in under three others" width="560">
+
+- **Transitions.** Fade, grow from a point, slide in from an edge, move by an offset, push, and any of these together, or one way in and another way out.
+- **Leaving gracefully.** A view going out can't be clicked while it goes, and is removed once its transition ends.
+- **Their own timing.** A transition with an animation of its own animates even when the app doesn't ask for one.
+
 ## Smooth changes (freemac 1.426, Ferry 0.242.0)
 
 SwiftUI apps that animate their changes now move smoothly. When an app opens a panel, grows a card, fades a badge or shows a new row with an animation, Ferry draws the views going from where they were to where they end up, along the animation's curve, instead of jumping there at once. Views that appear fade in. Before, every change happened in a single step.

@@ -47,8 +47,8 @@ import Foundation
 
 // ---- transitions ---------------------------------------------------------------
 
-/// How a view comes and goes, as a type of its own (macOS 14). Ferry shows
-/// and removes views at once, as with AnyTransition.
+/// How a view comes and goes, as a type of its own (macOS 14), drawn as
+/// the AnyTransition of the same name.
 public protocol Transition {}
 
 /// A view fading in and out.
@@ -69,9 +69,14 @@ extension Transition where Self == IdentityTransition {
     public static var identity: IdentityTransition { IdentityTransition() }
 }
 
+/// A transition type as Ferry draws it (freemac 1.427).
+protocol _TransitionParts { var _any: AnyTransition { get } }
+extension OpacityTransition: _TransitionParts { var _any: AnyTransition { .opacity } }
+extension IdentityTransition: _TransitionParts { var _any: AnyTransition { .identity } }
+
 extension AnyTransition {
     public init<T: Transition>(_ transition: T) {
-        self = transition is OpacityTransition ? .opacity : .identity
+        self = (transition as? _TransitionParts)?._any ?? .opacity
     }
 }
 

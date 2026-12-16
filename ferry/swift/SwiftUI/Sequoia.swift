@@ -17,8 +17,7 @@ import Symbols
 
 // ---- transitions ---------------------------------------------------------------
 
-/// A view sliding in from an edge and out to it. Ferry shows and removes
-/// views at once, as with its other transitions.
+/// A view sliding in from an edge and out to it.
 public struct MoveTransition: Transition {
     public var edge: Edge
     public init(edge: Edge) { self.edge = edge }
@@ -41,6 +40,12 @@ extension Transition where Self == SlideTransition {
 public struct _CombinedTransition<First: Transition, Second: Transition>: Transition {
     public var first: First
     public var second: Second
+}
+
+extension MoveTransition: _TransitionParts { var _any: AnyTransition { .move(edge: edge) } }
+extension SlideTransition: _TransitionParts { var _any: AnyTransition { .slide } }
+extension _CombinedTransition: _TransitionParts {
+    var _any: AnyTransition { AnyTransition(first).combined(with: AnyTransition(second)) }
 }
 
 extension Transition {

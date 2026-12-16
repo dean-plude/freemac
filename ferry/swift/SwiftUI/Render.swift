@@ -342,6 +342,11 @@ final class HostCore {
     var implicitAnimations: [String: Animation?] = [:]
     /// How each clipped view is cut, for cutting it again on the way.
     var clipRecipes: [ObjectIdentifier: [_Animator.Clip]] = [:]
+    /// How the views inside a place come and go, as this update and the
+    /// one before set them, and the views on their way out (1.427).
+    var transitions: [String: AnyTransition] = [:]
+    var lastTransitions: [String: AnyTransition] = [:]
+    var leaving: [NSView] = []
     /// The part of the window each view inside a scroll view shows in.
     var shown: [ObjectIdentifier: CGRect] = [:]
     static var all: [Weak] = []
@@ -395,14 +400,22 @@ final class HostCore {
         var before: [String: (NSView, _Animator.Look)] = [:]
         if watching { for (p, v) in views { before[p] = (v, _Animator.look(v)) } }
         implicitAnimations = [:]
+        let first = self.tree == nil
+        lastTransitions = transitions
+        transitions = [:]
         let cx = ResolveContext(host: self, path: "", environment: environment)
         let tree = cx.resolve(root())
         self.tree = tree
         var used = Set<String>()
         var order: [NSView] = []
         reconcile(tree, used: &used, order: &order)
+        let shownBefore = container.subviews ?? []
+        var goes: [(String, NSView)] = []
         for (path, v) in views where !used.contains(path) {
-            v.removeFromSuperview()
+            // a view an animated change takes away goes as its transition
+            // says before it is gone (1.427)
+            if !first, v.superview === container, !v.isHidden, v.alphaValue > 0 { goes.append((path, v)) }
+            else { v.removeFromSuperview() }
             views[path] = nil
             targets[path] = nil
             fieldDelegates[path] = nil
@@ -411,12 +424,13 @@ final class HostCore {
         // state kept only for the views still there
         slots = slots.filter { visited.contains($0.key) }
         // the views in the order of the tree, a background before what's on it
+        leave(goes, requested, shownBefore, &order)
         let current: [NSView] = container.subviews ?? []
         if current.count != order.count || zip(current, order).contains(where: { $0 !== $1 }) {
             container.subviews = order
         }
         layout()
-        if watching { animate(from: before, requested) }
+        animate(from: before, requested, first: first)
         onUpdate?()
         applyFocus()
         let handlers = appearHandlers
@@ -552,20 +566,113 @@ final class HostCore {
         return best.map { $0.1 } ?? requested
     }
 
+    /// The transition for the views at a place, and the place it was set
+    /// at: the one nearest round it, or else a fade.
+    private func transition(at path: String, _ map: [String: AnyTransition]) -> (String, AnyTransition) {
+        var best: (String, AnyTransition)? = nil
+        for (p, t) in map where path == p || path.hasPrefix(p + "/") || p.isEmpty {
+            if best == nil || p.count > best!.0.count { best = (p, t) }
+        }
+        return best ?? ("", .opacity)
+    }
+
+    /// How views look at the far end of their transition: faded, scaled
+    /// about a point of the views together, moved, or past an edge of the
+    /// window.
+    private func gone(_ views: [NSView], _ parts: [_TransitionPart]) -> [_Animator.Look] {
+        let looks = views.map(_Animator.look)
+        guard let container, !parts.isEmpty else { return looks }
+        let all = looks.reduce(CGRect.null) { $0.union($1.frame) }
+        let b = container.bounds, flipped = container.isFlipped
+        return looks.map { l0 in
+            var l = l0
+            for part in parts {
+                switch part {
+                case .opacity:
+                    l.alpha = 0
+                case .scale(let k, let anchor):
+                    let k = max(k, 0.01)
+                    let ax = all.minX + anchor.x * all.width
+                    let ay = flipped ? all.minY + anchor.y * all.height : all.maxY - anchor.y * all.height
+                    l.frame = CGRect(x: ax + (l.frame.minX - ax) * k, y: ay + (l.frame.minY - ay) * k,
+                                     width: l.frame.width * k, height: l.frame.height * k)
+                case .offset(let d):
+                    l.frame = l.frame.offsetBy(dx: d.width, dy: flipped ? d.height : -d.height)
+                case .move(let edge):
+                    var dx: CGFloat = 0, dy: CGFloat = 0
+                    switch edge {
+                    case .leading: dx = b.minX - all.maxX
+                    case .trailing: dx = b.maxX - all.minX
+                    case .top: dy = flipped ? b.minY - all.maxY : b.maxY - all.minY
+                    case .bottom: dy = flipped ? b.maxY - all.minY : b.minY - all.maxY
+                    }
+                    l.frame = l.frame.offsetBy(dx: dx, dy: dy)
+                }
+            }
+            return l
+        }
+    }
+
     /// Views whose place, size, turn or opacity changed are drawn going
-    /// from how they looked to how they look now, and new ones fade in.
-    private func animate(from before: [String: (NSView, _Animator.Look)], _ requested: Animation?) {
+    /// from how they looked to how they look now, and new ones come in as
+    /// their transition says.
+    private func animate(from before: [String: (NSView, _Animator.Look)], _ requested: Animation?, first: Bool) {
+        var coming: [String: (AnyTransition, Animation, [NSView])] = [:]
         for (p, v) in views {
-            guard let a = animation(at: p, requested) else { continue }
-            let now = _Animator.look(v)
             if let (was, old) = before[p], was === v {
+                guard let a = animation(at: p, requested) else { continue }
+                let now = _Animator.look(v)
                 if old != now { _Animator.shared.run(v, from: old, to: now, a, clipRecipes[ObjectIdentifier(v)]) }
-            } else if before[p] == nil, !before.isEmpty, !v.isHidden {
-                var faded = now
-                faded.alpha = 0
-                _Animator.shared.run(v, from: faded, to: now, a, clipRecipes[ObjectIdentifier(v)])
+            } else if !first, before[p] == nil, !v.isHidden {
+                let (tp, t) = transition(at: p, transitions)
+                guard let a = t.box.animation ?? animation(at: p, requested) else { continue }
+                coming[tp, default: (t, a, [])].2.append(v)
             }
         }
+        for (_, (t, a, vs)) in coming {
+            for (v, from) in zip(vs, gone(vs, t.box.insertion)) {
+                _Animator.shared.run(v, from: from, to: _Animator.look(v), a, clipRecipes[ObjectIdentifier(v)])
+            }
+        }
+    }
+
+    /// Views an animated change took away stay, out of reach of the mouse,
+    /// while their transition takes them out, and then go.
+    private func leave(_ goes: [(String, NSView)], _ requested: Animation?, _ shownBefore: [NSView],
+                       _ order: inout [NSView]) {
+        var going: [String: (AnyTransition, Animation, [NSView])] = [:]
+        for (p, v) in goes {
+            let (tp, t) = transition(at: p, lastTransitions)
+            guard let a = t.box.animation ?? animation(at: p, requested), !t.box.removal.isEmpty else {
+                v.removeFromSuperview()
+                continue
+            }
+            going[tp, default: (t, a, [])].2.append(v)
+        }
+        for (_, (t, a, vs)) in going {
+            for (v, to) in zip(vs, gone(vs, t.box.removal)) {
+                _setPassesClicks(v, true)
+                leaving.append(v)
+                _Animator.shared.run(v, from: _Animator.look(v), to: to, a, nil) { [weak self, weak v] in
+                    guard let v else { return }
+                    v.removeFromSuperview()
+                    self?.leaving.removeAll { $0 === v }
+                }
+            }
+        }
+        // those still on their way out keep their places among the others
+        leaving.removeAll { $0.superview !== container }
+        guard !leaving.isEmpty else { return }
+        let stay = Set(order.map(ObjectIdentifier.init)), out = Set(leaving.map(ObjectIdentifier.init))
+        var after: [ObjectIdentifier?: [NSView]] = [:]
+        var anchor: ObjectIdentifier? = nil
+        for v in shownBefore {
+            let id = ObjectIdentifier(v)
+            if out.contains(id) { after[anchor, default: []].append(v) } else if stay.contains(id) { anchor = id }
+        }
+        var all = after[nil] ?? []
+        for v in order { all.append(v); all += after[ObjectIdentifier(v)] ?? [] }
+        order = all
     }
 
     /// The size the content would like, given a proposal (nil: its ideal size).
