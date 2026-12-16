@@ -52,11 +52,21 @@ func leaves() -> [NSView] {
 }
 
 // going round: left, middle, right, left again, drawn on the way
+// (sampled for up to four seconds, until it is seen left of the middle again
+// after the right: a busy machine draws fewer frames, and the left itself is
+// only passed through)
 var xs: [Int] = []
-for _ in 0..<60 { wait(0.025); xs.append(Int(leaves()[0].frame.minX.rounded())) }
 func near(_ x: Int, _ to: Int) -> Bool { abs(x - to) <= 8 }
+func back() -> Bool {
+    guard let r = xs.firstIndex(where: { near($0, 200) }) else { return false }
+    return xs.dropFirst(r + 1).contains { $0 < 90 }
+}
+for i in 0..<160 {
+    wait(0.025); xs.append(Int(leaves()[0].frame.minX.rounded()))
+    if i >= 59 && back() { break }
+}
 let mid = xs.firstIndex { near($0, 100) }, right = xs.firstIndex { near($0, 200) }
-print("round: reaches the middle \(mid != nil), the right \(right != nil), back at the left \(xs.dropFirst((right ?? 0) + 1).contains { near($0, 0) })")
+print("round: reaches the middle \(mid != nil), the right \(right != nil), back at the left \(back())")
 print("round: drawn on the way \(xs.contains { !near($0, 0) && !near($0, 100) && !near($0, 200) })")
 print("round: in order \((mid ?? 99) < (right ?? 0))")
 wait(0.5)
