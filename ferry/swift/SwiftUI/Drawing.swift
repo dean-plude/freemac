@@ -98,6 +98,107 @@ import AppKit
     }
 }
 
+extension Path {
+    /// The path as runs of straight lines: curves, ovals and rounded corners
+    /// cut into short ones. An oval starts at its right and goes round the
+    /// way the clock does on screen, as a Mac's does.
+    var _polylines: [(points: [CGPoint], closed: Bool)] {
+        var runs: [(points: [CGPoint], closed: Bool)] = []
+        var current: [CGPoint] = []
+        func finish(closed: Bool) {
+            if current.count > 1 { runs.append((current, closed)) }
+            current = []
+        }
+        func arc(_ c: CGPoint, _ rx: CGFloat, _ ry: CGFloat, _ a0: CGFloat, _ a1: CGFloat, _ steps: Int) -> [CGPoint] {
+            (0...steps).map { i in
+                let a = a0 + (a1 - a0) * CGFloat(i) / CGFloat(steps)
+                return CGPoint(x: c.x + rx * cos(a), y: c.y + ry * sin(a))
+            }
+        }
+        for e in elements {
+            let last = current.last ?? .zero
+            switch e {
+            case .move(let p): finish(closed: false); current = [p]
+            case .line(let p): if current.isEmpty { current = [last] }; current.append(p)
+            case .close:
+                if let first = current.first { current.append(first) }
+                finish(closed: true)
+            case .rect(let r):
+                finish(closed: false)
+                current = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY),
+                           CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.minY)]
+                finish(closed: true)
+            case .ellipse(let r):
+                finish(closed: false)
+                current = arc(CGPoint(x: r.midX, y: r.midY), r.width / 2, r.height / 2, 0, 2 * .pi, 96)
+                finish(closed: true)
+            case .rounded(let r, let radius):
+                finish(closed: false)
+                let c = min(radius, r.width / 2, r.height / 2)
+                let h = CGFloat.pi / 2
+                current = arc(CGPoint(x: r.maxX - c, y: r.minY + c), c, c, -h, 0, 8)
+                    + arc(CGPoint(x: r.maxX - c, y: r.maxY - c), c, c, 0, h, 8)
+                    + arc(CGPoint(x: r.minX + c, y: r.maxY - c), c, c, h, 2 * h, 8)
+                    + arc(CGPoint(x: r.minX + c, y: r.minY + c), c, c, 2 * h, 3 * h, 8)
+                current.append(current[0])
+                finish(closed: true)
+            case .quad(let p, let k):
+                if current.isEmpty { current = [last] }
+                let a = current.last!
+                for i in 1...16 {
+                    let t = CGFloat(i) / 16, u = 1 - t
+                    current.append(CGPoint(x: u * u * a.x + 2 * u * t * k.x + t * t * p.x,
+                                           y: u * u * a.y + 2 * u * t * k.y + t * t * p.y))
+                }
+            case .curve(let p, let k1, let k2):
+                if current.isEmpty { current = [last] }
+                let a = current.last!
+                for i in 1...24 {
+                    let t = CGFloat(i) / 24, u = 1 - t
+                    let x = u * u * u * a.x + 3 * u * u * t * k1.x + 3 * u * t * t * k2.x + t * t * t * p.x
+                    let y = u * u * u * a.y + 3 * u * u * t * k1.y + 3 * u * t * t * k2.y + t * t * t * p.y
+                    current.append(CGPoint(x: x, y: y))
+                }
+            }
+        }
+        finish(closed: false)
+        return runs
+    }
+
+    /// The part of the path between two fractions of its length, as a
+    /// Mac's trim draws a ring filling round (freemac 1.434).
+    public func trimmedPath(from: CGFloat, to: CGFloat) -> Path {
+        let from = max(0, min(1, from)), to = max(0, min(1, to))
+        if from <= 0 && to >= 1 { return self }
+        guard to > from else { return Path() }
+        let runs = _polylines
+        func dist(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(b.x - a.x, b.y - a.y) }
+        let total = runs.reduce(CGFloat(0)) { sum, run in
+            sum + zip(run.points, run.points.dropFirst()).reduce(0) { $0 + dist($1.0, $1.1) }
+        }
+        guard total > 0 else { return Path() }
+        let start = from * total, end = to * total
+        var out = Path()
+        var walked: CGFloat = 0
+        for run in runs {
+            var drawing = false
+            for (a, b) in zip(run.points, run.points.dropFirst()) {
+                let d = dist(a, b)
+                let s0 = walked, s1 = walked + d
+                walked = s1
+                if s1 < start || s0 > end || d == 0 { drawing = false; continue }
+                func at(_ s: CGFloat) -> CGPoint {
+                    let t = (s - s0) / d
+                    return CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+                }
+                if !drawing { out.move(to: s0 < start ? at(start) : a); drawing = true }
+                out.addLine(to: s1 > end ? at(end) : b)
+            }
+        }
+        return out
+    }
+}
+
 public enum RoundedCornerStyle: Hashable, Sendable { case circular, continuous }
 
 /// Something a shape is filled or stroked with: a colour, a gradient, a
@@ -248,7 +349,9 @@ extension _StrokedShape: _StrokedShapeInfo {
     @inlinable public init(shape: S, startFraction: CGFloat = 0, endFraction: CGFloat = 1) {
         self.shape = shape; self.startFraction = startFraction; self.endFraction = endFraction
     }
-    public func path(in rect: CGRect) -> Path { shape.path(in: rect) }
+    public func path(in rect: CGRect) -> Path {
+        shape.path(in: rect).trimmedPath(from: startFraction, to: endFraction)
+    }
 }
 
 struct ShapeSpec {
@@ -412,7 +515,27 @@ public struct GeometryProxy {
     init(_ box: _GeometryBox) { self.box = box; fixed = box.size }
     public var size: CGSize { box?.size ?? fixed }
     public var safeAreaInsets: EdgeInsets { EdgeInsets() }
-    public func frame(in space: CoordinateSpace) -> CGRect { CGRect(origin: .zero, size: size) }
+    /// Its frame: from its own top left, from its window's (global), or
+    /// from a view's named with coordinateSpace (1.434). Reading where it
+    /// is has it run its body again when it moves.
+    public func frame(in space: CoordinateSpace) -> CGRect {
+        guard let box, case let origin? = box.origin(in: space) else { return CGRect(origin: .zero, size: size) }
+        return CGRect(origin: origin, size: size)
+    }
+    /// Where an anchor's rectangle or point is, from this reader's top left (1.434).
+    public subscript<T>(anchor: Anchor<T>) -> T {
+        let mine = box?.origin(in: .global) ?? .zero
+        return anchor.box._value(from: mine) as! T
+    }
+    /// A named coordinate space's bounds, from this reader's top left;
+    /// nil when no view is named so (1.434).
+    public func bounds(of space: NamedCoordinateSpace) -> CGRect? {
+        guard let box, let host = box.host else { return nil }
+        host.namedSpacesRead = true
+        guard let r = host.namedSpaces[space.name] else { return nil }
+        let mine = box.origin(in: .global) ?? .zero
+        return r.offsetBy(dx: -mine.x, dy: -mine.y)
+    }
 }
 
 /// Where a frame is measured from; a GeometryReader's own room here.
@@ -424,6 +547,23 @@ public enum CoordinateSpace: Hashable {
 final class _GeometryBox {
     var size = CGSize.zero
     var measured = false   // given its size by a layout yet
+    /// Where it was placed in its window, and whether its body read that (1.434).
+    var placedAt = CGPoint.zero
+    var originRead = false
+    weak var host: HostCore?
+    func origin(in space: CoordinateSpace) -> CGPoint? {
+        switch space {
+        case .local: return nil
+        case .global:
+            originRead = true
+            return placedAt
+        case .named(let name):
+            originRead = true
+            host?.namedSpacesRead = true
+            let base = host?.namedSpaces[name]?.origin ?? .zero
+            return CGPoint(x: placedAt.x - base.x, y: placedAt.y - base.y)
+        }
+    }
 }
 
 /// A view built from the size it is given, which takes all the room it is offered.
@@ -453,6 +593,13 @@ final class _GeometryBox {
             }
         }), children: [inner])
         node.unmeasured = !box.measured
+        box.host = host
+        node.onPlace = { [weak host] r in
+            if r.origin != box.placedAt {
+                box.placedAt = r.origin
+                if box.originRead { host?.invalidate() }
+            }
+        }
         return node
     }
 }

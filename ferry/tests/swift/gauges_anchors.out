@@ -1,0 +1,19 @@
+CPU
+0
+100
+30%
+custom 40
+50
+25
+C
+scheme light
+spot 30,0 40x20
+reader global 12,206 300x20, named 0,194 300x20
+window appearance none
+["scheme dark", "asks for dark"]
+window appearance dark
+["scheme light"]
+window appearance none
+["scheme dark"]
+done
+exit=0

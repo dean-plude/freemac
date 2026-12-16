@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Dials and dark (freemac 1.434, Ferry 0.250.0)
+
+SwiftUI apps that show values as gauges, switch their windows between light and dark, or draw an underline under the chosen tab now do it through Ferry. Before, apps that used any of these could not start.
+
+<img src="screenshots/ferry-swiftui-gauges.png" alt="Three moments of a small SwiftUI window running through Ferry, a monitor with tabs named Usage, Disks and Network: dark, with rings showing 42 and 68 filled part of the way round, an open ring with a dot at 61 degrees and a disk bar; then with the underline moved under Disks; then in light after the Dark box is unticked" width="560">
+
+- **Gauges.** A value shows as a bar, a ring that fills part of the way round, or an open ring with a dot.
+- **Light and dark.** A window turns dark or light when the app asks, and the app's views draw to match.
+- **Things that follow.** A line can sit under whichever tab is chosen and moves when another is picked.
+
 ## Kept and shown (freemac 1.433, Ferry 0.249.0)
 
 SwiftUI apps that keep their data with SwiftData, set up the way Xcode's own new-app template does, now start through Ferry and show their lists. Adding, removing or changing an item shows at once. Before, these apps could not start.

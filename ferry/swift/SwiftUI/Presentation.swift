@@ -284,31 +284,89 @@ func _alertButtons(in n: RNode) -> [(String, () -> Void)] {
 
 /// A value worked out in a view's own coordinates.
 /// As on a Mac, an anchor and its source are each one reference: apps keep
-/// them in their own values, laid out so (freemac 1.305, Loop).
+/// them in their own values, laid out so (freemac 1.305, Loop). An anchor
+/// knows where its view was placed, so a reader turns it into a rectangle
+/// or a point in its own coordinates (1.434).
 @frozen public struct Anchor<Value> {
     @usableFromInline let box: _AnchorBox
+    init(_box: _AnchorBox) { box = _box }
     /// Where an anchor's value comes from.
     @frozen public struct Source {
         @usableFromInline let box: _AnchorBox
         init(_name: String) { box = _AnchorBox(_name) }
+        init(_box: _AnchorBox) { box = _box }
         var _name: String { box.name }
     }
 }
 
-/// What an anchor holds: what it was made from.
+extension Anchor: Equatable where Value: Equatable {
+    public static func == (a: Anchor, b: Anchor) -> Bool {
+        a.box === b.box || (a.box._value(from: .zero) as? Value) == (b.box._value(from: .zero) as? Value)
+    }
+}
+
+/// Where a view an anchor is made from was placed, in its window; and
+/// whether anything has read it, so a move runs the bodies again (1.434).
+final class _AnchorFrame {
+    var rect = CGRect.zero
+    var read = false
+}
+
+/// What an anchor holds: what it was made from, and, once made from a
+/// view, where that view is.
 @usableFromInline final class _AnchorBox: @unchecked Sendable {
     let name: String
+    var rect = CGRect.zero
+    var point = CGPoint.zero
+    var unit = UnitPoint.center
+    var frame: _AnchorFrame?
     init(_ name: String) { self.name = name }
+    /// The same source, made from a view placed where frame says.
+    func made(at frame: _AnchorFrame) -> _AnchorBox {
+        let b = _AnchorBox(name)
+        b.rect = rect; b.point = point; b.unit = unit; b.frame = frame
+        return b
+    }
+    /// The anchor's rectangle or point, measured from a point of the window.
+    func _value(from base: CGPoint) -> Any {
+        frame?.read = true
+        let f = frame?.rect ?? .zero
+        let x = f.minX - base.x, y = f.minY - base.y
+        switch name {
+        case "rect": return rect.offsetBy(dx: x, dy: y)
+        case "point": return CGPoint(x: x + point.x, y: y + point.y)
+        case "unitPoint": return CGPoint(x: x + unit.x * f.width, y: y + unit.y * f.height)
+        default: return CGRect(x: x, y: y, width: f.width, height: f.height)
+        }
+    }
 }
 
 extension Anchor.Source where Value == CGRect {
     public static var bounds: Anchor<CGRect>.Source { .init(_name: "bounds") }
-    public static func rect(_ r: CGRect) -> Anchor<CGRect>.Source { .init(_name: "rect") }
+    public static func rect(_ r: CGRect) -> Anchor<CGRect>.Source {
+        let b = _AnchorBox("rect"); b.rect = r
+        return .init(_box: b)
+    }
 }
 
 extension Anchor.Source where Value == CGPoint {
-    public static func point(_ p: CGPoint) -> Anchor<CGPoint>.Source { .init(_name: "point") }
-    public static func unitPoint(_ p: UnitPoint) -> Anchor<CGPoint>.Source { .init(_name: "unitPoint") }
+    public static func point(_ p: CGPoint) -> Anchor<CGPoint>.Source {
+        let b = _AnchorBox("point"); b.point = p
+        return .init(_box: b)
+    }
+    public static func unitPoint(_ p: UnitPoint) -> Anchor<CGPoint>.Source {
+        let b = _AnchorBox("unitPoint"); b.unit = p
+        return .init(_box: b)
+    }
+    public static var center: Anchor<CGPoint>.Source { unitPoint(.center) }
+    public static var top: Anchor<CGPoint>.Source { unitPoint(.top) }
+    public static var bottom: Anchor<CGPoint>.Source { unitPoint(.bottom) }
+    public static var leading: Anchor<CGPoint>.Source { unitPoint(.leading) }
+    public static var trailing: Anchor<CGPoint>.Source { unitPoint(.trailing) }
+    public static var topLeading: Anchor<CGPoint>.Source { unitPoint(.topLeading) }
+    public static var topTrailing: Anchor<CGPoint>.Source { unitPoint(.topTrailing) }
+    public static var bottomLeading: Anchor<CGPoint>.Source { unitPoint(.bottomLeading) }
+    public static var bottomTrailing: Anchor<CGPoint>.Source { unitPoint(.bottomTrailing) }
 }
 
 /// What a popover points at.

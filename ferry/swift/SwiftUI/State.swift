@@ -359,6 +359,9 @@ extension EnvironmentValues {
         get { self[ColorSchemeKey.self] }
         set { self[ColorSchemeKey.self] = newValue }
     }
+    /// Whether something has set the colour scheme, rather than it being
+    /// left to the window it is shown in (1.434).
+    var _setsColorScheme: Bool { values[ObjectIdentifier(ColorSchemeKey.self)] != nil }
     public var isEnabled: Bool {
         get { self[IsEnabledKey.self] }
         set { self[IsEnabledKey.self] = newValue }

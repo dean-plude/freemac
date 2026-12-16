@@ -486,6 +486,7 @@ enum _LayoutEngine {
     static func place(_ n: RNode, _ r: CGRect) {
         let r = n.shift == .zero ? r : r.offsetBy(dx: n.shift.width, dy: n.shift.height)
         n.placed = r
+        n.onPlace?(r)
         n.drawing = drawing
         n.drawnAt = drawing.isIdentity ? r : r.applying(drawing)
         if n.scale != nil || n.turn != 0 {
