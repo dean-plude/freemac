@@ -1,0 +1,12 @@
+timeline: lasts 2.00, x at 0.5 50.00, at 1 100.00, at 2 0.00, after 0.00
+timeline: scale springs true, settles 2.00, half way by progress 50.00
+curves: linear 0.30, ease in slow first true, ease out fast first true, ends 1.00
+spring: bounce 0.30, duration 0.40, overshoots true, smooth has none 0.00
+repeating: goes right true, passes the middle on the way true, back at the start true
+repeating: round again true
+trigger: still before 0
+trigger: goes out true, comes back true
+trigger: stays back 0
+snappy: on its way true, ends 200
+bouncy: ends 30
+exit=0

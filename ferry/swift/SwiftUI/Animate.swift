@@ -109,6 +109,10 @@ final class _Animator: NSObject {
         for v in views {
             guard let tw = tweens[ObjectIdentifier(v)] else { continue }
             if v.frameCenterRotation != tw.to.turn { v.frameCenterRotation = tw.to.turn }
+            // put where it will end first, so the layout setting the same
+            // frame leaves its bounds alone (1.430: a change elsewhere, as a
+            // keyframe animator makes every frame, cut a resize short)
+            if v.frame != tw.to.frame { v.frame = tw.to.frame }
             if v.bounds.size != tw.to.size { v.bounds = CGRect(origin: .zero, size: tw.to.size) }
         }
     }
@@ -123,6 +127,10 @@ final class _Animator: NSObject {
     /// After a layout, the views on their way somewhere: those still going
     /// to where the layout put them are drawn where they are on the way, and
     /// those the layout sent elsewhere stop there.
+    /// Whether a view is on its way to how it looks now: a change made
+    /// meanwhile to another view leaves it going as it was (1.430).
+    func heading(_ v: NSView) -> Bool { tweens[ObjectIdentifier(v)] != nil }
+
     func redraw(_ views: [NSView], _ clips: [ObjectIdentifier: [Clip]]) {
         guard !tweens.isEmpty else { return }
         let t = _Animator.now()

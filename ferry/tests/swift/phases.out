@@ -1,0 +1,10 @@
+round: reaches the middle true, the right true, back at the left true
+round: drawn on the way true
+round: in order true
+round: still going a second on true
+trigger: at the first phase before true
+trigger: fades to the second phase true, comes back true
+trigger: stays at the first afterwards true
+trigger again: runs again true
+trigger again: back true
+exit=0

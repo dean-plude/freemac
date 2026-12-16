@@ -648,6 +648,8 @@ final class HostCore {
                     if abs(spun) >= 1 { _Animator.shared.stop(v) }
                     continue
                 }
+                // already on its way there: left going as it was
+                if abs(spun) < 1, _Animator.shared.heading(v) { continue }
                 let now = _Animator.look(v)
                 // a turn by whole turns looks the same at both ends, but
                 // goes round on the way
