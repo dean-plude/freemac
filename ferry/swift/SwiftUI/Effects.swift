@@ -292,13 +292,29 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     @inlinable public init(angle: Angle) { self.angle = angle }
 }
 
-@frozen public struct _ShadowEffect: ViewModifier, Equatable, _PassThroughModifier {
+@frozen public struct _ShadowEffect: ViewModifier, Equatable, _PrimitiveModifier {
     public typealias Body = Never
     public var color: Color
     public var radius: CGFloat
     public var offset: CGSize
     @inlinable public init(color: Color, radius: CGFloat, offset: CGSize) {
         self.color = color; self.radius = radius; self.offset = offset
+    }
+    /// Its content drawn with a shadow under it (freemac 1.423; before,
+    /// with none): each view inside casts one, but not a view lying on
+    /// another one inside, such as a card's text on the card, whose shadow
+    /// on a Mac falls under the card.
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let inner = cx.resolve(content, at: 0)
+        let ns = color.nsColor
+        guard ns.alphaComponent > 0, radius >= 0 || offset != .zero else { return inner }
+        let n = RNode(.padding(NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)), children: [inner])
+        let sh = NSShadow()
+        sh.shadowColor = ns
+        sh.shadowBlurRadius = 2 * max(0, radius)    // as a layer's shadow radius is drawn
+        sh.shadowOffset = NSSize(width: offset.width, height: -offset.height)   // up the screen
+        n.shadow = sh
+        return n
     }
 }
 

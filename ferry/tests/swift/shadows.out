@@ -1,0 +1,12 @@
+card: offset 0,0 blur 8 alpha 0.3; its text: none
+blue: offset 0,-8 blur 6 alpha 0.5
+under the blue darker than above it: true, above it as the panel: true
+switched off
+card: offset 0,0 blur 8 alpha 0.3; its text: none
+blue: none
+under the blue darker than above it: false, above it as the panel: true
+switched on
+card: offset 0,0 blur 8 alpha 0.3; its text: none
+blue: offset 0,-8 blur 6 alpha 0.5
+under the blue darker than above it: true, above it as the panel: true
+exit=0

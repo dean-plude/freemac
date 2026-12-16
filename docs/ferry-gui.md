@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Shadows (freemac 1.423, Ferry 0.239.0)
+
+Cards, buttons and pictures that a SwiftUI app lifts with a shadow now show it. The shadow falls where the app puts it, blurred as much as it asks, and follows rounded corners. Text on a card doesn't get a shadow of its own, so the card looks as it does on a Mac. A shadow that grows, shrinks or is turned off is drawn again or cleared. Mac apps built with AppKit get the same: a view given a shadow now casts it, with or without a layer. Before, all of these were drawn flat.
+
+<img src="screenshots/ferry-swiftui-shadows.png" alt="A small SwiftUI window running through Ferry titled Shadows: a white Notes card with a soft shadow, a blue rounded square with a shadow below it, the word Glow in orange with an orange glow, and a white card holding a Put down button lifted on a larger shadow" width="340">
+
+- **Lifted cards.** A card's shadow follows its rounded corners.
+- **Offsets.** A shadow moved down or sideways is drawn there, outside the view.
+- **Glows.** A coloured shadow with no offset draws a glow around text or shapes.
+- **Changing shadows.** A button that lifts when pressed gets its bigger shadow, and the old one is cleared.
+
 ## Views drawn larger or smaller (freemac 1.422, Ferry 0.238.0)
 
 SwiftUI apps that make a view bigger or smaller, such as a button that grows, a zoomed preview or a card picked out from the rest, now show it that way. The view is drawn to scale around its centre or the corner the app chose, its text, pictures and rounded corners grow or shrink with it, and the views around it stay where they were. A click anywhere on a grown view reaches it. Before, Ferry drew every such view at its own size.

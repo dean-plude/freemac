@@ -81,6 +81,7 @@ final class RNode {
     var scale: CGSize?                  // scaleEffect: drawn this much larger, about its anchor (1.422)
     var scaleAnchor = CGPoint(x: 0.5, y: 0.5)
     var drawnAt = CGRect.zero           // placed, as drawn after any scaleEffect around it (1.422)
+    var shadow: NSShadow?               // .shadow: cast by the views inside (1.423)
     var enabled = true
     var help: String?
     var tag: AnyHashable?
@@ -547,6 +548,8 @@ final class HostCore {
         _LayoutEngine.scrollOffsets = [:]
         var shown: [ObjectIdentifier: CGRect] = [:]
         _applyClips(tree, [], nil, &shown)
+        var under: [CGRect] = []
+        _applyShadows(tree, nil, &under)
         self.shown = shown
         if _traceDump { _dumpTree(tree, 0) }
     }
@@ -1042,6 +1045,34 @@ func _holdsFocus(_ v: NSView) -> Bool {
 /// has more than it shows (freemac 1.413). A view wholly outside what a
 /// scroll view shows is hidden; the others note the part of the window
 /// they show in, so a click outside it reaches what is there instead.
+/// The views given a shadow by .shadow, so one taken out of it loses it (1.423).
+nonisolated(unsafe) var _shadowedViews = Set<ObjectIdentifier>()
+
+/// Gives each view inside a .shadow its shadow, unless it lies on an
+/// earlier view inside the same one (text on a card), and takes it from a
+/// view no longer inside one (freemac 1.423).
+func _applyShadows(_ n: RNode, _ group: NSShadow?, _ under: inout [CGRect]) {
+    var group = group
+    var mine: [CGRect] = []
+    if let s = n.shadow { group = s }
+    if let v = n.view {
+        let r = n.drawnAt
+        let onAnother = group != nil && (n.shadow == nil ? under : mine).contains { $0.contains(r) && $0 != r }
+        if let group, !onAnother, r.width > 0, r.height > 0 {
+            if !(v.shadow?.isEqual(group) ?? false) { v.shadow = group }
+            _shadowedViews.insert(ObjectIdentifier(v))
+        } else if _shadowedViews.remove(ObjectIdentifier(v)) != nil {
+            v.shadow = nil
+        }
+        if group != nil { under.append(r) }
+    }
+    if n.shadow != nil {
+        for k in n.children { _applyShadows(k, group, &mine) }
+    } else {
+        for k in n.children { _applyShadows(k, group, &under) }
+    }
+}
+
 func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inout [ObjectIdentifier: CGRect]) {
     var scrolls = false
     if case .scroll = n.kind { scrolls = n.scrollRange > 0 || n.scrollRangeX > 0 }

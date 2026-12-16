@@ -25,7 +25,7 @@ __FERRY_BEGIN
 #define NS_DESIGNATED_INITIALIZER __attribute__((objc_designated_initializer))
 
 @class NSApplication, NSWindow, NSView, NSEvent, NSColor, NSFont, NSMenu, NSMenuItem, NSScreen;
-@class NSGraphicsContext, NSBitmapImageRep, NSParagraphStyle, NSBezierPath, NSCursor, NSImage;
+@class NSShadow, NSGraphicsContext, NSBitmapImageRep, NSParagraphStyle, NSBezierPath, NSCursor, NSImage;
 @class NSWindowController, NSViewController, NSStoryboard;
 @protocol NSUserActivityRestoring;
 
@@ -804,6 +804,7 @@ typedef NS_ENUM(NSInteger, NSViewLayerContentsRedrawPolicy) {
 @property NSViewLayerContentsRedrawPolicy layerContentsRedrawPolicy;
 @property BOOL canDrawSubviewsIntoLayer;
 @property CGFloat alphaValue;
+@property (copy) NSShadow *shadow;
 @property (copy) NSString *toolTip;
 @property (copy) NSUserInterfaceItemIdentifier identifier;
 @property NSFocusRingType focusRingType;
