@@ -1510,11 +1510,22 @@ final class Scheduler: NSObject {
             perform(#selector(drain), with: nil, afterDelay: 0)
         }
     }
+    private(set) var draining = false
     @objc private func drain() {
         if _traceInvalidate { fputs("swiftui: drain \(queue.count)\n", stderr) }
         let q = queue
         queue = []
+        let was = draining
+        draining = true
         for f in q { f() }
+        draining = was
+    }
+    /// Runs what is queued now rather than at the end of the turn, unless
+    /// it is already running (freemac 1.437). The run that was asked for
+    /// still comes, and finds nothing left or only what came after.
+    func drainNow() {
+        guard !draining, !queue.isEmpty else { return }
+        drain()
     }
 }
 

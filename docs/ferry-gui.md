@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Along their own curves (freemac 1.437, Ferry 0.253.0)
+
+Apps that animate with a timing curve of their own now move the way they were made to, so a view can start slowly and rush to its place, or dash off and settle gently. Before, every such move used the same gentle ease in and out.
+
+<img src="screenshots/ferry-swiftui-timing-curves.png" alt="Three moments of a small SwiftUI window running through Ferry with three dots crossing their tracks over the same three seconds: the linear dot moves steadily, the slow-start dot lags far behind it and then catches up, and the fast-start dot is nearly across from the start" width="560">
+
+- **Curves.** A move made with its own timing curve follows that curve.
+- **Side by side.** Changes started together each keep their own animation.
+- **Endless ones.** Code waiting for an animation that repeats for ever is not run early.
+
 ## Room between lines (freemac 1.436, Ferry 0.252.0)
 
 Apps that ask for more room between the lines of their text now get it, in SwiftUI views and in ordinary labels. Before, every text kept the font's own close spacing.

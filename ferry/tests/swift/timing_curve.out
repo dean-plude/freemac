@@ -1,0 +1,9 @@
+linear: halfway there true
+slow start: well behind it true
+fast start: well ahead of it true
+all three end at 200, 200, 200
+together: linear halfway back true, slow start still near the end true, fast start nearly back true
+together, all back at 0, 0, 0
+completion after an ending animation: true
+completion after one that repeats for ever: false
+exit=0

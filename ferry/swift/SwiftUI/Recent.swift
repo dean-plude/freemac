@@ -476,10 +476,14 @@ public struct AnimationCompletionCriteria: Hashable, Sendable {
     public static let removed = AnimationCompletionCriteria(_raw: 1)
 }
 
-/// Runs the body, then the completion; Ferry makes the change at once.
+/// Runs the body, as a change made with the animation, then the completion
+/// once the change has been drawn to its end. One that repeats for ever
+/// never ends, so its completion is not called (freemac 1.437; before, it
+/// was called after the first run).
 public func withAnimation<Result>(_ animation: Animation? = .default, completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
                                   _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result {
     let r = try withAnimation(animation, body)
+    if let animation, animation.box.repeats == 0 { return r }
     // once the change has been drawn to its end (freemac 1.426)
     let wait = animation.map { $0.box.delay + _Animator.length($0) } ?? 0
     DispatchQueue.main.asyncAfter(deadline: .now() + wait) { completion() }

@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.437 "Along their own curves" (done)
+
+An app that animated with its own timing curve got Ferry's usual ease in and out instead, changes made in two withAnimation calls one after the other both took the second one's animation, and a completion after an animation that repeats for ever was called after its first run. Now each change moves along the curve the app gave it, keeps its own animation when several start together, and a completion waits for an end that a repeating animation never reaches, as on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | timingCurve with four numbers or a UnitCurve moves along that cubic curve | Ferry SwiftUI | done |
+| 2 | Changes from withAnimation calls in the same turn are drawn each with its own animation | Ferry SwiftUI | done |
+| 3 | A completion after repeatForever is not called | Ferry SwiftUI | done |
+| 4 | Test: timing_curve | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.436 "Room between lines" (done)
 
 Text through Ferry always kept the font's own spacing between its lines, whatever the app asked: SwiftUI's lineSpacing was taken and ignored, and an AppKit label or text whose paragraph style set its line spacing or a line height multiple was measured and drawn without it. Now the room is there, in SwiftUI views, in labels and in text drawn or measured by the app, and a label grows to hold it. Written in Ferry's own words.
