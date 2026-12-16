@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.427 "Coming and going" (done)
+
+SwiftUI apps that show or hide a view with a transition, such as a banner sliding down, a row sliding in from the side, a card shrinking away or a message fading, showed and hid it at once through Ferry, and a view taken away vanished before the rows around it had moved. Views that an animated change adds or takes away now come and go as their transition says, and a view on its way out stays drawn until its transition ends. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | AnyTransition keeps what it does: opacity, scale, offset, move from an edge, slide, push, asymmetric, combined and its own animation | Ferry SwiftUI | done |
+| 2 | Views an animated change adds come in from their transition's far end; views it takes away go out to it, out of reach of the mouse, and are then removed | Ferry SwiftUI | done |
+| 3 | The views inside one transition move and scale together, about a point of the whole group | Ferry SwiftUI | done |
+| 4 | Transition types (OpacityTransition, MoveTransition, SlideTransition, combined) and View.transition taking one | Ferry SwiftUI | done |
+| 5 | Test: transitions | Ferry tests | done |
+| 6 | Guide section and screenshot | Docs | done |
+
 ## 1.426 "Smooth changes" (done)
 
 SwiftUI apps that animate a change, such as a panel sliding open, a card growing, a badge fading or a row appearing, made every change at once through Ferry, so they looked jumpy next to the same app on a Mac. Changes made with withAnimation, or under .animation(_:value:), are now drawn moving, growing, turning and fading over the animation's time and along its curve, and views that appear fade in. Written in Ferry's own words.

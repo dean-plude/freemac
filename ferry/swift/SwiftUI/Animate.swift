@@ -67,6 +67,7 @@ final class _Animator: NSObject {
         var damping: Double
         var duration: Double
         var clips: [Clip]?
+        var onEnd: (() -> Void)?
     }
 
     private var tweens: [ObjectIdentifier: Tween] = [:]
@@ -77,13 +78,13 @@ final class _Animator: NSObject {
     private static func now() -> Double { ProcessInfo.processInfo.systemUptime }
 
     /// Draws a view going from one look to another.
-    func run(_ v: NSView, from: Look, to: Look, _ a: Animation, _ clips: [Clip]?) {
+    func run(_ v: NSView, from: Look, to: Look, _ a: Animation, _ clips: [Clip]?, onEnd: (() -> Void)? = nil) {
         let b = a.box
         let length = _Animator.length(a)
-        guard length > 0 || b.delay > 0 else { return }
+        guard length > 0 || b.delay > 0 else { apply(v, to, clips); onEnd?(); return }
         tweens[ObjectIdentifier(v)] = Tween(view: v, from: from, to: to, start: _Animator.now(), delay: b.delay,
                                            length: length, curve: b.curve, damping: b.damping, duration: b.duration,
-                                           clips: clips)
+                                           clips: clips, onEnd: onEnd)
         apply(v, from, clips)
         if timer == nil {
             let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.step() }
@@ -170,6 +171,7 @@ final class _Animator: NSObject {
             if t - tw.start - tw.delay >= tw.length {
                 apply(v, tw.to, tw.clips)
                 tweens[id] = nil
+                tw.onEnd?()
             } else {
                 apply(v, at(tw, t), tw.clips)
             }

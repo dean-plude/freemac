@@ -1,0 +1,23 @@
+fade coming in: part way true
+fade in: true
+fade going: still drawn true, part way true
+fade gone: true
+slide starts: at the left edge true
+slide coming in: on screen and short of its place true
+slide in: at 64
+slide out: gone true, left past the edge true
+grow coming in: smaller true, about its middle true
+grow in: 35x16, drawn 35x16, middle kept true
+nudge going: below its place by part of 50, fading true
+nudge gone: true
+both starts: at the right edge true
+both in: at 60
+both going: fades in place true
+both going: a click there reaches it false
+both gone: true
+no animation: shown at once true
+no animation: gone at once true
+own animation: part way true
+own animation: in true
+done
+exit=0

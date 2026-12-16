@@ -178,25 +178,58 @@ extension Transaction {
     }
 }
 
-@usableFromInline class AnyTransitionBox: @unchecked Sendable { init() {} }
+/// One part of how a view comes or goes (freemac 1.427).
+enum _TransitionPart {
+    case opacity
+    case scale(CGFloat, UnitPoint)
+    case offset(CGSize)
+    case move(Edge)
+}
 
-/// How a view comes and goes; Ferry shows and removes views at once.
+@usableFromInline class AnyTransitionBox: @unchecked Sendable {
+    let insertion: [_TransitionPart]
+    let removal: [_TransitionPart]
+    let animation: Animation?
+    init(_ insertion: [_TransitionPart] = [], _ removal: [_TransitionPart]? = nil, animation: Animation? = nil) {
+        self.insertion = insertion; self.removal = removal ?? insertion; self.animation = animation
+    }
+}
+
+/// How a view comes and goes: when an animated change adds or takes away
+/// a view, Ferry draws it fading, growing or shrinking, or sliding in from
+/// an edge or out to one (freemac 1.427; before, at once).
 @frozen public struct AnyTransition {
     @usableFromInline var box: AnyTransitionBox
-    init() { box = AnyTransitionBox() }
+    init(_ insertion: [_TransitionPart] = [], _ removal: [_TransitionPart]? = nil, animation: Animation? = nil) {
+        box = AnyTransitionBox(insertion, removal, animation: animation)
+    }
     public static let identity = AnyTransition()
-    public static let opacity = AnyTransition()
-    public static let slide = AnyTransition()
-    public static let scale = AnyTransition()
-    public static func move(edge: Edge) -> AnyTransition { AnyTransition() }
-    public static func offset(_ offset: CGSize) -> AnyTransition { AnyTransition() }
-    public static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition { AnyTransition() }
-    public static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition { AnyTransition() }
-    public static func push(from edge: Edge) -> AnyTransition { AnyTransition() }
-    public static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition { insertion }
-    public static func modifier<E: ViewModifier>(active: E, identity: E) -> AnyTransition { AnyTransition() }
-    public func combined(with other: AnyTransition) -> AnyTransition { self }
-    public func animation(_ animation: Animation?) -> AnyTransition { self }
+    public static let opacity = AnyTransition([.opacity])
+    public static let slide = AnyTransition([.move(.leading)], [.move(.trailing)])
+    public static let scale = AnyTransition([.scale(0, .center)])
+    public static func move(edge: Edge) -> AnyTransition { AnyTransition([.move(edge)]) }
+    public static func offset(_ offset: CGSize) -> AnyTransition { AnyTransition([.offset(offset)]) }
+    public static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition { offset(CGSize(width: x, height: y)) }
+    public static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition {
+        AnyTransition([.scale(scale, anchor)])
+    }
+    public static func push(from edge: Edge) -> AnyTransition {
+        let other: Edge = edge == .leading ? .trailing : edge == .trailing ? .leading : edge == .top ? .bottom : .top
+        return AnyTransition([.move(edge), .opacity], [.move(other), .opacity])
+    }
+    public static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {
+        AnyTransition(insertion.box.insertion, removal.box.removal,
+                      animation: insertion.box.animation ?? removal.box.animation)
+    }
+    /// A transition of the app's own modifiers: Ferry fades the view.
+    public static func modifier<E: ViewModifier>(active: E, identity: E) -> AnyTransition { .opacity }
+    public func combined(with other: AnyTransition) -> AnyTransition {
+        AnyTransition(box.insertion + other.box.insertion, box.removal + other.box.removal,
+                      animation: box.animation ?? other.box.animation)
+    }
+    public func animation(_ animation: Animation?) -> AnyTransition {
+        AnyTransition(box.insertion, box.removal, animation: animation)
+    }
 }
 
 // ---- traits a view carries for its container
@@ -1176,6 +1209,8 @@ extension View {
         transaction { $0.animation = animation }
     }
     public func transition(_ t: AnyTransition) -> some View { _trait(TransitionTraitKey.self, t) }
+    /// How the view comes and goes, as a transition type of its own (macOS 14).
+    public func transition<T: Transition>(_ t: T) -> some View { _trait(TransitionTraitKey.self, AnyTransition(t)) }
     @inlinable public func zIndex(_ value: Double) -> some View { _trait(ZIndexTraitKey.self, value) }
     @inlinable public func layoutPriority(_ value: Double) -> some View { _trait(LayoutPriorityTraitKey.self, value) }
     @inlinable public func clipShape<S: Shape>(_ shape: S, style: FillStyle = FillStyle()) -> some View {
