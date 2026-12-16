@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.430 "Step by step" (done)
+
+SwiftUI apps made for macOS 14 and later that animate with phases or keyframes, such as a heart that beats, an icon that bounces and wiggles when tapped or bars that rise and fall, could not start through Ferry, because the names they use were missing; so could apps that animate with the newer springs, .smooth, .snappy and .bouncy. They start now, and their animations run. A change made while another view was still moving no longer cuts that view's movement short. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | PhaseAnimator and View.phaseAnimator: round and round, or once each time a trigger changes | Ferry SwiftUI | done |
+| 2 | KeyframeAnimator, View.keyframeAnimator, KeyframeTrack, KeyframeTimeline and linear, cubic, spring and move keyframes | Ferry SwiftUI | done |
+| 3 | Spring and UnitCurve; Animation.smooth, .snappy, .bouncy, spring(duration:bounce:) and interpolatingSpring | Ferry SwiftUI | done |
+| 4 | Double, CGFloat, CGPoint, CGSize and CGRect can be animated | Ferry SwiftUI | done |
+| 5 | A change elsewhere in the window leaves views that are still moving or resizing on their way | Ferry SwiftUI | done |
+| 6 | Tests: phases, keyframes | Ferry tests | done |
+| 7 | Guide section and screenshot | Docs | done |
+
 ## 1.429 "Same view, new place" (done)
 
 SwiftUI apps that move one view between places, such as a highlight that slides to the chosen tab, a small card that opens into a big one or a thumbnail that grows into a detail view, jumped through Ferry: the card appeared in its new place at once and the highlight stayed where it was first laid out. Views marked with matchedGeometryEffect now move and resize from one place to the other, and a @Namespace keeps its name while its view is there. Written in Ferry's own words.

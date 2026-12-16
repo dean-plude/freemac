@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Step by step (freemac 1.430, Ferry 0.246.0)
+
+Newer SwiftUI apps that animate in steps now start and move. A heart can beat by stepping through its phases, an icon can bounce and wiggle along keyframes, and bars can rise and fall with the snappy and bouncy springs that many apps use since macOS 14. Before, apps that used any of these could not start through Ferry.
+
+<img src="screenshots/ferry-swiftui-keyframes.png" alt="Three moments of a small SwiftUI window running through Ferry titled Step by step: a red circle labelled Phases changing size and colour, a blue rounded square labelled Keyframes tilting and bouncing, and three green bars labelled Snappy rising and falling one after another" width="560">
+
+- **Phases.** A view steps through its phases over and over, or once each time something changes, with an animation for each step.
+- **Keyframes.** A value moves through keyframes, part by part: at an even pace, along a smooth curve, with a spring or at once.
+- **Springs.** Smooth, snappy and bouncy springs, and springs by duration and bounce.
+- **Smoother together.** A change in one part of a window no longer stops another part that is still moving.
+
 ## Same view, new place (freemac 1.429, Ferry 0.245.0)
 
 SwiftUI apps that move a view from one place to another now do it smoothly. The highlight behind a chosen tab slides over to the next tab, and a small card opens into a big one, growing from where it was. Before, the card jumped to its new place at once and the highlight stayed behind the first tab.
