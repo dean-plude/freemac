@@ -841,6 +841,101 @@ void CGContextEndTransparencyLayer(CGContextRef c)
     CGContextRestoreGState(c);
 }
 
+/* Ferry's own: ends a transparency layer, as CGContextEndTransparencyLayer
+ * does, with the layer's pixels first put through a colour matrix (four
+ * rows of five: red, green, blue and alpha made from the pixel's own and
+ * a constant, on colours not multiplied by alpha, as SVG's feColorMatrix)
+ * and then blurred, blur being the Gaussian's deviation in points. NULL
+ * leaves the colours as they are. AppKit draws a view filtered this way:
+ * SwiftUI's grayscale, saturation, brightness, contrast, colorMultiply,
+ * hueRotation, colorInvert and blur (freemac 1.425). */
+void FerryContextEndTransparencyLayerFiltered(CGContextRef c, const double *matrix, double blur)
+{
+    NO_CONTEXT(c);
+    if (!CTX->depth)
+        return;
+    const struct gstate *outer = &CTX->states[CTX->depth - 1];
+    double alpha = outer->alpha;
+    GContextWillDraw(CTX);
+    cairo_pattern_t *layer = cairo_pop_group(CR);
+    cairo_surface_t *group = NULL;
+    if (cairo_pattern_get_surface(layer, &group) == 0 && group &&
+        cairo_surface_get_type(group) == CAIRO_SURFACE_TYPE_IMAGE &&
+        cairo_image_surface_get_format(group) == CAIRO_FORMAT_ARGB32) {
+        cairo_surface_flush(group);
+        int w = cairo_image_surface_get_width(group), h = cairo_image_surface_get_height(group);
+        int stride = cairo_image_surface_get_stride(group);
+        unsigned char *px = cairo_image_surface_get_data(group);
+        if (px && matrix)
+            for (int y = 0; y < h; y++) {
+                uint32_t *row = (uint32_t *)(px + (size_t)y * stride);
+                for (int x = 0; x < w; x++) {
+                    uint32_t v = row[x];
+                    double a = (v >> 24) / 255.0;
+                    double k[4] = {0, 0, 0, a};
+                    if (a > 0) {
+                        k[0] = ((v >> 16) & 255) / 255.0 / a;
+                        k[1] = ((v >> 8) & 255) / 255.0 / a;
+                        k[2] = (v & 255) / 255.0 / a;
+                    }
+                    double o[4];
+                    for (int i = 0; i < 4; i++) {
+                        const double *m = matrix + i * 5;
+                        double t = m[0] * k[0] + m[1] * k[1] + m[2] * k[2] + m[3] * k[3] + m[4];
+                        o[i] = t < 0 ? 0 : t > 1 ? 1 : t;
+                    }
+                    row[x] = (uint32_t)lrint(o[3] * 255) << 24 | (uint32_t)lrint(o[0] * o[3] * 255) << 16 |
+                             (uint32_t)lrint(o[1] * o[3] * 255) << 8 | (uint32_t)lrint(o[2] * o[3] * 255);
+                }
+            }
+        double sx = 1, sy = 1;
+        cairo_surface_get_device_scale(group, &sx, &sy);
+        cairo_matrix_t ctm;
+        cairo_get_matrix(CR, &ctm);
+        double sigma = blur * sqrt(fabs(ctm.xx * ctm.yy - ctm.xy * ctm.yx)) * fmax(sx, sy);
+        if (px && sigma > 0.2 && w > 0 && h > 0) {
+            int sizes[3];
+            box_sizes(sigma, sizes);
+            float *a = malloc((size_t)w * h * sizeof *a), *t = malloc((size_t)w * h * sizeof *t);
+            for (int ch = 0; ch < 4 && a && t; ch++) {
+                int shift = ch * 8;
+                for (int y = 0; y < h; y++) {
+                    const uint32_t *row = (const uint32_t *)(px + (size_t)y * stride);
+                    for (int x = 0; x < w; x++)
+                        a[(size_t)y * w + x] = (row[x] >> shift) & 255;
+                }
+                for (int p = 0; p < 3; p++) {
+                    int r = (sizes[p] - 1) / 2;
+                    for (int y = 0; y < h; y++)
+                        box_pass(a + (size_t)y * w, t + (size_t)y * w, w, 1, r);
+                    for (int x = 0; x < w; x++)
+                        box_pass(t + x, a + x, h, w, r);
+                }
+                for (int y = 0; y < h; y++) {
+                    uint32_t *row = (uint32_t *)(px + (size_t)y * stride);
+                    for (int x = 0; x < w; x++) {
+                        float f = a[(size_t)y * w + x];
+                        uint32_t b = f <= 0 ? 0 : f >= 255 ? 255 : (uint32_t)lrintf(f);
+                        row[x] = (row[x] & ~(255u << shift)) | b << shift;
+                    }
+                }
+            }
+            free(a);
+            free(t);
+        }
+        cairo_surface_mark_dirty(group);
+    }
+    if (outer->shadowColor[3] > 0) {
+        paint_with_shadow(CTX, layer, outer, alpha);
+    } else {
+        cairo_set_source(CR, layer);
+        cairo_paint_with_alpha(CR, alpha);
+    }
+    cairo_pattern_destroy(layer);
+    GContextDidDraw(CTX);
+    CGContextRestoreGState(c);
+}
+
 /* ---- colours ------------------------------------------------------------------------- */
 
 void GContextSetSource(GContext *c, const double rgba[4])

@@ -84,6 +84,7 @@ final class RNode {
     var drawing = CGAffineTransform.identity   // the scale and turn its views are drawn with
     var drawnAt = CGRect.zero           // placed, as drawn after any scaleEffect around it (1.422)
     var shadow: NSShadow?               // .shadow: cast by the views inside (1.423)
+    var filter: _ViewFilter?            // colour effects and blur: the views inside drawn through it (1.425)
     var enabled = true
     var help: String?
     var tag: AnyHashable?
@@ -552,6 +553,9 @@ final class HostCore {
         _applyClips(tree, [], nil, &shown)
         var under: [CGRect] = []
         _applyShadows(tree, nil, &under)
+        var filtered: [ObjectIdentifier: NSView] = [:]
+        _applyFilters(tree, nil, &filtered)
+        _settleFilters(filtered)
         self.shown = shown
         if _traceDump { _dumpTree(tree, 0) }
     }
@@ -1053,6 +1057,41 @@ nonisolated(unsafe) var _shadowedViews = Set<ObjectIdentifier>()
 /// Gives each view inside a .shadow its shadow, unless it lies on an
 /// earlier view inside the same one (text on a card), and takes it from a
 /// view no longer inside one (freemac 1.423).
+nonisolated(unsafe) var _filteredViews = Set<ObjectIdentifier>()
+
+/// Gives each view inside a colour effect or blur its filter, nested ones
+/// one after another (1.425).
+func _applyFilters(_ n: RNode, _ group: _ViewFilter?, _ filtered: inout [ObjectIdentifier: NSView]) {
+    var group = group
+    if let f = n.filter { group = group.map { $0.after(f) } ?? f }
+    if let v = n.view {
+        if let group {
+            let d = group.data
+            if v._ferryFilter != d { v._ferryFilter = d }
+            _filteredViews.insert(ObjectIdentifier(v))
+            filtered[ObjectIdentifier(v)] = v
+        } else if _filteredViews.remove(ObjectIdentifier(v)) != nil {
+            v._ferryFilter = nil
+        }
+    }
+    for k in n.children { _applyFilters(k, group, &filtered) }
+}
+
+/// A view inside another filtered view is drawn through that one's filter
+/// already, so it has none of its own.
+func _settleFilters(_ filtered: [ObjectIdentifier: NSView]) {
+    for (_, v) in filtered {
+        var up = v.superview
+        while let s = up {
+            if filtered[ObjectIdentifier(s)] != nil, s._ferryFilter == v._ferryFilter {
+                v._ferryFilter = nil
+                break
+            }
+            up = s.superview
+        }
+    }
+}
+
 func _applyShadows(_ n: RNode, _ group: NSShadow?, _ under: inout [CGRect]) {
     var group = group
     var mine: [CGRect] = []

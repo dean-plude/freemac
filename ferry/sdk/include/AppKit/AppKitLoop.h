@@ -37,3 +37,12 @@ typedef NS_ENUM(NSInteger, NSPressureBehavior) {
 @interface NSView (FerryClip)
 @property (nullable, copy, setter=_setFerryClipPaths:) NSArray<NSBezierPath *> *_ferryClipPaths;
 @end
+
+/* Ferry's own: a filter the view and its subviews are drawn through, as
+ * SwiftUI's colour effects and blur draw: 21 doubles, a colour matrix of
+ * four rows of five (red, green, blue and alpha from the pixel's red,
+ * green, blue, alpha and 1, on colours not multiplied by alpha) and then
+ * a blur's deviation in points. Nil draws the view as it is (freemac 1.425). */
+@interface NSView (FerryFilter)
+@property (nullable, copy, setter=_setFerryFilter:) NSData *_ferryFilter;
+@end

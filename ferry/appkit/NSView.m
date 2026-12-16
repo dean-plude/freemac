@@ -24,6 +24,8 @@ static NSRect drawing_rect;
 
 /* Where a view's shadow can fall, in its own coordinates: its bounds
  * grown by the shadow's blur and moved by its offset (freemac 1.423). */
+void FerryContextEndTransparencyLayerFiltered(CGContextRef c, const double *matrix, double blur);
+
 static NSRect shadow_reach(NSView *view, NSShadow *shadow)
 {
     NSRect b = [view bounds];
@@ -33,6 +35,17 @@ static NSRect shadow_reach(NSView *view, NSShadow *shadow)
     CGFloat sy = NSHeight([view frame]) > 0 ? NSHeight(b) / NSHeight([view frame]) : 1;
     NSRect moved = NSOffsetRect(b, off.width * sx, ([view isFlipped] ? -off.height : off.height) * sy);
     return NSInsetRect(NSUnionRect(b, moved), -blur * sx, -blur * sy);
+}
+
+/* Where a view's blur can spread, in its own coordinates: its bounds
+ * grown by three of the blur's deviations (freemac 1.425). */
+static NSRect filter_reach(NSView *view, NSData *filter)
+{
+    NSRect b = [view bounds];
+    if ([filter length] < 21 * sizeof(double))
+        return b;
+    CGFloat blur = ((const double *)[filter bytes])[20];
+    return blur > 0 ? NSInsetRect(b, -ceil(3 * blur) - 1, -ceil(3 * blur) - 1) : b;
 }
 
 static void draw_rect(NSView *view, NSRect dirty)
@@ -90,6 +103,7 @@ static void draw_rect(NSView *view, NSRect dirty)
     NSDictionary *_animations;
     NSRect _dirtyRect;              /* what needs drawing, in bounds; empty: all of it */
     NSArray *_clipPaths;            /* drawn inside these shapes (FerryClip) */
+    NSData *_filter;                /* 20 colour-matrix values and a blur (FerryFilter, 1.425) */
 }
 
 - (NSArray *)_ferryClipPaths { return _clipPaths; }
@@ -99,6 +113,25 @@ static void draw_rect(NSView *view, NSRect dirty)
         return;
     [_clipPaths release];
     _clipPaths = [paths count] ? [paths copy] : nil;
+    [self setNeedsDisplay:YES];
+}
+
+/* A colour matrix and a blur the view and its subviews are drawn through
+ * (freemac 1.425): SwiftUI's colour effects and blur. */
+- (NSData *)_ferryFilter { return _filter; }
+- (void)_setFerryFilter:(NSData *)filter
+{
+    if ([filter length] < 21 * sizeof(double))
+        filter = nil;
+    if (filter == _filter || [filter isEqualToData:_filter])
+        return;
+    /* the old blur's reach is drawn again, then the new one's */
+    if (_filter && _superview)
+        [_superview setNeedsDisplayInRect:[self convertRect:filter_reach(self, _filter) toView:_superview]];
+    [_filter release];
+    _filter = [filter copy];
+    if (_filter && _superview)
+        [_superview setNeedsDisplayInRect:[self convertRect:filter_reach(self, _filter) toView:_superview]];
     [self setNeedsDisplay:YES];
 }
 
@@ -287,6 +320,7 @@ void AViewDecode(NSView *v, NSCoder *c)
     [_identifier release];
     [_draggedTypes release];
     [_clipPaths release];
+    [_filter release];
     [self _dropLayer];
     [_animations release];
     [super dealloc];
@@ -1193,6 +1227,8 @@ static BOOL layer_stays_inside(CALayer *layer)
         NSShadow *shadow = [self shadow];
         if (!NSIsEmptyRect(r) && shadow && [shadow shadowColor])
             r = shadow_reach(self, shadow);
+        if (!NSIsEmptyRect(r) && _filter)
+            r = NSUnionRect(r, filter_reach(self, _filter));
         if (!NSIsEmptyRect(r))
             add_dirty(CGRectApplyAffineTransform(r, [self _transformToWindow]), rects, n, max);
         /* cleared now: a view clipped away by its superview is never reached */
@@ -1387,23 +1423,42 @@ static BOOL layer_stays_inside(CALayer *layer)
     CGContextSaveGState(ctx);
     CGContextConcatCTM(ctx, t);
     NSShadow *shadow = _layer ? nil : [self shadow];
-    if (shadow && [shadow shadowColor] && [[shadow shadowColor] alphaComponent] > 0) {
+    BOOL shadowed = shadow && [shadow shadowColor] && [[shadow shadowColor] alphaComponent] > 0;
+    NSData *filter = _layer ? nil : _filter;
+    if (shadowed || filter) {
         /* A view without a layer casts its shadow too, as one on a Mac
          * does: what it and its subviews draw, taken together, with the
-         * shadow under it, which falls outside the view (freemac 1.423). */
-        if (NSIsEmptyRect(NSIntersectionRect(local, shadow_reach(self, shadow)))) {
+         * shadow under it, which falls outside the view (freemac 1.423).
+         * A filtered one is drawn whole and then put through its filter,
+         * its blur spreading outside it too (1.425). */
+        NSRect reach = shadowed ? shadow_reach(self, shadow) : _bounds;
+        if (filter)
+            reach = NSUnionRect(reach, filter_reach(self, filter));
+        if (NSIsEmptyRect(NSIntersectionRect(local, reach))) {
             _needsDisplay = NO;
             CGContextRestoreGState(ctx);
             return;
         }
-        NSSize off = [shadow shadowOffset];
-        CGContextSetShadowWithColor(ctx, CGSizeMake(off.width, off.height), [shadow shadowBlurRadius],
-                                    [[shadow shadowColor] CGColor]);
+        if (filter)
+            CGContextClipToRect(ctx, NSRectToCGRect(reach));
+        if (shadowed) {
+            NSSize off = [shadow shadowOffset];
+            CGContextSetShadowWithColor(ctx, CGSizeMake(off.width, off.height), [shadow shadowBlurRadius],
+                                        [[shadow shadowColor] CGColor]);
+        }
         CGContextBeginTransparencyLayer(ctx, NULL);
         NSAppearance *appearance = ABeginDrawingAppearance(self);
         [self _drawContentInContext:ctx dirty:_bounds screen:screen];
         AEndDrawingAppearance(appearance);
-        CGContextEndTransparencyLayer(ctx);
+        if (filter) {
+            const double *f = [filter bytes];
+            BOOL plain = YES;
+            for (int i = 0; i < 20; i++)
+                if (f[i] != (i % 6 == 0 ? 1 : 0))
+                    plain = NO;
+            FerryContextEndTransparencyLayerFiltered(ctx, plain ? NULL : f, f[20]);
+        } else
+            CGContextEndTransparencyLayer(ctx);
         CGContextRestoreGState(ctx);
         return;
     }

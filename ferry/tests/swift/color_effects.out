@@ -1,0 +1,20 @@
+squares: 12
+plain: 9 1 1 (tenths of red green blue)
+grayscale: 3 3 3 (tenths of red green blue)
+saturation 0.5: 6 2 2 (tenths of red green blue)
+brightness 0.3: 10 4 4 (tenths of red green blue)
+contrast 0.5: 7 3 3 (tenths of red green blue)
+multiplied by yellow: 9 1 0 (tenths of red green blue)
+hue turned 120: 0 5 0 (tenths of red green blue)
+inverted: 1 9 9 (tenths of red green blue)
+grey then inverted: 7 7 7 (tenths of red green blue)
+white as alpha: 0 0 0 (tenths of red green blue)
+black square 1: middle dark true, edge softened true, shade outside true
+black square 2: middle dark true, edge softened true, shade outside true
+blur turned off
+black square 1: middle dark true, edge softened true, shade outside true
+black square 2: middle dark true, edge softened false, shade outside false
+blur turned on
+black square 1: middle dark true, edge softened true, shade outside true
+black square 2: middle dark true, edge softened true, shade outside true
+exit=0
