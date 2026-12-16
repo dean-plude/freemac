@@ -479,8 +479,10 @@ public struct AnimationCompletionCriteria: Hashable, Sendable {
 /// Runs the body, then the completion; Ferry makes the change at once.
 public func withAnimation<Result>(_ animation: Animation? = .default, completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
                                   _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result {
-    let r = try body()
-    DispatchQueue.main.async { completion() }
+    let r = try withAnimation(animation, body)
+    // once the change has been drawn to its end (freemac 1.426)
+    let wait = animation.map { $0.box.delay + _Animator.length($0) } ?? 0
+    DispatchQueue.main.asyncAfter(deadline: .now() + wait) { completion() }
     return r
 }
 

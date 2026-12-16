@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Smooth changes (freemac 1.426, Ferry 0.242.0)
+
+SwiftUI apps that animate their changes now move smoothly. When an app opens a panel, grows a card, fades a badge or shows a new row with an animation, Ferry draws the views going from where they were to where they end up, along the animation's curve, instead of jumping there at once. Views that appear fade in. Before, every change happened in a single step.
+
+<img src="screenshots/ferry-swiftui-animations.png" alt="Three moments of a small SwiftUI window running through Ferry titled Smooth changes: closed, with a small blue Card, a green square and a short orange bar; half way, with the card wider and further right, the green square paler, the bar longer and a faint Saved caption; and open, with the card wide at the right, the square almost clear, the bar full width and Saved in black" width="560">
+
+- **Curves.** Linear, ease in, ease out, ease in and out and springs, with their delays and speeds.
+- **Animated by value.** A view with .animation(_:value:) animates whenever its value changes, and nil turns animation off where an app asks for that.
+- **Changes of mind.** A change made while a view is still on its way turns it round from where it is, and rounded corners move with the view they round.
+- **Done on time.** withAnimation's completion runs once the change has finished.
+
 ## Colour effects and blur (freemac 1.425, Ferry 0.241.0)
 
 SwiftUI apps that change how a view's colours look now show it changed. A view can be drawn in grey, with stronger or weaker colours, lighter or darker, with more or less contrast, tinted with a colour, with its colours turned round the colour wheel or inverted, and blurred. Mac apps often grey out a disabled button this way, or blur what lies behind a sheet. Before, Ferry drew all of these as they were, and an app that used contrast, colour inversion or a light-to-clear mask didn't start at all.

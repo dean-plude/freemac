@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.426 "Smooth changes" (done)
+
+SwiftUI apps that animate a change, such as a panel sliding open, a card growing, a badge fading or a row appearing, made every change at once through Ferry, so they looked jumpy next to the same app on a Mac. Changes made with withAnimation, or under .animation(_:value:), are now drawn moving, growing, turning and fading over the animation's time and along its curve, and views that appear fade in. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Animation keeps its curve (linear, ease in, ease out, ease in and out, spring), its delay and its speed | Ferry SwiftUI | done |
+| 2 | withAnimation draws the views its change moves, resizes, turns or fades going from how they looked to how they look after, and runs its completion once done | Ferry SwiftUI | done |
+| 3 | .animation(_:value:), .animation on an Equatable view and transactions animate the views inside, or take the animation away with nil | Ferry SwiftUI | done |
+| 4 | Views that appear fade in; a change while one is on its way turns it round from where it is; rounded corners and clips move with the view | Ferry SwiftUI | done |
+| 5 | Test: animations | Ferry tests | done |
+| 6 | Guide section and screenshot | Docs | done |
+
 ## 1.425 "Colour effects and blur" (done)
 
 SwiftUI apps that greyed out, tinted, brightened or blurred a view, a common way Mac apps show something disabled, behind a sheet or picked out, showed it unchanged through Ferry, and an app that used contrast, colorInvert or luminanceToAlpha didn't start at all. Views are now drawn through their colour effects and blurs, nested ones one after another, and as they are again once an effect is turned off. Written in Ferry's own words.
