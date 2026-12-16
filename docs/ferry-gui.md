@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Views drawn larger or smaller (freemac 1.422, Ferry 0.238.0)
+
+SwiftUI apps that make a view bigger or smaller, such as a button that grows, a zoomed preview or a card picked out from the rest, now show it that way. The view is drawn to scale around its centre or the corner the app chose, its text, pictures and rounded corners grow or shrink with it, and the views around it stay where they were. A click anywhere on a grown view reaches it. Before, Ferry drew every such view at its own size.
+
+<img src="screenshots/ferry-swiftui-scale.png" alt="A small SwiftUI window running through Ferry titled Scaled views: three cards with a star, the middle one drawn one and a half times as large and the right one smaller, a slider set to its highest, a large Pick me button under it, and the line Picked at 2.0x" width="340">
+
+- **To scale.** A view drawn twice as large has text twice as large, and a rounded card keeps its rounded corners at the new size.
+- **Nothing else moves.** The views around a scaled one are laid out as if it were its own size, as on a Mac.
+- **Clicks.** The whole of a grown view takes clicks, and a shrunk one only its smaller part.
+- **Growing and shrinking.** A view whose scale changes, such as one tied to a slider, is drawn at each new size, and at its own size again at a scale of one.
+
 ## Press and hold, and gestures made of two (freemac 1.421, Ferry 0.237.0)
 
 More SwiftUI apps now load and answer the mouse. An app that asks for a press held for a moment, a card picked up by holding it and then dragged, a tap told where it landed, or two gestures joined into one, now works. Before, an app that used most of these didn't start at all, because Ferry lacked them.

@@ -214,11 +214,23 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     }
 }
 
-@frozen public struct _ScaleEffect: ViewModifier, Equatable, _PassThroughModifier {
+@frozen public struct _ScaleEffect: ViewModifier, Equatable, _PrimitiveModifier {
     public typealias Body = Never
     public var scale: CGSize
     public var anchor: UnitPoint
     @inlinable public init(scale: CGSize, anchor: UnitPoint = .center) { self.scale = scale; self.anchor = anchor }
+    /// Its content drawn larger or smaller about the anchor, laid out at
+    /// its own size, so nothing around it moves (freemac 1.422; before,
+    /// drawn at its own size). A mirror (a negative scale) is drawn unmirrored.
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let inner = cx.resolve(content, at: 0)
+        let sx = abs(scale.width), sy = abs(scale.height)
+        guard sx.isFinite, sy.isFinite, sx != 1 || sy != 1 else { return inner }
+        let n = RNode(.padding(NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)), children: [inner])
+        n.scale = CGSize(width: sx, height: sy)
+        n.scaleAnchor = CGPoint(x: anchor.x, y: anchor.y)
+        return n
+    }
 }
 
 @frozen public struct _RotationEffect: ViewModifier, Equatable, _PassThroughModifier {

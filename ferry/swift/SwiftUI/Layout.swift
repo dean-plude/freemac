@@ -486,6 +486,20 @@ enum _LayoutEngine {
     static func place(_ n: RNode, _ r: CGRect) {
         let r = n.shift == .zero ? r : r.offsetBy(dx: n.shift.width, dy: n.shift.height)
         n.placed = r
+        let t = drawing
+        n.drawnAt = t.a == 1 && t.d == 1 && t.tx == 0 && t.ty == 0 ? r
+            : CGRect(x: t.a * r.minX + t.tx, y: t.d * r.minY + t.ty, width: t.a * r.width, height: t.d * r.height)
+        if let s = n.scale {
+            // its views laid out as they are, and drawn scaled about the
+            // anchor: their frames moved and grown, their bounds kept (1.422)
+            let p = CGPoint(x: r.minX + n.scaleAnchor.x * r.width, y: r.minY + n.scaleAnchor.y * r.height)
+            let outer = drawing
+            drawing = (outer.a * s.width, outer.d * s.height,
+                       outer.a * p.x * (1 - s.width) + outer.tx, outer.d * p.y * (1 - s.height) + outer.ty)
+            defer { drawing = outer }
+            placeChildren(n, r)
+            return
+        }
         if let pin = n.pin {
             // each view inside at its own size, its centre at the point (1.420)
             for c in n.children.flatMap({ $0.flattened }) {
@@ -588,10 +602,28 @@ enum _LayoutEngine {
         if kids.count == 1 { place(kids[0], r) } else { placeStack(kids, .vertical, defaultSpacing, 0, r) }
     }
 
+    /// How views are drawn inside a scaleEffect: x' = a x + tx, y' = d y + ty (1.422).
+    static var drawing: (a: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat) = (1, 1, 0, 0)
+    /// The views drawn scaled, whose bounds go back to their frames once they aren't.
+    static var scaledViews = Set<ObjectIdentifier>()
+
     private static func set(_ v: NSView?, _ r: CGRect) {
         guard let v else { return }
-        let f = CGRect(x: r.minX.rounded(), y: r.minY.rounded(), width: r.width.rounded(), height: r.height.rounded())
+        let size = CGSize(width: r.width.rounded(), height: r.height.rounded())
+        let t = drawing
+        if t.a != 1 || t.d != 1 {
+            let f = CGRect(x: (t.a * r.minX + t.tx).rounded(), y: (t.d * r.minY + t.ty).rounded(),
+                           width: (t.a * r.width).rounded(), height: (t.d * r.height).rounded())
+            if v.frame != f { v.frame = f }
+            if v.bounds.size != size { v.bounds = CGRect(origin: .zero, size: size) }
+            scaledViews.insert(ObjectIdentifier(v))
+            return
+        }
+        let f = CGRect(x: (r.minX + t.tx).rounded(), y: (r.minY + t.ty).rounded(), width: size.width, height: size.height)
         if v.frame != f { v.frame = f }
+        if scaledViews.remove(ObjectIdentifier(v)) != nil, v.bounds.size != f.size {
+            v.bounds = CGRect(origin: .zero, size: f.size)
+        }
     }
 
     static func placeStack(_ kids: [RNode], _ axis: Axis2, _ spacing: CGFloat, _ alignment: Int, _ r: CGRect,
