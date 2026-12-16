@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Over and over (freemac 1.428, Ferry 0.244.0)
+
+SwiftUI apps that show they are busy now keep moving. A spinner turns while an app syncs, a record dot pulses and typing dots bounce one after another, for as long as the app wants. Before, these stood still, because an animation that repeats ran once or not at all.
+
+<img src="screenshots/ferry-swiftui-repeating.png" alt="Three moments of a small SwiftUI window running through Ferry titled Repeating animations: a blue spinner beside Syncing your notes, a red dot beside Recording that is faint, then half red, then full red, and three grey dots beside Sam is typing that rise and fall one after another" width="560">
+
+- **Repeating.** Animations that repeat a number of times or forever, going round again or back and forth.
+- **Spinners.** A view turned by a whole turn is drawn turning, so loading spinners spin.
+- **Stopping.** When an app sets the value back without an animation, the view stops and settles where it belongs.
+
 ## Coming and going (freemac 1.427, Ferry 0.243.0)
 
 SwiftUI apps that show and hide views with a transition now do it smoothly. A row added to a list can slide in from the side, a banner can drop in from the top, a card that is deleted can shrink and fade, and a message can fade in and out. A view on its way out stays on screen while the views around it close up, then goes. Before, views appeared and disappeared at once.

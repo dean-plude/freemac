@@ -32,6 +32,12 @@ final class _Animator: NSObject {
     /// How long an animation takes to settle.
     static func length(_ a: Animation) -> Double {
         let b = a.box
+        return cycle(a) * Double(max(b.repeats, 1))
+    }
+
+    /// How long one run of an animation takes.
+    static func cycle(_ a: Animation) -> Double {
+        let b = a.box
         guard b.curve == 4, b.damping < 0.8 else { return b.duration }
         return max(b.duration, min(3 * b.duration, 4 * b.duration / (2 * .pi * max(b.damping, 0.01))))
     }
@@ -68,6 +74,8 @@ final class _Animator: NSObject {
         var duration: Double
         var clips: [Clip]?
         var onEnd: (() -> Void)?
+        var repeats = 1
+        var autoreverses = false
     }
 
     private var tweens: [ObjectIdentifier: Tween] = [:]
@@ -80,17 +88,36 @@ final class _Animator: NSObject {
     /// Draws a view going from one look to another.
     func run(_ v: NSView, from: Look, to: Look, _ a: Animation, _ clips: [Clip]?, onEnd: (() -> Void)? = nil) {
         let b = a.box
-        let length = _Animator.length(a)
+        let length = _Animator.cycle(a)
         guard length > 0 || b.delay > 0 else { apply(v, to, clips); onEnd?(); return }
         tweens[ObjectIdentifier(v)] = Tween(view: v, from: from, to: to, start: _Animator.now(), delay: b.delay,
                                            length: length, curve: b.curve, damping: b.damping, duration: b.duration,
-                                           clips: clips, onEnd: onEnd)
+                                           clips: clips, onEnd: onEnd, repeats: b.repeats, autoreverses: b.autoreverses)
         apply(v, from, clips)
         if timer == nil {
             let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.step() }
             RunLoop.main.add(t, forMode: .common)
             timer = t
         }
+    }
+
+    /// Before a layout, the views on their way somewhere are turned and
+    /// sized as they will end, since the layout sets those only for views
+    /// it scales or turns itself; it sets their place and opacity.
+    func settle(_ views: [NSView]) {
+        guard !tweens.isEmpty else { return }
+        for v in views {
+            guard let tw = tweens[ObjectIdentifier(v)] else { continue }
+            if v.frameCenterRotation != tw.to.turn { v.frameCenterRotation = tw.to.turn }
+            if v.bounds.size != tw.to.size { v.bounds = CGRect(origin: .zero, size: tw.to.size) }
+        }
+    }
+
+    /// Stops a view where it is meant to be.
+    func stop(_ v: NSView) {
+        guard let tw = tweens.removeValue(forKey: ObjectIdentifier(v)) else { return }
+        apply(v, tw.to, tw.clips)
+        tw.onEnd?()
     }
 
     /// After a layout, the views on their way somewhere: those still going
@@ -112,9 +139,24 @@ final class _Animator: NSObject {
     }
 
     /// How far along the curve a tween is, from 0 to 1 (a spring may go past 1).
+    /// Whether a tween has run all its runs.
+    private func finished(_ tw: Tween, _ t: Double) -> Bool {
+        tw.repeats > 0 && t - tw.start - tw.delay >= tw.length * Double(tw.repeats)
+    }
+
     private func progress(_ tw: Tween, _ t: Double) -> Double {
-        let e = t - tw.start - tw.delay
+        var e = t - tw.start - tw.delay
         if e <= 0 { return 0 }
+        if finished(tw, t) || tw.length <= 0 { return 1 }
+        // where it is in this run, and whether this run goes back
+        let k = (e / tw.length).rounded(.down)
+        e -= k * tw.length
+        let back = tw.autoreverses && Int(k) % 2 == 1
+        let p = curved(tw, e)
+        return back ? 1 - p : p
+    }
+
+    private func curved(_ tw: Tween, _ e: Double) -> Double {
         if e >= tw.length { return 1 }
         let x = e / tw.length
         switch tw.curve {
@@ -168,7 +210,7 @@ final class _Animator: NSObject {
         let t = _Animator.now()
         for (id, tw) in tweens {
             guard let v = tw.view else { tweens[id] = nil; continue }
-            if t - tw.start - tw.delay >= tw.length {
+            if finished(tw, t) {
                 apply(v, tw.to, tw.clips)
                 tweens[id] = nil
                 tw.onEnd?()

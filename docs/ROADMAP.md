@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.428 "Over and over" (done)
+
+SwiftUI apps that show something busy, such as a spinner while syncing, a pulsing record dot or typing dots that bounce, drew them standing still through Ferry, because animations that repeat ran once or not at all. Animations made with repeatForever or repeatCount now go round again, forwards or back and forth, a full turn of a spinner is drawn turning, and setting the value back without an animation stops them where they belong. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Animation keeps how often it repeats and whether it reverses (repeatCount, repeatForever) | Ferry SwiftUI | done |
+| 2 | Repeating changes run again after each cycle, back and forth when they reverse, and keep going while the rest of the window changes | Ferry SwiftUI | done |
+| 3 | A rotationEffect by a whole turn is drawn turning, and stops when set back without an animation | Ferry SwiftUI | done |
+| 4 | Test: repeating | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.427 "Coming and going" (done)
 
 SwiftUI apps that show or hide a view with a transition, such as a banner sliding down, a row sliding in from the side, a card shrinking away or a message fading, showed and hid it at once through Ferry, and a view taken away vanished before the rows around it had moved. Views that an animated change adds or takes away now come and go as their transition says, and a view on its way out stays drawn until its transition ends. Written in Ferry's own words.
