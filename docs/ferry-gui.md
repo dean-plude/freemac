@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Sonoma odds and ends (freemac 1.431, Ferry 0.247.0)
+
+More SwiftUI apps made for macOS 14 now start. An inspector opens at the side of the window and closes again, and a badge can pop in with a transition the app wrote itself, growing as it fades in. Before, apps that used an inspector, their own transitions, visual or scroll effects or haptic feedback could not start through Ferry.
+
+<img src="screenshots/ferry-swiftui-inspector.png" alt="Three moments of a small SwiftUI window running through Ferry with a list of notes: first with no inspector, then with an inspector column at the right showing the chosen note, then with a small Saved badge growing and fading in under the list" width="560">
+
+- **Inspectors.** A column at the side of the window, as wide as the app asks, shown and hidden with a button.
+- **Transitions of an app's own.** A view comes in and goes out with the fade, size and movement the app describes.
+- **Visual and scroll effects.** Effects worked out from a view's size, and views in a scrolling row drawn as they look in full view.
+- **Quietly taken.** Haptic feedback, snapping a scroll to pages and a few other touches a PC has no use for no longer stop an app.
+
 ## Step by step (freemac 1.430, Ferry 0.246.0)
 
 Newer SwiftUI apps that animate in steps now start and move. A heart can beat by stepping through its phases, an icon can bounce and wiggle along keyframes, and bars can rise and fall with the snappy and bouncy springs that many apps use since macOS 14. Before, apps that used any of these could not start through Ferry.

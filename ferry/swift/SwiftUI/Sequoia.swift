@@ -21,6 +21,7 @@ import Symbols
 public struct MoveTransition: Transition {
     public var edge: Edge
     public init(edge: Edge) { self.edge = edge }
+    public func body(content: Content, phase: TransitionPhase) -> some View { content }
 }
 
 extension Transition where Self == MoveTransition {
@@ -30,6 +31,7 @@ extension Transition where Self == MoveTransition {
 /// A view sliding in from the leading edge and out at the trailing one.
 public struct SlideTransition: Transition {
     public init() {}
+    public func body(content: Content, phase: TransitionPhase) -> some View { content }
 }
 
 extension Transition where Self == SlideTransition {
@@ -40,6 +42,7 @@ extension Transition where Self == SlideTransition {
 public struct _CombinedTransition<First: Transition, Second: Transition>: Transition {
     public var first: First
     public var second: Second
+    public func body(content: Content, phase: TransitionPhase) -> some View { content }
 }
 
 extension MoveTransition: _TransitionParts { var _any: AnyTransition { .move(edge: edge) } }
