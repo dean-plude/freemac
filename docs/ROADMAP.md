@@ -1183,6 +1183,17 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.438 "Room between paragraphs" (done)
+
+Text through Ferry put its paragraphs as close together as its lines, whatever the app asked: a paragraph style's paragraphSpacing and paragraphSpacingBefore were kept and never used. Now that room is there between paragraphs, in labels, in text views, in strings an app measures or draws and in Core Text frames, and a label grows to hold it. Lines inside a paragraph keep their own spacing. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Core Text frames and their suggested sizes add a paragraph's spacing after it and the next one's spacing before it | Ferry Core Text | done |
+| 2 | A label keeps its text's paragraph spacing when it measures and draws itself | Ferry AppKit | done |
+| 3 | Test: paragraph_spacing | Ferry tests | done |
+| 4 | Guide section and screenshot | Docs | done |
+
 ## 1.437 "Along their own curves" (done)
 
 An app that animated with its own timing curve got Ferry's usual ease in and out instead, changes made in two withAnimation calls one after the other both took the second one's animation, and a completion after an animation that repeats for ever was called after its first run. Now each change moves along the curve the app gave it, keeps its own animation when several start together, and a completion waits for an end that a repeating animation never reaches, as on a Mac. Written in Ferry's own words.

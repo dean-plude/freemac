@@ -1393,6 +1393,35 @@ static GLayout *frame_layout(GFramesetter *fs, NSRange range, CGFloat width)
     return l;
 }
 
+/* The room after the paragraph that a line ending at index end closes, and
+ * before the one that starts after its break, when the line ends one (freemac 1.438:
+ * a paragraph style's paragraphSpacing and paragraphSpacingBefore). */
+static CGFloat paragraph_gap(NSAttributedString *s, NSUInteger end)
+{
+    NSUInteger len = s.length;
+    NSString *t = s.string;
+#define BREAKS(c) ((c) == '\n' || (c) == '\r' || (c) == 0x2029 || (c) == 0x85)
+    /* a line's range may stop before the paragraph's break or take it in */
+    if (end > 0 && end <= len && BREAKS([t characterAtIndex:end - 1]))
+        end--;
+    if (end == 0 || end >= len || !BREAKS([t characterAtIndex:end]))
+        return 0;
+    NSUInteger next = end + 1;
+    if ([t characterAtIndex:end] == '\r' && next < len && [t characterAtIndex:next] == '\n')
+        next++;
+#undef BREAKS
+    if (next >= len)
+        return 0;
+    CGFloat gap = 0;
+    GParagraphStyle *after = [s attribute:(id)kCTParagraphStyleAttributeName atIndex:end effectiveRange:NULL];
+    if ([after isKindOfClass:[GParagraphStyle class]])
+        gap += fmax(0, after->values[kCTParagraphStyleSpecifierParagraphSpacing]);
+    GParagraphStyle *before = [s attribute:(id)kCTParagraphStyleAttributeName atIndex:next effectiveRange:NULL];
+    if ([before isKindOfClass:[GParagraphStyle class]])
+        gap += fmax(0, before->values[kCTParagraphStyleSpecifierParagraphSpacingBefore]);
+    return gap;
+}
+
 CTFrameRef CTFramesetterCreateFrame(CTFramesetterRef framesetter, CFRange stringRange, CGPathRef path,
                                     CFDictionaryRef frameAttributes)
 {
@@ -1414,20 +1443,22 @@ CTFrameRef CTFramesetterCreateFrame(CTFramesetterRef framesetter, CFRange string
     NSMutableArray *lines = [NSMutableArray array];
     PangoLayoutIter *it = pango_layout_get_iter(f->layout->layout);
     NSUInteger end = range.location;
+    double shift = 0;
     for (int i = 0; i < count; i++) {
         PangoRectangle ink, logical;
         pango_layout_iter_get_line_extents(it, &ink, &logical);
-        double bottom = (logical.y + logical.height) / (double)PANGO_SCALE;
+        double bottom = (logical.y + logical.height) / (double)PANGO_SCALE + shift;
         if (bottom > rect.size.height + 0.01 && i > 0)
             break;
         if (bottom > rect.size.height + 0.01) /* not even one line fits */
             break;
-        double baseline = pango_layout_iter_get_baseline(it) / (double)PANGO_SCALE;
+        double baseline = pango_layout_iter_get_baseline(it) / (double)PANGO_SCALE + shift;
         f->origins[i] = CGPointMake(logical.x / (double)PANGO_SCALE, rect.size.height - baseline);
         GLine *line = make_line(f->layout, i);
         [lines addObject:line];
         CFRange lr = CTLineGetStringRange((CTLineRef)line);
         end = (NSUInteger)(lr.location + lr.length);
+        shift += paragraph_gap(fs->string, end);
         [line release];
         if (!pango_layout_iter_next_line(it))
             break;
@@ -1449,10 +1480,11 @@ CGSize CTFramesetterSuggestFrameSizeWithConstraints(CTFramesetterRef framesetter
     double width = 0, height = 0;
     NSUInteger end = range.location;
     int count = pango_layout_get_line_count(l->layout);
+    double shift = 0;
     for (int i = 0; i < count; i++) {
         PangoRectangle ink, logical;
         pango_layout_iter_get_line_extents(it, &ink, &logical);
-        double bottom = (logical.y + logical.height) / (double)PANGO_SCALE;
+        double bottom = (logical.y + logical.height) / (double)PANGO_SCALE + shift;
         if (bottom > constraints.height + 0.01 && i > 0)
             break;
         height = bottom;
@@ -1460,6 +1492,7 @@ CGSize CTFramesetterSuggestFrameSizeWithConstraints(CTFramesetterRef framesetter
         GLine *line = make_line(l, i);
         CFRange lr = CTLineGetStringRange((CTLineRef)line);
         end = (NSUInteger)(lr.location + lr.length);
+        shift += paragraph_gap(fs->string, end);
         [line release];
         if (!pango_layout_iter_next_line(it))
             break;

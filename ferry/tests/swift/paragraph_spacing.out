@@ -1,0 +1,8 @@
+string: three lines: true
+string: paragraphSpacing 12 taller by two gaps: 24.0
+string: paragraphSpacingBefore 5 taller by two gaps: 10.0
+string: both: 34.0
+string: one wrapped paragraph unchanged: 0.0
+label: taller by two gaps: 24.0
+core text: first line where it was: true second 12 lower: 12.0 third 24 lower: 24.0
+exit=0
