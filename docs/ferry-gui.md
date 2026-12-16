@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Same view, new place (freemac 1.429, Ferry 0.245.0)
+
+SwiftUI apps that move a view from one place to another now do it smoothly. The highlight behind a chosen tab slides over to the next tab, and a small card opens into a big one, growing from where it was. Before, the card jumped to its new place at once and the highlight stayed behind the first tab.
+
+<img src="screenshots/ferry-swiftui-matched.png" alt="Three moments of a small SwiftUI window running through Ferry titled Same view, new place: a blue highlight behind the Photos tab and a small orange card; the highlight half way, behind Albums, and the card larger; the highlight behind Shared and the card at full width" width="560">
+
+- **Moving views.** A view that takes another's place comes from where and how big that one was, redrawn at each size on the way.
+- **Following.** A highlight or underline marked to follow another view takes that view's frame and moves with it.
+- **Without an animation.** The views go straight to their new place.
+
 ## Over and over (freemac 1.428, Ferry 0.244.0)
 
 SwiftUI apps that show they are busy now keep moving. A spinner turns while an app syncs, a record dot pulses and typing dots bounce one after another, for as long as the app wants. Before, these stood still, because an animation that repeats ran once or not at all.

@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.429 "Same view, new place" (done)
+
+SwiftUI apps that move one view between places, such as a highlight that slides to the chosen tab, a small card that opens into a big one or a thumbnail that grows into a detail view, jumped through Ferry: the card appeared in its new place at once and the highlight stayed where it was first laid out. Views marked with matchedGeometryEffect now move and resize from one place to the other, and a @Namespace keeps its name while its view is there. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | @Namespace keeps one name for as long as its view is there | Ferry SwiftUI | done |
+| 2 | A view that takes another's place in an animated change comes from where and how big the other was, drawn at each size on the way; the other goes at once | Ferry SwiftUI | done |
+| 3 | A view that is not the source takes the source's frame, its position or its size, about its anchor, and moves with it | Ferry SwiftUI | done |
+| 4 | Test: matched_geometry | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.428 "Over and over" (done)
 
 SwiftUI apps that show something busy, such as a spinner while syncing, a pulsing record dot or typing dots that bounce, drew them standing still through Ferry, because animations that repeat ran once or not at all. Animations made with repeatForever or repeatCount now go round again, forwards or back and forth, a full turn of a spinner is drawn turning, and setting the value back without an animation stops them where they belong. Written in Ferry's own words.

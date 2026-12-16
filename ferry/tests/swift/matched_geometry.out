@@ -1,0 +1,11 @@
+views: 5
+small card: 100,40 60x40
+highlight on the first tab: true
+one card while it opens: true
+card half way: wider true, left of where it was true
+big card: 0,0 240x120
+highlight half way: true, same size true
+highlight on the third tab: true
+highlight on the second tab at once: true
+small card again at once: true
+exit=0

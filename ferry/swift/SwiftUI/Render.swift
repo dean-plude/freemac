@@ -351,6 +351,19 @@ final class HostCore {
     /// turns included, in this update and the one before (1.428).
     var turns: [String: CGFloat] = [:]
     var lastTurns: [String: CGFloat] = [:]
+    /// The places matchedGeometryEffect names, in this update and the one
+    /// before (1.429).
+    struct Match {
+        var key: _MatchKey
+        var path: String
+        var source: Bool
+        var properties: MatchedGeometryProperties
+        var anchor: UnitPoint
+        /// The node it frames, whose place is the frame matched.
+        var node: RNode
+    }
+    var matched: [Match] = []
+    var lastMatched: [Match] = []
     /// The part of the window each view inside a scroll view shows in.
     var shown: [ObjectIdentifier: CGRect] = [:]
     static var all: [Weak] = []
@@ -409,6 +422,8 @@ final class HostCore {
         transitions = [:]
         lastTurns = turns
         turns = [:]
+        lastMatched = matched
+        matched = []
         let cx = ResolveContext(host: self, path: "", environment: environment)
         let tree = cx.resolve(root())
         self.tree = tree
@@ -624,6 +639,7 @@ final class HostCore {
     /// their transition says.
     private func animate(from before: [String: (NSView, _Animator.Look)], _ requested: Animation?, first: Bool) {
         var coming: [String: (AnyTransition, Animation, [NSView])] = [:]
+        var moving: [String: (Match, CGRect, Animation, [NSView])] = [:]
         for (p, v) in views {
             if let (was, old0) = before[p], was === v {
                 let spun = turned(p, turns) - turned(p, lastTurns)
@@ -639,6 +655,14 @@ final class HostCore {
                 if abs(spun) >= 1, abs((now.turn - old.turn) + spun) >= 1 { old.turn = now.turn + spun }
                 if old != now { _Animator.shared.run(v, from: old, to: now, a, clipRecipes[ObjectIdentifier(v)]) }
             } else if !first, before[p] == nil, !v.isHidden {
+                // the same view as one that was somewhere else comes from there
+                if let m = innermost(p, matched),
+                   let was = lastMatched.first(where: { $0.key == m.key && $0.path != m.path }),
+                   !views.keys.contains(where: { under($0, was.path) }),
+                   before.keys.contains(where: { under($0, was.path) }) {
+                    if let a = animation(at: p, requested) { moving[m.path, default: (m, was.node.placed, a, [])].3.append(v) }
+                    continue
+                }
                 let (tp, t) = transition(at: p, transitions)
                 guard let a = t.box.animation ?? animation(at: p, requested) else { continue }
                 coming[tp, default: (t, a, [])].2.append(v)
@@ -648,6 +672,63 @@ final class HostCore {
             for (v, from) in zip(vs, gone(vs, t.box.insertion)) {
                 _Animator.shared.run(v, from: from, to: _Animator.look(v), a, clipRecipes[ObjectIdentifier(v)])
             }
+        }
+        for (_, (m, was, a, vs)) in moving {
+            let now = m.node.placed
+            for v in vs {
+                let to = _Animator.look(v)
+                var from = to
+                // drawn at each size on the way, as a Mac lays it out again
+                if now.width > 0, now.height > 0, was.width > 0, was.height > 0 {
+                    from.frame = matchedFrame(v.frame, now, was, m)
+                    if to.size == to.frame.size { from.size = from.frame.size }
+                }
+                _Animator.shared.run(v, from: from, to: to, a, clipRecipes[ObjectIdentifier(v)])
+            }
+        }
+    }
+
+    /// Whether a place is the one given or inside it.
+    private func under(_ p: String, _ place: String) -> Bool {
+        p == place || place.isEmpty || p.hasPrefix(place + "/")
+    }
+
+    /// The innermost matchedGeometryEffect round a place.
+    private func innermost(_ p: String, _ list: [Match]) -> Match? {
+        var best: Match? = nil
+        for m in list where under(p, m.path) {
+            if best == nil || m.path.count > best!.path.count { best = m }
+        }
+        return best
+    }
+
+    /// Where a view of a group in one rect goes when the group takes
+    /// another: moved, sized or both, as the effect's properties say.
+    private func matchedFrame(_ f: CGRect, _ from: CGRect, _ to: CGRect, _ m: Match) -> CGRect {
+        let flipped = container?.isFlipped ?? true
+        func point(_ r: CGRect) -> CGPoint {
+            CGPoint(x: r.minX + m.anchor.x * r.width,
+                    y: flipped ? r.minY + m.anchor.y * r.height : r.maxY - m.anchor.y * r.height)
+        }
+        let size = m.properties.contains(.size), place = m.properties.contains(.position)
+        let sx = size && from.width > 0 ? to.width / from.width : 1
+        let sy = size && from.height > 0 ? to.height / from.height : 1
+        let a = point(from), b = place ? point(to) : a
+        return CGRect(x: b.x + (f.minX - a.x) * sx, y: b.y + (f.minY - a.y) * sy,
+                      width: f.width * sx, height: f.height * sy)
+    }
+
+    /// Views whose matchedGeometryEffect is not the source take the
+    /// frame of the views that are.
+    private func followSources() {
+        let sources = matched.filter { $0.source }
+        for m in matched where !m.source {
+            guard let s = sources.first(where: { $0.key == m.key && !under(m.path, $0.path) && !under($0.path, m.path) })
+            else { continue }
+            let mine = views.filter { under($0.key, m.path) && !$0.value.isHidden }.map(\.value)
+            let from = m.node.placed, to = s.node.placed
+            guard from.width > 0, from.height > 0, to.width > 0, to.height > 0 else { continue }
+            for v in mine { v.frame = matchedFrame(v.frame, from, to, m) }
         }
     }
 
@@ -664,6 +745,11 @@ final class HostCore {
                        _ order: inout [NSView]) {
         var going: [String: (AnyTransition, Animation, [NSView])] = [:]
         for (p, v) in goes {
+            // a view whose match is now somewhere else goes there instead
+            if let m = innermost(p, lastMatched), matched.contains(where: { $0.key == m.key && $0.path != m.path }) {
+                v.removeFromSuperview()
+                continue
+            }
             let (tp, t) = transition(at: p, lastTransitions)
             guard let a = t.box.animation ?? animation(at: p, requested), !t.box.removal.isEmpty else {
                 v.removeFromSuperview()
@@ -732,6 +818,7 @@ final class HostCore {
         _applyFilters(tree, nil, &filtered)
         _settleFilters(filtered)
         self.shown = shown
+        if matched.contains(where: { !$0.source }) { followSources() }
         _Animator.shared.redraw(Array(views.values), clipRecipes)
         if _traceDump { _dumpTree(tree, 0) }
     }
