@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.421 "Press and hold" (done)
+
+SwiftUI apps that used @GestureState, updating, a long press gesture, a tap told where it was, pinch or turn gestures, or gestures joined with simultaneously, sequenced or exclusively didn't load through Ferry, which lacked them, and onLongPressGesture did nothing. All of these now load, and all but pinch and turn, which a PC's mouse doesn't make, act as on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | @GestureState and updating: a value that follows a gesture and goes back when it ends | Ferry SwiftUI | done |
+| 2 | LongPressGesture and onLongPressGesture act once the press is held, are told as it starts and stops, and give up when let go too soon or moved away | Ferry SwiftUI | done |
+| 3 | simultaneously, sequenced (a drag after a held press starts only once held) and exclusively, with their values; map | Ferry SwiftUI | done |
+| 4 | SpatialTapGesture and onTapGesture with a location; a tap of one click beside one of two acts on each | Ferry SwiftUI | done |
+| 5 | MagnifyGesture, MagnificationGesture, RotateGesture and RotationGesture accepted | Ferry SwiftUI | done |
+| 6 | Test: gesture_state | Ferry tests | done |
+| 7 | Guide section and screenshot | Docs | done |
+
 ## 1.420 "Gestures" (done)
 
 In SwiftUI apps a drag gesture did nothing, a tap that waits for a double click acted on the first click, gestures added alongside or ahead of a view's own were ignored, .position left a view where its parent put it, and a tap on a picture never reached the app. All of these now work as on a Mac. Written in Ferry's own words.

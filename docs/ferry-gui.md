@@ -3580,6 +3580,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Press and hold, and gestures made of two (freemac 1.421, Ferry 0.237.0)
+
+More SwiftUI apps now load and answer the mouse. An app that asks for a press held for a moment, a card picked up by holding it and then dragged, a tap told where it landed, or two gestures joined into one, now works. Before, an app that used most of these didn't start at all, because Ferry lacked them.
+
+<img src="screenshots/ferry-swiftui-hold-drag.png" alt="A small SwiftUI pinboard running through Ferry: a hint line reading Hold a card, then drag it, an orange card reading Moving Groceries being dragged across the board, and a teal Dentist card" width="340">
+
+- **Press and hold.** A press held for its time acts; one let go too soon or moved away doesn't. The app is told as the press starts and stops, so it can show it.
+- **Hold, then drag.** A drag that follows a held press starts only once the press is held.
+- **A gesture's own state.** A value that follows a gesture while it is under way goes back by itself when the gesture ends, so a card drawn lifted settles when it is let go.
+- **Gestures made of two.** Two gestures that happen together, one after the other, or one instead of the other, work, and so do taps told where they landed.
+- **Pinch and turn.** A Mac trackpad's pinch and turn, which a PC's mouse doesn't make, are accepted, so an app that offers them loads and its other gestures work.
+
 ## Dragging, double clicks and placed views (freemac 1.420, Ferry 0.236.0)
 
 SwiftUI apps can now be worked with the mouse the way they are on a Mac. A note on a board, a slider made by the app itself or a window's handle follows the mouse when dragged, and a view that waits for a double click acts on the second click, not the first. Views an app places at a point of their own, with .position, now go there. Before, a drag did nothing, a double click acted on the first click, and placed views piled up in the corner.

@@ -922,6 +922,9 @@ final class _GestureArea: _ClickArea {
     var spaceOffset = CGPoint.zero
     private var start: NSPoint?
     private var dragging = false
+    private var held: Timer?        // a press waiting for its time (1.421)
+    private var pressing = false    // a press under way, not yet let go or moved away
+    private var pressDone = false   // a press held for its whole time
 
     private func place(_ e: NSEvent) -> CGPoint {
         if parts.global, let content = window?.contentView {
@@ -935,35 +938,76 @@ final class _GestureArea: _ClickArea {
         let here = place(e)
         return DragGesture.Value(time: Date(), location: here, startLocation: start ?? here)
     }
+    private func changed(_ v: Any) { for f in parts.changed { f(v) } }
+    private func ended(_ v: Any) { for f in parts.ended { f(v) } }
+    private func reset() { for r in parts.resets { r() } }
+    /// whether a drag may start: after a press only once it is held
+    private var dragMay: Bool { parts.drag && (!parts.dragAfterPress || pressDone) }
+
     override func mouseDown(_ e: NSEvent) {
         guard isEnabled else { return }
         start = place(e)
-        dragging = false
+        dragging = false; pressDone = false; pressing = false
+        held?.invalidate(); held = nil
+        // a press held for a while: told it has started, and once it is
+        // held for its time, that it is done (1.421)
+        if parts.press {
+            pressing = true
+            changed(true)
+            let t = Timer(timeInterval: parts.pressDuration, repeats: false) { [weak self] _ in self?.pressHeld() }
+            RunLoop.main.add(t, forMode: .common)
+            held = t
+        }
         // a drag that needs no distance starts with the press, as on a Mac
-        if parts.drag && parts.minimumDistance <= 0 {
+        if dragMay && parts.minimumDistance <= 0 {
             dragging = true
-            let v = value(e)
-            for f in parts.changed { f(v) }
+            changed(value(e))
         }
     }
+    private func pressHeld() {
+        held = nil
+        guard pressing, start != nil else { return }
+        pressDone = true
+        // before a drag, the press goes on as the drag's start; else it is over
+        if parts.dragAfterPress { changed(true); return }
+        pressing = false
+        ended(true)
+        reset()
+    }
     override func mouseDragged(_ e: NSEvent) {
-        guard parts.drag, let start else { return }
+        guard let start else { return }
         let here = place(e)
+        // a press moved too far before its time is no press
+        if pressing && !pressDone && hypot(here.x - start.x, here.y - start.y) > parts.pressDistance {
+            held?.invalidate(); held = nil
+            pressing = false
+            if !parts.drag { reset() }
+        }
+        guard dragMay else { return }
         if !dragging {
             guard hypot(here.x - start.x, here.y - start.y) >= parts.minimumDistance else { return }
             dragging = true
         }
-        let v = value(e)
-        for f in parts.changed { f(v) }
+        changed(value(e))
     }
     override func mouseUp(_ e: NSEvent) {
-        defer { start = nil; dragging = false }
+        defer { start = nil; dragging = false; pressing = false; pressDone = false }
+        held?.invalidate(); held = nil
         guard start != nil else { return }
         if dragging {
-            let v = value(e)
-            for f in parts.ended { f(v) }
-        } else if let tap = parts.tap, e.clickCount >= parts.tapCount, e.clickCount % parts.tapCount == 0 {
-            tap()
+            ended(value(e))
+            reset()
+        } else if pressDone {
+            // held and let go: over already, unless a drag was to follow
+            if parts.dragAfterPress { reset() }
+        } else if parts.press && pressing {
+            // let go too soon: the press is over
+            reset()
+        } else if parts.taps, !parts.ended.isEmpty, parts.tapMatches(e.clickCount) {
+            ended(_TapRaw(clicks: e.clickCount, location: place(e)))
+            reset()
+        } else if parts.press == false && !parts.drag {
+            reset()
         }
     }
 }

@@ -200,27 +200,68 @@ extension Never: Gesture { public typealias Value = Never }
 protocol _TapGestureAction { var _tapAction: (() -> Void)? { get } }
 
 /// What Ferry reads from a gesture (freemac 1.420): how many clicks make
-/// its tap and what the tap does, or that it is a drag, how far the mouse
-/// must move to start it and what to do as it moves and when it ends.
+/// its tap, that it is a drag and how far the mouse must move to start it,
+/// or a press held for a while (1.421); and what to do as its value
+/// changes, when it ends and once it is over. Each is told the value the
+/// mouse gave (a drag's, a held press's true, a tap's nothing or where it
+/// was), and takes only a value of its own gesture's kind.
 struct _GestureParts {
-    var tapCount = 1
-    var tap: (() -> Void)?
+    var tapCounts: [Int] = []   // each tap's number of clicks
+    var tapCount: Int { tapCounts.max() ?? 1 }
+    var taps = false
     var drag = false
     var minimumDistance: CGFloat = 10
     var global = false
-    var changed: [(DragGesture.Value) -> Void] = []
-    var ended: [(DragGesture.Value) -> Void] = []
+    var press = false
+    var pressDuration: Double = 0.5
+    var pressDistance: CGFloat = 10
+    /// a drag that starts only once the press before it is held (1.421)
+    var dragAfterPress = false
+    var changed: [(Any) -> Void] = []
+    var ended: [(Any) -> Void] = []
+    var resets: [() -> Void] = []
+    /// a tap's action: what its gesture does when it ends
+    var tap: (() -> Void)? {
+        guard taps, !ended.isEmpty else { return nil }
+        let ended = ended, resets = resets
+        return { for f in ended { f(_TapRaw(clicks: 1, location: .zero)) }; for r in resets { r() } }
+    }
     /// whether there is anything for a view's own area to do
-    var acts: Bool { tap != nil || drag }
+    var acts: Bool { (taps && !ended.isEmpty) || drag || press }
+    /// whether the area must follow the mouse itself
+    var follows: Bool { drag || press || tapCount > 1 || spatial }
+    /// whether a click of this many clicks makes one of its taps
+    func tapMatches(_ clicks: Int) -> Bool { tapCounts.contains { clicks >= $0 && clicks % $0 == 0 } }
+    var spatial = false   // a tap that is told where it was
+    mutating func merge(_ o: _GestureParts) {
+        if o.taps { taps = true; tapCounts += o.tapCounts }
+        if o.drag { drag = true; minimumDistance = o.minimumDistance; global = o.global }
+        if o.press { press = true; pressDuration = o.pressDuration; pressDistance = o.pressDistance }
+        spatial = spatial || o.spatial
+        dragAfterPress = dragAfterPress || o.dragAfterPress
+        changed += o.changed; ended += o.ended; resets += o.resets
+    }
 }
 protocol _GestureReading { func _read(into parts: inout _GestureParts) }
+/// What a tap gives its gestures: how many clicks, and where (1.421).
+struct _TapRaw { let clicks: Int; let location: CGPoint }
 func _gestureParts<G: Gesture>(_ g: G) -> _GestureParts {
     var p = _GestureParts()
     (g as? _GestureReading)?._read(into: &p)
     return p
 }
-extension TapGesture: _GestureReading {
-    func _read(into parts: inout _GestureParts) { parts.tapCount = max(1, count) }
+/// A gesture made of others, that turns a value one of them gave into its own (1.421).
+protocol _GestureLifting { func _lift(_ raw: Any) -> Any? }
+func _liftGesture<G: Gesture>(_ g: G, _ raw: Any) -> G.Value? {
+    if let l = g as? _GestureLifting { return l._lift(raw) as? G.Value }
+    return raw as? G.Value
+}
+extension TapGesture: _GestureReading, _GestureLifting {
+    func _read(into parts: inout _GestureParts) { parts.taps = true; parts.tapCounts.append(max(1, count)) }
+    func _lift(_ raw: Any) -> Any? {
+        guard let t = raw as? _TapRaw, t.clicks >= max(1, count), t.clicks % max(1, count) == 0 else { return nil }
+        return ()
+    }
 }
 extension DragGesture: _GestureReading {
     func _read(into parts: inout _GestureParts) {
@@ -229,23 +270,28 @@ extension DragGesture: _GestureReading {
         if case .global = coordinateSpace { parts.global = true }
     }
 }
-extension _EndedGesture: _GestureReading {
+extension LongPressGesture: _GestureReading {
     func _read(into parts: inout _GestureParts) {
-        (content as? _GestureReading)?._read(into: &parts)
-        let action = action
-        if parts.drag {
-            parts.ended.append { v in if let x = v as? Content.Value { action(x) } }
-        } else if content is TapGesture || Content.Value.self == Void.self {
-            parts.tap = { action(() as! Content.Value) }
-        }
+        parts.press = true
+        parts.pressDuration = max(0, minimumDuration)
+        parts.pressDistance = maximumDistance
     }
 }
-extension _ChangedGesture: _GestureReading {
+extension _EndedGesture: _GestureReading, _GestureLifting {
     func _read(into parts: inout _GestureParts) {
         (content as? _GestureReading)?._read(into: &parts)
-        let action = action
-        if parts.drag { parts.changed.append { v in if let x = v as? Content.Value { action(x) } } }
+        let action = action, content = content
+        parts.ended.append { raw in if let v = _liftGesture(content, raw) { action(v) } }
     }
+    func _lift(_ raw: Any) -> Any? { _liftGesture(content, raw) }
+}
+extension _ChangedGesture: _GestureReading, _GestureLifting {
+    func _read(into parts: inout _GestureParts) {
+        (content as? _GestureReading)?._read(into: &parts)
+        let action = action, content = content
+        parts.changed.append { raw in if let v = _liftGesture(content, raw) { action(v) } }
+    }
+    func _lift(_ raw: Any) -> Any? { _liftGesture(content, raw) }
 }
 
 public struct TapGesture: Gesture {
@@ -304,8 +350,10 @@ struct _TapView<Content: View>: View, _PrimitiveView {
     init(content: Content, action: @escaping () -> Void, count: Int = 1) {
         self.content = content
         var p = _GestureParts()
-        p.tap = action
-        p.tapCount = max(1, count)
+        p.taps = true
+        let c = max(1, count)
+        p.tapCounts = [c]
+        p.ended = [{ raw in if let t = raw as? _TapRaw, t.clicks >= c, t.clicks % c == 0 { action() } }]
         parts = p
     }
     init(content: Content, parts: _GestureParts) { self.content = content; self.parts = parts }
@@ -317,7 +365,7 @@ struct _TapView<Content: View>: View, _PrimitiveView {
         area.path = cx.path + "/tap"
         area.enabled = cx.environment.isEnabled
         // a double click's tap, or a drag: an area that follows the mouse (1.420)
-        if parts.drag || parts.tapCount > 1 { area.gesture = parts }
+        if parts.follows { area.gesture = parts }
         return RNode(.layered(primary: 0, alignment: .center), children: [n, area])
     }
 }
