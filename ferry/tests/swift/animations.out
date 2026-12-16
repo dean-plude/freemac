@@ -1,0 +1,18 @@
+red square, part way: on the way
+red square, after: at the end
+red square, no animation: at the start
+blue bar, part way: on the way
+blue bar, after: at the end, drawn 240 wide
+green square, part way: on the way
+green square, after: at the end
+caption, part way: on the way, completion run: false
+caption, after: at the end, completion run: true
+grey square, animation taken away: at the end
+orange square, in the delay: at the start
+orange square, after the delay: on the way
+orange square, after: at the end
+red square, turned round: on the way, heading back: true
+red square, back: at the start
+red square, after a spring: at the end
+done
+exit=0

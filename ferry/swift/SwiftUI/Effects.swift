@@ -105,37 +105,61 @@ public enum BlendMode: Hashable, Sendable {
 
 @usableFromInline class AnimationBoxBase: @unchecked Sendable {
     let duration: Double
-    init(duration: Double) { self.duration = duration }
+    /// How the change moves along: 0 ease in and out, 1 linear, 2 ease in,
+    /// 3 ease out, 4 a spring (freemac 1.426).
+    let curve: Int
+    let delay: Double
+    let damping: Double
+    init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1) {
+        self.duration = duration; self.curve = curve; self.delay = delay; self.damping = damping
+    }
 }
 
-/// How a change is animated; Ferry makes changes at once.
+/// How a change is animated: Ferry draws views moving, growing, turning
+/// and fading over the animation's time, along its curve (freemac 1.426;
+/// before, it made every change at once).
 @frozen public struct Animation: Equatable, Sendable {
     @usableFromInline var box: AnimationBoxBase
-    init(duration: Double) { box = AnimationBoxBase(duration: duration) }
+    init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1) {
+        box = AnimationBoxBase(duration: duration, curve: curve, delay: delay, damping: damping)
+    }
     public static func == (a: Animation, b: Animation) -> Bool { a.box === b.box }
-    public static let `default` = Animation(duration: 0.35)
-    public static let linear = Animation(duration: 0.35)
-    public static let easeIn = Animation(duration: 0.35)
-    public static let easeOut = Animation(duration: 0.35)
-    public static let easeInOut = Animation(duration: 0.35)
-    public static var spring: Animation { Animation(duration: 0.5) }
-    public static func linear(duration: Double) -> Animation { Animation(duration: duration) }
-    public static func easeIn(duration: Double) -> Animation { Animation(duration: duration) }
-    public static func easeOut(duration: Double) -> Animation { Animation(duration: duration) }
-    public static func easeInOut(duration: Double) -> Animation { Animation(duration: duration) }
+    public static let `default` = Animation(duration: 0.35, curve: 4, damping: 1)
+    public static let linear = Animation(duration: 0.35, curve: 1)
+    public static let easeIn = Animation(duration: 0.35, curve: 2)
+    public static let easeOut = Animation(duration: 0.35, curve: 3)
+    public static let easeInOut = Animation(duration: 0.35, curve: 0)
+    public static var spring: Animation { Animation(duration: 0.5, curve: 4, damping: 1) }
+    public static func linear(duration: Double) -> Animation { Animation(duration: duration, curve: 1) }
+    public static func easeIn(duration: Double) -> Animation { Animation(duration: duration, curve: 2) }
+    public static func easeOut(duration: Double) -> Animation { Animation(duration: duration, curve: 3) }
+    public static func easeInOut(duration: Double) -> Animation { Animation(duration: duration, curve: 0) }
     public static func spring(response: Double = 0.55, dampingFraction: Double = 0.825,
-                              blendDuration: Double = 0) -> Animation { Animation(duration: response) }
+                              blendDuration: Double = 0) -> Animation {
+        Animation(duration: response, curve: 4, damping: dampingFraction)
+    }
     public static func interactiveSpring(response: Double = 0.15, dampingFraction: Double = 0.86,
-                                         blendDuration: Double = 0.25) -> Animation { Animation(duration: response) }
-    public func delay(_ delay: Double) -> Animation { self }
-    public func speed(_ speed: Double) -> Animation { self }
+                                         blendDuration: Double = 0.25) -> Animation {
+        Animation(duration: response, curve: 4, damping: dampingFraction)
+    }
+    public func delay(_ delay: Double) -> Animation {
+        Animation(duration: box.duration, curve: box.curve, delay: box.delay + max(0, delay), damping: box.damping)
+    }
+    public func speed(_ speed: Double) -> Animation {
+        guard speed > 0, speed.isFinite else { return self }
+        return Animation(duration: box.duration / speed, curve: box.curve, delay: box.delay / speed, damping: box.damping)
+    }
     public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation { self }
     public func repeatForever(autoreverses: Bool = true) -> Animation { self }
 }
 
-/// Runs the body, as a change made with an animation; Ferry makes it at once.
+/// Runs the body, as a change made with an animation: the views it
+/// changes are drawn changing over the animation's time (freemac 1.426).
 public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
-    try body()
+    let was = _Animator.requested
+    _Animator.requested = animation
+    defer { _Animator.keep(animation, replacing: was) }
+    return try body()
 }
 
 extension Transaction {
@@ -608,13 +632,35 @@ func _ignoringSafeArea(_ n: RNode, _ edges: Edge.Set) -> RNode {
     public typealias Body = Never
     public var transform: (inout Transaction) -> Void
     @inlinable public init(transform: @escaping (inout Transaction) -> Void) { self.transform = transform }
+    /// A transaction that sets an animation animates every change of the
+    /// views inside it, as .animation(_:) does; one that takes it away
+    /// changes them at once (freemac 1.426).
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        var t = Transaction()
+        t.animation = _Animator.requested
+        transform(&t)
+        if t.animation != _Animator.requested || t.disablesAnimations {
+            cx.host.implicitAnimations[cx.path] = t.disablesAnimations ? .some(nil) : .some(t.animation)
+        }
+        return cx.resolve(content, at: 0)
+    }
 }
 
+/// Changes to the views inside animated whenever the value changes
+/// (freemac 1.426; before, made at once).
 @frozen public struct _AnimationModifier<Value: Equatable>: ViewModifier, _PassThroughModifier {
     public typealias Body = Never
     public var animation: Animation?
     public var value: Value
     @inlinable public init(animation: Animation?, value: Value) { self.animation = animation; self.value = value }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let key = cx.path
+        if let old = cx.host.animationValues[key] as? Value, old != value {
+            cx.host.implicitAnimations[key] = .some(animation)
+        }
+        cx.host.animationValues[key] = value
+        return cx.resolve(content, at: 0)
+    }
 }
 
 @frozen public struct _AnimationView<Content: Equatable & View>: View, _PrimitiveView {
@@ -622,7 +668,14 @@ func _ignoringSafeArea(_ n: RNode, _ edges: Edge.Set) -> RNode {
     public var content: Content
     public var animation: Animation?
     @inlinable public init(content: Content, animation: Animation?) { self.content = content; self.animation = animation }
-    func _resolve(_ cx: ResolveContext) -> RNode { cx.resolve(content, at: 0) }
+    /// Animated whenever the view itself changes (1.426).
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        if let old = cx.host.animationValues[cx.path] as? Content, old != content {
+            cx.host.implicitAnimations[cx.path] = .some(animation)
+        }
+        cx.host.animationValues[cx.path] = content
+        return cx.resolve(content, at: 0)
+    }
 }
 
 /// A view drawn inside a shape: the shapes, colours and gradients in it

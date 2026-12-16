@@ -335,6 +335,13 @@ final class HostCore {
     var elementSources: [String: _ElementSource] = [:]
     /// How far down each scroll view is scrolled, by its place (freemac 1.413).
     var scrollOffsets: [String: CGFloat] = [:]
+    /// The last value each .animation(_:value:) saw, and the animations
+    /// asked for by place in this update: nil inside one means no
+    /// animation there (freemac 1.426).
+    var animationValues: [String: Any] = [:]
+    var implicitAnimations: [String: Animation?] = [:]
+    /// How each clipped view is cut, for cutting it again on the way.
+    var clipRecipes: [ObjectIdentifier: [_Animator.Clip]] = [:]
     /// The part of the window each view inside a scroll view shows in.
     var shown: [ObjectIdentifier: CGRect] = [:]
     static var all: [Weak] = []
@@ -381,6 +388,13 @@ final class HostCore {
         defer { updating = false }
         visited = []
         keyHandlers = []
+        // how each view looks before the change, for the ones an animation
+        // moves from there (1.426)
+        let requested = _Animator.requested
+        let watching = requested != nil || !animationValues.isEmpty || _Animator.shared.running
+        var before: [String: (NSView, _Animator.Look)] = [:]
+        if watching { for (p, v) in views { before[p] = (v, _Animator.look(v)) } }
+        implicitAnimations = [:]
         let cx = ResolveContext(host: self, path: "", environment: environment)
         let tree = cx.resolve(root())
         self.tree = tree
@@ -402,6 +416,7 @@ final class HostCore {
             container.subviews = order
         }
         layout()
+        if watching { animate(from: before, requested) }
         onUpdate?()
         applyFocus()
         let handlers = appearHandlers
@@ -527,6 +542,32 @@ final class HostCore {
         return true
     }
 
+    /// The animation for the view at a place: the one set nearest round it
+    /// by .animation or a transaction, or else withAnimation's.
+    private func animation(at path: String, _ requested: Animation?) -> Animation? {
+        var best: (Int, Animation?)? = nil
+        for (p, a) in implicitAnimations where path == p || path.hasPrefix(p + "/") || p.isEmpty {
+            if best == nil || p.count > best!.0 { best = (p.count, a) }
+        }
+        return best.map { $0.1 } ?? requested
+    }
+
+    /// Views whose place, size, turn or opacity changed are drawn going
+    /// from how they looked to how they look now, and new ones fade in.
+    private func animate(from before: [String: (NSView, _Animator.Look)], _ requested: Animation?) {
+        for (p, v) in views {
+            guard let a = animation(at: p, requested) else { continue }
+            let now = _Animator.look(v)
+            if let (was, old) = before[p], was === v {
+                if old != now { _Animator.shared.run(v, from: old, to: now, a, clipRecipes[ObjectIdentifier(v)]) }
+            } else if before[p] == nil, !before.isEmpty, !v.isHidden {
+                var faded = now
+                faded.alpha = 0
+                _Animator.shared.run(v, from: faded, to: now, a, clipRecipes[ObjectIdentifier(v)])
+            }
+        }
+    }
+
     /// The size the content would like, given a proposal (nil: its ideal size).
     func fittingSize(_ proposal: CGSize?) -> CGSize {
         if tree == nil, container != nil { update() }
@@ -550,13 +591,18 @@ final class HostCore {
         }
         _LayoutEngine.scrollOffsets = [:]
         var shown: [ObjectIdentifier: CGRect] = [:]
+        _clipRecipes = [:]
         _applyClips(tree, [], nil, &shown)
+        clipRecipes = _clipRecipes
+        _clipRecipes = [:]
+        _clipFollowing = [:]
         var under: [CGRect] = []
         _applyShadows(tree, nil, &under)
         var filtered: [ObjectIdentifier: NSView] = [:]
         _applyFilters(tree, nil, &filtered)
         _settleFilters(filtered)
         self.shown = shown
+        _Animator.shared.redraw(Array(views.values), clipRecipes)
         if _traceDump { _dumpTree(tree, 0) }
     }
 
@@ -1114,6 +1160,30 @@ func _applyShadows(_ n: RNode, _ group: NSShadow?, _ under: inout [CGRect]) {
     }
 }
 
+/// The clips of the views _applyClips last cut, by view.
+nonisolated(unsafe) var _clipRecipes: [ObjectIdentifier: [_Animator.Clip]] = [:]
+nonisolated(unsafe) var _clipFollowing: [ObjectIdentifier: NSView?] = [:]
+
+/// The view that fills a clip's rect, such as the colour behind a
+/// rounded card, whose place the clip keeps to while it moves.
+func _clipFollows(_ c: RNode) -> NSView? {
+    if let f = _clipFollowing[ObjectIdentifier(c)] { return f }
+    let r = c.drawnAt
+    func same(_ v: NSView) -> Bool {
+        abs(v.frame.minX - r.minX) < 1 && abs(v.frame.minY - r.minY) < 1
+            && abs(v.frame.width - r.width) < 1 && abs(v.frame.height - r.height) < 1
+    }
+    func find(_ n: RNode, _ depth: Int) -> NSView? {
+        if let v = n.view { return same(v) ? v : nil }
+        if depth > 6 { return nil }
+        for k in n.children { if let v = find(k, depth + 1) { return v } }
+        return nil
+    }
+    let v = find(c, 0)
+    _clipFollowing[ObjectIdentifier(c)] = .some(v)
+    return v
+}
+
 func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inout [ObjectIdentifier: CGRect]) {
     var scrolls = false
     if case .scroll = n.kind { scrolls = n.scrollRange > 0 || n.scrollRangeX > 0 }
@@ -1137,6 +1207,12 @@ func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inou
                 let r = CGRect(x: (d.minX - v.frame.minX) * kx, y: (d.minY - v.frame.minY) * ky,
                                width: d.width * kx, height: d.height * ky)
                 return c.clip?(r) ?? NSBezierPath(rect: r)
+            }
+            // how to cut it again while an animation moves it (1.426)
+            if n.drawing.isIdentity {
+                _clipRecipes[ObjectIdentifier(v)] = cs.map { c in
+                    _Animator.Clip(shape: c.clip, rect: c.drawnAt, follow: _clipFollows(c))
+                }
             }
         }
         // the view with the keyboard's focus stays, clipped to nothing,
