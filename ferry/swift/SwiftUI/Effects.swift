@@ -233,11 +233,24 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     }
 }
 
-@frozen public struct _RotationEffect: ViewModifier, Equatable, _PassThroughModifier {
+@frozen public struct _RotationEffect: ViewModifier, Equatable, _PrimitiveModifier {
     public typealias Body = Never
     public var angle: Angle
     public var anchor: UnitPoint
     @inlinable public init(angle: Angle, anchor: UnitPoint = .center) { self.angle = angle; self.anchor = anchor }
+    /// Its content drawn turned clockwise about the anchor, laid out as it
+    /// was, so nothing around it moves (freemac 1.424; before, drawn the
+    /// right way up).
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let inner = cx.resolve(content, at: 0)
+        var a = CGFloat(angle.radians).truncatingRemainder(dividingBy: 2 * .pi)
+        if abs(a) < 1e-6 || !a.isFinite { return inner }
+        if abs(abs(a) - 2 * .pi) < 1e-6 { a = 0; return inner }
+        let n = RNode(.padding(NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)), children: [inner])
+        n.turn = a
+        n.scaleAnchor = CGPoint(x: anchor.x, y: anchor.y)
+        return n
+    }
 }
 
 /// Views drawn see-through: the views' own opacity.

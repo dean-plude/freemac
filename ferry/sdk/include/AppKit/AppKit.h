@@ -805,6 +805,8 @@ typedef NS_ENUM(NSInteger, NSViewLayerContentsRedrawPolicy) {
 @property BOOL canDrawSubviewsIntoLayer;
 @property CGFloat alphaValue;
 @property (copy) NSShadow *shadow;
+@property CGFloat frameCenterRotation;
+@property CGFloat frameRotation;
 @property (copy) NSString *toolTip;
 @property (copy) NSUserInterfaceItemIdentifier identifier;
 @property NSFocusRingType focusRingType;
