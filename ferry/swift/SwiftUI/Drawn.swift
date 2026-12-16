@@ -215,12 +215,14 @@ public struct DismissWindowAction {
     let close: (String?) -> Void
     public func callAsFunction(id: String) { close(id) }
     public func callAsFunction() { close(nil) }
-    public func callAsFunction<D: Decodable & Encodable & Hashable>(value: D) { close(nil) }
+    public func callAsFunction<D: Decodable & Encodable & Hashable>(value: D) { _dismissValueWindowHandler(AnyHashable(value)) }
     public func callAsFunction<D: Decodable & Encodable & Hashable>(id: String, value: D) { close(id) }
 }
 
 /// Closes the app's own windows by id; App.swift sets it once the scenes are known.
 nonisolated(unsafe) var _dismissWindowHandler: (String?) -> Void = { _ in }
+/// Closes the window opened for a value (freemac 1.435).
+nonisolated(unsafe) var _dismissValueWindowHandler: (AnyHashable) -> Void = { _ in }
 
 extension EnvironmentValues {
     public var dismissWindow: DismissWindowAction { DismissWindowAction(close: { _dismissWindowHandler($0) }) }

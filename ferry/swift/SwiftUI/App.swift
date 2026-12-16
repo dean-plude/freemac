@@ -224,6 +224,10 @@ final class SceneSpec {
     var groups: [CommandGroupSpec] = []
     /// A WindowGroup's: File > New Window opens another of its windows.
     var isGroup = false
+    /// A WindowGroup(for:)'s: the type of value it opens windows for, and
+    /// its content for a value (freemac 1.435).
+    var valueType: ObjectIdentifier?
+    var contentFor: ((AnyHashable?) -> any View)?
     /// A menu bar item's label, when it is views of the app's own.
     var label: (() -> any View)?
     /// A menu bar item's picture, when it is one of the app's own images.
@@ -310,6 +314,8 @@ public struct WindowGroup<Content: View>: Scene, _PrimitiveScene {
     let title: String
     let id: String?
     let content: Content
+    var _valueType: ObjectIdentifier? = nil
+    var _contentFor: ((AnyHashable?) -> any View)? = nil
     public init(@ViewBuilder content: () -> Content) { title = ""; id = nil; self.content = content() }
     public init(id: String, @ViewBuilder content: () -> Content) { title = ""; self.id = id; self.content = content() }
     public init(_ title: Text, @ViewBuilder content: () -> Content) { self.title = title.string; id = nil; self.content = content() }
@@ -331,6 +337,8 @@ public struct WindowGroup<Content: View>: Scene, _PrimitiveScene {
         let s = SceneSpec(.window, title: title, content: { c })
         s.id = id
         s.isGroup = true
+        s.valueType = _valueType
+        s.contentFor = _contentFor
         return [s]
     }
 }
@@ -1193,6 +1201,7 @@ final class AppRunner: NSObject, NSApplicationDelegate {
     var targets: [ActionTarget] = []
     var extraWindows: [NSWindow] = []
     var windowsByID: [String: NSWindow] = [:]
+    var windowsByValue: [AnyHashable: NSWindow] = [:]
 
     init(_ scenes: [SceneSpec], name: String) {
         self.scenes = scenes
@@ -1232,9 +1241,20 @@ final class AppRunner: NSObject, NSApplicationDelegate {
             }
         }
         for w in windows { w.makeKeyAndOrderFront(nil) }
-        _openWindowHandler = { [unowned self] id, _ in self.openWindow(id: id) }
+        _openWindowHandler = { [unowned self] id, value in
+            if let value { self.openWindow(value: value, id: id) } else { self.openWindow(id: id) }
+        }
         _dismissWindowHandler = { [unowned self] id in
             if let id { self.windowsByID[id]?.close() } else { NSApp.keyWindow?.close() }
+        }
+        _valueWindowMoved = { [unowned self] old, new in
+            guard let old, let w = self.windowsByValue[old] else { return }
+            self.windowsByValue[old] = nil
+            if let new { self.windowsByValue[new] = w }
+        }
+        _dismissValueWindowHandler = { [unowned self] value in
+            self.windowsByValue[value]?.close()
+            self.windowsByValue[value] = nil
         }
         if let d = adaptedDelegate as? NSApplicationDelegate {
             d.applicationDidFinishLaunching?(n)
@@ -1265,6 +1285,26 @@ final class AppRunner: NSObject, NSApplicationDelegate {
         }
         let w = window(for: s)
         if let id { windowsByID[id] = w }
+        extraWindows.append(w)
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    /// Opens a window for a value, from the WindowGroup that presents its
+    /// type; one already open for the same value comes to the front, as on
+    /// a Mac (freemac 1.435).
+    func openWindow(value: AnyHashable, id: String?) {
+        if let w = windowsByValue[value], w.isVisible { w.makeKeyAndOrderFront(nil); return }
+        let type = ObjectIdentifier(Swift.type(of: value.base))
+        guard let s = scenes.first(where: { $0.valueType == type && (id == nil || $0.id == id) }),
+              let make = s.contentFor else {
+            fputs("ferry: openWindow(value:): no window group for \(Swift.type(of: value.base))\n", stderr)
+            return
+        }
+        let one = SceneSpec(.window, title: s.title, content: { make(value) })
+        one.id = s.id
+        one.size = s.size
+        let w = window(for: one)
+        windowsByValue[value] = w
         extraWindows.append(w)
         w.makeKeyAndOrderFront(nil)
     }
@@ -1462,11 +1502,28 @@ final class AppRunner: NSObject, NSApplicationDelegate {
             press(c, first)
         } else if first.hasPrefix("menu:"), click(menuItem: String(first.dropFirst(5))) {
             print("click \(first)")
+        } else if first.hasPrefix("key:") {
+            let name = String(first.dropFirst(4))
+            print("press \(name)" + (press(key: name) ? "" : ": nothing took it"))
         } else {
             print("click \(first): no such button")
         }
         // after the pass the click causes
         Scheduler.shared.later { Scheduler.shared.later { self.drive(rest) } }
+    }
+
+    /// A key ("delete", "return", "escape" or a character) pressed in the
+    /// frontmost window that handles it, as the views' key handlers see it.
+    func press(key name: String) -> Bool {
+        let named: [String: String] = ["delete": "\u{7F}", "return": "\r", "escape": "\u{1b}", "space": " "]
+        let c = named[name] ?? name
+        guard let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                       context: nil, characters: c, charactersIgnoringModifiers: c,
+                                       isARepeat: false, keyCode: 0) else { return false }
+        for w in drivenWindows.reversed() {
+            if let core = host(w)?.core, core.handleKey(e) { return true }
+        }
+        return false
     }
 
     func allViews(_ v: NSView) -> [NSView] { [v] + (v is NSBox ? [] : v.subviews.flatMap { allViews($0) }) }

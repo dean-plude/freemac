@@ -1497,11 +1497,14 @@ public struct List<SelectionValue: Hashable, Content: View>: View, _PrimitiveVie
     private func _selectable(_ tree: RNode, _ cx: ResolveContext, _ isSelected: @escaping (AnyHashable) -> Bool,
                              _ select: @escaping (AnyHashable) -> Void) -> RNode {
         var count = 0
-        func mark(_ n: RNode) -> RNode {
+        var deleteChosen: (() -> Void)? = nil
+        func mark(_ n: RNode, _ deleting: (() -> Void)? = nil) -> RNode {
+            let deleting = n.deleteRow ?? deleting
             if let tag = n.tag ?? n.implicitTag.flatMap({ _unwrapped($0).base is SelectionValue || $0.base is SelectionValue ? $0 : nil }) {
                 count += 1
                 let path = cx.path + "/row\(count)"
                 let on = isSelected(tag)
+                if on, let deleting, deleteChosen == nil { deleteChosen = deleting }
                 let shade = RNode(.color(on ? Color(nsColor: NSColor.labelColor.withAlphaComponent(0.1)) : .clear))
                 shade.path = path + "/shade"
                 let row = RNode(.frame(width: nil, height: nil, minWidth: nil, maxWidth: .infinity,
@@ -1511,10 +1514,24 @@ public struct List<SelectionValue: Hashable, Content: View>: View, _PrimitiveVie
                 area.enabled = cx.environment.isEnabled
                 return RNode(.layered(primary: 1, alignment: .center), children: [shade, row, area])
             }
-            n.children = n.children.map(mark)
+            n.children = n.children.map { mark($0, deleting) }
             return n
         }
-        return mark(tree)
+        let marked = mark(tree)
+        // the Delete key deletes the chosen row, as on a Mac, unless text
+        // is being typed (1.435)
+        if let deleteChosen, cx.environment.isEnabled {
+            let host = cx.host
+            host.keyHandlers.append(_KeyHandler(phases: [.down, .repeat], accepts: { press in
+                guard press.modifiers.isEmpty || press.modifiers == [.command] else { return false }
+                let c = press.key.character
+                guard c == "\u{8}" || c == "\u{7F}" || c == "\u{F728}" else { return false }
+                let responder = host.container?.window?.firstResponder
+                return !(responder is NSText) && !(responder is NSTextField)
+            }, action: { _ in deleteChosen(); return .handled }))
+            host.listenToKeys()
+        }
+        return marked
     }
 }
 

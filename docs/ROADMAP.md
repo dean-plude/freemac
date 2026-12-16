@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.435 "Windows of their own" (done)
+
+SwiftUI apps that open a note, a document or a contact in a window of its own, with WindowGroup(for:) and openWindow(value:), could not start through Ferry, because those were missing; and a list's onDelete was kept but never called. Now each value opens its own window, the same value again brings that window to the front, dismissWindow(value:) closes it, and the window can switch itself to another value. In a list with a row chosen, the Delete key deletes it, as on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | WindowGroup(for:) with and without a title, an id and a default value; its content gets a binding to the window's value | Ferry SwiftUI | done |
+| 2 | openWindow(value:) opens a window for each value, or brings the one already open to the front; dismissWindow(value:) closes it | Ferry SwiftUI | done |
+| 3 | A window that changes its value through the binding is found by its new value | Ferry SwiftUI | done |
+| 4 | onDelete on a ForEach in a List: the Delete key deletes the chosen row, unless text is being typed | Ferry SwiftUI | done |
+| 5 | The test driver presses keys ("key:delete") | Ferry tests | done |
+| 6 | Tests: value_windows, list_delete | Ferry tests | done |
+| 7 | Guide section and screenshot | Docs | done |
+
 ## 1.434 "Dials and dark" (done)
 
 SwiftUI apps made for macOS 13 and later that show a value as a gauge, ask for a light or dark window, or draw something where another view is (a tab's underline, a selection's highlight) could not start through Ferry, because Gauge, preferredColorScheme and the anchor preferences were missing; and a shape trimmed to part of its length was drawn whole. Now gauges draw as a bar, a thin line, a filling ring or an open ring with a dot, a window turns light or dark as the app asks and its views know which, and an anchor turns into a rectangle where its view is. About forty more names from macOS 13 to 15 are taken. Written in Ferry's own words.

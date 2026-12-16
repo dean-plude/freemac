@@ -1,0 +1,84 @@
+window "Shopping" 260x220
+  ColorView at 16,16 228x16
+  text "Milk" at 16,16 30x16
+  plain button "Milk" at 16,16 228x16
+  ColorView at 16,36 228x16
+  text "Bread" at 16,36 41x16
+  plain button "Bread" at 16,36 228x16
+  ColorView at 16,56 228x16
+  text "Eggs" at 16,56 35x16
+  plain button "Eggs" at 16,56 228x16
+  ColorView at 16,76 228x16
+  text "Apples" at 16,76 47x16
+  plain button "Apples" at 16,76 228x16
+  text "items: Milk, Bread, Eggs, Apples" at 16,164 202x16
+  text "chosen: none" at 16,188 88x16
+press delete: nothing took it
+window "Shopping" 260x220
+  ColorView at 16,16 228x16
+  text "Milk" at 16,16 30x16
+  plain button "Milk" at 16,16 228x16
+  ColorView at 16,36 228x16
+  text "Bread" at 16,36 41x16
+  plain button "Bread" at 16,36 228x16
+  ColorView at 16,56 228x16
+  text "Eggs" at 16,56 35x16
+  plain button "Eggs" at 16,56 228x16
+  ColorView at 16,76 228x16
+  text "Apples" at 16,76 47x16
+  plain button "Apples" at 16,76 228x16
+  text "items: Milk, Bread, Eggs, Apples" at 16,164 202x16
+  text "chosen: none" at 16,188 88x16
+click Bread
+window "Shopping" 260x220
+  ColorView at 16,16 228x16
+  text "Milk" at 16,16 30x16
+  plain button "Milk" at 16,16 228x16
+  ColorView at 16,36 228x16
+  text "Bread" at 16,36 41x16
+  plain button "Bread" at 16,36 228x16
+  ColorView at 16,56 228x16
+  text "Eggs" at 16,56 35x16
+  plain button "Eggs" at 16,56 228x16
+  ColorView at 16,76 228x16
+  text "Apples" at 16,76 47x16
+  plain button "Apples" at 16,76 228x16
+  text "items: Milk, Bread, Eggs, Apples" at 16,164 202x16
+  text "chosen: Bread" at 16,188 93x16
+press delete
+window "Shopping" 260x220
+  ColorView at 16,16 228x16
+  text "Milk" at 16,16 30x16
+  plain button "Milk" at 16,16 228x16
+  ColorView at 16,36 228x16
+  text "Eggs" at 16,36 35x16
+  plain button "Eggs" at 16,36 228x16
+  ColorView at 16,56 228x16
+  text "Apples" at 16,56 47x16
+  plain button "Apples" at 16,56 228x16
+  text "items: Milk, Eggs, Apples" at 16,164 158x16
+  text "chosen: Bread" at 16,188 93x16
+click Apples
+window "Shopping" 260x220
+  ColorView at 16,16 228x16
+  text "Milk" at 16,16 30x16
+  plain button "Milk" at 16,16 228x16
+  ColorView at 16,36 228x16
+  text "Eggs" at 16,36 35x16
+  plain button "Eggs" at 16,36 228x16
+  ColorView at 16,56 228x16
+  text "Apples" at 16,56 47x16
+  plain button "Apples" at 16,56 228x16
+  text "items: Milk, Eggs, Apples" at 16,164 158x16
+  text "chosen: Apples" at 16,188 99x16
+press delete
+window "Shopping" 260x220
+  ColorView at 16,16 228x16
+  text "Milk" at 16,16 30x16
+  plain button "Milk" at 16,16 228x16
+  ColorView at 16,36 228x16
+  text "Eggs" at 16,36 35x16
+  plain button "Eggs" at 16,36 228x16
+  text "items: Milk, Eggs" at 16,164 108x16
+  text "chosen: Apples" at 16,188 99x16
+exit=0
