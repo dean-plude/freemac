@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.432 "One page at a time" (done)
+
+SwiftUI apps made for macOS 13 and later that move from page to page by value, such as a list of recipes that opens a recipe and then one of its steps, could not start through Ferry, because navigationDestination was missing; and a link to a value did nothing inside a NavigationStack. Now a link to a value pushes it, the stack shows the page the app gives for its type, and Back goes back a page. An app that keeps its own path, as an array or a NavigationPath, can push and pop pages by changing it. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | navigationDestination(for:destination:): the page a stack shows for a type of value | Ferry SwiftUI | done |
+| 2 | navigationDestination(isPresented:) and (item:): a page shown while the binding is set; Back clears it | Ferry SwiftUI | done |
+| 3 | NavigationLink(value:) pushes its value in a stack; a title as a string too | Ferry SwiftUI | done |
+| 4 | NavigationStack(path:) follows the app's array or NavigationPath, and Back pops it | Ferry SwiftUI | done |
+| 5 | The root keeps its state under pushed pages | Ferry SwiftUI | done |
+| 6 | NavigationPath.codable and CodableRepresentation | Ferry SwiftUI | done |
+| 7 | Test: value_links | Ferry tests | done |
+| 8 | Guide section and screenshot | Docs | done |
+
 ## 1.431 "Sonoma odds and ends" (done)
 
 SwiftUI apps made for macOS 14 that show an inspector at the side of the window, bring views in and out with transitions of their own, work an effect out from a view's size or as it scrolls, or ask for a tap of haptic feedback could not start through Ferry, because the names they use were missing. They start now. The inspector opens as a column at the trailing side, an app's own transition scales and fades the way the app wrote it, and the rest is taken quietly where a PC has nothing to do. Written in Ferry's own words.
