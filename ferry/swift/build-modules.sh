@@ -169,10 +169,11 @@ if [ -d "$here/StoreKit" ] && [ -f "$dest/libswiftSwiftUI.dylib" ]; then
     module _StoreKit_SwiftUI "-lswiftCore -lswiftFoundation -lswiftSwiftUI -lswiftStoreKit -lswift_Concurrency -framework Foundation" "$here"/_StoreKit_SwiftUI/*.swift
     modflags=
 fi
-# SwiftData (freemac 1.282), whose models are Observable, for macOS 14's SDK
-if [ -d "$here/SwiftData" ] && [ -f "$dest/libswiftObservation.dylib" ]; then
+# SwiftData (freemac 1.282), whose models are Observable, for macOS 14's SDK,
+# and its SwiftUI side, @Query and modelContainer (1.433)
+if [ -d "$here/SwiftData" ] && [ -f "$dest/libswiftObservation.dylib" ] && [ -f "$dest/libswiftSwiftUI.dylib" ]; then
     modflags="-target x86_64-apple-macosx14.0"
-    module SwiftData "-lswiftCore -lswiftObjectiveC -lswiftFoundation -lswiftDispatch -lswiftObservation -lswift_StringProcessing -framework Foundation" "$here"/SwiftData/*.swift
+    module SwiftData "-lswiftCore -lswiftObjectiveC -lswiftFoundation -lswiftDispatch -lswiftObservation -lswift_StringProcessing -lswiftSwiftUI -framework Foundation" "$here"/SwiftData/*.swift
     modflags=
 fi
 # App Intents (freemac 1.282), which apps since macOS 13's SDK declare their

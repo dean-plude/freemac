@@ -161,7 +161,7 @@ public class ModelContainer {
 }
 
 /// The models an app is working with: what it inserted, fetched and changed.
-public class ModelContext {
+public class ModelContext: Observable {
     weak var _container: ModelContainer?
     var _models: [PersistentIdentifier: AnyObject] = [:]
     /// The order models were inserted in, which an unsorted fetch keeps.
@@ -172,6 +172,12 @@ public class ModelContext {
     var _dirty = false
     var _saveScheduled = false
     public var autosaveEnabled = true
+    /// Counts the context's changes, for views that list its models (1.433).
+    var _generation = 0
+    let _registrar = ObservationRegistrar()
+    /// Tells a view whose body is listing models to list them again when
+    /// the context changes.
+    func _observeChanges() { _registrar.access(self, keyPath: \._generation) }
     public var undoManager: UndoManager?
 
     init(_unowned: ()) {}
@@ -299,6 +305,8 @@ public class ModelContext {
     }
 
     func _changed() {
+        // views that listed this context's models list them again (1.433)
+        _registrar.withMutation(of: self, keyPath: \._generation) { _generation &+= 1 }
         _dirty = true
         guard autosaveEnabled, !_saveScheduled, _storeURL != nil else { return }
         _saveScheduled = true
