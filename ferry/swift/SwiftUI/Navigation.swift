@@ -21,6 +21,31 @@ struct _NavigationPushKey: EnvironmentKey {
 /// column, kept from one pass to the next.
 final class _NavigationBox {
     var pushed: [AnyView] = []
+    /// The values pushed onto a stack that has no path of the app's own.
+    var values: [AnyHashable] = []
+    let destinations = _NavigationDestinations()
+}
+
+/// What a link to a value inside a stack pushes the value with
+/// (freemac 1.432).
+struct _NavigationValueKey: EnvironmentKey {
+    static let defaultValue: ((AnyHashable) -> Void)? = nil
+}
+
+/// Where a stack's navigationDestination modifiers leave what they show.
+struct _NavigationDestinationsKey: EnvironmentKey {
+    static let defaultValue: _NavigationDestinations? = nil
+}
+
+/// The views a stack shows for values of each type, and the ones its
+/// navigationDestination(isPresented:) and (item:) modifiers show now.
+final class _NavigationDestinations {
+    var byType: [ObjectIdentifier: (AnyHashable) -> AnyView?] = [:]
+    var presented: [(view: AnyView, dismiss: () -> Void)] = []
+    func view(for value: AnyHashable) -> AnyView? {
+        for make in byType.values { if let v = make(value) { return v } }
+        return nil
+    }
 }
 
 extension Slot {
@@ -83,6 +108,9 @@ public struct NavigationSplitView<Sidebar: View, Content: View, Detail: View>: V
             box.pushed = [view]
             host.invalidate()
         }
+        // a value link in a sidebar is the sidebar list's choice, not a
+        // push onto a stack the split view is in
+        inner.environment[_NavigationValueKey.self] = nil
         let shown = visibility?.wrappedValue ?? .automatic
         var columns: [RNode] = []
         // the side columns start at their top left; the detail column puts
@@ -116,21 +144,43 @@ public struct NavigationPath: Equatable {
     public var isEmpty: Bool { _elements.isEmpty }
     public mutating func append<V: Hashable>(_ value: V) { _elements.append(AnyHashable(value)) }
     public mutating func removeLast(_ k: Int = 1) { _elements.removeLast(Swift.min(k, _elements.count)) }
+    /// The path in a form that can be saved; Ferry keeps paths only while
+    /// the app runs, so there is none.
+    public var codable: CodableRepresentation? { nil }
+    public init(_ codable: CodableRepresentation) {}
+    /// A path as it is saved.
+    public struct CodableRepresentation: Codable {
+        public init(from decoder: Decoder) throws {}
+        public func encode(to encoder: Encoder) throws { var c = encoder.singleValueContainer(); try c.encode([String]()) }
+    }
 }
 
-/// A root view, and the views pushed over it, the top one shown.
+/// A root view, and the views pushed over it, the top one shown. Views
+/// are pushed by a link with a destination, or by a link to a value that
+/// a navigationDestination modifier shows; the values are the app's path
+/// where it gives one (freemac 1.432).
 public struct NavigationStack<Data, Root: View>: View, _PrimitiveView {
     public typealias Body = Never
     let root: Root
-    let path: Binding<Data>?
+    /// The values on the app's path, and how to push and pop them.
+    let pathValues: (() -> [AnyHashable])?
+    let pushValue: ((AnyHashable) -> Void)?
+    let popValue: (() -> Void)?
 
     public init(@ViewBuilder root: () -> Root) where Data == NavigationPath {
         self.root = root()
-        self.path = nil
+        pathValues = nil; pushValue = nil; popValue = nil
     }
     public init(path: Binding<NavigationPath>, @ViewBuilder root: () -> Root) where Data == NavigationPath {
         self.root = root()
-        self.path = path
+        pathValues = { path.wrappedValue._elements }
+        pushValue = { path.wrappedValue._elements.append($0) }
+        popValue = { path.wrappedValue.removeLast() }
+    }
+    init(_root root: Root, values: @escaping () -> [AnyHashable], push: @escaping (AnyHashable) -> Void,
+         pop: @escaping () -> Void) {
+        self.root = root
+        pathValues = values; pushValue = push; popValue = pop
     }
 
     func _resolve(_ cx: ResolveContext) -> RNode {
@@ -142,14 +192,38 @@ public struct NavigationStack<Data, Root: View>: View, _PrimitiveView {
             box.pushed.append(view)
             host.invalidate()
         }
-        guard let top = box.pushed.last else { return inner.resolve(root, at: 0) }
+        let push = pushValue
+        inner.environment[_NavigationValueKey.self] = { value in
+            if let push { push(value) } else { box.values.append(value) }
+            host.invalidate()
+        }
+        inner.environment[_NavigationDestinationsKey.self] = box.destinations
+        box.destinations.presented = []
+        // the root is worked out even under what is pushed, so its state
+        // stays and its navigationDestination modifiers say what to show
+        let rootNode = inner.resolve(root, at: 0)
+        let values = pathValues?() ?? box.values
+        var shown: [AnyView] = []
+        var pops: [() -> Void] = []
+        for p in box.destinations.presented { shown.append(p.view); pops.append(p.dismiss) }
+        let popValue = self.popValue
+        for v in values {
+            guard let view = box.destinations.view(for: v) else { continue }
+            shown.append(view)
+            pops.append({ if let popValue { popValue() } else if !box.values.isEmpty { box.values.removeLast() } })
+        }
+        for v in box.pushed {
+            shown.append(v)
+            pops.append({ if !box.pushed.isEmpty { box.pushed.removeLast() } })
+        }
+        guard let top = shown.last, let pop = pops.last else { return rootNode }
         let back = RNode(.button("Back", {
-            if !box.pushed.isEmpty { box.pushed.removeLast() }
+            pop()
             host.invalidate()
         }))
         back.path = cx.path + "/back"
         return RNode(.stack(.vertical, 8, alignment: -1), children: [
-            back, inner.resolve(top, at: box.pushed.count),
+            back, inner.resolve(top, at: shown.count),
         ])
     }
 }
@@ -157,8 +231,47 @@ public struct NavigationStack<Data, Root: View>: View, _PrimitiveView {
 extension NavigationStack where Data: MutableCollection, Data: RandomAccessCollection, Data: RangeReplaceableCollection,
                                 Data.Element: Hashable {
     public init(path: Binding<Data>, @ViewBuilder root: () -> Root) {
-        self.root = root()
-        self.path = path
+        self.init(_root: root(), values: { path.wrappedValue.map { AnyHashable($0) } },
+                  push: { if let e = $0.base as? Data.Element { path.wrappedValue.append(e) } },
+                  pop: { if !path.wrappedValue.isEmpty { path.wrappedValue.removeLast() } })
+    }
+}
+
+// ---- destinations ----------------------------------------------------------------------
+
+/// A view that tells the stack it is in what to show for values of a
+/// type, or what to show now.
+struct _NavigationDestinationView<Content: View>: View, _PrimitiveView {
+    typealias Body = Never
+    let content: Content
+    let register: (_NavigationDestinations) -> Void
+    func _resolve(_ cx: ResolveContext) -> RNode {
+        if let d = cx.environment[_NavigationDestinationsKey.self] { register(d) }
+        return cx.resolve(content, at: 0)
+    }
+}
+
+extension View {
+    /// What the stack shows when a link pushes a value of the type.
+    public func navigationDestination<D: Hashable, C: View>(for data: D.Type,
+                                                           @ViewBuilder destination: @escaping (D) -> C) -> some View {
+        _NavigationDestinationView(content: self) { d in
+            d.byType[ObjectIdentifier(D.self)] = { v in (v.base as? D).map { AnyView(destination($0)) } }
+        }
+    }
+    /// A view the stack shows while isPresented is true; Back sets it false.
+    public func navigationDestination<V: View>(isPresented: Binding<Bool>, @ViewBuilder destination: () -> V) -> some View {
+        let view = AnyView(destination())
+        return _NavigationDestinationView(content: self) { d in
+            if isPresented.wrappedValue { d.presented.append((view, { isPresented.wrappedValue = false })) }
+        }
+    }
+    /// A view the stack shows for the item while there is one; Back clears it.
+    public func navigationDestination<D: Hashable, C: View>(item: Binding<D?>,
+                                                           @ViewBuilder destination: @escaping (D) -> C) -> some View {
+        _NavigationDestinationView(content: self) { d in
+            if let value = item.wrappedValue { d.presented.append((AnyView(destination(value)), { item.wrappedValue = nil })) }
+        }
     }
 }
 
@@ -191,6 +304,13 @@ public struct NavigationLink<Label: View, Destination: View>: View, _PrimitiveVi
         // the value, so a click on it makes it the list's selection, as
         // CodeEdit's settings sidebar picks its pages (freemac 1.412)
         if let value, n.tag == nil { n.tag = value }
+        if destination == nil, let value, let push = cx.environment[_NavigationValueKey.self] {
+            // in a stack, a link to a value pushes it (freemac 1.432)
+            let area = RNode(.clickArea(n.allText, { push(value) }))
+            area.path = cx.path + "/link"
+            area.enabled = cx.environment.isEnabled
+            return RNode(.layered(primary: 0, alignment: .center), children: [n, area])
+        }
         guard let destination, let push = cx.environment[_NavigationPushKey.self] else { return n }
         let shown = AnyView(destination)
         let area = RNode(.clickArea(n.allText, { push(shown) }))
@@ -212,13 +332,19 @@ extension NavigationLink where Label == Text {
 
 extension NavigationLink where Destination == Never {
     /// A link to a value: a list's selection or a navigationDestination
-    /// shows it. Ferry shows the label, a row the list it is in can choose.
+    /// shows it. In a stack it pushes the value; elsewhere it is a row the
+    /// list it is in can choose.
     public init<P: Hashable>(value: P?, @ViewBuilder label: () -> Label) {
         self.init(_label: label(), destination: nil)
         self.value = value.map { AnyHashable($0) }
     }
     public init<P: Hashable>(_ titleKey: LocalizedStringKey, value: P?) where Label == Text {
         self.init(_label: Text(titleKey), destination: nil)
+        self.value = value.map { AnyHashable($0) }
+    }
+    @_disfavoredOverload
+    public init<S: StringProtocol, P: Hashable>(_ title: S, value: P?) where Label == Text {
+        self.init(_label: Text(title), destination: nil)
         self.value = value.map { AnyHashable($0) }
     }
 }

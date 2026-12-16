@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## One page at a time (freemac 1.432, Ferry 0.248.0)
+
+SwiftUI apps that move from page to page now do it through Ferry. A list of recipes opens a recipe, a recipe opens one of its steps, and Back goes back a page each time. Before, apps that open pages this way could not start, and their links did nothing.
+
+<img src="screenshots/ferry-swiftui-value-links.png" alt="Three moments of a small SwiftUI window running through Ferry: a list of recipes with their cooking times, then the Pancakes page with its three steps and a Back button, then the page for step 2 with a Back button" width="560">
+
+- **Pages by value.** A link names what to show, and the app says which page shows it.
+- **Back.** Each page has a Back button that returns to the page before.
+- **The app's own path.** Apps that keep track of the pages open can open and close them themselves.
+- **Nothing lost.** The first page keeps what was typed or counted while other pages are open.
+
 ## Sonoma odds and ends (freemac 1.431, Ferry 0.247.0)
 
 More SwiftUI apps made for macOS 14 now start. An inspector opens at the side of the window and closes again, and a badge can pop in with a transition the app wrote itself, growing as it fades in. Before, apps that used an inspector, their own transitions, visual or scroll effects or haptic feedback could not start through Ferry.

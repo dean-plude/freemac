@@ -1,0 +1,19 @@
+free: Free root [Count 0] Number 3 [Number 3] Apple [Apple]
+free: [Back] Number page 3 Next [Next]
+free: [Back] Number page 4 Next [Next]
+free: [Back] Number page 3 Next [Next]
+free: Free root [Count 2] Number 3 [Number 3] Apple [Apple]
+free: [Back] Fruit page Apple
+free: Free root [Count 2] Number 3 [Number 3] Apple [Apple]
+bound: Bound root
+bound: [Back] Bound page 2
+bound: [Back] Bound page 1 path [1]
+bound: [Back] About page
+bound: Bound root about false
+bound: [Back] Item page 7
+bound: Bound root item nil
+path: Path root
+path: [Back] Path fruit Pear count 1
+path: Path root count 0
+done
+exit=0
