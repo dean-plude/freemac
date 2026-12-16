@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Colour effects and blur (freemac 1.425, Ferry 0.241.0)
+
+SwiftUI apps that change how a view's colours look now show it changed. A view can be drawn in grey, with stronger or weaker colours, lighter or darker, with more or less contrast, tinted with a colour, with its colours turned round the colour wheel or inverted, and blurred. Mac apps often grey out a disabled button this way, or blur what lies behind a sheet. Before, Ferry drew all of these as they were, and an app that used contrast, colour inversion or a light-to-clear mask didn't start at all.
+
+<img src="screenshots/ferry-swiftui-filters.png" alt="A small SwiftUI window running through Ferry titled Filters: eight cards with an orange star on a blue and pink gradient, drawn plain, in grey, brighter, with their colours turned, inverted, with more contrast, tinted green and blurred, then a greyed-out Turn on button and a slider" width="340">
+
+- **Colour effects.** Grey, saturation, brightness, contrast, a tint, a turn of the colours and inversion, alone or one after another.
+- **Blur.** A blurred view's edges spread softly outside it, and a slider tied to the blur draws each new amount.
+- **Turning off.** A view whose effect goes back to nothing, such as a button greyed out only while disabled, is drawn as it is again.
+
 ## Turned views (freemac 1.424, Ferry 0.240.0)
 
 SwiftUI apps that turn a view, such as a disclosure arrow that turns as a row opens, a tilted badge or a dial tied to a slider, now show it turned. The view is drawn turned around its centre or the point the app chose, the views around it stay where they were, and a click reaches it where it shows. Mac apps built with AppKit get the same when they turn a view with frameCenterRotation. Symbols that Ferry draws from the desktop's icon theme, such as arrows, now point the right way: before, they were drawn upside down. Before, every turned view was drawn upright.

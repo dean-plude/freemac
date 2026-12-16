@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.425 "Colour effects and blur" (done)
+
+SwiftUI apps that greyed out, tinted, brightened or blurred a view, a common way Mac apps show something disabled, behind a sheet or picked out, showed it unchanged through Ferry, and an app that used contrast, colorInvert or luminanceToAlpha didn't start at all. Views are now drawn through their colour effects and blurs, nested ones one after another, and as they are again once an effect is turned off. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | A view and its subviews can be drawn through a colour matrix and a blur, the blur spreading outside the view | Ferry AppKit, Ferry graphics | done |
+| 2 | grayscale, saturation, brightness, contrast, colorMultiply, hueRotation, colorInvert and luminanceToAlpha change the colours of the views inside | Ferry SwiftUI | done |
+| 3 | blur draws the views inside blurred; an effect that changes or is turned off is drawn again | Ferry SwiftUI | done |
+| 4 | contrast, colorInvert and luminanceToAlpha, which Ferry lacked | Ferry SwiftUI | done |
+| 5 | Test: color_effects | Ferry tests | done |
+| 6 | Guide section and screenshot | Docs | done |
+
 ## 1.424 "Turned views" (done)
 
 SwiftUI apps that turned a view with rotationEffect, for a disclosure arrow that turns when a row opens, a tilted badge or a dial, showed it upright through Ferry, and AppKit views turned with frameCenterRotation didn't turn either. Turned views are now drawn turned about their anchor, clicks reach them where they show, and they are upright again when turned back. Symbols Ferry draws from the desktop's icon theme, such as arrows, had been drawn upside down and now keep their way up. Written in Ferry's own words.

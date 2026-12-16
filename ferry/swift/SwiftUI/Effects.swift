@@ -266,43 +266,149 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     }
 }
 
+/// A colour filter and a blur that views are drawn through (freemac
+/// 1.425): a colour matrix of four rows of five, as AppKit's FerryFilter
+/// takes it, and a blur's deviation in points.
+struct _ViewFilter: Equatable {
+    var matrix: [Double] = _ViewFilter.identity
+    var blur: Double = 0
+    static let identity: [Double] = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]
+    init(matrix: [Double] = _ViewFilter.identity, blur: Double = 0) { self.matrix = matrix; self.blur = blur }
+    /// This filter applied after the inner one.
+    func after(_ inner: _ViewFilter) -> _ViewFilter {
+        var m = [Double](repeating: 0, count: 20)
+        for r in 0..<4 {
+            for c in 0..<5 {
+                var t = c == 4 ? matrix[r * 5 + 4] : 0
+                for k in 0..<4 { t += matrix[r * 5 + k] * inner.matrix[k * 5 + c] }
+                m[r * 5 + c] = t
+            }
+        }
+        return _ViewFilter(matrix: m, blur: (blur * blur + inner.blur * inner.blur).squareRoot())
+    }
+    var data: Data { (matrix + [blur]).withUnsafeBufferPointer { Data(buffer: $0) } }
+    static func saturation(_ s: Double) -> _ViewFilter {
+        let (lr, lg, lb) = (0.2126, 0.7152, 0.0722)
+        return _ViewFilter(matrix: [
+            lr + (1 - lr) * s, lg - lg * s, lb - lb * s, 0, 0,
+            lr - lr * s, lg + (1 - lg) * s, lb - lb * s, 0, 0,
+            lr - lr * s, lg - lg * s, lb + (1 - lb) * s, 0, 0,
+            0, 0, 0, 1, 0])
+    }
+    static func hue(_ a: Double) -> _ViewFilter {
+        let c = Double(cos(CGFloat(a))), s = Double(sin(CGFloat(a)))
+        return _ViewFilter(matrix: [
+            0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0, 0,
+            0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283, 0, 0,
+            0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072, 0, 0,
+            0, 0, 0, 1, 0])
+    }
+    static func scale(_ r: Double, _ g: Double, _ b: Double, _ a: Double, plus o: Double = 0) -> _ViewFilter {
+        _ViewFilter(matrix: [r, 0, 0, 0, o, 0, g, 0, 0, o, 0, 0, b, 0, o, 0, 0, 0, a, 0])
+    }
+}
+
+/// Its content drawn through a filter, or as it is when the filter
+/// changes nothing.
+func _filtered(_ content: any View, _ cx: ResolveContext, _ f: _ViewFilter) -> RNode {
+    let inner = cx.resolve(content, at: 0)
+    if f == _ViewFilter() || !f.blur.isFinite || f.matrix.contains(where: { !$0.isFinite }) { return inner }
+    let n = RNode(.padding(NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)), children: [inner])
+    n.filter = f
+    return n
+}
+
+/// Its content blurred (freemac 1.425; before, drawn sharp).
 @frozen public struct _BlurEffect: ViewModifier, Equatable, _PassThroughModifier {
     public typealias Body = Never
     public var radius: CGFloat
     public var isOpaque: Bool
     @inlinable public init(radius: CGFloat, opaque: Bool) { self.radius = radius; self.isOpaque = opaque }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, _ViewFilter(blur: Double(max(0, radius))))
+    }
 }
 
+/// Its content lighter or darker: the amount added to each colour (1.425).
 @frozen public struct _BrightnessEffect: ViewModifier, Equatable, _PassThroughModifier {
     public typealias Body = Never
     public var amount: Double
     @inlinable public init(amount: Double) { self.amount = amount }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, .scale(1, 1, 1, 1, plus: amount))
+    }
 }
 
-/// A colour the view's colours are multiplied by (freemac 1.398, SwiftBar);
-/// drawn as the view is.
+/// Its content with more or less contrast, about the middle grey (1.425).
+@frozen public struct _ContrastEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    public var amount: Double
+    @inlinable public init(amount: Double) { self.amount = amount }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, .scale(amount, amount, amount, 1, plus: 0.5 * (1 - amount)))
+    }
+}
+
+/// A colour the view's colours are multiplied by (freemac 1.398, SwiftBar;
+/// drawn so since 1.425).
 @frozen public struct _ColorMultiplyEffect: ViewModifier, _PassThroughModifier {
     public typealias Body = Never
     public var color: Color
     @inlinable public init(color: Color) { self.color = color }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        guard let c = color.nsColor.usingColorSpaceName("NSDeviceRGBColorSpace") else { return cx.resolve(content, at: 0) }
+        return _filtered(content, cx, .scale(Double(c.redComponent), Double(c.greenComponent),
+                                              Double(c.blueComponent), Double(c.alphaComponent)))
+    }
 }
 
+/// Its content in grey, all the way at 1 (1.425).
 @frozen public struct _GrayscaleEffect: ViewModifier, Equatable, _PassThroughModifier {
     public typealias Body = Never
     public var amount: Double
     @inlinable public init(amount: Double) { self.amount = amount }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, .saturation(1 - min(1, max(0, amount))))
+    }
 }
 
+/// Its content's colours stronger or weaker: 0 is grey, 1 as it is (1.425).
 @frozen public struct _SaturationEffect: ViewModifier, Equatable, _PassThroughModifier {
     public typealias Body = Never
     public var amount: Double
     @inlinable public init(amount: Double) { self.amount = amount }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, .saturation(max(0, amount)))
+    }
 }
 
+/// Its content's colours turned round the colour wheel (1.425).
 @frozen public struct _HueRotationEffect: ViewModifier, Equatable, _PassThroughModifier {
     public typealias Body = Never
     public var angle: Angle
     @inlinable public init(angle: Angle) { self.angle = angle }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, .hue(angle.radians))
+    }
+}
+
+/// Its content's colours inverted (1.425; before, an app using it didn't start).
+@frozen public struct _ColorInvertEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    @inlinable public init() {}
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, .scale(-1, -1, -1, 1, plus: 1))
+    }
+}
+
+/// Its content as a mask: black, as opaque as it is light (1.425).
+@frozen public struct _LuminanceToAlphaEffect: ViewModifier, Equatable, _PassThroughModifier {
+    public typealias Body = Never
+    @inlinable public init() {}
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        _filtered(content, cx, _ViewFilter(matrix: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                                    0.2125, 0.7154, 0.0721, 0, 0]))
+    }
 }
 
 @frozen public struct _ShadowEffect: ViewModifier, Equatable, _PrimitiveModifier {
@@ -974,6 +1080,9 @@ extension View {
     @inlinable public func colorMultiply(_ color: Color) -> some View { modifier(_ColorMultiplyEffect(color: color)) }
     @inlinable public func saturation(_ amount: Double) -> some View { modifier(_SaturationEffect(amount: amount)) }
     @inlinable public func hueRotation(_ angle: Angle) -> some View { modifier(_HueRotationEffect(angle: angle)) }
+    @inlinable public func contrast(_ amount: Double) -> some View { modifier(_ContrastEffect(amount: amount)) }
+    @inlinable public func colorInvert() -> some View { modifier(_ColorInvertEffect()) }
+    @inlinable public func luminanceToAlpha() -> some View { modifier(_LuminanceToAlphaEffect()) }
     @inlinable public func shadow(color: Color = Color(white: 0, opacity: 0.33), radius: CGFloat,
                                   x: CGFloat = 0, y: CGFloat = 0) -> some View {
         modifier(_ShadowEffect(color: color, radius: radius, offset: CGSize(width: x, height: y)))
