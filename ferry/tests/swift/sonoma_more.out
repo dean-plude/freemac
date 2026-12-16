@@ -1,0 +1,27 @@
+-- start
+ColorView 0,60 40x20 alpha 0.00
+ColorView 20,60 40x20 alpha 1.00
+ColorView 0,90 30x30 alpha 1.00
+ColorView 38,90 30x30 alpha 1.00
+ColorView 76,90 30x30 alpha 1.00
+ColorView 280,0 120x200 alpha 1.00
+divider 279,0 1x200
+coming in: smaller see-through
+-- in
+ColorView 0,0 80x40 alpha 1.00
+ColorView 0,60 40x20 alpha 0.00
+ColorView 20,60 40x20 alpha 1.00
+ColorView 0,90 30x30 alpha 1.00
+ColorView 38,90 30x30 alpha 1.00
+ColorView 76,90 30x30 alpha 1.00
+ColorView 280,0 120x200 alpha 1.00
+divider 279,0 1x200
+-- no inspector
+ColorView 0,0 80x40 alpha 1.00
+ColorView 0,60 40x20 alpha 0.00
+ColorView 20,60 40x20 alpha 1.00
+ColorView 0,90 30x30 alpha 1.00
+ColorView 38,90 30x30 alpha 1.00
+ColorView 76,90 30x30 alpha 1.00
+done
+exit=0

@@ -47,13 +47,23 @@ import Foundation
 
 // ---- transitions ---------------------------------------------------------------
 
-/// How a view comes and goes, as a type of its own (macOS 14), drawn as
-/// the AnyTransition of the same name.
-public protocol Transition {}
+/// How a view comes and goes, as a type of its own (macOS 14): its body
+/// says how the view looks at each phase (freemac 1.431).
+public protocol Transition {
+    associatedtype Body: View
+    typealias Content = PlaceholderContentView<Self>
+    @ViewBuilder func body(content: Content, phase: TransitionPhase) -> Body
+    static var properties: TransitionProperties { get }
+}
+
+extension Transition {
+    public static var properties: TransitionProperties { TransitionProperties() }
+}
 
 /// A view fading in and out.
 public struct OpacityTransition: Transition {
     public init() {}
+    public func body(content: Content, phase: TransitionPhase) -> some View { content.opacity(phase.isIdentity ? 1 : 0) }
 }
 
 extension Transition where Self == OpacityTransition {
@@ -63,6 +73,7 @@ extension Transition where Self == OpacityTransition {
 /// No change as a view comes and goes.
 public struct IdentityTransition: Transition {
     public init() {}
+    public func body(content: Content, phase: TransitionPhase) -> some View { content }
 }
 
 extension Transition where Self == IdentityTransition {
@@ -76,7 +87,12 @@ extension IdentityTransition: _TransitionParts { var _any: AnyTransition { .iden
 
 extension AnyTransition {
     public init<T: Transition>(_ transition: T) {
-        self = (transition as? _TransitionParts)?._any ?? .opacity
+        if let t = transition as? _TransitionParts { self = t._any; return }
+        // One of the app's own: what its body does as the view comes in
+        // and goes out; a fade where it does nothing Ferry can draw.
+        let insertion = _transitionParts(transition, .willAppear)
+        let removal = _transitionParts(transition, .didDisappear)
+        self = insertion.isEmpty && removal.isEmpty ? .opacity : AnyTransition(insertion, removal)
     }
 }
 

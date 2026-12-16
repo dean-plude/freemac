@@ -1183,6 +1183,20 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.431 "Sonoma odds and ends" (done)
+
+SwiftUI apps made for macOS 14 that show an inspector at the side of the window, bring views in and out with transitions of their own, work an effect out from a view's size or as it scrolls, or ask for a tap of haptic feedback could not start through Ferry, because the names they use were missing. They start now. The inspector opens as a column at the trailing side, an app's own transition scales and fades the way the app wrote it, and the rest is taken quietly where a PC has nothing to do. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | inspector(isPresented:content:) and inspectorColumnWidth: a column at the trailing side, shown while the binding is true | Ferry SwiftUI | done |
+| 2 | Transition.body(content:phase:), TransitionPhase and TransitionProperties: an app's own transition drawn from the opacity, scale and offset its body asks for; .blurReplace | Ferry SwiftUI | done |
+| 3 | VisualEffect, EmptyVisualEffect and visualEffect, worked out from the view's size | Ferry SwiftUI | done |
+| 4 | scrollTransition, ScrollTransitionPhase and ScrollTransitionConfiguration, drawn as a view looks fully in view | Ferry SwiftUI | done |
+| 5 | Taken quietly: sensoryFeedback, scrollTargetBehavior (paging, viewAligned), scrollTargetLayout, geometryGroup, typesettingLanguage, contentTransition | Ferry SwiftUI | done |
+| 6 | Test: sonoma_more | Ferry tests | done |
+| 7 | Guide section and screenshot | Docs | done |
+
 ## 1.430 "Step by step" (done)
 
 SwiftUI apps made for macOS 14 and later that animate with phases or keyframes, such as a heart that beats, an icon that bounces and wiggles when tapped or bars that rise and fall, could not start through Ferry, because the names they use were missing; so could apps that animate with the newer springs, .smooth, .snappy and .bouncy. They start now, and their animations run. A change made while another view was still moving no longer cuts that view's movement short. Written in Ferry's own words.
