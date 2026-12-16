@@ -988,8 +988,11 @@ func _insetSize(_ n: RNode, _ p: Proposal) -> CGSize {
     }
 }
 
-/// The same view in two places, moved from one to the other; taken.
-@frozen public struct _MatchedGeometryEffect<ID: Hashable>: ViewModifier, _PassThroughModifier {
+/// The same view in two places, moved from one to the other: a view that
+/// takes another's place in an animated change comes from where that one
+/// was, and one that is not the source takes the source's frame
+/// (freemac 1.429; before, taken and left alone).
+@frozen public struct _MatchedGeometryEffect<ID: Hashable>: ViewModifier, _PrimitiveModifier {
     public typealias Body = Never
     public var id: ID
     public var namespace: Namespace.ID
@@ -1000,6 +1003,19 @@ func _insetSize(_ n: RNode, _ p: Proposal) -> CGSize {
         self.namespace = namespace
         self.args = (properties, anchor, isSource)
     }
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        cx.host.matched.append(HostCore.Match(key: _MatchKey(namespace: namespace, id: AnyHashable(id)), path: cx.path,
+                                              source: args.isSource, properties: args.properties, anchor: args.anchor,
+                                              node: n))
+        return n
+    }
+}
+
+/// Which views are the same view: a name in a namespace.
+struct _MatchKey: Hashable {
+    var namespace: Namespace.ID
+    var id: AnyHashable
 }
 
 @frozen public struct MatchedGeometryProperties: OptionSet, Sendable {
@@ -1020,6 +1036,23 @@ func _insetSize(_ n: RNode, _ p: Proposal) -> CGSize {
         return ID(id: id)
     }
     @frozen public struct ID: Hashable, Sendable { var id: Int }
+}
+
+/// A namespace keeps one name for as long as its view is there, as a
+/// @State keeps its value (freemac 1.429; before, a new one each time).
+extension Namespace: _AttachableProperty {
+    mutating func _attach(to slot: Slot, key: Int, cx: ResolveContext) {
+        if let kept = slot.values[key] as? _NamespaceName { id = kept.id; return }
+        Namespace.next += 1
+        let name = _NamespaceName(Namespace.next)
+        slot.values[key] = name
+        id = name.id
+    }
+}
+
+final class _NamespaceName {
+    let id: Int
+    init(_ id: Int) { self.id = id }
 }
 
 /// Changes one value the view inherits.
