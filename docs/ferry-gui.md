@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Room between lines (freemac 1.436, Ferry 0.252.0)
+
+Apps that ask for more room between the lines of their text now get it, in SwiftUI views and in ordinary labels. Before, every text kept the font's own close spacing.
+
+<img src="screenshots/ferry-swiftui-line-spacing.png" alt="Three moments of a small SwiftUI notes window running through Ferry: a three-line note with its lines close, then with Roomy chosen and the lines further apart, then with Airy chosen and the lines further apart still" width="560">
+
+- **SwiftUI.** Text set with a line spacing shows it, and changes when the app changes it.
+- **Labels.** A label whose text asks for room between its lines grows to fit it.
+- **Drawn text.** Text an app measures or draws itself is spaced the same way.
+
 ## Windows of their own (freemac 1.435, Ferry 0.251.0)
 
 SwiftUI apps that open a note or a document in a window of its own now do it through Ferry, and a chosen row in a list can be deleted with the Delete key. Before, apps that open windows this way could not start.

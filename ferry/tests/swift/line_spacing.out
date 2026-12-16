@@ -1,0 +1,8 @@
+swiftui: plain wraps onto several lines: true
+swiftui: lineSpacing(8) taller by 8 a gap: 40.0
+swiftui: lineSpacing(4) from its stack: 20.0
+swiftui: back to none: 0.0
+appkit: label taller by 10 a gap: 50.0
+string: taller by 10 a gap: 40.0
+string: a line height multiple of 2 is about twice as tall: true
+exit=0

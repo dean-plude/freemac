@@ -320,8 +320,7 @@ extension EnvironmentValues {
         get { self[_BadgeProminenceKey.self] }
         set { self[_BadgeProminenceKey.self] = newValue }
     }
-    /// The space between a text's lines, which Ferry's texts leave as the
-    /// font gives it.
+    /// The room added between a text's lines (freemac 1.436).
     public var lineSpacing: CGFloat {
         get { self[_LineSpacingKey.self] }
         set { self[_LineSpacingKey.self] = newValue }

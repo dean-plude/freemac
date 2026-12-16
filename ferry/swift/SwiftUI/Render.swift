@@ -132,6 +132,7 @@ final class RNode {
     var layoutPriority: Double = 0
     var rowBackground: RNode?          // .listRowBackground, drawn behind the row by a List (1.398)
     var deleteRow: (() -> Void)?       // a ForEach row's .onDelete, which a List calls on the Delete key (1.435)
+    var lineSpacing: CGFloat = 0       // a text's room between lines, from .lineSpacing (1.436)
     var gridRow = false                 // a Grid's row, whose views are its cells (1.288)
     var gridSpan = 1                    // how many of a grid's columns a cell takes
     var gridColumnAlign: Int?           // how a grid cell lines up in its column
@@ -238,6 +239,7 @@ final class ResolveContext {
         if node.font == nil { node.font = environment.font }
         if node.foreground == nil { node.foreground = environment.foreground }
         if case .text = node.kind, node.lineLimit == nil { node.lineLimit = environment.lineLimit }
+        if case .text = node.kind, node.lineSpacing == 0 { node.lineSpacing = environment.lineSpacing }
         if !environment.isEnabled { node.enabled = false }
         return node
     }
@@ -328,6 +330,7 @@ final class HostCore {
     var visited: Set<String> = []
     var views: [String: NSView] = [:]
     var shownRuns: [String: [_TextRun]] = [:]   // the stretches each text field shows (1.418)
+    var shownSpacing: [String: _SpacedText] = [:]   // texts drawn with room between lines (1.436)
     var targets: [String: ActionTarget] = [:]
     var fieldDelegates: [String: _FieldDelegate] = [:]
     var appearHandlers: [() -> Void] = []
@@ -895,6 +898,25 @@ final class HostCore {
                 }
             } else if shownRuns.removeValue(forKey: p) != nil {
                 f.stringValue = s
+            }
+            // room between its lines, as .lineSpacing asks (freemac 1.436)
+            if n.lineSpacing > 0 || shownSpacing[p] != nil {
+                let spaced = n.lineSpacing > 0 ? n.lineSpacing : nil
+                let key = _SpacedText(string: s, runs: n.textRuns, spacing: spaced ?? 0,
+                                      font: f.font, color: f.textColor)
+                if shownSpacing[p] != key {
+                    let plain = n.textRuns.map { _attributed($0, font: f.font, color: f.textColor) }
+                        ?? NSAttributedString(string: s, attributes: [.font: f.font as Any, .foregroundColor: f.textColor as Any])
+                    let text = NSMutableAttributedString()
+                    text.append(plain)
+                    if let spaced, text.length > 0 {
+                        let style = NSMutableParagraphStyle()
+                        style.lineSpacing = spaced
+                        text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: text.length))
+                    }
+                    f.attributedStringValue = text
+                    shownSpacing[p] = spaced == nil ? nil : key
+                }
             }
             // a text wraps to the width it is given, as on a Mac (freemac 1.283)
             let lines = n.lineLimit ?? 0
@@ -1543,4 +1565,16 @@ func _attributed(_ runs: [_TextRun], font: NSFont? = nil, color: NSColor? = nil)
         out.append(NSAttributedString(string: r.string, attributes: a))
     }
     return out
+}
+
+/// A text as last drawn with room between its lines (freemac 1.436).
+struct _SpacedText: Equatable {
+    let string: String
+    let runs: [_TextRun]?
+    let spacing: CGFloat
+    let font: NSFont?
+    let color: NSColor?
+    static func == (a: _SpacedText, b: _SpacedText) -> Bool {
+        a.string == b.string && a.runs == b.runs && a.spacing == b.spacing && a.font == b.font && a.color == b.color
+    }
 }

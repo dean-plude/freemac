@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.436 "Room between lines" (done)
+
+Text through Ferry always kept the font's own spacing between its lines, whatever the app asked: SwiftUI's lineSpacing was taken and ignored, and an AppKit label or text whose paragraph style set its line spacing or a line height multiple was measured and drawn without it. Now the room is there, in SwiftUI views, in labels and in text drawn or measured by the app, and a label grows to hold it. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Core Text frames lay lines out with a paragraph style's line spacing or line height multiple | Ferry Core Text | done |
+| 2 | A label keeps its text's line spacing when it measures and draws itself, its own alignment still winning | Ferry AppKit | done |
+| 3 | SwiftUI's lineSpacing reaches each text under it and is drawn, changing as the app changes it | Ferry SwiftUI | done |
+| 4 | Test: line_spacing | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.435 "Windows of their own" (done)
 
 SwiftUI apps that open a note, a document or a contact in a window of its own, with WindowGroup(for:) and openWindow(value:), could not start through Ferry, because those were missing; and a list's onDelete was kept but never called. Now each value opens its own window, the same value again brings that window to the front, dismissWindow(value:) closes it, and the window can switch itself to another value. In a list with a row chosen, the Delete key deletes it, as on a Mac. Written in Ferry's own words.
