@@ -1183,6 +1183,19 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.433 "Kept and shown" (done)
+
+SwiftUI apps that keep their data with SwiftData the way Xcode's own app template sets them up, with a model container on the window, the context read from the environment and @Query listing the models, could not start through Ferry, because those names were missing. They start now. The list fills from the app's saved models and comes up to date as the app adds, deletes or changes them. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | modelContainer(_:) and modelContainer(for:inMemory:isAutosaveEnabled:isUndoEnabled:onSetup:), on a view or a scene; a container asked for by its types is made once | Ferry SwiftData | done |
+| 2 | EnvironmentValues.modelContext and modelContext(_:) | Ferry SwiftData | done |
+| 3 | @Query by descriptor, by sort descriptors or by key path and order, with its modelContext | Ferry SwiftData | done |
+| 4 | A context tells the views that list its models when a model is inserted or deleted | Ferry SwiftData | done |
+| 5 | Test: swiftdata_views | Ferry tests | done |
+| 6 | Guide section and screenshot | Docs | done |
+
 ## 1.432 "One page at a time" (done)
 
 SwiftUI apps made for macOS 13 and later that move from page to page by value, such as a list of recipes that opens a recipe and then one of its steps, could not start through Ferry, because navigationDestination was missing; and a link to a value did nothing inside a NavigationStack. Now a link to a value pushes it, the stack shows the page the app gives for its type, and Back goes back a page. An app that keeps its own path, as an array or a NavigationPath, can push and pop pages by changing it. Written in Ferry's own words.

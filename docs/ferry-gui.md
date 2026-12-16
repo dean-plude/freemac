@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Kept and shown (freemac 1.433, Ferry 0.249.0)
+
+SwiftUI apps that keep their data with SwiftData, set up the way Xcode's own new-app template does, now start through Ferry and show their lists. Adding, removing or changing an item shows at once. Before, these apps could not start.
+
+<img src="screenshots/ferry-swiftui-swiftdata.png" alt="Three moments of a small SwiftUI window running through Ferry titled Shopping list: first empty with the words Nothing on the list yet, then with Bread, then with Bread, Apples, Milk and Coffee beans, and a line at the bottom counting the items kept with SwiftData" width="560">
+
+- **The app's data.** A window gets the place its data is kept, and every view in it can read and change it.
+- **Lists that keep up.** A list of saved items shows new ones as they are added and drops deleted ones.
+- **One place.** Asking for the same data again gets the same items, not a second empty copy.
+
 ## One page at a time (freemac 1.432, Ferry 0.248.0)
 
 SwiftUI apps that move from page to page now do it through Ferry. A list of recipes opens a recipe, a recipe opens one of its steps, and Back goes back a page each time. Before, apps that open pages this way could not start, and their links did nothing.
