@@ -78,6 +78,9 @@ final class RNode {
     var bezel: Color?                   // a prominent button's fill, its tint (1.419)
     var gesture: _GestureParts?         // a click area's drag or double click (1.420)
     var pin: CGPoint?                   // .position: its content's centre, in the room it is given (1.420)
+    var scale: CGSize?                  // scaleEffect: drawn this much larger, about its anchor (1.422)
+    var scaleAnchor = CGPoint(x: 0.5, y: 0.5)
+    var drawnAt = CGRect.zero           // placed, as drawn after any scaleEffect around it (1.422)
     var enabled = true
     var help: String?
     var tag: AnyHashable?
@@ -1047,8 +1050,14 @@ func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inou
         if cs.isEmpty {
             if v._ferryClipPaths != nil { v._ferryClipPaths = nil }
         } else {
+            // in the view's own units, which a scaleEffect makes larger
+            // or smaller than the window's (1.422)
+            let kx = v.frame.width > 0 && v.bounds.width > 0 ? v.bounds.width / v.frame.width : 1
+            let ky = v.frame.height > 0 && v.bounds.height > 0 ? v.bounds.height / v.frame.height : 1
             v._ferryClipPaths = cs.compactMap { c in
-                let r = c.placed.offsetBy(dx: -v.frame.minX, dy: -v.frame.minY)
+                let d = c.drawnAt
+                let r = CGRect(x: (d.minX - v.frame.minX) * kx, y: (d.minY - v.frame.minY) * ky,
+                               width: d.width * kx, height: d.height * ky)
                 return c.clip?(r) ?? NSBezierPath(rect: r)
             }
         }
@@ -1059,7 +1068,7 @@ func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inou
         if v.isHidden != out { v.isHidden = out }
         if let visible { shown[ObjectIdentifier(v)] = visible }
     }
-    let inner = scrolls ? (visible?.intersection(n.placed) ?? n.placed) : visible
+    let inner = scrolls ? (visible?.intersection(n.drawnAt) ?? n.drawnAt) : visible
     for k in n.children { _applyClips(k, cs, inner, &shown) }
 }
 

@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.422 "Scale" (done)
+
+SwiftUI apps that drew a view larger or smaller with scaleEffect, for a button that grows when pressed, a zoomed preview or a picked card, showed it at its own size through Ferry. Scaled views are now drawn to scale about their anchor, with what is inside them and their rounded corners scaled too, and the views around them stay where they were, as on a Mac. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | scaleEffect draws its view larger or smaller about its anchor, laid out at its own size | Ferry SwiftUI | done |
+| 2 | Corners, clips and scrolling follow the scaled drawing; a click on a grown part reaches the view | Ferry SwiftUI | done |
+| 3 | A scale inside a scale multiplies; a view whose scale goes back to 1 is drawn at its own size again | Ferry SwiftUI | done |
+| 4 | Test: scale_effect | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.421 "Press and hold" (done)
 
 SwiftUI apps that used @GestureState, updating, a long press gesture, a tap told where it was, pinch or turn gestures, or gestures joined with simultaneously, sequenced or exclusively didn't load through Ferry, which lacked them, and onLongPressGesture did nothing. All of these now load, and all but pinch and turn, which a PC's mouse doesn't make, act as on a Mac. Written in Ferry's own words.
