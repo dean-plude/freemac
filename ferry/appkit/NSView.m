@@ -22,6 +22,19 @@ NSNotificationName const NSViewBoundsDidChangeNotification = @"NSViewBoundsDidCh
 static NSView *drawing_view;
 static NSRect drawing_rect;
 
+/* Where a view's shadow can fall, in its own coordinates: its bounds
+ * grown by the shadow's blur and moved by its offset (freemac 1.423). */
+static NSRect shadow_reach(NSView *view, NSShadow *shadow)
+{
+    NSRect b = [view bounds];
+    NSSize off = [shadow shadowOffset];
+    CGFloat blur = ceil([shadow shadowBlurRadius]) + 1;
+    CGFloat sx = NSWidth([view frame]) > 0 ? NSWidth(b) / NSWidth([view frame]) : 1;
+    CGFloat sy = NSHeight([view frame]) > 0 ? NSHeight(b) / NSHeight([view frame]) : 1;
+    NSRect moved = NSOffsetRect(b, off.width * sx, ([view isFlipped] ? -off.height : off.height) * sy);
+    return NSInsetRect(NSUnionRect(b, moved), -blur * sx, -blur * sy);
+}
+
 static void draw_rect(NSView *view, NSRect dirty)
 {
     NSView *was = drawing_view;
@@ -1137,6 +1150,10 @@ static BOOL layer_stays_inside(CALayer *layer)
     }
     if (_needsDisplay) {
         NSRect r = NSIntersectionRect(NSIsEmptyRect(_dirtyRect) ? _bounds : _dirtyRect, _bounds);
+        /* a view with a shadow is drawn again with its shadow (1.423) */
+        NSShadow *shadow = [self shadow];
+        if (!NSIsEmptyRect(r) && shadow && [shadow shadowColor])
+            r = shadow_reach(self, shadow);
         if (!NSIsEmptyRect(r))
             add_dirty(CGRectApplyAffineTransform(r, [self _transformToWindow]), rects, n, max);
         /* cleared now: a view clipped away by its superview is never reached */
@@ -1330,6 +1347,27 @@ static BOOL layer_stays_inside(CALayer *layer)
     NSRect local = CGRectApplyAffineTransform(dirty, CGAffineTransformInvert(t));
     CGContextSaveGState(ctx);
     CGContextConcatCTM(ctx, t);
+    NSShadow *shadow = _layer ? nil : [self shadow];
+    if (shadow && [shadow shadowColor] && [[shadow shadowColor] alphaComponent] > 0) {
+        /* A view without a layer casts its shadow too, as one on a Mac
+         * does: what it and its subviews draw, taken together, with the
+         * shadow under it, which falls outside the view (freemac 1.423). */
+        if (NSIsEmptyRect(NSIntersectionRect(local, shadow_reach(self, shadow)))) {
+            _needsDisplay = NO;
+            CGContextRestoreGState(ctx);
+            return;
+        }
+        NSSize off = [shadow shadowOffset];
+        CGContextSetShadowWithColor(ctx, CGSizeMake(off.width, off.height), [shadow shadowBlurRadius],
+                                    [[shadow shadowColor] CGColor]);
+        CGContextBeginTransparencyLayer(ctx, NULL);
+        NSAppearance *appearance = ABeginDrawingAppearance(self);
+        [self _drawContentInContext:ctx dirty:_bounds screen:screen];
+        AEndDrawingAppearance(appearance);
+        CGContextEndTransparencyLayer(ctx);
+        CGContextRestoreGState(ctx);
+        return;
+    }
     if (_layer) {
         /* where an animation of the layer shows it */
         CGAffineTransform shown = FerryCALayerPresentationOffset(_layer);
@@ -1558,10 +1596,17 @@ static char shadow_key;
 - (NSShadow *)shadow { return objc_getAssociatedObject(self, &shadow_key); }
 - (void)setShadow:(NSShadow *)shadow
 {
+    NSShadow *was = objc_getAssociatedObject(self, &shadow_key);
+    if (was == shadow || [was isEqual:shadow])
+        return;
     objc_setAssociatedObject(self, &shadow_key, shadow, OBJC_ASSOCIATION_COPY);
     CALayer *layer = [self layer];
-    if (!layer)
+    if (!layer) {
+        /* drawn with the view, its old shadow cleared from around it (1.423) */
+        [[self superview] setNeedsDisplay:YES];
+        [self setNeedsDisplay:YES];
         return;
+    }
     if (!shadow) {
         layer.shadowOpacity = 0;
         return;

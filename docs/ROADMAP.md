@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.423 "Shadows" (done)
+
+SwiftUI apps that gave a card, a button or a picture a shadow with .shadow, a common way Mac apps lift one thing above the rest, showed it flat through Ferry, and AppKit views without a layer drew no shadow either. Shadows are now drawn under them, offset and blurred as the app asks, and they go away when the app turns them off. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An AppKit view without a layer draws its shadow, outside its own frame, and the area is drawn again when it changes | Ferry AppKit | done |
+| 2 | .shadow gives the views inside it a shadow; text lying on a card casts none of its own | Ferry SwiftUI | done |
+| 3 | A shadow that changes or is turned off is drawn again or cleared | Ferry SwiftUI | done |
+| 4 | Test: shadows | Ferry tests | done |
+| 5 | Guide section and screenshot | Docs | done |
+
 ## 1.422 "Scale" (done)
 
 SwiftUI apps that drew a view larger or smaller with scaleEffect, for a button that grows when pressed, a zoomed preview or a picked card, showed it at its own size through Ferry. Scaled views are now drawn to scale about their anchor, with what is inside them and their rounded corners scaled too, and the views around them stay where they were, as on a Mac. Written in Ferry's own words.
