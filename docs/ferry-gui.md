@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Windows of their own (freemac 1.435, Ferry 0.251.0)
+
+SwiftUI apps that open a note or a document in a window of its own now do it through Ferry, and a chosen row in a list can be deleted with the Delete key. Before, apps that open windows this way could not start.
+
+<img src="screenshots/ferry-swiftui-value-windows.png" alt="Three moments of a small SwiftUI notes app running through Ferry: its list of three notes with Trip plans chosen; the Trip plans note open in a window of its own; then the list with two notes after Old ideas was chosen and the Delete key pressed" width="560">
+
+- **A window for each one.** Opening a note gives it its own window, and opening it again brings that window forward.
+- **Closed by name.** The app can close a note's window when the note is gone.
+- **Delete key.** With a row chosen in a list, the Delete key removes it, as on a Mac.
+
 ## Dials and dark (freemac 1.434, Ferry 0.250.0)
 
 SwiftUI apps that show values as gauges, switch their windows between light and dark, or draw an underline under the chosen tab now do it through Ferry. Before, apps that used any of these could not start.

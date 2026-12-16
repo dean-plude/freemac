@@ -264,6 +264,13 @@ public struct TagValueTraitKey<V: Hashable>: _ViewTraitKey {
         // how the views inside come and go (1.427)
         if Trait.self == TransitionTraitKey.self, let t = value as? AnyTransition { cx.host.transitions[cx.path] = t }
         // a row's own background, which only a List draws (SwiftBar's chosen plugin, freemac 1.398)
+        // a ForEach's rows deleted by their place, which a List does on the
+        // Delete key with a row chosen (1.435)
+        if Trait.self == OnDeleteTraitKey.self, let delete = value as? ((IndexSet) -> Void) {
+            let rows: [RNode]
+            if case .group = n.kind { rows = n.children } else { rows = [n] }
+            for (i, row) in rows.enumerated() { row.deleteRow = { delete(IndexSet(integer: i)) } }
+        }
         if Trait.self == ListRowBackgroundTraitKey.self, let v = value as? AnyView {
             n.rowBackground = cx.child("rowBackground").resolve(v)
         }

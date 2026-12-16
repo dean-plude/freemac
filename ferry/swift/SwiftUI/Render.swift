@@ -131,6 +131,7 @@ final class RNode {
     var layoutValues: [ObjectIdentifier: Any] = [:]   // what .layoutValue gave an app's layout (1.288)
     var layoutPriority: Double = 0
     var rowBackground: RNode?          // .listRowBackground, drawn behind the row by a List (1.398)
+    var deleteRow: (() -> Void)?       // a ForEach row's .onDelete, which a List calls on the Delete key (1.435)
     var gridRow = false                 // a Grid's row, whose views are its cells (1.288)
     var gridSpan = 1                    // how many of a grid's columns a cell takes
     var gridColumnAlign: Int?           // how a grid cell lines up in its column

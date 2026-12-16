@@ -1,0 +1,56 @@
+window "Notes" 220x144
+  button "Open Groceries" at 47,16 125x32
+  button "Open Trip plans" at 47,56 126x32
+  button "Close Groceries" at 47,96 127x32
+click Open Groceries
+window "Notes" 220x144
+  button "Open Groceries" at 47,16 125x32
+  button "Open Trip plans" at 47,56 126x32
+  button "Close Groceries" at 47,96 127x32
+window "Note" 200x88
+  text "note 1: Groceries" at 46,16 108x16
+  button "Next" at 70,40 60x32
+click Open Groceries
+window "Notes" 220x144
+  button "Open Groceries" at 47,16 125x32
+  button "Open Trip plans" at 47,56 126x32
+  button "Close Groceries" at 47,96 127x32
+window "Note" 200x88
+  text "note 1: Groceries" at 46,16 108x16
+  button "Next" at 70,40 60x32
+click Next
+window "Notes" 220x144
+  button "Open Groceries" at 47,16 125x32
+  button "Open Trip plans" at 47,56 126x32
+  button "Close Groceries" at 47,96 127x32
+window "Note" 200x88
+  text "note 2: Trip plans" at 45,16 111x16
+  button "Next" at 70,40 60x32
+click Open Trip plans
+window "Notes" 220x144
+  button "Open Groceries" at 47,16 125x32
+  button "Open Trip plans" at 47,56 126x32
+  button "Close Groceries" at 47,96 127x32
+window "Note" 200x88
+  text "note 2: Trip plans" at 45,16 111x16
+  button "Next" at 70,40 60x32
+click Open Groceries
+window "Notes" 220x144
+  button "Open Groceries" at 47,16 125x32
+  button "Open Trip plans" at 47,56 126x32
+  button "Close Groceries" at 47,96 127x32
+window "Note" 200x88
+  text "note 2: Trip plans" at 45,16 111x16
+  button "Next" at 70,40 60x32
+window "Note" 200x88
+  text "note 1: Groceries" at 46,16 108x16
+  button "Next" at 70,40 60x32
+click Close Groceries
+window "Notes" 220x144
+  button "Open Groceries" at 47,16 125x32
+  button "Open Trip plans" at 47,56 126x32
+  button "Close Groceries" at 47,96 127x32
+window "Note" 200x88
+  text "note 2: Trip plans" at 45,16 111x16
+  button "Next" at 70,40 60x32
+exit=0
