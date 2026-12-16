@@ -2682,7 +2682,17 @@ static BOOL keeps_state(NSButtonType t)
     [value enumerateAttributesInRange:NSMakeRange(0, [value length]) options:0
                            usingBlock:^(NSDictionary *attrs, NSRange r, BOOL *stop) {
         NSMutableDictionary *d = [[attrs mutableCopy] autorelease];
+        /* the field's own alignment and line breaks win over the text's,
+         * but the room the text puts between its lines stays (freemac
+         * 1.436: SwiftUI's lineSpacing, a label's paragraph style) */
+        NSParagraphStyle *ps = d[NSParagraphStyleAttributeName];
         [d removeObjectForKey:NSParagraphStyleAttributeName];
+        if ([ps isKindOfClass:[NSParagraphStyle class]] && ([ps lineSpacing] > 0 || [ps lineHeightMultiple] > 0)) {
+            NSMutableParagraphStyle *room = [[[NSMutableParagraphStyle alloc] init] autorelease];
+            [room setLineSpacing:[ps lineSpacing]];
+            [room setLineHeightMultiple:[ps lineHeightMultiple]];
+            d[NSParagraphStyleAttributeName] = room;
+        }
         if (keep)
             [d removeObjectForKey:NSForegroundColorAttributeName];
         if ([d count])
@@ -2734,6 +2744,11 @@ static BOOL keeps_state(NSButtonType t)
             [style setLineBreakMode:_lineBreak];
         NSMutableAttributedString *s =
             [[[self _drawn:[self stringValue] font:font color:color keepColor:keepColor] mutableCopy] autorelease];
+        NSParagraphStyle *room = [s length] ? [s attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL] : nil;
+        if (room) {
+            [style setLineSpacing:[room lineSpacing]];
+            [style setLineHeightMultiple:[room lineHeightMultiple]];
+        }
         [s addAttribute:NSParagraphStyleAttributeName value:style range:NSMakeRange(0, [s length])];
         [s drawInRect:tr];
         return;

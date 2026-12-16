@@ -233,6 +233,8 @@ void pango_layout_set_width(PangoLayout *layout, int width);
 void pango_layout_set_wrap(PangoLayout *layout, int wrap);
 void pango_layout_set_ellipsize(PangoLayout *layout, int ellipsize);
 void pango_layout_set_alignment(PangoLayout *layout, int alignment);
+void pango_layout_set_spacing(PangoLayout *layout, int spacing);
+void pango_layout_set_line_spacing(PangoLayout *layout, float factor);
 void pango_layout_set_single_paragraph_mode(PangoLayout *layout, int setting);
 int pango_layout_get_line_count(PangoLayout *layout);
 PangoLayoutLine *pango_layout_get_line_readonly(PangoLayout *layout, int line);

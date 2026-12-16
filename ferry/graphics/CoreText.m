@@ -1380,6 +1380,15 @@ static GLayout *frame_layout(GFramesetter *fs, NSRange range, CGFloat width)
         if (style->alignment == kCTTextAlignmentJustified)
             GWarnOnce("justified text");
         pango_layout_set_alignment(l->layout, align);
+        /* room added between lines, or lines a multiple of their height
+         * apart (freemac 1.436: SwiftUI's lineSpacing, an NSTextView's
+         * paragraph style) */
+        CGFloat extra = style->values[kCTParagraphStyleSpecifierLineSpacingAdjustment];
+        CGFloat multiple = style->values[kCTParagraphStyleSpecifierLineHeightMultiple];
+        if (multiple > 0 && multiple != 1)
+            pango_layout_set_line_spacing(l->layout, (float)multiple);
+        else if (extra > 0)
+            pango_layout_set_spacing(l->layout, (int)(extra * PANGO_SCALE));
     }
     return l;
 }
