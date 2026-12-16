@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Turned views (freemac 1.424, Ferry 0.240.0)
+
+SwiftUI apps that turn a view, such as a disclosure arrow that turns as a row opens, a tilted badge or a dial tied to a slider, now show it turned. The view is drawn turned around its centre or the point the app chose, the views around it stay where they were, and a click reaches it where it shows. Mac apps built with AppKit get the same when they turn a view with frameCenterRotation. Symbols that Ferry draws from the desktop's icon theme, such as arrows, now point the right way: before, they were drawn upside down. Before, every turned view was drawn upright.
+
+<img src="screenshots/ferry-swiftui-rotation.png" alt="A small SwiftUI window running through Ferry titled Turned views: an open Details row with its arrow turned down, a yellow Tilted label turned slightly, a Tap 1 button turned almost on its side, a blue arrow turned about its foot, and a slider" width="340">
+
+- **Turned about an anchor.** A view turns around its centre, or around a corner or edge the app picks.
+- **Nothing else moves.** The views around a turned one are laid out as if it were upright, as on a Mac.
+- **Clicks.** A turned button takes clicks where it is drawn, not where it would be upright.
+- **Turning back.** A view turned by a slider or a tap is drawn at each new angle, and upright again at 0.
+
 ## Shadows (freemac 1.423, Ferry 0.239.0)
 
 Cards, buttons and pictures that a SwiftUI app lifts with a shadow now show it. The shadow falls where the app puts it, blurred as much as it asks, and follows rounded corners. Text on a card doesn't get a shadow of its own, so the card looks as it does on a Mac. A shadow that grows, shrinks or is turned off is drawn again or cleared. Mac apps built with AppKit get the same: a view given a shadow now casts it, with or without a layer. Before, all of these were drawn flat.

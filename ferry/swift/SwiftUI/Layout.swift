@@ -486,16 +486,19 @@ enum _LayoutEngine {
     static func place(_ n: RNode, _ r: CGRect) {
         let r = n.shift == .zero ? r : r.offsetBy(dx: n.shift.width, dy: n.shift.height)
         n.placed = r
-        let t = drawing
-        n.drawnAt = t.a == 1 && t.d == 1 && t.tx == 0 && t.ty == 0 ? r
-            : CGRect(x: t.a * r.minX + t.tx, y: t.d * r.minY + t.ty, width: t.a * r.width, height: t.d * r.height)
-        if let s = n.scale {
-            // its views laid out as they are, and drawn scaled about the
-            // anchor: their frames moved and grown, their bounds kept (1.422)
+        n.drawing = drawing
+        n.drawnAt = drawing.isIdentity ? r : r.applying(drawing)
+        if n.scale != nil || n.turn != 0 {
+            // its views laid out as they are, and drawn scaled or turned
+            // about the anchor: their frames moved, grown and turned, their
+            // bounds kept (scale 1.422, rotation 1.424)
             let p = CGPoint(x: r.minX + n.scaleAnchor.x * r.width, y: r.minY + n.scaleAnchor.y * r.height)
+            var local = CGAffineTransform(translationX: -p.x, y: -p.y)
+            if let s = n.scale { local = local.concatenating(CGAffineTransform(scaleX: s.width, y: s.height)) }
+            if n.turn != 0 { local = local.concatenating(CGAffineTransform(rotationAngle: n.turn)) }
+            local = local.concatenating(CGAffineTransform(translationX: p.x, y: p.y))
             let outer = drawing
-            drawing = (outer.a * s.width, outer.d * s.height,
-                       outer.a * p.x * (1 - s.width) + outer.tx, outer.d * p.y * (1 - s.height) + outer.ty)
+            drawing = local.concatenating(outer)
             defer { drawing = outer }
             placeChildren(n, r)
             return
@@ -602,27 +605,36 @@ enum _LayoutEngine {
         if kids.count == 1 { place(kids[0], r) } else { placeStack(kids, .vertical, defaultSpacing, 0, r) }
     }
 
-    /// How views are drawn inside a scaleEffect: x' = a x + tx, y' = d y + ty (1.422).
-    static var drawing: (a: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat) = (1, 1, 0, 0)
-    /// The views drawn scaled, whose bounds go back to their frames once they aren't.
+    /// How views are drawn inside a scaleEffect or rotationEffect (1.422, 1.424).
+    static var drawing = CGAffineTransform.identity
+    /// The views drawn scaled or turned, which go back to their own size
+    /// and the right way up once they aren't.
     static var scaledViews = Set<ObjectIdentifier>()
 
     private static func set(_ v: NSView?, _ r: CGRect) {
         guard let v else { return }
         let size = CGSize(width: r.width.rounded(), height: r.height.rounded())
         let t = drawing
-        if t.a != 1 || t.d != 1 {
-            let f = CGRect(x: (t.a * r.minX + t.tx).rounded(), y: (t.d * r.minY + t.ty).rounded(),
-                           width: (t.a * r.width).rounded(), height: (t.d * r.height).rounded())
+        if !t.isIdentity && !(t.a == 1 && t.d == 1 && t.b == 0 && t.c == 0) {
+            // its centre where the transform takes it, its size scaled, and
+            // turned about its centre as far as the transform turns
+            let c = CGPoint(x: r.midX, y: r.midY).applying(t)
+            let sx = (t.a * t.a + t.b * t.b).squareRoot(), sy = (t.c * t.c + t.d * t.d).squareRoot()
+            let w = (r.width * sx).rounded(), h = (r.height * sy).rounded()
+            let f = CGRect(x: (c.x - w / 2).rounded(), y: (c.y - h / 2).rounded(), width: w, height: h)
             if v.frame != f { v.frame = f }
             if v.bounds.size != size { v.bounds = CGRect(origin: .zero, size: size) }
+            var turn = -atan2(t.b, t.a) * 180 / .pi
+            if abs(turn) < 0.01 { turn = 0 }
+            if v.frameCenterRotation != turn { v.frameCenterRotation = turn }
             scaledViews.insert(ObjectIdentifier(v))
             return
         }
         let f = CGRect(x: (r.minX + t.tx).rounded(), y: (r.minY + t.ty).rounded(), width: size.width, height: size.height)
         if v.frame != f { v.frame = f }
-        if scaledViews.remove(ObjectIdentifier(v)) != nil, v.bounds.size != f.size {
-            v.bounds = CGRect(origin: .zero, size: f.size)
+        if scaledViews.remove(ObjectIdentifier(v)) != nil {
+            if v.bounds.size != f.size { v.bounds = CGRect(origin: .zero, size: f.size) }
+            if v.frameCenterRotation != 0 { v.frameCenterRotation = 0 }
         }
     }
 

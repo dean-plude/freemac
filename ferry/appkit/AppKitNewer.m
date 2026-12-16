@@ -1661,7 +1661,10 @@ static NSImage *themed_symbol_locked(NSString *name)
 static void draw_themed(NSImage *icon, NSRect r)
 {
     [NSGraphicsContext saveGraphicsState];
-    [icon drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+    /* the symbol's own drawing is flipped, and the icon keeps its way up
+     * in it (freemac 1.424: arrow.up was drawn pointing down) */
+    [icon drawInRect:r fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1
+          respectFlipped:YES hints:nil];
     NSRectFillUsingOperation(r, NSCompositingOperationSourceAtop);
     [NSGraphicsContext restoreGraphicsState];
 }

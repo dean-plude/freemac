@@ -80,6 +80,8 @@ final class RNode {
     var pin: CGPoint?                   // .position: its content's centre, in the room it is given (1.420)
     var scale: CGSize?                  // scaleEffect: drawn this much larger, about its anchor (1.422)
     var scaleAnchor = CGPoint(x: 0.5, y: 0.5)
+    var turn: CGFloat = 0               // rotationEffect: radians, clockwise on screen (1.424)
+    var drawing = CGAffineTransform.identity   // the scale and turn its views are drawn with
     var drawnAt = CGRect.zero           // placed, as drawn after any scaleEffect around it (1.422)
     var shadow: NSShadow?               // .shadow: cast by the views inside (1.423)
     var enabled = true
@@ -1086,6 +1088,12 @@ func _applyClips(_ n: RNode, _ outer: [RNode], _ visible: CGRect?, _ shown: inou
             let kx = v.frame.width > 0 && v.bounds.width > 0 ? v.bounds.width / v.frame.width : 1
             let ky = v.frame.height > 0 && v.bounds.height > 0 ? v.bounds.height / v.frame.height : 1
             v._ferryClipPaths = cs.compactMap { c in
+                // a clip inside the same scale or turn as the view: in the
+                // view's own units as laid out (1.424)
+                if c.drawing == n.drawing, !n.drawing.isIdentity {
+                    return c.clip?(c.placed.offsetBy(dx: -n.placed.minX, dy: -n.placed.minY))
+                        ?? NSBezierPath(rect: c.placed.offsetBy(dx: -n.placed.minX, dy: -n.placed.minY))
+                }
                 let d = c.drawnAt
                 let r = CGRect(x: (d.minX - v.frame.minX) * kx, y: (d.minY - v.frame.minY) * ky,
                                width: d.width * kx, height: d.height * ky)

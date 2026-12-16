@@ -77,6 +77,8 @@ static void draw_rect(NSView *view, NSRect dirty)
     NSAutoresizingMaskOptions _mask;
     NSView *_nextKeyView, *_previousKeyView;  /* not retained */
     CGFloat _alpha;
+    CGFloat _rotation;              /* degrees, counterclockwise (1.424) */
+    BOOL _rotatesAtOrigin;          /* frameRotation: about the frame's origin, not its centre */
     NSString *_toolTip, *_identifier;
     NSFocusRingType _focusRing;
     BOOL _focusLocked;
@@ -883,7 +885,44 @@ static void spread(CGFloat delta, BOOL flexMin, BOOL flexSize, BOOL flexMax, CGF
     CGAffineTransform place = _superview && [_superview isFlipped]
                                   ? CGAffineTransformMake(1, 0, 0, -1, f.origin.x, f.origin.y + f.size.height)
                                   : CGAffineTransformMakeTranslation(f.origin.x, f.origin.y);
-    return CGAffineTransformConcat(local, place);
+    CGAffineTransform t = CGAffineTransformConcat(local, place);
+    if (_rotation != 0) {
+        /* turned about its centre (or its origin), counterclockwise as
+         * the screen shows it whichever way up its superview is (1.424) */
+        CGPoint c = _rotatesAtOrigin ? f.origin : CGPointMake(NSMidX(f), NSMidY(f));
+        CGFloat a = _rotation * M_PI / 180 * (_superview && [_superview isFlipped] ? -1 : 1);
+        CGAffineTransform turn = CGAffineTransformMakeTranslation(-c.x, -c.y);
+        turn = CGAffineTransformConcat(turn, CGAffineTransformMakeRotation(a));
+        turn = CGAffineTransformConcat(turn, CGAffineTransformMakeTranslation(c.x, c.y));
+        t = CGAffineTransformConcat(t, turn);
+    }
+    return t;
+}
+
+/* A view turned on its superview (freemac 1.424): frameCenterRotation
+ * about the frame's centre, frameRotation about its origin; the frame
+ * itself stays as it was, as on a Mac. */
+- (CGFloat)frameCenterRotation { return _rotation; }
+- (void)setFrameCenterRotation:(CGFloat)angle
+{
+    if (angle == _rotation && !_rotatesAtOrigin)
+        return;
+    [_superview setNeedsDisplay:YES];
+    _rotation = angle;
+    _rotatesAtOrigin = NO;
+    [self setNeedsDisplay:YES];
+    ATrackingGeometryChanged(self);
+}
+- (CGFloat)frameRotation { return _rotation; }
+- (void)setFrameRotation:(CGFloat)angle
+{
+    if (angle == _rotation && (_rotatesAtOrigin || angle == 0))
+        return;
+    [_superview setNeedsDisplay:YES];
+    _rotation = angle;
+    _rotatesAtOrigin = YES;
+    [self setNeedsDisplay:YES];
+    ATrackingGeometryChanged(self);
 }
 
 - (CGAffineTransform)_transformToWindow

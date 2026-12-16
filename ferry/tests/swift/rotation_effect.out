@@ -1,0 +1,22 @@
+upright: 126,86 48x16 drawn in 48x16 turned 0
+tilted: 133,166 35x16 drawn in 35x16 turned 30
+corner: 112,224 45x16 drawn in 45x16 turned -45
+bar: 90,124 120x20 drawn in 120x20 turned -90
+button: 120,244 60x32 drawn in 60x32 turned 0
+click 45 above the bar's middle: bar tapped
+click 45 right of the bar's middle: nothing
+click the button: opened
+button: 120,244 60x32 drawn in 60x32 turned -180
+click it upside down: shut
+button: 120,244 60x32 drawn in 60x32 turned 0
+box: frame 40,90 120x20, turned 90, bounds 120x20
+hit 45 above its middle: box
+hit 45 right of its middle: nothing
+its corner in the parent: 110,40
+hit 45 right after turning back: box
+turned point: 10,1
+and back: 1,0
+turned rect: 2x4
+identity: true false
+arrow.up: points up
+exit=0
