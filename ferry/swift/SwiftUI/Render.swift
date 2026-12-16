@@ -347,6 +347,10 @@ final class HostCore {
     var transitions: [String: AnyTransition] = [:]
     var lastTransitions: [String: AnyTransition] = [:]
     var leaving: [NSView] = []
+    /// The angles rotationEffect turns the views at a place by, whole
+    /// turns included, in this update and the one before (1.428).
+    var turns: [String: CGFloat] = [:]
+    var lastTurns: [String: CGFloat] = [:]
     /// The part of the window each view inside a scroll view shows in.
     var shown: [ObjectIdentifier: CGRect] = [:]
     static var all: [Weak] = []
@@ -403,6 +407,8 @@ final class HostCore {
         let first = self.tree == nil
         lastTransitions = transitions
         transitions = [:]
+        lastTurns = turns
+        turns = [:]
         let cx = ResolveContext(host: self, path: "", environment: environment)
         let tree = cx.resolve(root())
         self.tree = tree
@@ -619,9 +625,18 @@ final class HostCore {
     private func animate(from before: [String: (NSView, _Animator.Look)], _ requested: Animation?, first: Bool) {
         var coming: [String: (AnyTransition, Animation, [NSView])] = [:]
         for (p, v) in views {
-            if let (was, old) = before[p], was === v {
-                guard let a = animation(at: p, requested) else { continue }
+            if let (was, old0) = before[p], was === v {
+                let spun = turned(p, turns) - turned(p, lastTurns)
+                guard let a = animation(at: p, requested) else {
+                    // turned back by whole turns at once: a spinner stops
+                    if abs(spun) >= 1 { _Animator.shared.stop(v) }
+                    continue
+                }
                 let now = _Animator.look(v)
+                // a turn by whole turns looks the same at both ends, but
+                // goes round on the way
+                var old = old0
+                if abs(spun) >= 1, abs((now.turn - old.turn) + spun) >= 1 { old.turn = now.turn + spun }
                 if old != now { _Animator.shared.run(v, from: old, to: now, a, clipRecipes[ObjectIdentifier(v)]) }
             } else if !first, before[p] == nil, !v.isHidden {
                 let (tp, t) = transition(at: p, transitions)
@@ -634,6 +649,13 @@ final class HostCore {
                 _Animator.shared.run(v, from: from, to: _Animator.look(v), a, clipRecipes[ObjectIdentifier(v)])
             }
         }
+    }
+
+    /// How far the rotationEffects round a place turn it, in degrees.
+    private func turned(_ path: String, _ map: [String: CGFloat]) -> CGFloat {
+        var sum: CGFloat = 0
+        for (p, d) in map where path == p || path.hasPrefix(p + "/") || p.isEmpty { sum += d }
+        return sum
     }
 
     /// Views an animated change took away stay, out of reach of the mouse,
@@ -684,6 +706,7 @@ final class HostCore {
 
     func layout() {
         guard let container, let tree else { return }
+        _Animator.shared.settle(Array(views.values))
         let bounds = container.bounds
         let size = _LayoutEngine.size(tree, Proposal(bounds.width, bounds.height))
         let origin = CGPoint(x: max(0, (bounds.width - size.width) / 2), y: max(0, (bounds.height - size.height) / 2))

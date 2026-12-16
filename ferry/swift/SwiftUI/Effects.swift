@@ -110,8 +110,14 @@ public enum BlendMode: Hashable, Sendable {
     let curve: Int
     let delay: Double
     let damping: Double
-    init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1) {
+    /// How many times it runs (0 for ever), and whether every other run
+    /// goes back (freemac 1.428).
+    let repeats: Int
+    let autoreverses: Bool
+    init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1,
+         repeats: Int = 1, autoreverses: Bool = false) {
         self.duration = duration; self.curve = curve; self.delay = delay; self.damping = damping
+        self.repeats = repeats; self.autoreverses = autoreverses
     }
 }
 
@@ -120,8 +126,14 @@ public enum BlendMode: Hashable, Sendable {
 /// before, it made every change at once).
 @frozen public struct Animation: Equatable, Sendable {
     @usableFromInline var box: AnimationBoxBase
-    init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1) {
-        box = AnimationBoxBase(duration: duration, curve: curve, delay: delay, damping: damping)
+    init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1,
+         repeats: Int = 1, autoreverses: Bool = false) {
+        box = AnimationBoxBase(duration: duration, curve: curve, delay: delay, damping: damping,
+                               repeats: repeats, autoreverses: autoreverses)
+    }
+    func with(duration: Double? = nil, delay: Double? = nil, repeats: Int? = nil, autoreverses: Bool? = nil) -> Animation {
+        Animation(duration: duration ?? box.duration, curve: box.curve, delay: delay ?? box.delay, damping: box.damping,
+                  repeats: repeats ?? box.repeats, autoreverses: autoreverses ?? box.autoreverses)
     }
     public static func == (a: Animation, b: Animation) -> Bool { a.box === b.box }
     public static let `default` = Animation(duration: 0.35, curve: 4, damping: 1)
@@ -142,15 +154,19 @@ public enum BlendMode: Hashable, Sendable {
                                          blendDuration: Double = 0.25) -> Animation {
         Animation(duration: response, curve: 4, damping: dampingFraction)
     }
-    public func delay(_ delay: Double) -> Animation {
-        Animation(duration: box.duration, curve: box.curve, delay: box.delay + max(0, delay), damping: box.damping)
-    }
+    public func delay(_ delay: Double) -> Animation { with(delay: box.delay + max(0, delay)) }
     public func speed(_ speed: Double) -> Animation {
         guard speed > 0, speed.isFinite else { return self }
-        return Animation(duration: box.duration / speed, curve: box.curve, delay: box.delay / speed, damping: box.damping)
+        return with(duration: box.duration / speed, delay: box.delay / speed)
     }
-    public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation { self }
-    public func repeatForever(autoreverses: Bool = true) -> Animation { self }
+    /// Runs the change this many times, going back every other time when
+    /// it autoreverses, and then shows its end (freemac 1.428).
+    public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation {
+        with(repeats: max(1, repeatCount), autoreverses: autoreverses)
+    }
+    /// Runs the change over and over, such as a pulsing dot or a turning
+    /// spinner, until the view changes again (freemac 1.428).
+    public func repeatForever(autoreverses: Bool = true) -> Animation { with(repeats: 0, autoreverses: autoreverses) }
 }
 
 /// Runs the body, as a change made with an animation: the views it
@@ -299,6 +315,9 @@ func _eachNode(_ n: RNode, _ f: (RNode) -> Void) {
     /// was, so nothing around it moves (freemac 1.424; before, drawn the
     /// right way up).
     func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        // the whole angle, whole turns included, so that a spinner turned
+        // from 0 to 360 is drawn going round (1.428)
+        cx.host.turns[cx.path] = CGFloat(angle.degrees)
         let inner = cx.resolve(content, at: 0)
         var a = CGFloat(angle.radians).truncatingRemainder(dividingBy: 2 * .pi)
         if abs(a) < 1e-6 || !a.isFinite { return inner }

@@ -1,0 +1,12 @@
+spinner: turning true, within one turn true, size kept 40x40
+spinner, a second on: still turning true
+spinner, after another view changed: still turning true
+spinner, set back without an animation: stopped true
+pulse: goes down true, comes back up true, more than once true
+pulse, set back: stopped true
+hop, half way through the second run: on its way back true
+hop, after three runs: at the end 100
+tilt: part way true
+tilt: turned -90
+done
+exit=0
