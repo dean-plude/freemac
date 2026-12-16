@@ -877,10 +877,31 @@ func _layer(_ n: RNode, _ alignment: Alignment) -> RNode {
     @inlinable public init(shape: ContentShape, eoFill: Bool = false) { self.shape = shape; self.eoFill = eoFill }
 }
 
-@frozen public struct _CoordinateSpaceModifier<Name: Hashable>: ViewModifier, Equatable, _PassThroughModifier {
+@frozen public struct _CoordinateSpaceModifier<Name: Hashable>: ViewModifier, Equatable, _PrimitiveModifier {
     public typealias Body = Never
     public var name: Name
     @inlinable public init(name: Name) { self.name = name }
+    /// Where the view is, for frames measured from it (1.434).
+    func _resolve(_ content: any View, _ cx: ResolveContext) -> RNode {
+        let n = cx.resolve(content, at: 0)
+        let key = AnyHashable(name)
+        _whenPlaced(n) { [weak host = cx.host] r in
+            guard let host else { return }
+            if host.namedSpaces[key] != r {
+                host.namedSpaces[key] = r
+                if host.namedSpacesRead { host.invalidate() }
+            }
+        }
+        return n
+    }
+}
+
+/// Tells f where a node is placed each layout, after anything already told;
+/// a node only views stand in for (a group) tells it where its first view is.
+func _whenPlaced(_ n: RNode, _ f: @escaping (CGRect) -> Void) {
+    guard let target = n.flattened.first else { return }
+    let before = target.onPlace
+    target.onPlace = { r in before?(r); f(r) }
 }
 
 /// A view set along one of this view's edges (safeAreaInset): it takes its

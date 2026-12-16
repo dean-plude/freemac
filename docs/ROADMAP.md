@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.434 "Dials and dark" (done)
+
+SwiftUI apps made for macOS 13 and later that show a value as a gauge, ask for a light or dark window, or draw something where another view is (a tab's underline, a selection's highlight) could not start through Ferry, because Gauge, preferredColorScheme and the anchor preferences were missing; and a shape trimmed to part of its length was drawn whole. Now gauges draw as a bar, a thin line, a filling ring or an open ring with a dot, a window turns light or dark as the app asks and its views know which, and an anchor turns into a rectangle where its view is. About forty more names from macOS 13 to 15 are taken. Written in Ferry's own words.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Gauge with its labels and bounds; gaugeStyle with the linear capacity, accessory linear, accessory linear capacity, accessory circular and accessory circular capacity styles, and styles of the app's own | Ferry SwiftUI | done |
+| 2 | The colour scheme a view reads follows its window's appearance; preferredColorScheme makes the window light or dark | Ferry SwiftUI | done |
+| 3 | anchorPreference, transformAnchorPreference, transformPreference, overlayPreferenceValue and backgroundPreferenceValue; GeometryProxy reads an anchor where its view is | Ferry SwiftUI | done |
+| 4 | frame(in: .global) and frame(in: .named(...)) give where a reader is; coordinateSpace(name:) and bounds(of:) | Ferry SwiftUI | done |
+| 5 | trim(from:to:) and Path.trimmedPath draw part of a shape's outline | Ferry SwiftUI | done |
+| 6 | Taken: lineSpacing, allowsTightening, fontWidth, dynamicTypeSize, refreshable, datePickerStyle, textEditorStyle, presentationDetents, dialogIcon, dialogSeverity, defaultFocus, focusSection, privacySensitive, selectionDisabled, onDelete, onInsert, headerProminence, list separator tints, onScrollPhaseChange, safeAreaPadding, searchScopes, searchSuggestions, window behaviours, toolbarTitleDisplayMode, containerBackground, onPasteCommand, userActivity, fileMover and others | Ferry SwiftUI | done |
+| 7 | Test: gauges_anchors | Ferry tests | done |
+| 8 | Guide section and screenshot | Docs | done |
+
 ## 1.433 "Kept and shown" (done)
 
 SwiftUI apps that keep their data with SwiftData the way Xcode's own app template sets them up, with a model container on the window, the context read from the environment and @Query listing the models, could not start through Ferry, because those names were missing. They start now. The list fills from the app's saved models and comes up to date as the app adds, deletes or changes them. Written in Ferry's own words.

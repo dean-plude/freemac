@@ -70,6 +70,9 @@ final class RNode {
     var shift = CGSize.zero
     /// Where it was last placed, in its window's content view.
     var placed = CGRect.zero
+    /// Told where it is placed each layout: a reader that reads where it is,
+    /// a view an anchor is made from, a named coordinate space (1.434).
+    var onPlace: ((CGRect) -> Void)?
     var path = ""
     var unmeasured = false   // a GeometryReader not yet given its size (freemac 1.293)
     var font: Font?
@@ -310,6 +313,14 @@ final class ActionTarget: NSObject {
 }
 
 /// A hosting view's state between passes.
+/// Light or dark, as a window, or the app when it has none, is drawn.
+func _colorScheme(of window: NSWindow?) -> ColorScheme {
+    let appearance = window?.effectiveAppearance ?? NSApp?.effectiveAppearance
+    guard let appearance else { return .light }
+    let match = appearance.bestMatchFromAppearances(withNames: [NSAppearanceNameAqua, NSAppearanceNameDarkAqua])
+    return match == NSAppearanceNameDarkAqua ? .dark : .light
+}
+
 final class HostCore {
     var root: () -> any View
     var slots: [String: Slot] = [:]
@@ -325,6 +336,14 @@ final class HostCore {
     var pending = false
     var updating = false
     var unmeasuredDepth = 0   // resolving inside a GeometryReader not yet given its size
+    /// The colour scheme a view asked its window to be drawn in this pass,
+    /// and the one last given the window (1.434).
+    var preferredScheme: ColorScheme?
+    /// The coordinate spaces views are named, by name, where they were
+    /// placed; and whether anything has read one (1.434).
+    var namedSpaces: [AnyHashable: CGRect] = [:]
+    var namedSpacesRead = false
+    var appliedScheme: ColorScheme?
     var onInvalidate: (() -> Void)?
     var title: String?
     var onUpdate: (() -> Void)?
@@ -424,9 +443,22 @@ final class HostCore {
         turns = [:]
         lastMatched = matched
         matched = []
-        let cx = ResolveContext(host: self, path: "", environment: environment)
+        // light or dark as the window it is in is drawn, unless the host's
+        // own environment says; a view's preferredColorScheme asks for one
+        // for its whole window (1.434)
+        var env = environment
+        if !env._setsColorScheme { env.colorScheme = _colorScheme(of: container.window) }
+        preferredScheme = nil
+        let cx = ResolveContext(host: self, path: "", environment: env)
         let tree = cx.resolve(root())
         self.tree = tree
+        if let window = container.window, preferredScheme != appliedScheme {
+            appliedScheme = preferredScheme
+            window.appearance = appliedScheme.map {
+                NSAppearance(named: $0 == .dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)
+            } ?? nil
+            if env.colorScheme != _colorScheme(of: window), !env._setsColorScheme { invalidate() }
+        }
         var used = Set<String>()
         var order: [NSView] = []
         reconcile(tree, used: &used, order: &order)
