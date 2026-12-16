@@ -3580,6 +3580,16 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Room between paragraphs (freemac 1.438, Ferry 0.254.0)
+
+Apps that leave room between their paragraphs, as many notes and writing apps do, now show it. Before, paragraphs sat as close together as the lines inside them.
+
+<img src="screenshots/ferry-paragraph-spacing.png" alt="Three moments of a small AppKit notes window running through Ferry with three short paragraphs: Tight with no room between them, Spaced with a little room, and Roomy with more room between each paragraph" width="560">
+
+- **Labels.** A label whose text asks for room between paragraphs grows to fit it.
+- **Text views.** Text in a text view is spaced the same way.
+- **Drawn text.** Text an app measures or draws itself, or lays out with Core Text, gets the same room.
+
 ## Along their own curves (freemac 1.437, Ferry 0.253.0)
 
 Apps that animate with a timing curve of their own now move the way they were made to, so a view can start slowly and rush to its place, or dash off and settle gently. Before, every such move used the same gentle ease in and out.

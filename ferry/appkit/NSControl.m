@@ -2687,10 +2687,14 @@ static BOOL keeps_state(NSButtonType t)
          * 1.436: SwiftUI's lineSpacing, a label's paragraph style) */
         NSParagraphStyle *ps = d[NSParagraphStyleAttributeName];
         [d removeObjectForKey:NSParagraphStyleAttributeName];
-        if ([ps isKindOfClass:[NSParagraphStyle class]] && ([ps lineSpacing] > 0 || [ps lineHeightMultiple] > 0)) {
+        if ([ps isKindOfClass:[NSParagraphStyle class]] && ([ps lineSpacing] > 0 || [ps lineHeightMultiple] > 0 ||
+                                                             [ps paragraphSpacing] > 0 || [ps paragraphSpacingBefore] > 0)) {
             NSMutableParagraphStyle *room = [[[NSMutableParagraphStyle alloc] init] autorelease];
             [room setLineSpacing:[ps lineSpacing]];
             [room setLineHeightMultiple:[ps lineHeightMultiple]];
+            /* and between its paragraphs (freemac 1.438) */
+            [room setParagraphSpacing:[ps paragraphSpacing]];
+            [room setParagraphSpacingBefore:[ps paragraphSpacingBefore]];
             d[NSParagraphStyleAttributeName] = room;
         }
         if (keep)
@@ -2748,6 +2752,8 @@ static BOOL keeps_state(NSButtonType t)
         if (room) {
             [style setLineSpacing:[room lineSpacing]];
             [style setLineHeightMultiple:[room lineHeightMultiple]];
+            [style setParagraphSpacing:[room paragraphSpacing]];
+            [style setParagraphSpacingBefore:[room paragraphSpacingBefore]];
         }
         [s addAttribute:NSParagraphStyleAttributeName value:style range:NSMakeRange(0, [s length])];
         [s drawInRect:tr];
