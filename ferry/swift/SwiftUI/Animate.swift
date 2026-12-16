@@ -26,8 +26,14 @@ final class _Animator: NSObject {
     /// the animation, and then it is put away.
     static func keep(_ animation: Animation?, replacing was: Animation?) {
         requested = animation
-        Scheduler.shared.later { _Animator.requested = was }
+        kept = true
+        Scheduler.shared.later { _Animator.requested = was; _Animator.kept = false }
     }
+
+    /// Whether the changes of a finished withAnimation are waiting to be
+    /// drawn. Another withAnimation draws them first, with their own
+    /// animation, so that each keeps its own (freemac 1.437).
+    nonisolated(unsafe) static var kept = false
 
     /// How long an animation takes to settle.
     static func length(_ a: Animation) -> Double {
@@ -70,6 +76,7 @@ final class _Animator: NSObject {
         var delay: Double
         var length: Double
         var curve: Int
+        var bezier: UnitCurve?
         var damping: Double
         var duration: Double
         var clips: [Clip]?
@@ -91,7 +98,7 @@ final class _Animator: NSObject {
         let length = _Animator.cycle(a)
         guard length > 0 || b.delay > 0 else { apply(v, to, clips); onEnd?(); return }
         tweens[ObjectIdentifier(v)] = Tween(view: v, from: from, to: to, start: _Animator.now(), delay: b.delay,
-                                           length: length, curve: b.curve, damping: b.damping, duration: b.duration,
+                                           length: length, curve: b.curve, bezier: b.bezier, damping: b.damping, duration: b.duration,
                                            clips: clips, onEnd: onEnd, repeats: b.repeats, autoreverses: b.autoreverses)
         apply(v, from, clips)
         if timer == nil {
@@ -169,6 +176,7 @@ final class _Animator: NSObject {
         let x = e / tw.length
         switch tw.curve {
         case 1: return x
+        case 5: return tw.bezier?.value(at: x) ?? x
         case 2: return x * x * x
         case 3: let y = 1 - x; return 1 - y * y * y
         case 4:

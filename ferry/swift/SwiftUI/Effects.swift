@@ -106,8 +106,10 @@ public enum BlendMode: Hashable, Sendable {
 @usableFromInline class AnimationBoxBase: @unchecked Sendable {
     let duration: Double
     /// How the change moves along: 0 ease in and out, 1 linear, 2 ease in,
-    /// 3 ease out, 4 a spring (freemac 1.426).
+    /// 3 ease out, 4 a spring (freemac 1.426), 5 the Bézier curve in
+    /// `bezier` (freemac 1.437).
     let curve: Int
+    let bezier: UnitCurve?
     let delay: Double
     let damping: Double
     /// How many times it runs (0 for ever), and whether every other run
@@ -115,9 +117,9 @@ public enum BlendMode: Hashable, Sendable {
     let repeats: Int
     let autoreverses: Bool
     init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1,
-         repeats: Int = 1, autoreverses: Bool = false) {
+         repeats: Int = 1, autoreverses: Bool = false, bezier: UnitCurve? = nil) {
         self.duration = duration; self.curve = curve; self.delay = delay; self.damping = damping
-        self.repeats = repeats; self.autoreverses = autoreverses
+        self.repeats = repeats; self.autoreverses = autoreverses; self.bezier = bezier
     }
 }
 
@@ -127,13 +129,13 @@ public enum BlendMode: Hashable, Sendable {
 @frozen public struct Animation: Equatable, Sendable {
     @usableFromInline var box: AnimationBoxBase
     init(duration: Double, curve: Int = 0, delay: Double = 0, damping: Double = 1,
-         repeats: Int = 1, autoreverses: Bool = false) {
+         repeats: Int = 1, autoreverses: Bool = false, bezier: UnitCurve? = nil) {
         box = AnimationBoxBase(duration: duration, curve: curve, delay: delay, damping: damping,
-                               repeats: repeats, autoreverses: autoreverses)
+                               repeats: repeats, autoreverses: autoreverses, bezier: bezier)
     }
     func with(duration: Double? = nil, delay: Double? = nil, repeats: Int? = nil, autoreverses: Bool? = nil) -> Animation {
         Animation(duration: duration ?? box.duration, curve: box.curve, delay: delay ?? box.delay, damping: box.damping,
-                  repeats: repeats ?? box.repeats, autoreverses: autoreverses ?? box.autoreverses)
+                  repeats: repeats ?? box.repeats, autoreverses: autoreverses ?? box.autoreverses, bezier: box.bezier)
     }
     public static func == (a: Animation, b: Animation) -> Bool { a.box === b.box }
     public static let `default` = Animation(duration: 0.35, curve: 4, damping: 1)
@@ -171,7 +173,10 @@ public enum BlendMode: Hashable, Sendable {
 
 /// Runs the body, as a change made with an animation: the views it
 /// changes are drawn changing over the animation's time (freemac 1.426).
+/// Changes made in two withAnimation calls one after the other each move
+/// with their own animation (freemac 1.437).
 public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+    if _Animator.kept { Scheduler.shared.drainNow() }
     let was = _Animator.requested
     _Animator.requested = animation
     defer { _Animator.keep(animation, replacing: was) }

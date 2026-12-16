@@ -145,10 +145,16 @@ extension Angle: Animatable {
 }
 
 extension Animation {
-    /// An animation along a cubic Bézier curve; Ferry makes changes at once.
+    /// An animation along a cubic Bézier curve through the two control
+    /// points (freemac 1.437; before, Ferry eased it in and out).
     public static func timingCurve(_ c0x: Double, _ c0y: Double, _ c1x: Double, _ c1y: Double,
                                    duration: Double = 0.35) -> Animation {
-        Animation(duration: duration)
+        Animation(duration: duration, curve: 5,
+                  bezier: UnitCurve(4, CGPoint(x: c0x, y: c0y), CGPoint(x: c1x, y: c1y)))
+    }
+    /// An animation along a unit curve (freemac 1.437).
+    public static func timingCurve(_ curve: UnitCurve, duration: TimeInterval) -> Animation {
+        Animation(duration: duration, curve: 5, bezier: curve)
     }
 }
 
