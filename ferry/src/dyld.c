@@ -96,7 +96,7 @@ static struct handle libsystem_handle = {H_LIBSYSTEM, NULL, NULL, 0, 1, NULL};
 
 /* Images opened with RTLD_LOCAL (and never with RTLD_GLOBAL), which
  * RTLD_DEFAULT doesn't search. */
-static struct image *local_images[512];
+static struct image *local_images[8192];   /* as many as the loader takes (MAX_IMAGES) */
 static int nlocal;
 
 __attribute__((constructor)) static void make_lock(void)

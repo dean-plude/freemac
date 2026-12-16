@@ -1183,6 +1183,21 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.439 "Blender, the whole app" (done)
+
+Blender's own app, the official Intel download from blender.org, now opens through Ferry with its window and editors; before, only its Python module had been tried. Four things stood in its way. It links a Mac's OpenAL framework, which Ferry now serves with this system's OpenAL Soft. Its sound library keeps a Core Audio clock, which Ferry now has. Its window brings itself forward whenever it becomes the key window, which sent it and its own start-up alert round in a loop that showed neither; a window under a modal one now stays there. And it sets its window's appearance and colour again on every pass, which redrew the whole window each time. Rendering loads more shader libraries than Ferry could hold, so that limit went up too. And saving crashed it: its busy cursor is a one-bit bitmap in two planes, which Blender fills as one block and Ferry had made as two. Written from Apple's public documentation and the OpenAL 1.1 specification.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | OpenAL.framework served by OpenAL Soft (libopenal1), with a link stub in the SDK | Ferry loader, packages | done |
+| 2 | Core Audio clock (CAClock): time, start and stop, play rate, tempo, SMPTE and bar-beat times, properties and listeners | Ferry Core Audio | done |
+| 3 | A window ordered front or focused under a modal window stays under it and doesn't take the key window from it | Ferry AppKit | done |
+| 4 | Setting the appearance or background colour a window already has redraws nothing | Ferry AppKit | done |
+| 5 | Room for 8192 loaded libraries, up from 512 (a render's compiled shaders) | Ferry loader | done |
+| 6 | A planar bitmap's planes are one block, each after the one before | Ferry AppKit | done |
+| 7 | Tests: coreaudio_clock, openal_twin, appkit_same_look, appkit_planar_block | Ferry tests | done |
+| 8 | Guide section, screenshot and Blender's row in the compatibility list | Docs | done |
+
 ## 1.438 "Room between paragraphs" (done)
 
 Text through Ferry put its paragraphs as close together as its lines, whatever the app asked: a paragraph style's paragraphSpacing and paragraphSpacingBefore were kept and never used. Now that room is there between paragraphs, in labels, in text views, in strings an app measures or draws and in Core Text frames, and a label grows to hold it. Lines inside a paragraph keep their own spacing. Written in Ferry's own words.

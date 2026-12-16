@@ -1,0 +1,10 @@
+a device: yes
+a context: yes, made current: 1
+OpenAL 1.1: yes
+can list its devices: 1
+a buffer of 8820 bytes
+playing: yes
+played to the end: yes
+errors: 0, 0
+closed: 1
+exit=0

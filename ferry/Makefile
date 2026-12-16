@@ -68,6 +68,8 @@ TWIN_TBD = sdk/lib/libz.tbd sdk/lib/libbz2.tbd sdk/lib/liblzma.tbd sdk/lib/libxm
            sdk/lib/libicucore.tbd sdk/lib/libc++.tbd sdk/lib/libc++abi.tbd sdk/lib/libcurl.tbd
 # PC/SC smart cards over pcsc-lite (src/pcsc.c): its link stub, for KeePassXC's calls
 PCSC_TBD = frameworks/PCSC.framework/PCSC.tbd
+# OpenAL, served by this system's OpenAL Soft (src/host.c): its link stub, for Blender's sound
+OPENAL_TBD = frameworks/OpenAL.framework/OpenAL.tbd
 # vmnet over freemac's networks for virtual machines (src/vmnet.c): its link stub, for QEMU's calls
 VMNET_TBD = frameworks/vmnet.framework/vmnet.tbd
 SDK_LIBXML2 = sdk/usr/include/libxml2
@@ -223,7 +225,7 @@ QUARTZCORE_HEADERS += $(GPU_HEADERS)
 SDK_GL = sdk/usr/include/GL
 GPU = $(SDK_GL) $(IOSURFACE) $(OPENGL) $(COREVIDEO)
 
-all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(VMNET_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(DEFAULTS_CMD) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK) $(MTK)
+all: ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(PCSC_TBD) $(OPENAL_TBD) $(VMNET_TBD) $(SDK_LIBXML2) $(SDK_CURL) $(FOUNDATION) $(GRAPHICS) $(GPU) $(QUARTZCORE) $(SECURITY) $(APPKIT) $(INSTALLER) $(DEFAULTS_CMD) $(COREDATA) $(WEBKIT) $(JSC) $(CLOUDKIT) $(EVENTKIT) $(COREAUDIO) $(SCK) $(MTK)
 
 include media/media.mk
 
@@ -297,6 +299,9 @@ sdk/lib/libicucore.tbd: sdk/gen-twin-tbd.sh
 sdk/lib/libcurl.tbd: sdk/gen-twin-tbd.sh
 	@mkdir -p sdk/lib
 	sdk/gen-twin-tbd.sh /usr/lib/libcurl.4.dylib libcurl.so.4 > $@
+$(OPENAL_TBD): sdk/gen-twin-tbd.sh
+	@mkdir -p frameworks/OpenAL.framework
+	sdk/gen-twin-tbd.sh /System/Library/Frameworks/OpenAL.framework/Versions/A/OpenAL libopenal.so.1 > $@
 $(PCSC_TBD): src/pcsc.c
 	@mkdir -p frameworks/PCSC.framework
 	{ printf -- "--- !tapi-tbd\ntbd-version:     4\ntargets:         [ x86_64-macos ]\n"; \
@@ -590,6 +595,7 @@ install: install-metal ferry $(TBD) $(TBD_ALIASES) $(TWIN_TBD) $(SDK_LIBXML2) $(
 	install -Dm755 $(EVENTKIT) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/EventKit.framework/EventKit
 	install -Dm755 $(COREAUDIO) $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/CoreAudio.framework/CoreAudio
 	install -Dm644 $(PCSC_TBD) $(DESTDIR)$(PREFIX)/lib/ferry/$(PCSC_TBD)
+	install -Dm644 $(OPENAL_TBD) $(DESTDIR)$(PREFIX)/lib/ferry/$(OPENAL_TBD)
 	install -Dm644 $(VMNET_TBD) $(DESTDIR)$(PREFIX)/lib/ferry/$(VMNET_TBD)
 	for f in AudioToolbox AudioUnit CoreMIDI; do \
 	    install -Dm644 frameworks/$$f.framework/$$f.tbd $(DESTDIR)$(PREFIX)/lib/ferry/frameworks/$$f.framework/$$f.tbd; \

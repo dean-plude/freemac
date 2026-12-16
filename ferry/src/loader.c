@@ -90,7 +90,9 @@ struct image {
     const char *id;                     /* LC_ID_DYLIB, the library's own install name */
 };
 
-#define MAX_IMAGES 512
+/* Blender builds each of its Metal shaders into a library of its own, and
+ * a render brings their number past five hundred (freemac 1.439) */
+#define MAX_IMAGES 8192
 static struct image *images[MAX_IMAGES];
 static int nimages;
 static struct image *main_image;

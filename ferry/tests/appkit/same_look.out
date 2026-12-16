@@ -1,0 +1,9 @@
+to begin with, to draw: no
+the same appearance, to draw: no
+one of the same name, to draw: no
+the same background, to draw: no
+a view's appearance left unset, to draw: no
+a new appearance, to draw: yes, and it is NSAppearanceNameAqua
+a new background kept: yes
+brought forward under a modal window, front to back: Alert, Main
+exit=0

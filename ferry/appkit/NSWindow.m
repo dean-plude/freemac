@@ -563,6 +563,9 @@ NSColor *ADarkText(NSColor *c)
 }
 - (void)setBackgroundColor:(NSColor *)color
 {
+    /* the colour it already has: nothing to draw again (see setAppearance:) */
+    if (color == _background || (color && _background && [color isEqual:_background]))
+        return;
     id wasBackground = _background;
     _background = [color retain];
     [wasBackground release];
@@ -1608,6 +1611,16 @@ static NSWindow *ordering_window;
 /* set while -makeKeyAndOrderFront: orders its window, which is to take the keys */
 static NSWindow *ordering_key_window;
 static void raise_gtk(NSWindow *w);
+
+/* Whether a window is kept under the window that runs modal: any window
+ * but the modal one, its children, those at a higher level (a pop-up menu,
+ * a tooltip) and those that say they work while another runs modal. */
+static BOOL AStaysUnderModal(NSWindow *w)
+{
+    NSWindow *modal = [NSApp modalWindow];
+    return modal && modal != w && modal->_visible && modal->_alpha > 0 && w->_level <= modal->_level &&
+           ![w _isChildOf:modal];
+}
 static BOOL overrides_ordering(NSWindow *w)
 {
     static IMP mine;
@@ -1723,7 +1736,13 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
          * window lost key, and Qt stopped taking the app's shortcuts
          * (OpenSCAD's F5 did nothing after a completion list, freemac
          * 1.383). */
-        if ([self canBecomeKeyWindow]) {
+        /* Nor is a window that goes under one running modal: the modal
+         * window keeps the keys, as on a Mac. Blender brings its window
+         * forward whenever it becomes key; presenting it under its "graphics
+         * card not supported" alert took the focus from the alert, which
+         * took it back, and so on without end, so the alert was never
+         * drawn (freemac 1.439). */
+        if ([self canBecomeKeyWindow] && !AStaysUnderModal(self)) {
             gtk_window_present(_gtk);
         } else {
             gtk_widget_show(_gtk);
@@ -1750,11 +1769,14 @@ void AWindowOrderDirectly(NSWindow *w, BOOL front)
      * (freemac 1.338: Mumble's device menus in its audio wizard opened
      * under the wizard). */
     NSWindow *modal = [NSApp modalWindow];
-    if (modal && modal != self && modal->_visible && modal->_alpha > 0 && _level <= modal->_level &&
-        ![self _isChildOf:modal]) {
+    if (AStaysUnderModal(self)) {
         modal->_frontSerial = ++front_serial;
         if (modal->_gtk) {
-            gtk_window_present(modal->_gtk);
+            /* raised; and given the keys only if it hasn't them already */
+            if (gtk_window_has_toplevel_focus(modal->_gtk))
+                raise_gtk(modal);
+            else
+                gtk_window_present(modal->_gtk);
             [modal _raiseWhatStaysAbove];
         }
     }
@@ -3006,6 +3028,17 @@ static int on_focus_in(GtkWidget *w, GdkEvent *e, void *data)
         NSWindow *win = data;
         if (getenv("FERRY_FOCUS_TRACE"))
             fprintf(stderr, "ferry: focus into %p (%s, can be key %d)\n", (void *)win, object_getClassName(win), [win canBecomeKeyWindow]);
+        /* While a window runs modal, the keys stay with it, as on a Mac:
+         * a window under it that the desktop focused (a click on it, or a
+         * window manager's own choice) hands the focus back and doesn't
+         * become key (freemac 1.439). */
+        NSWindow *modal = [NSApp modalWindow];
+        BOOL works = [win respondsToSelector:@selector(worksWhenModal)] && [(NSPanel *)win worksWhenModal];
+        if (!works && AStaysUnderModal(win) && modal->_gtk && [modal canBecomeKeyWindow]) {
+            if (!gtk_window_has_toplevel_focus(modal->_gtk))
+                gtk_window_present(modal->_gtk);
+            return 0;
+        }
         A_REPORTING([win makeKeyWindow]; [win makeMainWindow];)
     }
     return 0;

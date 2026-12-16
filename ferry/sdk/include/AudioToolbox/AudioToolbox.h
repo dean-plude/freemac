@@ -18,4 +18,5 @@
 #include <AudioToolbox/AudioServices.h>
 #include <AudioToolbox/AudioFile.h>
 #include <AudioToolbox/ExtendedAudioFile.h>
+#include <AudioToolbox/CoreAudioClock.h>
 #endif

@@ -162,6 +162,11 @@ static const struct twin {
      "libblas.so.3"},
     {"/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libLAPACK.dylib",
      "liblapack.so.3"},
+    /* OpenAL (Blender's sound, freemac 1.439): the same standard, the same
+     * calls and types on both; this system's OpenAL Soft, which plays
+     * through PipeWire, PulseAudio or ALSA, whichever is running */
+    {"/System/Library/Frameworks/OpenAL.framework/Versions/A/OpenAL", "libopenal.so.1"},
+    {"/System/Library/Frameworks/OpenAL.framework/OpenAL", "libopenal.so.1"},
     {NULL, NULL},
 };
 static char icu_suffix[8];

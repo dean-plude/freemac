@@ -295,6 +295,7 @@ run_one() {
         coreaudio_components)
             FERRY_AUDIO=null HOME="$build/components_libs/home" \
                 timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
+        openal_twin) ALSOFT_DRIVERS=null timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         coreaudio_*) FERRY_AUDIO=null timeout 60 "$top/ferry" "$exe" > "$build/$name.got" 2> "$build/$name.err" ;;
         # WebKit (freemac 1.214, Ferry 0.40.0): two tests with no display
         # (one as if WebKitGTK weren't installed), and the others on the X
@@ -1506,6 +1507,12 @@ run_one appkit_archiver "$here/appkit/archiver.m" "$here/appkit/archiver.out" -f
 run_one appkit_more_names "$here/appkit/more_names.m" "$here/appkit/more_names.out" -fobjc-arc -framework Cocoa
 run_one appkit_modal_mouse_up "$here/appkit/modal_mouse_up.m" "$here/appkit/modal_mouse_up.out" -fobjc-arc -framework Cocoa
 run_one appkit_modal_popup "$here/appkit/modal_popup.m" "$here/appkit/modal_popup.out" -fobjc-arc -framework Cocoa
+# a window given the appearance and colour it has draws nothing again, and one
+# brought forward under a modal window stays under it (Blender, freemac 1.439)
+run_one appkit_same_look "$here/appkit/same_look.m" "$here/appkit/same_look.out" -fobjc-arc -framework Cocoa
+# a planar bitmap's planes in one block, the second filled from the first's
+# end (Blender's one-bit cursors, freemac 1.439)
+run_one appkit_planar_block "$here/appkit/planar_block.m" "$here/appkit/planar_block.out" -fobjc-arc -framework Cocoa
 # a picture of a display, blank without the say to record the screen (freemac 1.338)
 run_one appkit_display_image "$here/appkit/display_image.m" "$here/appkit/display_image.out" -fobjc-arc -framework Cocoa
 # The older display-mode, image and symbol calls JOGL makes, for Processing (freemac 1.347)
@@ -2769,6 +2776,17 @@ run_one coreaudio_devices "$here/coreaudio/hal.c" "$here/coreaudio/hal.out" -fbl
 run_one coreaudio_missing "$here/coreaudio/hal.c" "$here/coreaudio/hal.out" -fblocks $ca_frameworks
 run_one coreaudio_auhal "$here/coreaudio/auhal.c" "$here/coreaudio/auhal.out" -fblocks $ca_frameworks
 run_one coreaudio_queue "$here/coreaudio/queue.c" "$here/coreaudio/queue.out" -fblocks $ca_frameworks
+# A Core Audio clock, which Blender's sound library keeps for its transport
+# (freemac 1.439): set, started, stopped, heard by a listener, and turning
+# seconds into beats, SMPTE times and bars; linked against AudioToolbox alone
+run_one coreaudio_clock "$here/coreaudio/clock.c" "$here/coreaudio/clock.out" -framework AudioToolbox
+# OpenAL, a framework on a Mac, served by this system's OpenAL Soft (freemac
+# 1.439, Blender's sound): a tone played to the end on its null device
+if [ -s "$top/frameworks/OpenAL.framework/OpenAL.tbd" ]; then
+    run_one openal_twin "$here/openal/openal.c" "$here/openal/openal.out" -framework OpenAL
+else
+    echo "skip openal_twin (needs OpenAL Soft: libopenal1)"
+fi
 # What LMMS needed (freemac 1.308): the Component Manager calls, and two
 # libraries named by full paths that aren't there, linked against stand-ins
 # that are then taken away: Homebrew's libgcc_s, which is libSystem's here,
