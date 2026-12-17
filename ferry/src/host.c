@@ -167,6 +167,10 @@ static const struct twin {
      * through PipeWire, PulseAudio or ALSA, whichever is running */
     {"/System/Library/Frameworks/OpenAL.framework/Versions/A/OpenAL", "libopenal.so.1"},
     {"/System/Library/Frameworks/OpenAL.framework/OpenAL", "libopenal.so.1"},
+    /* libpcap (Wireshark's captures, freemac 1.440): the same library on
+     * both; pcap.c gives the list of interfaces a Mac's socket addresses */
+    {"/usr/lib/libpcap.A.dylib", "libpcap.so.0.8"},
+    {"/usr/lib/libpcap.dylib", "libpcap.so.0.8"},
     {NULL, NULL},
 };
 static char icu_suffix[8];
@@ -195,7 +199,8 @@ static const char *const takes_a_file[] = {
     "xmlDebugDumpString", "ppdOpen", "xmlDebugDumpAttr", "xmlDebugDumpAttrList", "xmlDebugDumpOneNode", "xmlDebugDumpNode",
     "xmlDebugDumpNodeList", "xmlDebugDumpDocumentHead", "xmlDebugDumpDocument", "xmlDebugDumpDTD",
     "xmlDebugDumpEntities", "xmlDebugCheckDocument", "xmlRegexpPrint", "xmlNanoHTTPSave", "newterm", "putwin",
-    "getwin", NULL,
+    "getwin", "pcap_fopen_offline", "pcap_fopen_offline_with_tstamp_precision", "pcap_dump_fopen", "pcap_file",
+    "pcap_dump_file", NULL,
 };
 
 static void sqlite_extras(void *h);
@@ -499,6 +504,16 @@ static void *twin_shim(const char *name, int *shimmed)
             return (void *)twin_sqlite3_snapshot_recover;
         *shimmed = 0;
         return NULL;
+    }
+    if (!strncmp(name, "pcap_f", 6)) {
+        void *libpcap = NULL;
+        for (int i = 0; twins[i].mac; i++)
+            if (!strcmp(twins[i].linux_name, "libpcap.so.0.8") && twin_handles[i])
+                libpcap = twin_handles[i];
+        void *own = ferry_pcap_shim(name, libpcap, shimmed);
+        if (*shimmed)
+            return own;
+        *shimmed = 1;   /* (as it was on the way in; the end of this function clears it) */
     }
     if (!strcmp(name, "ffi_closure_alloc"))
         return ffi_call_named(name) ? (void *)twin_ffi_closure_alloc : NULL;

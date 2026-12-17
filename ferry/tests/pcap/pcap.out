@@ -1,0 +1,11 @@
+libpcap answers with its version: yes
+interfaces listed: 0
+a loopback interface: yes, 127.0.0.1 on it: yes, its mask 255.0.0.0: yes, addresses of other kinds: 0
+/dev/bpf0 is there when a capture opens, and only then: yes
+Ethernet: EN10MB; a filter compiled: 0, with instructions: yes
+one that isn't a filter: -1
+a capture file opened: yes
+read back: yes, as EN10MB
+a packet at 1000.250000: 60 of 60 bytes, to ff:ff, type 0806
+a packet at 1001.000005: 42 of 60 bytes, to ff:ff, type 0806
+exit=0

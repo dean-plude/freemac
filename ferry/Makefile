@@ -48,7 +48,7 @@ SRC += src/xpc.c
 SRC += src/library.c
 SRC += src/libc_electron.c
 SRC += src/pcsc.c
-SRC += src/vmnet.c
+SRC += src/vmnet.c src/pcap.c
 # cameras, for AVFoundation's capture (freemac 1.257)
 SRC += src/camera.c
 # movies, for AVFoundation's player, through this system's GStreamer (freemac 1.410)
@@ -65,7 +65,7 @@ TBD = sdk/lib/libSystem.tbd sdk/lib/libobjc.tbd sdk/lib/libiconv.tbd sdk/lib/lib
 TBD_ALIASES = sdk/lib/libm.tbd sdk/lib/libdl.tbd sdk/lib/libpthread.tbd sdk/lib/libc.tbd
 # Link stubs for the Mac libraries served by this system's copy (src/host.c).
 TWIN_TBD = sdk/lib/libz.tbd sdk/lib/libbz2.tbd sdk/lib/liblzma.tbd sdk/lib/libxml2.tbd sdk/lib/libsqlite3.tbd \
-           sdk/lib/libicucore.tbd sdk/lib/libc++.tbd sdk/lib/libc++abi.tbd sdk/lib/libcurl.tbd
+           sdk/lib/libicucore.tbd sdk/lib/libc++.tbd sdk/lib/libc++abi.tbd sdk/lib/libcurl.tbd sdk/lib/libpcap.tbd
 # PC/SC smart cards over pcsc-lite (src/pcsc.c): its link stub, for KeePassXC's calls
 PCSC_TBD = frameworks/PCSC.framework/PCSC.tbd
 # OpenAL, served by this system's OpenAL Soft (src/host.c): its link stub, for Blender's sound
@@ -302,6 +302,10 @@ sdk/lib/libcurl.tbd: sdk/gen-twin-tbd.sh
 $(OPENAL_TBD): sdk/gen-twin-tbd.sh
 	@mkdir -p frameworks/OpenAL.framework
 	sdk/gen-twin-tbd.sh /System/Library/Frameworks/OpenAL.framework/Versions/A/OpenAL libopenal.so.1 > $@
+# libpcap, for Wireshark (freemac 1.440)
+sdk/lib/libpcap.tbd: sdk/gen-twin-tbd.sh
+	@mkdir -p sdk/lib
+	sdk/gen-twin-tbd.sh /usr/lib/libpcap.A.dylib libpcap.so.0.8 > $@
 $(PCSC_TBD): src/pcsc.c
 	@mkdir -p frameworks/PCSC.framework
 	{ printf -- "--- !tapi-tbd\ntbd-version:     4\ntargets:         [ x86_64-macos ]\n"; \

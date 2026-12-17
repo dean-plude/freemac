@@ -1085,6 +1085,12 @@ static struct hostent *mac_gethostbyaddr(const void *addr, socklen_t len, int ty
     return host_out(gethostbyaddr(addr, len, a));
 }
 
+/* for pcap.c: one of this system's addresses as a Mac's */
+void ferry_sockaddr_to_mac(const struct sockaddr *lnx, socklen_t lnxlen, void *mac, socklen_t *maclen)
+{
+    addr_out(lnx, lnxlen, mac, maclen);
+}
+
 /* ---- interfaces --------------------------------------------------------------------- */
 
 struct mac_ifaddrs {

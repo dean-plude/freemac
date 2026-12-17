@@ -1513,6 +1513,9 @@ run_one appkit_same_look "$here/appkit/same_look.m" "$here/appkit/same_look.out"
 # a planar bitmap's planes in one block, the second filled from the first's
 # end (Blender's one-bit cursors, freemac 1.439)
 run_one appkit_planar_block "$here/appkit/planar_block.m" "$here/appkit/planar_block.out" -fobjc-arc -framework Cocoa
+# a titled window on screen isn't moved up past the screen's top, and a sheet
+# too big for its window is put on the screen (Wireshark's dialogs, freemac 1.440)
+run_one appkit_title_on_screen "$here/appkit/title_on_screen.m" "$here/appkit/title_on_screen.out" -fobjc-arc -framework Cocoa
 # a picture of a display, blank without the say to record the screen (freemac 1.338)
 run_one appkit_display_image "$here/appkit/display_image.m" "$here/appkit/display_image.out" -fobjc-arc -framework Cocoa
 # The older display-mode, image and symbol calls JOGL makes, for Processing (freemac 1.347)
@@ -2786,6 +2789,14 @@ if [ -s "$top/frameworks/OpenAL.framework/OpenAL.tbd" ]; then
     run_one openal_twin "$here/openal/openal.c" "$here/openal/openal.out" -framework OpenAL
 else
     echo "skip openal_twin (needs OpenAL Soft: libopenal1)"
+fi
+# libpcap, in /usr/lib on a Mac, served by this system's (freemac 1.440,
+# Wireshark): interfaces with a Mac's socket addresses, a filter, and a
+# capture file written and read back
+if [ -s "$top/sdk/lib/libpcap.tbd" ]; then
+    run_one pcap_twin "$here/pcap/pcap.c" "$here/pcap/pcap.out" -lpcap
+else
+    echo "skip pcap_twin (needs libpcap: libpcap0.8t64)"
 fi
 # What LMMS needed (freemac 1.308): the Component Manager calls, and two
 # libraries named by full paths that aren't there, linked against stand-ins

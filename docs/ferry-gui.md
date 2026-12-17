@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Wireshark (freemac 1.440, Ferry 0.256.0)
+
+Wireshark, the network analyzer, now runs from its Mac download. Before, it stopped as it started.
+
+<img src="screenshots/ferry-wireshark.png" alt="Wireshark running through Ferry after a capture on the loopback interface: the display filter http leaves a GET request and its 200 OK reply in the packet list, with the packet's layers and bytes shown below" width="560">
+
+- **Capture files.** Open a capture, filter it, follow a conversation and save it, as on a Mac.
+- **Capturing.** Wireshark lists your network interfaces and captures from them when your user is allowed to capture packets on this system (root is). When it isn't, Wireshark says you don't have permission, as it does on a Mac; its "installing ChmodBPF" link is for Macs and doesn't change that here.
+- **Its tools.** tshark, capinfos, dumpcap and the others inside the app run from a terminal through Ferry.
+- **Dialogs stay on screen.** A dialog taller than the window it belongs to no longer opens with its title bar above the top of the screen. That holds for other apps too.
+
 ## Blender, the whole app (freemac 1.439, Ferry 0.255.0)
 
 Blender's own app, the Intel download from blender.org, now opens with its window and editors. Before, only its Python module ran.

@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -310,11 +311,37 @@ const char *ferry_apps_path(const char *path, char *buf, size_t size)
     return buf;
 }
 
+/* A Mac's packet-capture devices, /dev/bpf0 and up. Here libpcap captures
+ * through a packet socket instead, so there are none; but programs look at
+ * them to tell whether this user may capture (Wireshark's "You don't have
+ * permission to capture on local interfaces", freemac 1.440). When a packet
+ * socket opens for this user, each is there to be looked at, as a device
+ * anyone may read; when it doesn't, there are none, as now. */
+static const char *bpf_device_path(const char *path)
+{
+    if (!path || strncmp(path, "/dev/bpf", 8) || !path[8])
+        return NULL;
+    for (const char *p = path + 8; *p; p++)
+        if (*p < '0' || *p > '9')
+            return NULL;
+    static int may = -1;
+    if (may < 0) {
+        int s = socket(AF_PACKET, SOCK_RAW | SOCK_CLOEXEC, 0);
+        may = s >= 0;
+        if (s >= 0)
+            close(s);
+    }
+    return may ? "/dev/null" : NULL;
+}
+
 const char *ferry_font_path(const char *path, char *buf, size_t size)
 {
     const char *tool = ferry_mac_tool_path(path);
     if (tool)
         return tool;
+    const char *bpf = bpf_device_path(path);
+    if (bpf)
+        return bpf;
     const char *mapped = ferry_apps_path(path, buf, size);
     if (mapped != path)
         return mapped;
