@@ -293,6 +293,39 @@ static int mac_connect(int s, const void *addr, socklen_t len)
     return connect(s, (struct sockaddr *)&a, alen);
 }
 
+/* connectx, a Mac's connect with more to say: where from, where to, and
+ * data to send as the connection opens (TCP Fast Open, which libcurl asks
+ * for; Roblox, freemac 1.441). It connects to the destination; the data is
+ * sent once connected where the socket waits for that, and otherwise left to
+ * the program, which is told none of it went. */
+struct mac_sa_endpoints {
+    unsigned srcif;
+    const void *srcaddr;
+    socklen_t srcaddrlen;
+    const void *dstaddr;
+    socklen_t dstaddrlen;
+};
+static int mac_connectx(int s, const struct mac_sa_endpoints *e, unsigned assoc, unsigned flags,
+                        const struct iovec *iov, unsigned iovcnt, size_t *len, unsigned *connid)
+{
+    (void)assoc, (void)flags;
+    if (len)
+        *len = 0;
+    if (connid)
+        *connid = 0;
+    if (!e || !e->dstaddr) {
+        errno = EINVAL;
+        return -1;
+    }
+    int r = mac_connect(s, e->dstaddr, e->dstaddrlen);
+    if (r == 0 && iov && iovcnt) {
+        ssize_t sent = writev(s, iov, (int)iovcnt);
+        if (sent > 0 && len)
+            *len = (size_t)sent;
+    }
+    return r;
+}
+
 /* Ends a socket's connection without closing it. Java's runtime calls it to
  * disconnect a datagram socket; Linux does that by connecting to an address
  * of no family (freemac 1.378, OpenRocket). */
@@ -1388,6 +1421,7 @@ const struct ferry_symbol ferry_socket_symbols[] = {
     {"socketpair", mac_socketpair},
     {"bind", mac_bind},
     {"connect", mac_connect},
+    {"connectx", mac_connectx},
     {"disconnectx", mac_disconnectx},
     {"listen", listen},
     {"accept", mac_accept},

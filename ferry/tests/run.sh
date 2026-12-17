@@ -884,6 +884,21 @@ else
     fail=$((fail + 1))
 fi
 run_one tlv_objc "$here/tlv/objc.m" "$here/tlv/objc.out" -fobjc-arc -framework Foundation
+# dyld interposing (freemac 1.441): a library whose __interpose table takes
+# malloc's place, as mimalloc's does in Roblox, and the libSystem calls
+# Roblox needed
+mkdir -p "$build/interpose_lib"
+if "$top/sdk/ferry-cc" -O1 -dynamiclib -install_name @rpath/libgreedy.dylib -o "$build/interpose_lib/libgreedy.dylib" \
+        "$here/interpose/greedy.c" 2> "$build/interpose_lib.cc.log"; then
+    run_one interpose_malloc "$here/interpose/main.c" "$here/interpose/main.out" -L"$build/interpose_lib" -lgreedy \
+        -Wl,-rpath,@executable_path/interpose_lib
+    run_one interpose_malloc_chained "$here/interpose/main.c" "$here/interpose/main.out" -L"$build/interpose_lib" \
+        -lgreedy -Wl,-rpath,@executable_path/interpose_lib -Wl,-fixup_chains
+else
+    echo "FAIL interpose_malloc (the library did not compile)"; sed 's/^/    /' "$build/interpose_lib.cc.log"
+    fail=$((fail + 1))
+fi
+run_one roblox_calls "$here/roblox_calls.c" "$here/roblox_calls.out"
 # NSNetService and NSNetServiceBrowser without Bonjour: TXT records, and the failures a program hears.
 run_one foundation_netservice "$here/foundation/netservice.m" "$here/foundation/netservice.out" -framework Foundation
 # Exceptions a program catches (M7), unwound through frame-pointer and

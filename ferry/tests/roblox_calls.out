@@ -1,0 +1,8 @@
+pthread_cpu_number_np: 0, a processor this machine has: yes
+vfree: done
+malloc_zone_batch_malloc: some blocks, each of the size asked: yes
+malloc_zone_check: 1
+sys_icache_invalidate: done
+connectx: 0, sent 5, the other end read "hello" (5)
+connectx with no address: -1, EINVAL: yes
+exit=0

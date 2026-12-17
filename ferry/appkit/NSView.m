@@ -1342,11 +1342,14 @@ static BOOL layer_stays_inside(CALayer *layer)
           }
           if (gl)
               AGLViewDidDraw(self, c);
-      } else if (AGLViewCount > 0 && !_hostsLayer) {
+      } else if (AGLViewCount > 0) {
           /* a view that updates its layer itself still shows what an
            * OpenGL context draws into it: Qt 5 composes a window that
            * holds a 3D view with OpenGL into the window's own layer-backed
-           * view (freemac 1.267) */
+           * view (freemac 1.267). So does a view that hosts a layer of
+           * its own: Roblox gives its view a plain layer and then an
+           * OpenGL context, whose frames a Mac shows in the view all the
+           * same (freemac 1.441). */
           AGLViewDidDraw(self, c);
       }
       for (NSView *v in [[_subviews copy] autorelease])

@@ -334,6 +334,12 @@ static const char *bpf_device_path(const char *path)
     return may ? "/dev/null" : NULL;
 }
 
+/* The Fonts folders' part of ferry_font_path, in a call of its own: its
+ * path buffers are 20 KB of stack, which every file call would otherwise
+ * take whatever the path. Roblox runs its jobs on stacks of 64 KB, and a
+ * stat from one ran off the end (freemac 1.441). */
+static const char *fonts_folder_path(const char *path, char *buf, size_t size) __attribute__((noinline));
+
 const char *ferry_font_path(const char *path, char *buf, size_t size)
 {
     const char *tool = ferry_mac_tool_path(path);
@@ -356,6 +362,11 @@ const char *ferry_font_path(const char *path, char *buf, size_t size)
     }
     if (!path || path[0] != '/' || !strstr(path, "/Fonts"))
         return path;
+    return fonts_folder_path(path, buf, size);
+}
+
+static const char *fonts_folder_path(const char *path, char *buf, size_t size)
+{
     char p[PATH_MAX], lib[PATH_MAX], mac[PATH_MAX];
     tidy(path, p, sizeof p);
     int domain = -1;

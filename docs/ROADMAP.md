@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.441 "Roblox starts" (done)
+
+Roblox's Mac app stopped at once with "It needs pthread_cpu_number_np". That call and a dozen like it are there now, but the real work was behind them. Roblox brings its own memory allocator (mimalloc), which on a Mac takes malloc's place through dyld's interposing: a table in the library that says "in place of that function, mine". Ferry didn't read such tables, so a block one side made was freed by the other. Ferry's loader now applies them, and where malloc itself is taken over, the library's heap becomes the whole process's, as a registered zone's already could. Three more things stood between that and a window: threads that Linux libraries start had no Mac thread slots of their own when they first asked the allocator for memory, Roblox runs its jobs on 64 KB stacks which one of Ferry's file calls overran, and an OpenGL context given to a view that hosts its own layer showed nothing. With those, Roblox opens to its start screen, and the Sign In form takes the mouse and keyboard. It draws with OpenGL; its terrain shaders, written more loosely than their GLSL version allows, are compiled as the version that allows it. Signing in and joining an experience were not tried: that needs an account, and whether Roblox's anti-cheat then lets the game run under Ferry is not known. Nothing was done to get round it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | dyld interposing: a library's `__interpose` table is applied to every other image | Ferry loader | done |
+| 2 | An interposing allocator's zone becomes the process's heap, after the library's own initializers | Ferry loader, heap | done |
+| 3 | A thread gets its Mac thread slots before its first call into a program's allocator | Ferry heap | done |
+| 4 | pthread_cpu_number_np, connectx, vfree, malloc_zone_batch_malloc and the rest Roblox asked for | Ferry libSystem | done |
+| 5 | File calls take 40 KB less stack; the environment list can be read while it is being made | Ferry libSystem | done |
+| 6 | An OpenGL context's frames show in a view that hosts its own layer | Ferry AppKit | done |
+| 7 | A 1.50 or 3.30 shader that only compiles as 4.00 is compiled as that | Ferry OpenGL | done |
+| 8 | Tests: interpose_malloc, interpose_malloc_chained, roblox_calls | Ferry tests | done |
+| 9 | Guide section, screenshot and Roblox's row in the compatibility list | Docs | done |
+
 ## 1.440 "Wireshark" (done)
 
 Wireshark's official Intel download stopped as it started: it links the libpcap a Mac keeps in /usr/lib, which Ferry didn't have. Ferry now serves it with this system's libpcap, the same library, and gives the list of network interfaces to the app with socket addresses laid out as a Mac's. With that Wireshark opens, lists the interfaces, captures from them, filters, follows a stream, and saves and opens capture files; its command-line tools (tshark, capinfos, dumpcap) run too. Two things around it: Wireshark decides whether you may capture by looking at a Mac's /dev/bpf0, which now is there exactly when this user can open a capture; and its Save dialog, taller than its window, was put partly off the top of the screen, where a Mac keeps a title bar on screen. Written from pcap's manual pages and Apple's public documentation.

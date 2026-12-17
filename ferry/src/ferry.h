@@ -134,6 +134,7 @@ void *ferry_sound_symbol(const char *name);         /* libpulse, for Ferry's Cor
 void *ferry_synth_symbol(const char *name);         /* FluidSynth, for Core Audio's synth units */
 void *ferry_pcsc_lookup(const char *name);          /* PCSC.framework over pcsc-lite (pcsc.c) */
 void *ferry_vmnet_lookup(const char *name);         /* vmnet.framework over freemac-vmnet (vmnet.c) */
+void ferry_heap_set_interposed_zone(void *zone);    /* heap.c: an interposing allocator's zone */
 void *ferry_pcap_shim(const char *name, void *libpcap, int *shimmed); /* libpcap's calls that need a Mac's layouts (pcap.c) */
 struct sockaddr;
 void ferry_sockaddr_to_mac(const struct sockaddr *lnx, unsigned int lnxlen, void *mac, unsigned int *maclen); /* socket.c */

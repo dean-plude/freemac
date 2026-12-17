@@ -591,7 +591,92 @@ static void *ferry_ffi_closure_alloc(size_t size, void **code)
     return real_ffi_closure_alloc(size < 64 ? 64 : size, code);
 }
 
+/* ---- interposing ---------------------------------------------------------------
+ * A library can carry a table of pairs in a section named __interpose: "in
+ * place of that function, mine", which dyld applies to every other image in
+ * the process (its own calls still reach the original). An allocator such
+ * as mimalloc takes over malloc, free and the rest this way, and nothing
+ * else: with the table ignored, a block its own calls made was freed by
+ * this system's heap, which had never seen it (Roblox, freemac 1.441).
+ *
+ * The images that carry a table have their fixups first, so the pairs are
+ * known when the rest are bound. Ferry's own side of the process (its C
+ * library, this system's libc++) isn't a Mach-O image and can't be bound
+ * anew, so where the default zone is among what is taken over, the zone the
+ * library answers with becomes the process's heap, as a zone registered
+ * first does (heap.c): every block then comes from one place and goes back
+ * to it. */
+static struct interposed {
+    void *from, *to;
+    struct image *by;
+} interposed[1024];
+static int ninterposed;
+static void *interposed_zone_call;   /* the library's malloc_default_zone */
+static struct image *interposed_zone_image;
+
+static void *interpose(struct image *im, void *addr)
+{
+    if (addr)
+        for (int i = 0; i < ninterposed; i++)
+            if (interposed[i].from == addr && interposed[i].by != im)
+                return interposed[i].to;
+    return addr;
+}
+
+static int has_interposes(struct image *im)
+{
+    for (int i = 0; i < im->nsect; i++)
+        if (!strcmp(im->sect[i].name, "__interpose") && strncmp(im->sect[i].segname, "__TEXT", 6) &&
+            im->sect[i].size >= 16)
+            return 1;
+    return 0;
+}
+
+static void collect_interposes(struct image *im)
+{
+    void *default_zone = ferry_lookup("malloc_default_zone");
+    for (int i = 0; i < im->nsect; i++) {
+        struct section *sec = &im->sect[i];
+        if (strcmp(sec->name, "__interpose") || !strncmp(sec->segname, "__TEXT", 6))
+            continue;
+        void **pair = (void **)(sec->addr + im->slide);
+        for (uint64_t k = 0; k + 1 < sec->size / sizeof(void *); k += 2) {
+            void *to = pair[k], *from = pair[k + 1];
+            if (!to || !from || to == from || ninterposed >= (int)(sizeof interposed / sizeof interposed[0]))
+                continue;
+            interposed[ninterposed++] = (struct interposed){from, to, im};
+            if (from == default_zone) {
+                interposed_zone_call = to;
+                interposed_zone_image = im;
+            }
+        }
+        note("%s takes the place of %d functions (its __interpose table)", short_name(im->path), ninterposed);
+    }
+}
+
+/* Once, before the first initializer of any other image: the interposing
+ * library's zone becomes the heap. The library's own initializers run
+ * first: mimalloc sets its page map up in one, and a block it had handed
+ * out before that was one it no longer knew afterwards. */
+static void initialize_image(struct image *im, int argc, char **argv, char **envp, char **apple);
+static void start_interposed_zone(int argc, char **argv, char **envp, char **apple)
+{
+    if (!interposed_zone_call)
+        return;
+    void *(*call)(void) = (void *(*)(void))interposed_zone_call;
+    interposed_zone_call = NULL;
+    initialize_image(interposed_zone_image, argc, argv, envp, apple);
+    ferry_heap_set_interposed_zone(call());
+}
+
+static void *resolve_plain(struct image *im, const char *raw, int weak, int ordinal, int is_function);
 static void *resolve_as(struct image *im, const char *raw, int weak, int ordinal, int is_function)
+{
+    void *addr = resolve_plain(im, raw, weak, ordinal, is_function);
+    return ninterposed ? interpose(im, addr) : addr;
+}
+
+static void *resolve_plain(struct image *im, const char *raw, int weak, int ordinal, int is_function)
 {
     void *addr = lookup_symbol(im, raw, ordinal);
     if (addr && !strcmp(raw, "_ffi_closure_alloc")) {
@@ -1497,11 +1582,19 @@ static void fix_image(struct image *im)
 {
     if (im->fixed || im->fixing)
         return;
+    /* the images that interpose go first, whatever brought them in */
+    static int depth;
+    if (!depth++)
+        for (int i = 0; i < nimages; i++)
+            if (images[i] != im && !images[i]->fixed && !images[i]->fixing && has_interposes(images[i]))
+                fix_image(images[i]);
+    depth--;
     im->fixing = 1;
     for (int i = 0; i < im->ndylibs; i++)
         if (im->deps[i])
             fix_image(im->deps[i]);
     apply_fixups(im);
+    collect_interposes(im);
     find_tlv(im);
     ferry_cxx_image_loaded(im);   /* its unwind tables, once a program uses C++ */
     im->fixed = 1;
@@ -1656,6 +1749,9 @@ typedef void (*initializer)(int, char **, char **, char **);
  * and C++ initializers (__mod_init_func, __init_offsets). */
 static void initialize_image(struct image *im, int argc, char **argv, char **envp, char **apple)
 {
+    if (im->initialized)
+        return;
+    start_interposed_zone(argc, argv, envp, apple);
     if (im->initialized)
         return;
     im->initialized = 1;
