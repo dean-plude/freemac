@@ -215,6 +215,9 @@ TOPICS = {
     "install": ("Install apps", "install app store harbor download update software mac apps ferry", [
         "Harbor lists free apps. Click Install beside one; it shows in the Dock and in F4 when it's ready.",
         "Harbor also installs updates for freemac itself. A red number on its Dock icon says how many are ready.",
+        "If the computer lost power or was shut down while software was being installed, Harbor finishes that "
+        "installation first the next time you install or update something, after an administrator's password. "
+        "The computer also finishes it by itself when it starts.",
         "Mac Apps in Harbor are Mac apps known to run with Ferry. Install downloads one from its maker and puts it "
         "in your Applications folder; Remove moves it to the Trash.",
         "Apps from the Mac App Store don't run on freemac.",

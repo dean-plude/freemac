@@ -277,6 +277,8 @@ in_chroot systemctl set-default graphical.target
 in_chroot systemctl enable freemac-update-install.service
 # Sets the clock alarm for a scheduled start-up (Dials > Battery > Schedule…).
 in_chroot systemctl enable freemac-power-wake.service
+# Finishes a package installation that a power cut or a shutdown cut off, at the next start-up.
+in_chroot systemctl enable freemac-package-repair.service
 # Networks for virtual machines that Mac apps such as UTM ask for (Ferry's vmnet).
 in_chroot systemctl enable freemac-vmnet.socket
 in_chroot glib-compile-schemas /usr/share/glib-2.0/schemas

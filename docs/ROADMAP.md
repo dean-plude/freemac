@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.442 "An interrupted installation finishes itself" (done)
+
+Harbor's Updates page listed 115 updates and then showed apt's own words: "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem." That happens after a power cut or a shutdown while packages were being installed, and from then on nothing installs or updates until someone types the command in Terminal. Now nobody has to. A small helper finishes the earlier installation (keeping the person's own settings files where a package asks) and lets apt put right what is left. The computer runs it by itself at start-up whenever dpkg's note of an unfinished run is there, and Harbor and the package installer run it, after an administrator's password, when an install, removal or update meets that error, then do what was asked once more. If it can't be finished, the message says so in plain words and to restart.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `freemac-package-repair`: `dpkg --configure -a`, then `apt-get --fix-broken install`, with no questions and a wait for another installer's lock | Helper | done |
+| 2 | Runs at start-up when `/var/lib/dpkg/updates` holds a note (`freemac-package-repair.service`), on new installs and updated ones | systemd, update helper, image | done |
+| 3 | Harbor and the package installer finish the earlier installation and try again when they meet the error | Harbor, Slipway | done |
+| 4 | Tests: test_package_repair (17) | Shell tests | done |
+| 5 | Guide topic, architecture note | Docs | done |
+
 ## 1.441 "Roblox starts" (done)
 
 Roblox's Mac app stopped at once with "It needs pthread_cpu_number_np". That call and a dozen like it are there now, but the real work was behind them. Roblox brings its own memory allocator (mimalloc), which on a Mac takes malloc's place through dyld's interposing: a table in the library that says "in place of that function, mine". Ferry didn't read such tables, so a block one side made was freed by the other. Ferry's loader now applies them, and where malloc itself is taken over, the library's heap becomes the whole process's, as a registered zone's already could. Three more things stood between that and a window: threads that Linux libraries start had no Mac thread slots of their own when they first asked the allocator for memory, Roblox runs its jobs on 64 KB stacks which one of Ferry's file calls overran, and an OpenGL context given to a view that hosts its own layer showed nothing. With those, Roblox opens to its start screen, and the Sign In form takes the mouse and keyboard. It draws with OpenGL; its terrain shaders, written more loosely than their GLSL version allows, are compiled as the version that allows it. Signing in and joining an experience were not tried: that needs an account, and whether Roblox's anti-cheat then lets the game run under Ferry is not known. Nothing was done to get round it.

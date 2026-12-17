@@ -42,7 +42,7 @@ try:
 except (ImportError, ValueError):
     PK = None
 
-from . import alert, beacon, harbor_mac, macapps, menus, style  # noqa: E402
+from . import alert, beacon, harbor_mac, macapps, menus, package_repair, style  # noqa: E402
 
 APP_ID = "org.freemac.Harbor"
 ICON_SIZE = 48
@@ -100,7 +100,7 @@ class Packages:
     def available(self):
         return self.client is not None
 
-    def _run(self, work, done, progress=None):
+    def _run(self, work, done, progress=None, say=None):
         def progress_cb(prog, kind, _data=None):
             if progress and kind == PK.ProgressType.PERCENTAGE:
                 pct = prog.get_percentage()
@@ -108,10 +108,17 @@ class Packages:
                     GLib.idle_add(progress, pct / 100)
 
         def thread():
+            # An install that was cut off earlier (a power cut) stops this
+            # one with "dpkg was interrupted": it is finished first, and
+            # this one tried again (package_repair).
             try:
-                result, error = work(progress_cb), None
+                result = package_repair.attempt(lambda: work(progress_cb),
+                                                say=lambda text: say and GLib.idle_add(say, text))
+                error = None
             except GLib.Error as err:
                 result, error = None, friendly_error(err)
+            except package_repair.RepairFailed as err:
+                result, error = None, str(err)
             self.busy = False
             GLib.idle_add(done, result, error)
 
@@ -125,7 +132,7 @@ class Packages:
             return [p.get_id() for p in res.get_package_array()]
         self._run(work, cb)
 
-    def install(self, names, done, progress):
+    def install(self, names, done, progress, say=None):
         def work(progress_cb):
             if lists_stale():
                 # Old package lists point at versions the mirror no longer has.
@@ -137,16 +144,16 @@ class Packages:
             flags = 1 << int(PK.TransactionFlagEnum.ONLY_TRUSTED)
             self.client.install_packages(flags, ids, None, progress_cb, None)
             return True
-        self._run(work, done, progress)
+        self._run(work, done, progress, say)
 
-    def remove(self, names, done, progress):
+    def remove(self, names, done, progress, say=None):
         def work(progress_cb):
             filters = PK.filter_bitfield_from_string("installed")
             ids = [p.get_id() for p in self.client.resolve(filters, names, None, progress_cb, None).get_package_array()]
             if ids:
                 self.client.remove_packages(0, ids, True, True, None, progress_cb, None)
             return True
-        self._run(work, done, progress)
+        self._run(work, done, progress, say)
 
     def updates(self, done, refresh=True):
         def work(progress_cb):
@@ -156,12 +163,12 @@ class Packages:
             return [(p.get_id(), p.get_name(), p.get_version(), p.get_summary()) for p in res.get_package_array()]
         self._run(work, done)
 
-    def update(self, ids, done, progress):
+    def update(self, ids, done, progress, say=None):
         def work(progress_cb):
             flags = 1 << int(PK.TransactionFlagEnum.ONLY_TRUSTED)
             self.client.update_packages(flags, ids, None, progress_cb, None)
             return True
-        self._run(work, done, progress)
+        self._run(work, done, progress, say)
 
 
 def lists_stale(max_age=2 * 86400):
@@ -541,7 +548,7 @@ class Details(Gtk.Box):
         name = self.comp.get_name()
         self.window.packages.install([self.comp.get_pkgname()],
                                      lambda r, e: self.finished(r, e, f"{name} is installed."),
-                                     self.progress.set_fraction)
+                                     self.progress.set_fraction, say=self.message.set_text)
         self.busy(f"Installing {name}…")
 
     def on_remove(self, _button):
@@ -554,7 +561,7 @@ class Details(Gtk.Box):
             return
         self.window.packages.remove([self.comp.get_pkgname()],
                                     lambda r, e: self.finished(r, e, f"{name} was removed."),
-                                    self.progress.set_fraction)
+                                    self.progress.set_fraction, say=self.message.set_text)
         self.busy(f"Removing {name}…")
 
 
@@ -873,7 +880,8 @@ class UpdatesPage(Gtk.Box):
         self.status.set_text("Installing updates…")
         self.progress.set_fraction(0)
         self.progress.show()
-        self.window.packages.update(self.ids, self.installed_updates, self.progress.set_fraction)
+        self.window.packages.update(self.ids, self.installed_updates, self.progress.set_fraction,
+                                    say=self.status.set_text)
 
     def update_headline(self):
         total = self.pk_count + len(self.mac_updates)

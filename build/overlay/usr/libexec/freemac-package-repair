@@ -1,0 +1,84 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Finishes a software installation that was cut off.
+
+When the computer loses power, or is shut down, while packages are being
+installed, dpkg leaves a note of where it was (/var/lib/dpkg/updates), and
+from then on every install and update stops with "dpkg was interrupted, you
+must manually run 'dpkg --configure -a' to correct the problem". This runs
+that for the person, and then lets apt put right anything left half done.
+
+It runs as root: at start-up when dpkg's note is there
+(freemac-package-repair.service), and from Harbor through pkexec, after an
+administrator's password, when an install or update meets the error.
+
+    freemac-package-repair           finish the installation if one was cut off
+    freemac-package-repair --check   exit 0 if there is one to finish, 1 if not
+
+Exit status: 0 when nothing is left to finish, 1 when it couldn't be done.
+"""
+import os
+import subprocess
+import sys
+import time
+
+UPDATES = "/var/lib/dpkg/updates"
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C.UTF-8"}
+# A question about a changed settings file is answered the safe way: the
+# person's own file is kept.
+KEEP = ["--force-confdef", "--force-confold"]
+DPKG = ["dpkg", *KEEP, "--configure", "-a"]
+APT = ["apt-get", "-y", "-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=" + KEEP[0],
+       "-o", "Dpkg::Options::=" + KEEP[1], "--fix-broken", "install"]
+LOCK_WAIT, LOCK_TRIES = 5, 60   # another installer at work: up to five minutes
+
+
+def interrupted(updates=UPDATES):
+    """True when dpkg left a note of an unfinished run (apt's own test)."""
+    try:
+        return any(name.isdigit() for name in os.listdir(updates))
+    except OSError:
+        return False
+
+
+def _locked(text):
+    text = text.lower()
+    return "lock" in text and ("another process" in text or "is locked" in text or "unable to" in text)
+
+
+def repair(run=subprocess.run, sleep=time.sleep, updates=UPDATES, say=lambda text: None):
+    """Finishes what was cut off. True when dpkg has nothing left to finish."""
+    for _try in range(LOCK_TRIES):
+        done = run(DPKG, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                   text=True, errors="replace")
+        if done.returncode == 0 or not _locked(done.stdout or ""):
+            break
+        say("waiting for another installer to finish")
+        sleep(LOCK_WAIT)
+    if done.stdout:
+        say(done.stdout.rstrip())
+    # dpkg may stop at one package that can't be set up; apt then works out
+    # what is missing and finishes the rest.
+    fixed = run(APT, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, errors="replace")
+    if fixed.stdout:
+        say(fixed.stdout.rstrip())
+    return not interrupted(updates)
+
+
+def main(argv):
+    if argv[1:] == ["--check"]:
+        return 0 if interrupted() else 1
+    if argv[1:]:
+        print(__doc__, file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        print("freemac-package-repair: must run as root", file=sys.stderr)
+        return 1
+    if not interrupted():
+        return 0
+    return 0 if repair(say=print) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
