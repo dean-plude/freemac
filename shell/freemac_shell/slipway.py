@@ -26,7 +26,7 @@ try:
 except (ImportError, ValueError):
     PK = None
 
-from . import alert, menus, style  # noqa: E402
+from . import alert, menus, package_repair, style  # noqa: E402
 from . import slipway_store as store  # noqa: E402
 
 APP_ID = "org.freemac.Slipway"
@@ -312,8 +312,7 @@ class Window(Gtk.ApplicationWindow):
                 if words:
                     GLib.idle_add(self.status.set_text, words)
 
-        error = None
-        try:
+        def install():
             client = PK.Client()
             flags = 0
             if self.info["installed"]:
@@ -325,9 +324,17 @@ class Window(Gtk.ApplicationWindow):
             results = client.install_files(flags, [self.path], None, progress, None)
             failure = results.get_error_code() if results else None
             if failure is not None:
-                error = failure.get_details()
+                raise RuntimeError(failure.get_details())
+
+        # An installation cut off earlier (a power cut) is finished first,
+        # and this one tried again (package_repair).
+        error = None
+        try:
+            package_repair.attempt(install, say=lambda text: GLib.idle_add(self.status.set_text, text))
         except GLib.Error as e:
             error = e.message
+        except (RuntimeError, package_repair.RepairFailed) as e:
+            error = str(e)
         GLib.idle_add(self._installed, error)
 
     # ---- 3. summary ------------------------------------------------------------------

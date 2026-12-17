@@ -1,0 +1,7 @@
+titled, moved 50 above the top: its top is +0 from the screen's
+and it kept its size: yes
+moved down again: its top is -200
+no title bar, moved 50 above the top: its top is +50
+titled but not showing: its top is +50
+a big sheet: on the screen across yes, top not above the screen's
+exit=0

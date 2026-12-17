@@ -1,0 +1,14 @@
+[Unit]
+Description=Finish a software installation that was interrupted
+# dpkg's note of a run that was cut off: with it there, every install and
+# update stops until "dpkg --configure -a" has been run.
+ConditionDirectoryNotEmpty=/var/lib/dpkg/updates
+After=local-fs.target
+Before=packagekit.service apt-daily.service apt-daily-upgrade.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/freemac-package-repair
+
+[Install]
+WantedBy=multi-user.target

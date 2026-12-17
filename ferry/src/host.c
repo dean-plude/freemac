@@ -167,6 +167,10 @@ static const struct twin {
      * through PipeWire, PulseAudio or ALSA, whichever is running */
     {"/System/Library/Frameworks/OpenAL.framework/Versions/A/OpenAL", "libopenal.so.1"},
     {"/System/Library/Frameworks/OpenAL.framework/OpenAL", "libopenal.so.1"},
+    /* libpcap (Wireshark's captures, freemac 1.440): the same library on
+     * both; pcap.c gives the list of interfaces a Mac's socket addresses */
+    {"/usr/lib/libpcap.A.dylib", "libpcap.so.0.8"},
+    {"/usr/lib/libpcap.dylib", "libpcap.so.0.8"},
     {NULL, NULL},
 };
 static char icu_suffix[8];
@@ -195,7 +199,8 @@ static const char *const takes_a_file[] = {
     "xmlDebugDumpString", "ppdOpen", "xmlDebugDumpAttr", "xmlDebugDumpAttrList", "xmlDebugDumpOneNode", "xmlDebugDumpNode",
     "xmlDebugDumpNodeList", "xmlDebugDumpDocumentHead", "xmlDebugDumpDocument", "xmlDebugDumpDTD",
     "xmlDebugDumpEntities", "xmlDebugCheckDocument", "xmlRegexpPrint", "xmlNanoHTTPSave", "newterm", "putwin",
-    "getwin", NULL,
+    "getwin", "pcap_fopen_offline", "pcap_fopen_offline_with_tstamp_precision", "pcap_dump_fopen", "pcap_file",
+    "pcap_dump_file", NULL,
 };
 
 static void sqlite_extras(void *h);
@@ -499,6 +504,16 @@ static void *twin_shim(const char *name, int *shimmed)
             return (void *)twin_sqlite3_snapshot_recover;
         *shimmed = 0;
         return NULL;
+    }
+    if (!strncmp(name, "pcap_f", 6)) {
+        void *libpcap = NULL;
+        for (int i = 0; twins[i].mac; i++)
+            if (!strcmp(twins[i].linux_name, "libpcap.so.0.8") && twin_handles[i])
+                libpcap = twin_handles[i];
+        void *own = ferry_pcap_shim(name, libpcap, shimmed);
+        if (*shimmed)
+            return own;
+        *shimmed = 1;   /* (as it was on the way in; the end of this function clears it) */
     }
     if (!strcmp(name, "ffi_closure_alloc"))
         return ffi_call_named(name) ? (void *)twin_ffi_closure_alloc : NULL;
@@ -838,7 +853,75 @@ static void open_gl(void)
     gl_get_proc = (void *(*)(const char *))dlsym(gl_egl_handle, "eglGetProcAddress");
 }
 
+static void *gl_symbol(const char *name);
+
+/* glCompileShader. A Mac's compiler takes more than the language allows
+ * for a shader's version: in "#version 150" it multiplies an unsigned
+ * number by a plain one, which the language has only from 4.00 on, and
+ * Mesa keeps to the letter ("could not implicitly convert operands to
+ * arithmetic operator"). Roblox's terrain shaders are written that way
+ * (freemac 1.441). A shader of version 1.50 or 3.30 that doesn't compile is
+ * tried once more as version 4.00, which has every rule of those and the
+ * looser conversions; if that fails too it is left as the program gave it,
+ * with the first try's log. */
+static void gl_compile_shader(unsigned shader)
+{
+    static void (*compile)(unsigned), (*get_iv)(unsigned, unsigned, int *);
+    static void (*get_source)(unsigned, int, int *, char *), (*set_source)(unsigned, int, const char **, const int *);
+    if (!compile) {
+        get_iv = (void (*)(unsigned, unsigned, int *))gl_symbol("glGetShaderiv");
+        get_source = (void (*)(unsigned, int, int *, char *))gl_symbol("glGetShaderSource");
+        set_source = (void (*)(unsigned, int, const char **, const int *))gl_symbol("glShaderSource");
+        compile = (void (*)(unsigned))gl_symbol("glCompileShader");
+    }
+    if (!compile)
+        return;
+    compile(shader);
+    if (!get_iv || !get_source || !set_source)
+        return;
+    int ok = 1, len = 0;
+    get_iv(shader, 0x8B81 /* GL_COMPILE_STATUS */, &ok);
+    if (ok)
+        return;
+    get_iv(shader, 0x8B88 /* GL_SHADER_SOURCE_LENGTH */, &len);
+    if (len <= 0)
+        return;
+    char *src = ferry_heap_system_malloc((size_t)len + 1);
+    if (!src)
+        return;
+    src[0] = 0;
+    get_source(shader, len + 1, NULL, src);
+    char *v = strstr(src, "#version ");
+    char was[3];
+    if (v && (!strncmp(v + 9, "150", 3) || !strncmp(v + 9, "330", 3)) && !strstr(v + 12, " es") &&
+        (v[12] == '\n' || v[12] == '\r' || v[12] == ' ')) {
+        const char *text = src;
+        memcpy(was, v + 9, 3);
+        memcpy(v + 9, "400", 3);
+        set_source(shader, 1, &text, NULL);
+        compile(shader);
+        ok = 0;
+        get_iv(shader, 0x8B81, &ok);
+        if (ok) {
+            if (ferry_verbose)
+                fprintf(stderr, "ferry: a version %.3s shader that only compiles as version 400 is taken as that\n", was);
+        } else {
+            memcpy(v + 9, was, 3);
+            set_source(shader, 1, &text, NULL);
+            compile(shader);
+        }
+    }
+    ferry_heap_system_free(src);
+}
+
 void *ferry_gl_symbol(const char *name)
+{
+    if (name && !strcmp(name, "glCompileShader"))
+        return gl_symbol(name) ? (void *)gl_compile_shader : NULL;
+    return gl_symbol(name);
+}
+
+static void *gl_symbol(const char *name)
 {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     if (!name || (strncmp(name, "gl", 2) && strncmp(name, "egl", 3)))

@@ -1183,6 +1183,48 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.442 "An interrupted installation finishes itself" (done)
+
+Harbor's Updates page listed 115 updates and then showed apt's own words: "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem." That happens after a power cut or a shutdown while packages were being installed, and from then on nothing installs or updates until someone types the command in Terminal. Now nobody has to. A small helper finishes the earlier installation (keeping the person's own settings files where a package asks) and lets apt put right what is left. The computer runs it by itself at start-up whenever dpkg's note of an unfinished run is there, and Harbor and the package installer run it, after an administrator's password, when an install, removal or update meets that error, then do what was asked once more. If it can't be finished, the message says so in plain words and to restart.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `freemac-package-repair`: `dpkg --configure -a`, then `apt-get --fix-broken install`, with no questions and a wait for another installer's lock | Helper | done |
+| 2 | Runs at start-up when `/var/lib/dpkg/updates` holds a note (`freemac-package-repair.service`), on new installs and updated ones | systemd, update helper, image | done |
+| 3 | Harbor and the package installer finish the earlier installation and try again when they meet the error | Harbor, Slipway | done |
+| 4 | Tests: test_package_repair (17) | Shell tests | done |
+| 5 | Guide topic, architecture note | Docs | done |
+
+## 1.441 "Roblox starts" (done)
+
+Roblox's Mac app stopped at once with "It needs pthread_cpu_number_np". That call and a dozen like it are there now, but the real work was behind them. Roblox brings its own memory allocator (mimalloc), which on a Mac takes malloc's place through dyld's interposing: a table in the library that says "in place of that function, mine". Ferry didn't read such tables, so a block one side made was freed by the other. Ferry's loader now applies them, and where malloc itself is taken over, the library's heap becomes the whole process's, as a registered zone's already could. Three more things stood between that and a window: threads that Linux libraries start had no Mac thread slots of their own when they first asked the allocator for memory, Roblox runs its jobs on 64 KB stacks which one of Ferry's file calls overran, and an OpenGL context given to a view that hosts its own layer showed nothing. With those, Roblox opens to its start screen, and the Sign In form takes the mouse and keyboard. It draws with OpenGL; its terrain shaders, written more loosely than their GLSL version allows, are compiled as the version that allows it. Signing in and joining an experience were not tried: that needs an account, and whether Roblox's anti-cheat then lets the game run under Ferry is not known. Nothing was done to get round it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | dyld interposing: a library's `__interpose` table is applied to every other image | Ferry loader | done |
+| 2 | An interposing allocator's zone becomes the process's heap, after the library's own initializers | Ferry loader, heap | done |
+| 3 | A thread gets its Mac thread slots before its first call into a program's allocator | Ferry heap | done |
+| 4 | pthread_cpu_number_np, connectx, vfree, malloc_zone_batch_malloc and the rest Roblox asked for | Ferry libSystem | done |
+| 5 | File calls take 40 KB less stack; the environment list can be read while it is being made | Ferry libSystem | done |
+| 6 | An OpenGL context's frames show in a view that hosts its own layer | Ferry AppKit | done |
+| 7 | A 1.50 or 3.30 shader that only compiles as 4.00 is compiled as that | Ferry OpenGL | done |
+| 8 | Tests: interpose_malloc, interpose_malloc_chained, roblox_calls | Ferry tests | done |
+| 9 | Guide section, screenshot and Roblox's row in the compatibility list | Docs | done |
+
+## 1.440 "Wireshark" (done)
+
+Wireshark's official Intel download stopped as it started: it links the libpcap a Mac keeps in /usr/lib, which Ferry didn't have. Ferry now serves it with this system's libpcap, the same library, and gives the list of network interfaces to the app with socket addresses laid out as a Mac's. With that Wireshark opens, lists the interfaces, captures from them, filters, follows a stream, and saves and opens capture files; its command-line tools (tshark, capinfos, dumpcap) run too. Two things around it: Wireshark decides whether you may capture by looking at a Mac's /dev/bpf0, which now is there exactly when this user can open a capture; and its Save dialog, taller than its window, was put partly off the top of the screen, where a Mac keeps a title bar on screen. Written from pcap's manual pages and Apple's public documentation.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | /usr/lib/libpcap.A.dylib served by this system's libpcap (libpcap0.8t64), with a link stub in the SDK | Ferry loader, packages | done |
+| 2 | pcap_findalldevs gives each interface's addresses as a Mac's socket addresses | Ferry libpcap | done |
+| 3 | /dev/bpf0 and the rest are there to look at when this user can capture, and not otherwise | Ferry paths | done |
+| 4 | A titled window on screen isn't moved up past the top of the screen | Ferry AppKit | done |
+| 5 | A sheet too big for its window is placed on the screen, under its window's title bar | Ferry AppKit | done |
+| 6 | Tests: pcap_twin, appkit_title_on_screen | Ferry tests | done |
+| 7 | Guide section, screenshot and Wireshark's row in the compatibility list | Docs | done |
+
 ## 1.439 "Blender, the whole app" (done)
 
 Blender's own app, the official Intel download from blender.org, now opens through Ferry with its window and editors; before, only its Python module had been tried. Four things stood in its way. It links a Mac's OpenAL framework, which Ferry now serves with this system's OpenAL Soft. Its sound library keeps a Core Audio clock, which Ferry now has. Its window brings itself forward whenever it becomes the key window, which sent it and its own start-up alert round in a loop that showed neither; a window under a modal one now stays there. And it sets its window's appearance and colour again on every pass, which redrew the whole window each time. Rendering loads more shader libraries than Ferry could hold, so that limit went up too. And saving crashed it: its busy cursor is a one-bit bitmap in two planes, which Blender fills as one block and Ferry had made as two. Written from Apple's public documentation and the OpenAL 1.1 specification.

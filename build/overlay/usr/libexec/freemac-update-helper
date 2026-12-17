@@ -378,7 +378,8 @@ def _backup(root, path, into, modes=None):
     return True
 
 
-ENABLED_UNITS = ("freemac-update-install.service", "freemac-power-wake.service")
+ENABLED_UNITS = ("freemac-update-install.service", "freemac-power-wake.service",
+                 "freemac-package-repair.service")
 
 
 def _in_root(root, *command):

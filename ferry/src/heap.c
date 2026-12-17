@@ -69,8 +69,12 @@ static _Atomic(struct heap_zone *) holding; /* the last such zone: it may still 
 
 /* libc_more.c calls this whenever the list of zones changes, with the first zone if it's the
  * program's own, otherwise NULL */
+static int zone_is_interposed;
+
 void ferry_heap_set_program_zone(void *zone)
 {
+    if (zone_is_interposed)   /* (loader.c: that zone is the heap for good) */
+        return;
     struct heap_zone *z = zone;
     if (z && (!z->size || !z->malloc || !z->free))
         z = NULL;
@@ -79,10 +83,46 @@ void ferry_heap_set_program_zone(void *zone)
     atomic_store(&serving, z);
 }
 
+/* loader.c: the zone of a library that takes malloc's place by interposing
+ * (mimalloc in Roblox, freemac 1.441). It serves from now on, whatever
+ * zones the program registers after. */
+void ferry_heap_set_interposed_zone(void *zone)
+{
+    ferry_heap_set_program_zone(zone);
+    if (atomic_load(&serving) == (struct heap_zone *)zone && zone)
+        zone_is_interposed = 1;
+}
+
+/* A zone's calls are code built for a Mac, which finds the running thread
+ * at gs; a thread a Linux library started (a renderer's, a font loader's)
+ * has the gs of the thread that started it until it is given its own
+ * (pthread.c). mimalloc keeps each thread's heap there: two threads on one
+ * heap handed out nothing, or the same block twice (Roblox, freemac 1.441).
+ * So a thread gets its own slots before its first call into a zone. */
+static __thread char thread_ready;
+static inline void ready_thread(void)
+{
+    if (!thread_ready) {
+        thread_ready = 1;
+        ferry_thread_tsd_init();
+    }
+}
+
+static inline struct heap_zone *zone_serving(void)
+{
+    struct heap_zone *z = atomic_load_explicit(&serving, memory_order_acquire);
+    if (z)
+        ready_thread();
+    return z;
+}
+
 static struct heap_zone *owner(const void *p)
 {
     struct heap_zone *z = atomic_load_explicit(&holding, memory_order_acquire);
-    return p && z && z->size(z, p) ? z : NULL;
+    if (!p || !z)
+        return NULL;
+    ready_thread();
+    return z->size(z, p) ? z : NULL;
 }
 
 static size_t system_usable(void *p)
@@ -112,7 +152,7 @@ static void *zone_memalign(struct heap_zone *z, size_t align, size_t n)
 
 void *malloc(size_t n)
 {
-    struct heap_zone *z = atomic_load_explicit(&serving, memory_order_acquire);
+    struct heap_zone *z = zone_serving();
     return z ? z->malloc(z, n) : __libc_malloc(n);
 }
 
@@ -179,7 +219,7 @@ void free(void *p)
 
 void *calloc(size_t n, size_t size)
 {
-    struct heap_zone *z = atomic_load_explicit(&serving, memory_order_acquire);
+    struct heap_zone *z = zone_serving();
     if (z && z->calloc)
         return z->calloc(z, n, size);
     return __libc_calloc(n, size);
@@ -206,7 +246,7 @@ void *realloc(void *p, size_t n)
 
 void *memalign(size_t align, size_t n)
 {
-    struct heap_zone *z = atomic_load_explicit(&serving, memory_order_acquire);
+    struct heap_zone *z = zone_serving();
     return z ? zone_memalign(z, align, n) : __libc_memalign(align, n);
 }
 
@@ -225,7 +265,7 @@ int posix_memalign(void **out, size_t align, size_t n)
 
 void *valloc(size_t n)
 {
-    struct heap_zone *z = atomic_load_explicit(&serving, memory_order_acquire);
+    struct heap_zone *z = zone_serving();
     if (z && z->valloc)
         return z->valloc(z, n);
     return z ? zone_memalign(z, 4096, n) : __libc_valloc(n);
@@ -233,7 +273,7 @@ void *valloc(size_t n)
 
 void *pvalloc(size_t n)
 {
-    struct heap_zone *z = atomic_load_explicit(&serving, memory_order_acquire);
+    struct heap_zone *z = zone_serving();
     return z ? valloc((n + 4095) & ~(size_t)4095) : __libc_pvalloc(n);
 }
 

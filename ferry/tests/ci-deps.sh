@@ -17,7 +17,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   libgdk-pixbuf-2.0-0 librsvg2-common libpoppler-glib8t64 libheif1 libheif-plugin-libde265 libturbojpeg libxml2 libsqlite3-0 \
   zlib1g libbz2-1.0 liblzma5 libcurl4-openssl-dev libblas3 liblapack3 \
   libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 \
-  libfluidsynth3 fluid-soundfont-gm libopenal1 pulseaudio pulseaudio-utils \
+  libfluidsynth3 fluid-soundfont-gm libopenal1 libpcap0.8t64 pulseaudio pulseaudio-utils \
   libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
   libvulkan1 libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools \
   libgl-dev libegl1 libegl-mesa0 libgl1-mesa-dri libglu1-mesa \

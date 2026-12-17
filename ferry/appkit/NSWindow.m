@@ -1069,6 +1069,18 @@ static BOOL places_own_windows(void)
     CGFloat height = fmax(frame.size.height, fmax(keepMin ? _minSize.height : 1, 1));
     frame.origin.y -= height - frame.size.height;
     frame.size.height = height;
+    /* A window with a title bar, on screen, isn't moved up past the top of
+     * the screen: a Mac keeps its title bar under the menu bar whatever
+     * frame the program sets. Qt centres a dialog on its window once more
+     * after showing it, and Wireshark's Save dialog, taller than its window
+     * near the top of the screen, went up out of reach (freemac 1.440). */
+    if (_visible && (_style & NSWindowStyleMaskTitled) && !_sheetParent &&
+        !(_style & NSWindowStyleMaskFullScreen)) {
+        NSRect vis = AScreenFrame(YES);
+        if (vis.size.height > 0 && NSMaxY(frame) > NSMaxY(vis) && NSMaxY(frame) > NSMaxY(_frame) &&
+            NSMaxX(frame) > NSMinX(vis) && NSMinX(frame) < NSMaxX(vis))
+            frame.origin.y = fmax(NSMaxY(vis), NSMaxY(_frame)) - frame.size.height;
+    }
     BOOL moved = !NSEqualPoints(frame.origin, _frame.origin);
     CGFloat dx = frame.origin.x - _frame.origin.x, dy = frame.origin.y - _frame.origin.y;
     _frame.origin = frame.origin;
@@ -2033,6 +2045,28 @@ static void raise_gtk(NSWindow *w)
         [_sheetHost _setWindow:self];
         NSRect r = [self _sheetRect];
         [sheet setFrameOrigin:NSMakePoint(_frame.origin.x + r.origin.x, _frame.origin.y + r.origin.y)];
+    } else {
+        /* A sheet too big for its window is a window of its own. A Mac puts a
+         * sheet where it belongs whatever frame the program gave it: across
+         * the middle of its window, from under the title bar down, and on the
+         * screen. Qt leaves its sheets centred on their window, so Wireshark's
+         * Save dialog, bigger than its window, had its title bar and one side
+         * off the screen (freemac 1.440). */
+        NSRect content = [self contentRectForFrameRect:_frame];
+        NSRect vis = [([self screen] ?: [NSScreen mainScreen]) visibleFrame];
+        CGFloat x = NSMidX(_frame) - s.width / 2;
+        CGFloat y = NSMaxY(content) - _toolbarHeight - s.height;
+        if (vis.size.width > 0 && vis.size.height > 0) {
+            if (x + s.width > NSMaxX(vis))
+                x = NSMaxX(vis) - s.width;
+            if (x < NSMinX(vis))
+                x = NSMinX(vis);
+            if (y < NSMinY(vis))
+                y = NSMinY(vis);
+            if (y + s.height > NSMaxY(vis))
+                y = NSMaxY(vis) - s.height;
+        }
+        [sheet setFrameOrigin:NSMakePoint(round(x), round(y))];
     }
     [sheet makeKeyAndOrderFront:nil];
     [self _noteNeedsDisplay];

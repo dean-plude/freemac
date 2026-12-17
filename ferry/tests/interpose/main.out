@@ -1,0 +1,15 @@
+nothing was asked of the library before its initializer: yes
+the library's own malloc is the system's: yes
+malloc is the library's: yes
+realloc is the library's and keeps the bytes: yes
+malloc_size: 5000
+free went to the library: yes
+calloc is the library's and zeroed: yes
+valloc is the library's and page aligned: yes
+malloc_default_zone is the library's: yes
+strdup's block is the library's: yes
+and is freed there: yes
+getline's block is the library's: yes
+posix_memalign: yes
+on four threads: yes
+exit=0

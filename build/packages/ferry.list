@@ -15,6 +15,8 @@
 # (Hugin's optimizer, freemac 1.386).
 # OpenAL Soft plays the sound of apps that use a Mac's OpenAL.framework
 # (Blender, freemac 1.439).
+# libpcap captures packets for apps that use a Mac's libpcap (Wireshark,
+# freemac 1.440).
 # Installed with Ferry's own package (FERRY_DEB);
 # Ferry carries on without any of them, so a missing one only turns off what
 # it does.
@@ -28,6 +30,7 @@ lld
 libfluidsynth3
 fluid-soundfont-gm
 libopenal1
+libpcap0.8t64
 libheif-plugin-libde265
 ocl-icd-libopencl1
 pocl-opencl-icd

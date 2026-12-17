@@ -41,6 +41,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <regex.h>
+#include <sched.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -108,6 +109,48 @@ static void *mac_malloc_zone_valloc(struct mac_zone *z, size_t size) { (void)z; 
 static void *mac_malloc_zone_realloc(struct mac_zone *z, void *p, size_t size) { (void)z; return p ? realloc(p, size) : ferry_heap_system_malloc(size); }
 static void mac_malloc_zone_free(struct mac_zone *z, void *p) { (void)z; free(p); }
 static size_t mac_malloc_zone_pressure_relief(struct mac_zone *z, size_t goal) { (void)z; (void)goal; return 0; }
+
+/* What Roblox's allocator and runtime ask of libSystem besides (freemac
+ * 1.441): a zone's blocks by the batch, its checks and reports (nothing to
+ * check or print in this system's heap), the hooks round a fork, and vfree,
+ * the old name for freeing a valloc'd block. */
+static unsigned mac_malloc_zone_batch_malloc(struct mac_zone *z, size_t size, void **results, unsigned count)
+{
+    unsigned i = 0;
+    for (; results && i < count; i++)
+        if (!(results[i] = mac_malloc_zone_malloc(z, size)))
+            break;
+    return i;
+}
+static void mac_malloc_zone_batch_free(struct mac_zone *z, void **blocks, unsigned count)
+{
+    for (unsigned i = 0; blocks && i < count; i++)
+        if (blocks[i]) {
+            mac_malloc_zone_free(z, blocks[i]);
+            blocks[i] = NULL;
+        }
+}
+static int mac_malloc_zone_check(struct mac_zone *z) { (void)z; return 1; }
+static void mac_malloc_zone_print(struct mac_zone *z, int verbose) { (void)z; (void)verbose; }
+static void mac_malloc_zone_print_ptr_info(void *p) { (void)p; }
+static void mac_malloc_zone_log(struct mac_zone *z, void *address) { (void)z; (void)address; }
+static int mac_malloc_jumpstart(int size) { (void)size; return 0; }
+static void mac_malloc_fork_hook(void) { }
+static void mac_vfree(void *p) { free(p); }
+
+/* The processor this thread is running on just now, as macOS 11 tells it. */
+static int mac_pthread_cpu_number_np(size_t *cpu)
+{
+    int n = sched_getcpu();
+    if (!cpu)
+        return EINVAL;
+    *cpu = n < 0 ? 0 : (size_t)n;
+    return 0;
+}
+
+/* Telling the processor that code was written at an address: an Intel
+ * processor notices by itself, so there is nothing to do. */
+static void mac_sys_icache_invalidate(void *start, size_t len) { (void)start; (void)len; }
 static void zone_free_definite(struct mac_zone *z, void *p, size_t size) { (void)z; (void)size; free(p); }
 static int zone_claimed(struct mac_zone *z, void *p) { (void)z; (void)p; return 1; }
 
@@ -1478,6 +1521,10 @@ static size_t mac_regerror(int code, const struct mac_regex *preg, char *buf, si
  * to getaddrinfo, which reads this system's own resolver setup. */
 static int mac_res_ninit(void *state) { (void)state; errno = ENOSYS; return -1; }
 static void mac_res_ndestroy(void *state) { (void)state; }
+/* the old calls on the one shared state, _res: the same answer */
+static int mac_res_init(void) { errno = ENOSYS; return -1; }
+static void mac_res_close(void) { }
+static char mac_res_state[1024];   /* (a Mac's struct __res_state is 552 bytes) */
 static int mac_res_getservers(void *state, void *servers, int count) { (void)state; (void)servers; (void)count; return 0; }
 
 /* the process that answers for another in privacy prompts: itself here */
@@ -1654,12 +1701,20 @@ static void make_program_env(void)
 
 char ***ferry_program_environ(void)
 {
+    /* Making the list allocates, and a program's own allocator (one that
+     * took malloc's place by interposing, loader.c) reads the environment
+     * as it starts: it gets the list as it stands, not a wait on itself. */
+    static __thread int making;
+    if (making)
+        return program_env ? &program_env : &environ;
+    making = 1;
     pthread_mutex_lock(&toolkit_lock);
     /* a program that puts a list of its own there keeps it */
     if (program_env == program_env_made &&
         (!program_env || toolkit_changes != program_env_changes || host_env_changed()))
         make_program_env();
     pthread_mutex_unlock(&toolkit_lock);
+    making = 0;
     return program_env ? &program_env : &environ;
 }
 
@@ -1846,6 +1901,22 @@ const struct ferry_symbol ferry_libc_more_symbols[] = {
     {"malloc_zone_memalign", mac_malloc_zone_memalign},
     {"malloc_zone_free", mac_malloc_zone_free},
     {"malloc_zone_pressure_relief", mac_malloc_zone_pressure_relief},
+    {"malloc_zone_batch_malloc", mac_malloc_zone_batch_malloc},
+    {"malloc_zone_batch_free", mac_malloc_zone_batch_free},
+    {"malloc_zone_check", mac_malloc_zone_check},
+    {"malloc_zone_print", mac_malloc_zone_print},
+    {"malloc_zone_print_ptr_info", mac_malloc_zone_print_ptr_info},
+    {"malloc_zone_log", mac_malloc_zone_log},
+    {"malloc_jumpstart", mac_malloc_jumpstart},
+    {"_malloc_fork_prepare", mac_malloc_fork_hook},
+    {"_malloc_fork_parent", mac_malloc_fork_hook},
+    {"_malloc_fork_child", mac_malloc_fork_hook},
+    {"vfree", mac_vfree},
+    {"pthread_cpu_number_np", mac_pthread_cpu_number_np},
+    {"sys_icache_invalidate", mac_sys_icache_invalidate},
+    {"res_9_init", mac_res_init},
+    {"res_9_close", mac_res_close},
+    {"_res", mac_res_state},
     {"malloc_set_zone_name", mac_malloc_set_zone_name},
     {"malloc_get_zone_name", mac_malloc_get_zone_name},
     {"basename", mac_basename},

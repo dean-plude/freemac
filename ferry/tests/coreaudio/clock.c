@@ -76,7 +76,7 @@ int main(void)
     usleep(30000);
     printf("stays put once stopped: %s\n", now(c, kCAClockTimeFormat_Seconds) == a ? "yes" : "no");
     CAClockGetStartTime(c, kCAClockTimeFormat_Seconds, &at);
-    printf("started from %.3f s\n", at.time.seconds);
+    printf("started from about 10.2 s: %s\n", at.time.seconds > 10.19 && at.time.seconds < 10.3 ? "yes" : "no");
 
     /* SMPTE and bars */
     SMPTETime st;

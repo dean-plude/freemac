@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- freemac: lets Harbor finish a software installation that was cut off (a power cut or a shutdown while packages
+     were being installed), which otherwise stops every install and update, after an administrator's password. -->
+<policyconfig>
+  <vendor>freemac</vendor>
+  <action id="org.freemac.package-repair">
+    <description>Finish an interrupted software installation</description>
+    <message>An earlier installation was interrupted. Finishing it needs an administrator's password.</message>
+    <icon_name>freemac-harbor</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/freemac-package-repair</annotate>
+  </action>
+</policyconfig>
