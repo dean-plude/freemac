@@ -402,10 +402,23 @@ void AAppearanceFollow(void)
 - (NSAppearance *)effectiveAppearance { return app_appearance(); }
 @end
 
+/* Whether two appearances are the same one: setting a window's or a view's
+ * appearance to what it already is changes nothing on a Mac and draws
+ * nothing again. Blender sets its window's appearance and background
+ * colour whenever its screen changes, which each of its own redraws
+ * counts as; drawing its view again for that had it draw without end, on
+ * every core, with nothing moving (freemac 1.439). */
+static BOOL same_appearance(NSAppearance *a, NSAppearance *b)
+{
+    return a == b || (a && b && [[a name] isEqualToString:[b name]]);
+}
+
 @implementation NSWindow (FerryAppearance)
 - (NSAppearance *)appearance { return own_appearance(self); }
 - (void)setAppearance:(NSAppearance *)a
 {
+    if (same_appearance(a, own_appearance(self)))
+        return;
     [self willChangeValueForKey:@"effectiveAppearance"];
     set_own_appearance(self, a);
     [self didChangeValueForKey:@"effectiveAppearance"];
@@ -426,6 +439,8 @@ void AAppearanceFollow(void)
 - (NSAppearance *)appearance { return own_appearance(self); }
 - (void)setAppearance:(NSAppearance *)a
 {
+    if (same_appearance(a, own_appearance(self)))
+        return;
     set_own_appearance(self, a);
     if ([self respondsToSelector:@selector(viewDidChangeEffectiveAppearance)])
         [self viewDidChangeEffectiveAppearance];

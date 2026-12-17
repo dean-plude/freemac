@@ -2136,13 +2136,23 @@ static int bitmap_space(NSString *space, NSInteger colours)
     _bpr = width * 4;
     _data = calloc((size_t)(_bpr * (height ? height : 1)), 1);
     _owns = YES;
+    /* The program's planes, or ones made here: those in one block, each plane
+     * straight after the one before, as on a Mac. Blender fills its cursors'
+     * second plane at bitmapData plus bytesPerPlane, and wrote past the end
+     * of the first when each plane had a block of its own (freemac 1.439). */
     BOOL given = planes && planes[0];
+    size_t plane_size = (size_t)(_rbpr * (height ? height : 1));
+    unsigned char *block = NULL;
     for (NSInteger i = 0; i < _rplaneCount; i++) {
         if (given && planes[i]) {
             _planes[i] = planes[i];
+        } else if (given) {
+            _planes[i] = calloc(plane_size, 1);   /* (a plane the program left out; never freed) */
         } else {
-            _planes[i] = calloc((size_t)(_rbpr * (height ? height : 1)), 1);
-            _rowns = YES; /* all of them were allocated here, or none */
+            if (!block)
+                block = calloc(plane_size * (size_t)_rplaneCount, 1);
+            _planes[i] = block + plane_size * (size_t)i;
+            _rowns = YES;
         }
     }
     _rdirty = YES;
@@ -2278,8 +2288,7 @@ static unsigned bitmap_sample(const unsigned char *row, NSInteger bit, NSInteger
     if (_owns)
         free(_data);
     if (_rowns)
-        for (NSInteger i = 0; i < _rplaneCount; i++)
-            free(_planes[i]);
+        free(_planes[0]);   /* one block holds them all */
     [_space release];
     CGImageRelease(_image);
     [super dealloc];

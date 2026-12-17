@@ -3580,6 +3580,17 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Blender, the whole app (freemac 1.439, Ferry 0.255.0)
+
+Blender's own app, the Intel download from blender.org, now opens with its window and editors. Before, only its Python module ran.
+
+<img src="screenshots/ferry-blender-app.png" alt="Blender 4.5 running through Ferry: its main window with the default cube selected in the 3D viewport, the outliner and object properties on the right and the timeline along the bottom" width="560">
+
+- **What you can do.** Look round the scene, pick and move objects, edit a mesh, play the animation, render a still with F12 and save your file.
+- **It is slow.** Ferry draws Metal on the processor, so the viewport manages a few frames a second and a simple EEVEE render takes minutes. The first start takes about a minute and a half longer while Blender's shaders are built; later starts reuse them.
+- **The alert at the start.** Blender says the graphics card has limited support. Choose Continue Anyway.
+- **Sound.** Blender's sound goes through OpenAL Soft (the `libopenal1` package), which the freemac image now includes.
+
 ## Room between paragraphs (freemac 1.438, Ferry 0.254.0)
 
 Apps that leave room between their paragraphs, as many notes and writing apps do, now show it. Before, paragraphs sat as close together as the lines inside them.

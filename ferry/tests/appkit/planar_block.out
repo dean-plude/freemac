@@ -1,0 +1,7 @@
+planar: 1, planes: 2, bytes in each: 32
+the second plane follows the first: yes
+top left: white 1, alpha 1
+top right: white 0, alpha 1
+bottom left: alpha 0
+a cursor of it: yes
+exit=0

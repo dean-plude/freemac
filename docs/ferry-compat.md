@@ -17,13 +17,14 @@ so the "not tried" notes below are mostly about those two things.
 ## Summary
 
 - **60 apps from their official Intel or universal Mac downloads** have been
-  run, unchanged, as a user would get them. **59 of them do their main
+  run, unchanged, as a user would get them. **All 60 do their main
   job**: they open, and the things listed for them below were done in them
-  (open a file, edit, save, play, record, render and so on). Four of those
-  59 were only a limited test (Firefox, Pearcleaner, Loop and
+  (open a file, edit, save, play, record, render and so on). Four of them
+  were only a limited test (Firefox, Pearcleaner, Loop and
   MonitorControl; see their rows). PDFsam, a limited test at first, was
-  tested fully in 1.362. One only gets part of the way
-  (Blender; see its row).
+  tested fully in 1.362. Blender, the one that only got part of the way
+  (its Python module alone), opens as the whole app since 1.439, slowly
+  (see its row).
 - **Swift apps and the download.** Swift's runtime was missing from the
   downloadable freemac image, and from Ferry's package, from 1.261 until
   1.316. In that time the apps below with Swift in them worked only in
@@ -66,7 +67,7 @@ in the download" below).
 | IINA 1.3.5 | Swift, mpv, FFmpeg | 1.262 (0.85) | Works | Opens a video and plays it, picture and sound, in its player window | Some buttons were blank (asset catalogue, read since 1.271); gesture recognizers follow mouse presses since 1.411 (not yet tried again in IINA); picture in picture has no play or pause buttons |
 | Audacity 3.7.5 | wxWidgets, PortAudio | 1.263 (0.86) | Works | Opens a WAV and draws its waveform, plays it with the clock and playhead moving, records | A selected row in its lists isn't highlighted; its crash reporter has nowhere to send |
 | OBS Studio 33.0.3 (Intel) | Qt 6, OpenGL | 1.263 (0.86) | Works | Opens past its first-run windows; records the screen (X11 and Wayland's portal) with sound, the microphone, and the test camera; H.264 with Core Audio's AAC | Its default "Desktop Audio" source is untried on a real sound server; a new Text source asks for Helvetica and draws nothing until a font is picked; about a quarter of frames are late under software OpenGL; no real webcam tried. See `docs/ferry-notes/obs.md` |
-| Blender 4.5 (`bpy` module from PyPI) | Python, Metal | PRs #332, #334 (after 1.263) | Partly | Blender's official Intel Mac **module**, on a Mac build of Python, builds a scene and renders it with Cycles, Workbench and EEVEE (shadows included), on Ferry's software Metal | Only the module was tried, not the Blender app with its window and editors: the app comes only from blender.org and its mirrors, which the test machine can't reach |
+| Blender 4.5.18 LTS (and its `bpy` module from PyPI) | C++, Python, Metal, OpenAL, Core Audio clock | 1.439 (0.255); the module: PRs #332, #334 (after 1.263) | Works, slowly | Blender's official Intel Mac **app** opens with its window and editors on Ferry's software Metal: the default scene drawn shaded in the 3D viewport, an object picked and moved, edit mode, the menus, the animation played, a still rendered with EEVEE into Blender's render window (F12, 5½ minutes), the file saved with Save As in Blender's file window and read back. The **module**, on a Mac build of Python, builds a scene and renders it with Cycles, Workbench and EEVEE (shadows included) | Slow: with no graphics card behind Metal the viewport draws a few frames a second, and the first start compiles Blender's shaders for a minute and a half (kept for later starts). Blender shows its "Limited Platform Support" alert at each start, as it does for any graphics card it doesn't know; Continue Anyway goes on. Not tried in the app: sound, Cycles, sculpting, the video editor, add-ons, import and export |
 | Godot 4.5.1 | C++, Vulkan on MoltenVK | PRs #335–#340 (after 1.263) | Works | Runs GDScript projects and draws 3D (lit floor, shadows, sky, text); the Project Manager and the editor open, with the running game in the editor's Game tab | No input devices behind its HID calls (game controllers) |
 | HandBrake 1.9.2 | Objective-C, XPC helper | 1.264 (0.87), again 1.410 (0.226) | Works | Opens a video, shows its tracks, summary and preview, encodes it to H.264 with AAC sound that plays back; since 1.410 its Live Preview plays a clip of the encode (pause, play, rewind, the end, the Tracks menu) | Live Preview plays what the PC's GStreamer plugins can: WebM on a plain install, H.264 with GStreamer's libav plugins. Its updater (libcompression, available since 1.271, not re-run) and the queue's Delete button pictures |
 | Obsidian 1.8.10 | Electron | 1.266 (0.89) | Works | Start page, Quick start makes a vault, the Welcome note and the graph view, typing edits and saves a note | Drawn in software: Ferry's OpenGL can't yet fill the surfaces Chromium composites into on the graphics card |
