@@ -273,6 +273,7 @@ typedef NS_ENUM(NSInteger, NSColorType) {
 - (NSColor *)highlightWithLevel:(CGFloat)level;
 - (NSColor *)shadowWithLevel:(CGFloat)level;
 - (NSColor *)colorUsingColorSpaceName:(NSString *)name;
+- (NSColor *)colorUsingColorSpaceName:(NSString *)name device:(NSDictionary *)deviceDescription;
 - (NSColor *)colorUsingColorSpace:(id)space;
 @property (readonly) NSColorType type;
 - (NSColor *)colorUsingType:(NSColorType)type;
@@ -1377,6 +1378,9 @@ APPKIT_EXTERN NSNotificationName const NSWindowDidOrderOffScreenNotification;
 - (void)removeChildWindow:(NSWindow *)childWin;
 @property (readonly, copy) NSArray<NSWindow *> *childWindows;
 @property (readonly, copy) NSArray *drawers;
+/* the screen's description with the window's own size (LibreOffice asks
+ * its windows) */
+@property (readonly, copy) NSDictionary *deviceDescription;
 @property (assign) NSWindow *parentWindow;
 @property BOOL ignoresMouseEvents;
 @property BOOL hidesOnDeactivate;

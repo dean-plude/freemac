@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.258.0"
+#define FERRY_VERSION "0.259.0"
 
 static void usage(FILE *out)
 {
@@ -46,27 +46,54 @@ static int is_dir(const char *path)
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+/* An app bundle's Info.plist, whole, as text to be freed; NULL without one.
+ * It was read into 64 KB once: LibreOffice's is 74 KB, a list of every kind
+ * of document it opens, with CFBundleExecutable after them, so Ferry ran
+ * the first program in the bundle instead, a small tool that printed how
+ * to use it (freemac 1.444). No more than 16 MB is read. */
+static char *bundle_info_text(const char *app)
+{
+    char path[PATH_MAX];
+    snprintf(path, sizeof path, "%s/Contents/Info.plist", app);
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    size_t cap = 1 << 16, n = 0;
+    char *text = malloc(cap);
+    for (size_t got; text && (got = fread(text + n, 1, cap - 1 - n, f)) > 0;) {
+        n += got;
+        if (n == cap - 1) {
+            if (cap >= (size_t)1 << 24)
+                break;
+            char *more = realloc(text, cap *= 2);
+            if (!more)
+                break;
+            text = more;
+        }
+    }
+    fclose(f);
+    if (text)
+        text[n] = 0;
+    return text;
+}
+
 /* The program an app bundle runs: CFBundleExecutable in an XML Info.plist,
  * else the one named after the bundle, else the only file in Contents/MacOS. */
 static int bundle_program(const char *app, char *out, size_t size)
 {
     char path[PATH_MAX], want[256] = "";
-    snprintf(path, sizeof path, "%s/Contents/Info.plist", app);
-    FILE *f = fopen(path, "rb");
-    if (f) {
-        static char text[1 << 16];
-        size_t n = fread(text, 1, sizeof text - 1, f);
-        fclose(f);
-        text[n] = 0;
+    char *text = bundle_info_text(app);
+    if (text) {
         char *key = strstr(text, "<key>CFBundleExecutable</key>");
         char *open = key ? strstr(key, "<string>") : NULL;
         char *close = open ? strstr(open, "</string>") : NULL;
         if (close && close - open - 8 < 256) {
             snprintf(want, sizeof want, "%.*s", (int)(close - open - 8), open + 8);
             snprintf(out, size, "%s/Contents/MacOS/%s", app, want);
-            if (is_file(out))
-                return 1;
         }
+        free(text);
+        if (*want && is_file(out))
+            return 1;
     }
     const char *base = strrchr(app, '/') ? strrchr(app, '/') + 1 : app;
     size_t len = strlen(base);
@@ -125,22 +152,16 @@ static void xml_unescape(char *s)
  * already set is kept, so that it can still be set by hand. */
 static void bundle_environment(const char *app)
 {
-    char path[PATH_MAX];
-    snprintf(path, sizeof path, "%s/Contents/Info.plist", app);
-    FILE *f = fopen(path, "rb");
-    if (!f)
+    char *text = bundle_info_text(app);
+    if (!text)
         return;
-    static char text[1 << 16];
-    size_t n = fread(text, 1, sizeof text - 1, f);
-    fclose(f);
-    text[n] = 0;
     char *at = strstr(text, "<key>LSEnvironment</key>");
     at = at ? strchr(at + 24, '<') : NULL;
-    if (!at || strncmp(at, "<dict>", 6))
+    char *end = at && !strncmp(at, "<dict>", 6) ? strstr(at, "</dict>") : NULL;
+    if (!end) {
+        free(text);
         return;
-    char *end = strstr(at, "</dict>");
-    if (!end)
-        return;
+    }
     *end = 0;
     for (char *k = strstr(at, "<key>"); k; k = strstr(k, "<key>")) {
         char *kend = strstr(k, "</key>");
@@ -164,6 +185,7 @@ static void bundle_environment(const char *app)
             setenv(name, value, 0);
         k = next;
     }
+    free(text);
 }
 
 static int has_suffix(const char *s, const char *suffix)

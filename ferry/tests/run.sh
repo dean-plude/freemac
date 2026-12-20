@@ -101,6 +101,26 @@ run_one() {
             cp "$here/launch/env.plist" "$app/Contents/Info.plist"
             { FERRY_TEST_KEPT="set by hand" "$top/ferry" "$app" && echo "-" &&
                 env -u FERRY_TEST_KEPT "$top/ferry" "$app" | grep KEPT; } > "$build/$name.got" 2> "$build/$name.err" ;;
+        launch_big_plist)
+            # an Info.plist of 90 KB: document types first, then the program's
+            # name and LSEnvironment; the bundle's other program comes first
+            # in the folder by name
+            app="$build/BigPlist.app"
+            rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
+            cp "$exe" "$app/Contents/MacOS/soffice"
+            cp "$exe" "$app/Contents/MacOS/aatool"
+            { printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0">' '<dict>' \
+                  '<key>CFBundleDocumentTypes</key>' '<array>'
+              i=0
+              while [ "$i" -lt 600 ]; do
+                  printf '<dict><key>CFBundleTypeName</key><string>Document type %d of an office suite</string>' "$i"
+                  printf '<key>CFBundleTypeExtensions</key><array><string>ext%d</string></array></dict>\n' "$i"
+                  i=$((i + 1))
+              done
+              printf '%s\n' '</array>' '<key>CFBundleExecutable</key>' '<string>soffice</string>' \
+                  '<key>LSEnvironment</key>' '<dict>' '<key>FERRY_TEST_BIG_PLIST</key>' \
+                  '<string>read to the end</string>' '</dict>' '</dict>' '</plist>'; } > "$app/Contents/Info.plist"
+            env -u FERRY_TEST_BIG_PLIST "$top/ferry" "$app" > "$build/$name.got" 2> "$build/$name.err" ;;
         launch_launchctl)
             # launchctl run by its plain name, as Espanso runs it: a job loaded,
             # listed, set to start at login, then unloaded and turned off
@@ -492,6 +512,9 @@ run_one libsystem_hugin "$here/libsystem_hugin.c" "$here/libsystem_hugin.out"
 run_one electron_args "$here/electron/args.c" "$here/electron/args.out"
 # the variables an app's Info.plist lists under LSEnvironment (Espanso, 1.324)
 run_one launch_env "$here/launch/env.c" "$here/launch/env.out"
+# an app whose Info.plist is bigger than 64 KB runs the program it names
+# (LibreOffice's is 74 KB; freemac 1.444)
+run_one launch_big_plist "$here/launch/big_plist.c" "$here/launch/big_plist.out"
 run_one launch_launchctl "$here/launch/launchctl.c" "$here/launch/launchctl.out"
 # osascript (freemac 1.326, Ferry 0.144.0): Ferry's own AppleScript, run by
 # a Mac program and by hand (launch/osascript_test.sh): the language,
@@ -939,6 +962,21 @@ if [ -s "$top/sdk/lib/libc++.tbd" ] &&
     # their type_info (picotool, which Arduino IDE runs to make a .uf2 file)
     run_one cxx_unnamed_streambuf "$here/cxx/unnamed_streambuf.cpp" "$here/cxx/unnamed_streambuf.out" -std=c++17 \
         -fvisibility=hidden -fvisibility-inlines-hidden -Wl,-x -lc++
+    # A library whose unwind table ends far past its code doesn't hide the
+    # libraries above it from the unwinder (LibreOffice's libfbclient,
+    # freemac 1.444): far_end.py makes libquirk such a library
+    mkdir -p "$build/far_end_lib"
+    if "$top/sdk/ferry-cc" -O1 -std=c++17 -dynamiclib -install_name @loader_path/libquirk.dylib \
+            -o "$build/far_end_lib/libquirk.dylib" "$here/cxx/far_end_lib.cpp" -lc++ 2> "$build/far_end_lib.cc.log" &&
+        python3 -I "$here/cxx/far_end.py" "$build/far_end_lib/libquirk.dylib" > /dev/null 2>> "$build/far_end_lib.cc.log" &&
+        "$top/sdk/ferry-cc" -O1 -std=c++17 -dynamiclib -install_name @loader_path/libouter.dylib \
+            -o "$build/far_end_lib/libouter.dylib" "$here/cxx/far_end_outer.cpp" -L"$build/far_end_lib" -lquirk -lc++ \
+            2>> "$build/far_end_lib.cc.log"; then
+        run_one cxx_far_end "$here/cxx/far_end.cpp" "$here/cxx/far_end.out" -std=c++17 -lc++
+    else
+        echo "FAIL cxx_far_end (its libraries did not build)"; sed 's/^/    /' "$build/far_end_lib.cc.log"
+        fail=$((fail + 1))
+    fi
     run_one objcxx_mixed "$here/cxx/objcxx_mixed.mm" "$here/cxx/objcxx_mixed.out" -std=c++17 -fobjc-arc \
         -framework Foundation -lc++
     run_one objcxx_cocoa "$here/cxx/objcxx_cocoa.mm" "$here/cxx/objcxx_cocoa.out" -std=c++17 \
@@ -1545,6 +1583,11 @@ run_one appkit_gtk_zoom "$here/appkit/gtk_zoom.m" "$here/appkit/gtk_zoom.out" -f
 # an event after windowDidResize: (Inkscape laid out again only at the next
 # click; freemac 1.443)
 run_one appkit_user_resize "$here/appkit/user_resize.m" "$here/appkit/user_resize.out" -fobjc-arc -framework Cocoa
+# what LibreOffice asks before its first window: a borderless box of one
+# pixel is all its fill colour, every font's descriptor says it is enabled,
+# a window's deviceDescription, a colour converted for a device (freemac 1.444)
+run_one appkit_office_calls "$here/appkit/office_calls.m" "$here/appkit/office_calls.out" -fobjc-arc -framework Cocoa \
+    -framework CoreText
 # Auto Layout: constraints, anchors, the visual format and the solver
 run_one appkit_constraints "$here/appkit/constraints.m" "$here/appkit/constraints.out" -fobjc-arc -framework Cocoa
 run_one appkit_alignment_rects "$here/appkit/alignment_rects.m" "$here/appkit/alignment_rects.out" -fobjc-arc -framework Cocoa

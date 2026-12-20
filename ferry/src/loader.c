@@ -1001,15 +1001,19 @@ int ferry_find_unwind(uint64_t pc, struct ferry_unwind_sections *out)
     for (int i = 0; i < nimages; i++) {
         struct image *im = images[i];
         int in_text = 0;
+        uint64_t text_end = 0;
         for (int s = 0; s < im->nseg && !in_text; s++)
             if ((im->seg[s].prot & 4) && pc >= im->seg[s].vmaddr + im->slide &&
-                pc < im->seg[s].vmaddr + im->slide + im->seg[s].vmsize)
+                pc < im->seg[s].vmaddr + im->slide + im->seg[s].vmsize) {
                 in_text = 1;
+                text_end = im->seg[s].vmaddr + im->slide + im->seg[s].vmsize;
+            }
         if (!in_text)
             continue;
         memset(out, 0, sizeof *out);
         out->path = im->path;
         out->base = image_base(im);
+        out->text_end = text_end > out->base ? text_end - out->base : 0;
         for (int s = 0; s < im->nsect; s++) {
             if (strcmp(im->sect[s].segname, "__TEXT"))
                 continue;

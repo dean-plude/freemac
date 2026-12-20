@@ -603,6 +603,12 @@ NAMED(findHighlightColor, 1, 0.9, 0, 1)
  * named colour: nil, as Apple's documentation says when a colour can't be
  * converted. Qt asks for the pattern space and uses the pattern's image
  * when the answer isn't nil (freemac 1.267). */
+/* the same for a device (a window's or a screen's deviceDescription): there
+ * is one kind of screen here (LibreOffice's theme colours, freemac 1.444) */
+- (NSColor *)colorUsingColorSpaceName:(NSString *)name device:(NSDictionary *)device
+{
+    return [self colorUsingColorSpaceName:name ?: NSCalibratedRGBColorSpace];
+}
 - (NSColor *)colorUsingColorSpaceName:(NSString *)name
 {
     if ([name isEqualToString:NSPatternColorSpace])

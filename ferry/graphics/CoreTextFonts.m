@@ -248,6 +248,7 @@ static NSDictionary *face_attributes(GFace *f)
 {
     return @{
         (id)kCTFontFormatAttribute : @(file_format(f->path)),
+        (id)kCTFontEnabledAttribute : @1,
         (id)kCTFontNameAttribute : f->postscript,
         (id)kCTFontDisplayNameAttribute : display_name(f),
         (id)kCTFontFamilyNameAttribute : f->family,

@@ -1183,6 +1183,24 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.444 "LibreOffice" (done)
+
+LibreOffice 26.2, the office suite, printed how to use a small tool and ended: Ferry had run the wrong program. Five faults stood between that and a document on the screen, each found by fixing the one before.
+
+Its `Info.plist` is 74 KB, every kind of document the suite opens listed before the name of its program, and Ferry read the first 64 KB only; it now reads the whole file. Then LibreOffice ended with an uncaught C++ exception that it catches on a Mac. One of its libraries (Firebird's client) has an unwind table whose closing entry lies 800 MB past its code, so the unwinder took every library loaded above it for part of that one and found no handlers there; Ferry now ends a library's last function where its code ends. Then "No fonts could be found on the system": LibreOffice keeps the fonts whose descriptor says they are enabled, and Ferry's descriptors didn't say. Then two calls AppKit lacked, a window's `deviceDescription` and `-[NSColor colorUsingColorSpaceName:device:]`. Last, the colours: LibreOffice reads the system's colours by drawing a borderless box into a bitmap of one pixel, and Ferry's box filled half of it, so the suite's toolbars and backgrounds were blends with whatever the pixel held.
+
+With those, Writer, Calc and Impress open, type, format, calculate and save, a document named on the command line opens, and `soffice --headless --convert-to` converts between ODF, Word, Excel, PDF and text.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An app's `Info.plist` is read whole, whatever its size | Ferry launcher | done |
+| 2 | A library's last function ends where its code ends, for C++ exceptions | Ferry loader, C++ unwinding | done |
+| 3 | `kCTFontEnabledAttribute` (and `kCTFontVariationAxesAttribute`) on font descriptors | Ferry Core Text | done |
+| 4 | `-[NSWindow deviceDescription]`, `-[NSColor colorUsingColorSpaceName:device:]` | Ferry AppKit | done |
+| 5 | A custom `NSBox` without a border fills its whole rectangle | Ferry AppKit | done |
+| 6 | Tests: launch_big_plist, cxx_far_end, appkit_office_calls | Ferry tests | done |
+| 7 | Guide section, screenshot and LibreOffice's row in the compatibility list | Docs | done |
+
 ## 1.443 "Inkscape" (done)
 
 Inkscape 1.4, the vector drawing app, stopped as it started: "this program uses xsltParseStylesheetDoc, which Ferry doesn't support yet". It brings nearly all its libraries with it but uses the Mac's own libxslt, which Ferry didn't have. Ferry now serves libxslt and libexslt with this system's copies, as it does libxml2, and Inkscape opens, draws, saves and exports. Trying it showed two faults in how Ferry tells a Mac app that the user resized its window. The app heard of the new size but got no event after it, so an app whose event loop waits for the next event (every app on GTK for the Mac) kept its old layout in a corner of the bigger window until the next click. And the window's place wasn't kept up: its top left corner stays put when the user drags its bottom edge, so its origin, the bottom left on a Mac, moves; Ferry left it where it was, and Inkscape wrote a window place far above the screen into the document.

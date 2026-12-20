@@ -657,6 +657,16 @@ NSColor *ADarkText(NSColor *c)
 }
 - (CGFloat)backingScaleFactor { return _scale > 0 ? _scale : AScreenScale(); }
 - (NSScreen *)screen { return [NSScreen mainScreen]; }
+/* The window as a device, as a Mac describes it: its screen's resolution
+ * and colours, and its own size. LibreOffice reads the resolution of each
+ * window it makes (freemac 1.444). */
+- (NSDictionary *)deviceDescription
+{
+    NSMutableDictionary *d = [[[[self screen] deviceDescription] mutableCopy] autorelease] ?: [NSMutableDictionary dictionary];
+    [d removeObjectForKey:@"NSScreenNumber"];
+    d[NSDeviceSize] = [NSValue valueWithSize:_frame.size];
+    return d;
+}
 - (NSString *)frameAutosaveName { return _autosaveName; }
 - (BOOL)setFrameAutosaveName:(NSString *)name
 {

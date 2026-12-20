@@ -1,0 +1,8 @@
+a one-pixel box of red: ff 00 00
+a one-pixel box of green: 00 ff 00
+a one-pixel box of mid grey: 80 80 80
+grey as device RGB: 0.25 0.25 0.25 1.00
+the window's device: size 320 x 200, is a screen yes, resolution yes
+it is the window's size
+fonts: some, enabled: all of them
+exit=0

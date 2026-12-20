@@ -437,7 +437,13 @@
     }
     NSRect border = NSInsetRect([self borderRect], 0.5, 0.5);
     if (_type == NSBoxCustom) {
-        AFillRoundedRect(border, _radius, [self fillColor], _borderWidth > 0 ? [self borderColor] : nil);
+        /* with no border the fill covers the whole box, as on a Mac:
+         * LibreOffice reads the theme's colours by drawing a box one point
+         * square into a bitmap of one pixel, which the half point kept for
+         * a border's line left empty (freemac 1.444) */
+        BOOL bordered = _borderWidth > 0 && _borderType != NSNoBorder;
+        AFillRoundedRect(bordered ? border : [self borderRect], _radius, [self fillColor],
+                         bordered ? [self borderColor] : nil);
     } else {
         AFillRoundedRect(border, 5, [NSColor colorWithCalibratedWhite:0 alpha:0.04],
                          [NSColor colorWithCalibratedWhite:0 alpha:0.12]);

@@ -3580,6 +3580,20 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## LibreOffice (freemac 1.444, Ferry 0.259.0)
+
+LibreOffice 26.2, the office suite, now runs from its official Intel Mac disk image. Before, it printed a line about a tool called regview and ended.
+
+<img src="screenshots/ferry-libreoffice.png" alt="LibreOffice Writer running through Ferry: a Word document open with one plain line and one bold line, a misspelt word underlined in red, the toolbars above, the sidebar's buttons on the right and the word count in the status bar" width="600">
+
+- **Writer, Calc and Impress.** The Start Center, a new text document with typing, bold and the spelling underline, a spreadsheet whose `=SUM` adds up, and Impress's template picker. Cmd+S opens the Mac save panel with LibreOffice's own file type menu in it.
+- **Opening documents.** A document named on the command line opens in its window, and a second `soffice` hands what it was asked for to the one already running.
+- **Converting without a window.** `ferry LibreOffice.app/Contents/MacOS/soffice --headless --convert-to pdf report.odt` writes the PDF; the same goes for docx, xlsx and txt.
+- **Its colours.** The toolbars, sidebar and the grey round the page are the colours LibreOffice reads from the system. That it reads them right matters to other apps too: any app that draws a borderless box one pixel big to read a colour now gets that colour.
+- **Other apps.** An app whose `Info.plist` is bigger than 64 KB now runs the program it names, and a C++ exception thrown in an app that carries a library with an odd unwind table (Firebird's client) is caught where the app catches it.
+- **The update notice.** LibreOffice's own "update available" balloon appears, as on a Mac. Its update would be the Mac disk image; install that with Ferry as you did the first.
+- **Not tried.** Printing, Base, Draw, Math, macros and Python scripts, a slide show, and signing in to a remote file service.
+
 ## Inkscape (freemac 1.443, Ferry 0.258.0)
 
 Inkscape 1.4, the vector drawing app, now runs from its official Intel Mac disk image. Before, it stopped as it started, because it uses the Mac's own libxslt and Ferry had none.
