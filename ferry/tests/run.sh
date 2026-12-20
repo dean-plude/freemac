@@ -1541,6 +1541,10 @@ run_one appkit_java_menu "$here/appkit/java_menu.m" "$here/appkit/java_menu.out"
 run_one appkit_qt_popups "$here/appkit/qt_popups.m" "$here/appkit/qt_popups.out" -fobjc-arc -framework Cocoa
 # a window with its own header bar zooms when it asks (GTK 3, Meld; 1.376)
 run_one appkit_gtk_zoom "$here/appkit/gtk_zoom.m" "$here/appkit/gtk_zoom.out" -fobjc-arc -framework Cocoa
+# a window the user resizes keeps its top left corner, and the program gets
+# an event after windowDidResize: (Inkscape laid out again only at the next
+# click; freemac 1.443)
+run_one appkit_user_resize "$here/appkit/user_resize.m" "$here/appkit/user_resize.out" -fobjc-arc -framework Cocoa
 # Auto Layout: constraints, anchors, the visual format and the solver
 run_one appkit_constraints "$here/appkit/constraints.m" "$here/appkit/constraints.out" -fobjc-arc -framework Cocoa
 run_one appkit_alignment_rects "$here/appkit/alignment_rects.m" "$here/appkit/alignment_rects.out" -fobjc-arc -framework Cocoa
@@ -2812,6 +2816,14 @@ if [ -s "$top/sdk/lib/libpcap.tbd" ]; then
     run_one pcap_twin "$here/pcap/pcap.c" "$here/pcap/pcap.out" -lpcap
 else
     echo "skip pcap_twin (needs libpcap: libpcap0.8t64)"
+fi
+# libxslt and libexslt, in /usr/lib on a Mac, served by this system's
+# (freemac 1.443, Inkscape's XSLT extensions): a stylesheet applied with a
+# parameter and EXSLT functions, the result saved to a string and a file
+if [ -s "$top/sdk/lib/libxslt.tbd" ] && [ -s "$top/sdk/lib/libexslt.tbd" ]; then
+    run_one xslt_twin "$here/xslt/xslt.c" "$here/xslt/xslt.out" -lxslt -lexslt -lxml2
+else
+    echo "skip xslt_twin (needs libxslt: libxslt1.1)"
 fi
 # What LMMS needed (freemac 1.308): the Component Manager calls, and two
 # libraries named by full paths that aren't there, linked against stand-ins

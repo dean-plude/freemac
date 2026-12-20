@@ -940,7 +940,26 @@ static char default_cell_key;
             return;
         }
     }
+    BOOL changed = !NSEqualSizes(size, _frame.size);
+    /* its top left corner stays where it is on the screen, so the frame's
+     * origin, which is its bottom left, moves by what the height changed:
+     * Inkscape, made taller by the user, wrote a window place far above
+     * the screen into its document */
+    if (changed)
+        _frame.origin.y -= size.height - _frame.size.height;
     [self _resizedTo:size];
+    /* The user or the compositor resized the window: on a Mac the resize
+     * ends with events for the program (the mouse coming up, AppKit's own
+     * notes), so an event loop waiting for the next event goes round and
+     * sees what its windowDidResize: left for it. GTK's Mac windows queue a
+     * configure event there and lay the window out again only when their
+     * loop next turns: Inkscape's window kept its old layout in a corner of
+     * the resized window until the next click (freemac 1.443). The event is
+     * the one AppKit sends for a window the user moved. */
+    if (changed)
+        AEnqueueEvent([NSEvent otherEventWithType:NSEventTypeAppKitDefined location:NSZeroPoint modifierFlags:0
+                                        timestamp:[[NSProcessInfo processInfo] systemUptime] windowNumber:_number
+                                          context:nil subtype:4 /* NSEventSubtypeWindowMoved */ data1:0 data2:0]);
 }
 
 /* Whether this program places its own windows: under X11, yes; Wayland

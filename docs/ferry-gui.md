@@ -3580,6 +3580,20 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Inkscape (freemac 1.443, Ferry 0.258.0)
+
+Inkscape 1.4, the vector drawing app, now runs from its official Intel Mac disk image. Before, it stopped as it started, because it uses the Mac's own libxslt and Ferry had none.
+
+<img src="screenshots/ferry-inkscape.png" alt="Inkscape 1.4 running through Ferry: a drawing with a black rectangle and a red ellipse on the canvas, the tool column on the left, the Fill and Stroke panel on the right and the colour palette along the bottom" width="600">
+
+- **Drawing.** The welcome screen with its three tabs, a new document, the rectangle, ellipse and text tools, colours from the palette, the Fill and Stroke panel, undo and redo.
+- **Files.** Save and Save As with GTK's file chooser, a drawing opened by name at launch, and export from the command line to PNG, PDF, XAML and FXG. The last uses one of Inkscape's XSLT extensions, as does opening an Adobe Illustrator SVG.
+- **Menus.** File, Edit, View, Layer, Object, Path, Text, Filters, Extensions and Help are in the desktop's menu bar.
+- **Its first window is small.** Inkscape asks GTK to maximize its window before showing it, which GTK for the Mac doesn't do, on a Mac either. Maximize it or drag it bigger once; Inkscape remembers the size in the drawing.
+- **A typed file name gets no .svg.** In Save As, Inkscape 1.4 adds the extension only when the file type is changed. That is Inkscape's doing, not Ferry's.
+- **Resizing a window.** A window resized by the user is laid out again at once, in Inkscape and in every app built on GTK for the Mac, and its place on the screen is kept right. Before, the old layout stayed in a corner of the window until the next click.
+- **Not tried.** Printing, the Extensions menu's Python extensions from the window, the Export dialog, pressure tablets and the online image import.
+
 ## Roblox starts (freemac 1.441, Ferry 0.257.0)
 
 Roblox's Mac app now opens to its start screen. Before, a notice said it couldn't open because Ferry lacked `pthread_cpu_number_np`.

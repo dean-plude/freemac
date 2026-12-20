@@ -131,6 +131,13 @@ static const struct twin {
      * Ferry test apps): Apple's libcups and Linux's are the same project */
     {"/usr/lib/libcups.2.dylib", "libcups.so.2"},
     {"/usr/lib/libcups.dylib", "libcups.so.2"},
+    /* libxslt and its EXSLT extensions (Inkscape's XSLT import and export
+     * extensions, freemac 1.443): the same project on both, working on
+     * libxml2's documents, whose layouts are the same */
+    {"/usr/lib/libxslt.1.dylib", "libxslt.so.1"},
+    {"/usr/lib/libxslt.dylib", "libxslt.so.1"},
+    {"/usr/lib/libexslt.0.dylib", "libexslt.so.0"},
+    {"/usr/lib/libexslt.dylib", "libexslt.so.0"},
     /* ICU's C calls (regular expressions, collation, breaking), which
      * Linux builds name with the version, as uregex_open_74 */
     {"/usr/lib/libicucore.A.dylib", "icu"},
@@ -200,7 +207,8 @@ static const char *const takes_a_file[] = {
     "xmlDebugDumpNodeList", "xmlDebugDumpDocumentHead", "xmlDebugDumpDocument", "xmlDebugDumpDTD",
     "xmlDebugDumpEntities", "xmlDebugCheckDocument", "xmlRegexpPrint", "xmlNanoHTTPSave", "newterm", "putwin",
     "getwin", "pcap_fopen_offline", "pcap_fopen_offline_with_tstamp_precision", "pcap_dump_fopen", "pcap_file",
-    "pcap_dump_file", NULL,
+    "pcap_dump_file", "xsltSaveResultToFile", "xsltSaveProfiling", "xsltDebugDumpExtensions", "xsltProfileStylesheet",
+    NULL,
 };
 
 static void sqlite_extras(void *h);

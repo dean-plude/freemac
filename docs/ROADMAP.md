@@ -1183,6 +1183,18 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.443 "Inkscape" (done)
+
+Inkscape 1.4, the vector drawing app, stopped as it started: "this program uses xsltParseStylesheetDoc, which Ferry doesn't support yet". It brings nearly all its libraries with it but uses the Mac's own libxslt, which Ferry didn't have. Ferry now serves libxslt and libexslt with this system's copies, as it does libxml2, and Inkscape opens, draws, saves and exports. Trying it showed two faults in how Ferry tells a Mac app that the user resized its window. The app heard of the new size but got no event after it, so an app whose event loop waits for the next event (every app on GTK for the Mac) kept its old layout in a corner of the bigger window until the next click. And the window's place wasn't kept up: its top left corner stays put when the user drags its bottom edge, so its origin, the bottom left on a Mac, moves; Ferry left it where it was, and Inkscape wrote a window place far above the screen into the document.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | libxslt and libexslt served by this system's copies; `libxslt1.1` installed with Ferry | Ferry host libraries, image | done |
+| 2 | An event follows `windowDidResize:` when the user or the compositor resizes a window | Ferry AppKit | done |
+| 3 | A window resized by the user keeps its top left corner: the frame's origin moves with the height | Ferry AppKit | done |
+| 4 | Tests: xslt_twin, appkit_user_resize | Ferry tests | done |
+| 5 | Guide section, screenshot and Inkscape's row in the compatibility list | Docs | done |
+
 ## 1.442 "An interrupted installation finishes itself" (done)
 
 Harbor's Updates page listed 115 updates and then showed apt's own words: "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem." That happens after a power cut or a shutdown while packages were being installed, and from then on nothing installs or updates until someone types the command in Terminal. Now nobody has to. A small helper finishes the earlier installation (keeping the person's own settings files where a package asks) and lets apt put right what is left. The computer runs it by itself at start-up whenever dpkg's note of an unfinished run is there, and Harbor and the package installer run it, after an administrator's password, when an install, removal or update meets that error, then do what was asked once more. If it can't be finished, the message says so in plain words and to restart.

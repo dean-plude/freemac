@@ -19,7 +19,7 @@
 
 #include "ferry.h"
 
-#define FERRY_VERSION "0.257.0"
+#define FERRY_VERSION "0.258.0"
 
 static void usage(FILE *out)
 {

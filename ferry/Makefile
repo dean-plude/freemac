@@ -65,7 +65,8 @@ TBD = sdk/lib/libSystem.tbd sdk/lib/libobjc.tbd sdk/lib/libiconv.tbd sdk/lib/lib
 TBD_ALIASES = sdk/lib/libm.tbd sdk/lib/libdl.tbd sdk/lib/libpthread.tbd sdk/lib/libc.tbd
 # Link stubs for the Mac libraries served by this system's copy (src/host.c).
 TWIN_TBD = sdk/lib/libz.tbd sdk/lib/libbz2.tbd sdk/lib/liblzma.tbd sdk/lib/libxml2.tbd sdk/lib/libsqlite3.tbd \
-           sdk/lib/libicucore.tbd sdk/lib/libc++.tbd sdk/lib/libc++abi.tbd sdk/lib/libcurl.tbd sdk/lib/libpcap.tbd
+           sdk/lib/libicucore.tbd sdk/lib/libc++.tbd sdk/lib/libc++abi.tbd sdk/lib/libcurl.tbd sdk/lib/libpcap.tbd \
+           sdk/lib/libxslt.tbd sdk/lib/libexslt.tbd
 # PC/SC smart cards over pcsc-lite (src/pcsc.c): its link stub, for KeePassXC's calls
 PCSC_TBD = frameworks/PCSC.framework/PCSC.tbd
 # OpenAL, served by this system's OpenAL Soft (src/host.c): its link stub, for Blender's sound
@@ -306,6 +307,13 @@ $(OPENAL_TBD): sdk/gen-twin-tbd.sh
 sdk/lib/libpcap.tbd: sdk/gen-twin-tbd.sh
 	@mkdir -p sdk/lib
 	sdk/gen-twin-tbd.sh /usr/lib/libpcap.A.dylib libpcap.so.0.8 > $@
+# libxslt and libexslt, for Inkscape (freemac 1.443)
+sdk/lib/libxslt.tbd: sdk/gen-twin-tbd.sh
+	@mkdir -p sdk/lib
+	sdk/gen-twin-tbd.sh /usr/lib/libxslt.1.dylib libxslt.so.1 > $@
+sdk/lib/libexslt.tbd: sdk/gen-twin-tbd.sh
+	@mkdir -p sdk/lib
+	sdk/gen-twin-tbd.sh /usr/lib/libexslt.0.dylib libexslt.so.0 > $@
 $(PCSC_TBD): src/pcsc.c
 	@mkdir -p frameworks/PCSC.framework
 	{ printf -- "--- !tapi-tbd\ntbd-version:     4\ntargets:         [ x86_64-macos ]\n"; \
