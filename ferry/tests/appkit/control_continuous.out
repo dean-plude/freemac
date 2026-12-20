@@ -1,0 +1,6 @@
+continuous on the control only: 1, its cell: 1
+  actions for a press, two drags and a release: 4
+not continuous: 0
+  actions for a press, two drags and a release: 1
+a slider made in code is continuous: 1
+exit=0

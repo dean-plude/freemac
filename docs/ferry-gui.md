@@ -3580,6 +3580,20 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## VLC (freemac 1.447, Ferry 0.262.0)
+
+VLC 3.0.21, the media player, runs from its official Intel Mac disk image.
+
+<img src="screenshots/ferry-vlc.png" alt="VLC running through Ferry: a test-pattern film playing in its window, with the play controls, the position slider at 12 seconds and the volume slider below" width="600">
+
+- **Playing.** A film opened from the Open File panel or by name plays with its picture and its sound, which goes to the system's sound server. Pause, the position and volume sliders, the playlist and Preferences work.
+- **Sliders that act while you drag.** A click or a drag on VLC's position slider now moves the film. In apps built with a recent Xcode, a slider set to act while it is dragged acted only when the mouse was let go; VLC's did nothing at all.
+- **Converting.** Without a window: `ferry VLC.app/Contents/MacOS/VLC -I dummy in.mp4 --sout '#transcode{vcodec=h264,acodec=mp4a}:std{access=file,mux=mp4,dst=out.mp4}' vlc://quit` wrote an MP4 and ended.
+- **Menus.** File, Edit, View, Playback, Audio, Video, Subtitles, Window and Help are in the desktop's menu bar.
+- **Installed apps keep their dates.** An app the Installer copies from a disk image now has the dates of the original files, as a copy made on a Mac has. VLC checks them: before, it read all 300 of its plugins again at every start and printed a line about each.
+- **Not as root.** VLC refuses to run for the root user, on a Mac as here. Run it as an ordinary user.
+- **Not tried.** Discs, network streams, capture devices, subtitles, the audio and video effects, full screen, and films larger than 640 by 360.
+
 ## GIMP and Kdenlive (freemac 1.446, Ferry 0.261.0)
 
 GIMP 3.0.8, the image editor, and Kdenlive 26.12, the video editor, run from their official Intel Mac disk images. GIMP needed no change. Kdenlive ended before it showed a window.

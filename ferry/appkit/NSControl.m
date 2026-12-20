@@ -209,12 +209,22 @@ static void to_apps_cell(NSControl *control, NSCell *cell, void (^set)(NSCell *)
         _enabled = [coder decodeBoolForKey:@"NSEnabled"];
     if ([coder containsValueForKey:@"NSTag"])
         _tag = [coder decodeIntegerForKey:@"NSTag"];
+    /* Nibs from Xcode 9 and later say on the control whether it is
+     * continuous, and no longer in its cell's flags: VLC's position slider
+     * is continuous this way, and acts on the presses and drags only, so
+     * with the cell's word for it a click on the slider did nothing
+     * (freemac 1.447). */
+    if ([coder containsValueForKey:@"NSControlContinuous"]) {
+        _continuous = [coder decodeBoolForKey:@"NSControlContinuous"];
+        [_cell setContinuous:_continuous];
+    }
     return self;
 }
 - (void)encodeWithCoder:(NSCoder *)coder
 {
     [super encodeWithCoder:coder];
     [coder encodeBool:_enabled forKey:@"NSEnabled"];
+    [coder encodeBool:_continuous forKey:@"NSControlContinuous"];
     if (_cell)
         [coder encodeObject:_cell forKey:@"NSCell"];
 }

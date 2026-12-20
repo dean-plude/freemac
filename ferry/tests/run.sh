@@ -1587,6 +1587,10 @@ run_one appkit_user_resize "$here/appkit/user_resize.m" "$here/appkit/user_resiz
 # stop:, and method_setImplementation with no implementation changes
 # nothing (Krita's New Image dialog never came up; freemac 1.445)
 run_one appkit_nested_run "$here/appkit/nested_run.m" "$here/appkit/nested_run.out" -fobjc-arc -framework Cocoa
+# "continuous" kept on the control, as nibs from Xcode 9 and later have it
+# (freemac 1.447, VLC's position slider)
+run_one appkit_control_continuous "$here/appkit/control_continuous.m" "$here/appkit/control_continuous.out" \
+    -fobjc-arc -framework Cocoa
 # what LibreOffice asks before its first window: a borderless box of one
 # pixel is all its fill colour, every font's descriptor says it is enabled,
 # a window's deviceDescription, a colour converted for a device (freemac 1.444)
@@ -1948,14 +1952,20 @@ else
     echo inside > "$links/src/Links.app/Contents/Resources/r.py"
     ln -s ../../../Resources/r.py "$links/src/Links.app/Contents/MacOS/lib/P/i.py"
     ln -s ../../../../../../etc/passwd "$links/src/Links.app/Contents/MacOS/out"
+    # each copy keeps the time its original was last changed (freemac 1.447)
+    touch -d '2021-03-04 05:06:07 UTC' "$links/src/Links.app/Contents/Resources/r.py" "$links/src/Links.app/Contents/Resources"
     (cd "$links/src" && tar cf ../Links.dmg Links.app)
     HOME="$links/home" XDG_CACHE_HOME= "$top/ferry" "$top/installer/Installer.app" --install --applications "$links/Apps" \
         "$links/Links.dmg" > /dev/null 2>&1
     if [ "$(cat "$links/Apps/Links.app/Contents/MacOS/lib/P/i.py" 2>/dev/null)" = inside ] &&
-            [ ! -L "$links/Apps/Links.app/Contents/MacOS/out" ]; then
+            [ ! -L "$links/Apps/Links.app/Contents/MacOS/out" ] &&
+            [ "$(stat -c %Y "$links/Apps/Links.app/Contents/Resources/r.py" 2>/dev/null)" = 1614834367 ] &&
+            [ "$(stat -c %Y "$links/Apps/Links.app/Contents/Resources" 2>/dev/null)" = 1614834367 ]; then
         echo "ok   installer links"; pass=$((pass + 1))
     else
-        echo "FAIL installer links"; find "$links/Apps" -type l -printf '    %p -> %l\n'; fail=$((fail + 1))
+        echo "FAIL installer links"; find "$links/Apps" -type l -printf '    %p -> %l\n'
+        stat -c '    %y %n' "$links/Apps/Links.app/Contents/Resources" "$links/Apps/Links.app/Contents/Resources/r.py"
+        fail=$((fail + 1))
     fi
 fi
 # An exception nobody catches ends the program with the Mac's message.

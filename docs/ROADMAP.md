@@ -1183,6 +1183,22 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.447 "VLC" (done)
+
+VLC 3.0.21, the media player, started and played as it was: its window, a film with sound, its preferences, its menus, and transcoding from the command line. Two things were wrong, one in the Installer and one in every slider that comes from a newer nib.
+
+An app copied from a disk image by Ferry's Installer had every file dated the moment of the copy. A copy made in the Finder keeps the dates of the originals, and programs go by them. VLC keeps a list of its 300 plugins with the date of each; with the dates changed it threw the list away at every start, printed a line of complaint for each plugin, and read them all again. The Installer now gives each file, folder and link the date of its original, and VLC starts from its list.
+
+A click on VLC's position slider did nothing, and neither did dragging it. Nibs compiled by Xcode 9 and later say on the control whether it is continuous (sends its action while the mouse moves it), and leave the cell's old flag clear. Ferry read the cell only, so such a slider sent its action once, as the mouse came up, and VLC ignores that one because a continuous slider has already told it everything. The control's own word is now read. This was so for the sliders of every app whose nibs are that new; VLC is the first seen to depend on it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Files, folders and links copied from a disk image or package keep the time they were last changed | Ferry Installer | done |
+| 2 | `futimens` and `utimensat` declared in the SDK's `sys/stat.h` | Ferry SDK | done |
+| 3 | A control from a nib is continuous when the nib says so on the control (`NSControlContinuous`) | Ferry AppKit | done |
+| 4 | Tests: appkit_control_continuous; the installer links case also checks the times of a copied file and folder | Ferry tests | done |
+| 5 | Guide section, screenshot and VLC's row in the compatibility list | Docs | done |
+
 ## 1.446 "GIMP and Kdenlive" (done)
 
 Two more of the large free Mac apps were tried. GIMP 3.0.8 needed nothing: it ran as it was. Kdenlive 26.12, the video editor, ended before any window, then stopped on an exception, and with those fixed left a helper behind after every render.

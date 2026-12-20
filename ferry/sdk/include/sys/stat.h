@@ -59,6 +59,11 @@ int mkfifo(const char *, mode_t);
 int chmod(const char *, mode_t);
 int fchmod(int, mode_t);
 mode_t umask(mode_t);
+/* a file's times to the nanosecond, as on macOS 10.13 and later */
+#define UTIME_NOW -1
+#define UTIME_OMIT -2
+int futimens(int, const struct timespec[2]);
+int utimensat(int, const char *, const struct timespec[2], int);
 /* a file's flags, as BSD names them (freemac 1.NEXT, Eclipse); Ferry keeps
  * the hints and refuses the rest with ENOTSUP */
 #define UF_NODUMP 0x00000001

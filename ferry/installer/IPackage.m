@@ -2021,6 +2021,17 @@ static BOOL finder_metadata(const char *name)
            !strncmp(name, "[HFS+", 5) || !strcmp(name, ".DS_Store");
 }
 
+/* A copy keeps the time its original was last changed, as a copy made in
+ * the Finder does. Programs go by it: VLC keeps a list of its 300 plugins
+ * with the time of each, and read every plugin again at each start, with a
+ * line of complaint for each, when the installed copies were all dated the
+ * moment of the installation (freemac 1.447). */
+static void keep_times(const char *path, const struct stat *st)
+{
+    struct timespec t[2] = {st->st_atimespec, st->st_mtimespec};
+    utimensat(AT_FDCWD, path, t, AT_SYMLINK_NOFOLLOW);
+}
+
 BOOL ICopyTree(NSString *from, NSString *to, NSString **error)
 {
     struct stat st;
@@ -2037,7 +2048,10 @@ BOOL ICopyTree(NSString *from, NSString *to, NSString **error)
         if (n < 0)
             return YES;
         target[n] = 0;
-        return symlink(target, dst) == 0 || errno == EEXIST;
+        if (symlink(target, dst) != 0)
+            return errno == EEXIST;
+        keep_times(dst, &st);
+        return YES;
     }
     if (S_ISDIR(st.st_mode)) {
         if (mkdir(dst, (st.st_mode & 0777) | 0700) != 0 && errno != EEXIST) {
@@ -2055,6 +2069,7 @@ BOOL ICopyTree(NSString *from, NSString *to, NSString **error)
         for (NSString *n in names)
             if ([n length] && !ICopyTree([from stringByAppendingPathComponent:n], [to stringByAppendingPathComponent:n], error))
                 return NO;
+        keep_times(dst, &st);   /* last: the copies inside changed it */
         return YES;
     }
     if (!S_ISREG(st.st_mode))
@@ -2069,6 +2084,8 @@ BOOL ICopyTree(NSString *from, NSString *to, NSString **error)
         close(in);
     if (out >= 0)
         close(out);
+    if (ok)
+        keep_times(dst, &st);
     if (!ok && error)
         *error = [NSString stringWithFormat:@"%@ can't be copied (%s).", from, strerror(errno)];
     return ok;
