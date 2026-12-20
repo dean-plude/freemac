@@ -1,7 +1,8 @@
 no implementation set: returns nothing, the method still answers 42
 no method to copy from: nothing
+outer runs: 2 (the first ended with the inner one)
 events handled: 4, in the inner loop: 2
 the inner run waited for its stop: yes
-the app was still running after it: yes
+the app was still running after the inner run: no
 running now: no
 exit=0

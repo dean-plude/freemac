@@ -87,6 +87,7 @@ static CGFloat moved_since(NSEvent *down, NSEvent *e)
     NSView *_view;                    /* not retained */
     BOOL _enabled, _delaysPrimary, _delaysSecondary;
     NSGestureRecognizerState _state;
+    NSUInteger _touchTypes;           /* kept: there are no touches here */
 @public
     NSEvent *_down, *_last;           /* the press it is watching, and the latest event of it */
 }
@@ -115,6 +116,12 @@ static CGFloat moved_since(NSEvent *down, NSEvent *e)
     [super dealloc];
 }
 - (void)encodeWithCoder:(NSCoder *)coder { [coder encodeBool:_enabled forKey:@"NSGestureRecognizer.enabled"]; }
+/* Which touches the recognizer takes (macOS 10.12.2: a Touch Bar's are
+ * direct, a trackpad's indirect). Qt 6.8 sets it on the press recognizer
+ * of every window's view, and without it Kdenlive ended before its first
+ * window (freemac 1.446). Kept and given back; no touches arrive. */
+- (NSUInteger)allowedTouchTypes { return _touchTypes; }
+- (void)setAllowedTouchTypes:(NSUInteger)types { _touchTypes = types; }
 - (id)target { return _target; }
 - (void)setTarget:(id)t { _target = t; }
 - (SEL)action { return _action; }

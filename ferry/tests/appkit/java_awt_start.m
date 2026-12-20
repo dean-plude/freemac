@@ -4,8 +4,9 @@
  *   (AWT sends [NSApp run] from one): the blocks after it run inside that
  *   inner loop, not after it;
  * - [NSApp run] sent again while the app runs is a loop of its own, which a
- *   stop: ends, leaving the first running (until freemac 1.445 Ferry
- *   returned from it at once, which a Mac doesn't, and Qt's event loops
+ *   stop: ends; the app is then no longer running, and the first run
+ *   returns after the block it was in (until freemac 1.445 Ferry returned
+ *   from the second at once, which a Mac doesn't, and Qt's event loops
  *   spun: see nested_run.m);
  * - the font names from the font list are the same strings CoreText gives
  *   back for a font's PostScript name, so a name kept only by an earlier

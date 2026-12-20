@@ -2772,6 +2772,17 @@ run_one media_frameworks "$here/media/frameworks.m" "$here/media/frameworks.out"
 # Metal when there is no OpenGL (freemac 1.NEXT)
 run_one metal_both "$here/metal/both.m" "$here/metal/both.out" -fobjc-arc -framework Foundation -framework Metal \
     -framework OpenGL
+# Qt's Cocoa plugin asking for the Metal device in such a program, for a
+# window drawn with Metal (freemac 1.446, Kdenlive)
+mkdir -p "$build/qt_plugin_lib"
+if "$top/sdk/ferry-cc" -O1 -dynamiclib -fobjc-arc -o "$build/qt_plugin_lib/libqcocoa.dylib" "$here/metal/qt_plugin_lib.m" \
+        -framework Foundation -framework Metal 2> "$build/qt_plugin_lib.cc.log"; then
+    run_one metal_qt_plugin "$here/metal/qt_plugin.m" "$here/metal/qt_plugin.out" -fobjc-arc -framework Cocoa \
+        -framework Metal -framework OpenGL
+else
+    echo "FAIL metal_qt_plugin (library did not compile)"; sed 's/^/    /' "$build/qt_plugin_lib.cc.log"
+    fail=$((fail + 1))
+fi
 # what Itsycal and Gas Mask need (freemac 1.232): layout, the predicate
 # editor, in code and from a nib the tool compiled (it says nothing of it),
 # older cell calls, Core Audio through AudioToolbox, newer names

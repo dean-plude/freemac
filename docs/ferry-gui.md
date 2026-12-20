@@ -3580,6 +3580,26 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## GIMP and Kdenlive (freemac 1.446, Ferry 0.261.0)
+
+GIMP 3.0.8, the image editor, and Kdenlive 26.12, the video editor, run from their official Intel Mac disk images. GIMP needed no change. Kdenlive ended before it showed a window.
+
+<img src="screenshots/ferry-gimp.png" alt="GIMP 3 running through Ferry: a white image with a black brush stroke, the toolbox and tool options on the left, and the brushes and layers panels on the right" width="600">
+
+- **GIMP: painting and files.** The welcome dialog, New Image, a paintbrush stroke with the mouse, undo and redo, Export As to PNG with the PNG plug-in's own dialog, Save to .xcf, a file opened by name, and the question about unsaved changes on quit.
+- **GIMP: scripts.** Both of its script languages run without a window: `ferry GIMP.app/Contents/MacOS/gimp-console -i --batch-interpreter=plug-in-script-fu-eval -b '…'` (an image inverted, scaled and saved as PNG) and the same with `python-fu-eval` (an image rotated and saved as JPEG).
+- **GIMP: menus.** Its menus, File to Help, are in the desktop's menu bar.
+- **GIMP: a warning you can ignore.** Each plug-in prints "Loading IM context type 'quartz' failed" as it starts. It is about the Mac's input methods for typing, and the plug-ins work.
+
+<img src="screenshots/ferry-kdenlive.png" alt="Kdenlive running through Ferry: a test-pattern clip in the project bin, the same clip on the timeline, and a frame of it in the project monitor" width="600">
+
+- **Kdenlive: editing.** The Quick Setup welcome, the main window, a clip added by name with its thumbnail, the clip dragged from the bin to the timeline, the frame under the playhead in the project monitor, playback with the play button, and Save to a .kdenlive project that opens again.
+- **Kdenlive: rendering.** Render to File made an MP4 (H.264 and AAC) from the timeline, and so does the command line: `ferry kdenlive.app/Contents/MacOS/kdenlive --render project.kdenlive out.mp4`. Both end when the file is written.
+- **Kdenlive: installing.** Its disk image is compressed in a way some Linux archive tools can't read. Ferry's Installer reads it.
+- **Qt windows drawn with Metal.** A Qt app that uses OpenGL for some windows and Metal for others (Kdenlive's welcome is one of the others) now gets both. Metal windows are drawn by Ferry's software renderer.
+- **Quitting Qt helpers.** A Qt program with one event loop inside another now ends when it quits. In 1.445 it could stay behind, idle, with no window: Kdenlive's render helper did after each render.
+- **Not tried.** In GIMP: a pressure tablet, filters with a preview, text layers and printing. In Kdenlive: sound, effects and transitions, titles, proxy clips, and long or high-resolution projects, which will be slow because the monitors are drawn in software.
+
 ## Krita (freemac 1.445, Ferry 0.260.0)
 
 Krita 5.3.5, the painting app, now runs from its official Mac disk image. Before, it ended as it started.
@@ -3589,7 +3609,7 @@ Krita 5.3.5, the painting app, now runs from its official Mac disk image. Before
 - **Painting.** The start page, New Image with its templates and sizes, the canvas with brush strokes from the mouse, undo and redo, the toolbox, and the colour, layers and brush preset panels.
 - **Files.** Save and Save As to a .kra file, that file opened again by name, and export from the command line: `ferry krita.app/Contents/MacOS/krita --export --export-filename out.png drawing.kra`.
 - **Menus.** File, Edit, View, Image, Layer, Select, Filter, Tools, Settings, Window and Help are in the desktop's menu bar.
-- **Dialogs in Qt apps.** A dialog or menu that a Qt app waits on now gets the processor to itself only while it has something to do. Since 1.396 such a wait could spin, and in Krita the dialog never appeared.
+- **Dialogs in Qt apps.** A dialog or menu that a Qt app waits on now uses the processor only while it has something to do. Since 1.396 such a wait could spin, and in Krita the dialog never appeared.
 - **Windows without a title.** A window whose app gives it no title, like Krita's start page, is listed under the app's name rather than "Unnamed Window".
 - **Save panels fit the screen.** A panel whose format list has a very long entry (Krita's "All supported formats" names every extension) no longer opens wider than the screen.
 - **A typed extension.** With the format list on "Krita document", a name typed as `picture.png` is saved as `picture.png.kra`. Pick PNG in the list to save a PNG.

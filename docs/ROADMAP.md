@@ -1183,6 +1183,24 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.446 "GIMP and Kdenlive" (done)
+
+Two more of the large free Mac apps were tried. GIMP 3.0.8 needed nothing: it ran as it was. Kdenlive 26.12, the video editor, ended before any window, then stopped on an exception, and with those fixed left a helper behind after every render.
+
+Kdenlive links OpenGL for its monitors and Metal as well. Ferry gives a program like that OpenGL where the system has it, and tells it there is no Metal device. But Kdenlive's welcome window is Qt Quick drawn with Metal, and Qt ended the program: "Failed to initialize graphics backend for Metal". Qt's Cocoa plugin asks for the device only when it makes the layer of a window that is to be drawn with Metal, so the device is now given when that plugin asks, and the window is drawn by Ferry's software renderer. `FERRY_METAL=0` or `1` still decides for itself.
+
+Qt 6.8 also sets `allowedTouchTypes` on its gesture recognizers, which Ferry's `NSGestureRecognizer` did not have, and asks the Metal device about rasterization rate maps.
+
+The helper is `kdenlive_render`, which runs the renderer and reports progress. It has two Qt event loops, one inside the other, when it quits. Qt sends `stop:` once and counts on every `[NSApp run]` on the stack returning: "running" is one flag of the application on a Mac, and Qt sends `run` again for a loop of its own that was not meant to end. 1.445, which made `run` nest, gave each run a flag of its own, so the outer one never returned and the helper stayed, idle, after the render was done. `run` now keeps the one flag. Krita's dialogs and Freeplane (Java) were tried again with it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The Metal device is given to Qt's Cocoa plugin in a program that links both OpenGL and Metal | Ferry Metal | done |
+| 2 | `NSGestureRecognizer.allowedTouchTypes`; `supportsRasterizationRateMapWithLayerCount:` | Ferry AppKit, Metal | done |
+| 3 | `stop:` ends every `[NSApp run]` on the stack, innermost first | Ferry AppKit | done |
+| 4 | Tests: metal_qt_plugin; appkit_nested_run and appkit_java_awt_start expect the one flag | Ferry tests | done |
+| 5 | Guide sections, screenshots and the rows of GIMP and Kdenlive in the compatibility list | Docs | done |
+
 ## 1.445 "Krita" (done)
 
 Krita 5.3.5, the painting app, crashed as it started, and once past that its New Image dialog never came up while the app used a whole processor. Both were Ferry answering differently from a Mac, and the second had been so for every Qt app since 1.396.
@@ -1196,7 +1214,7 @@ Two smaller things showed in Krita and in LibreOffice: a window with a title bar
 | # | Item | Component | Status |
 | --- | --- | --- | --- |
 | 1 | `method_setImplementation` with no implementation changes nothing | Ferry Objective-C runtime | done |
-| 2 | `[NSApp run]` inside a run is a loop of its own; `stop:` ends the innermost | Ferry AppKit | done |
+| 2 | `[NSApp run]` inside a run is a loop of its own; `stop:` ends the innermost (and, from 1.446, the runs around it) | Ferry AppKit | done |
 | 3 | A titled window with no title goes by the app's name in the window system | Ferry AppKit | done |
 | 4 | Long entries of a Save or Open panel's pop-up are shortened, so the panel fits the screen | Ferry AppKit | done |
 | 5 | Tests: appkit_nested_run; appkit_java_awt_start now expects the nested loop | Ferry tests | done |

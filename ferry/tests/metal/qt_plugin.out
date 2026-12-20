@@ -1,0 +1,7 @@
+the program itself gets a device exactly when there is no OpenGL: 1
+Qt's Cocoa plugin gets a device: 1
+and the program after it: 1
+rasterization rate maps: no
+touch types at first: 0
+touch types set: 3
+exit=0

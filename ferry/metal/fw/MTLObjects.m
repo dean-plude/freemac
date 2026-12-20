@@ -164,12 +164,13 @@ static int system_has_opengl(void)
  * library that draws (Blender's module), so that library's own links
  * decide when it asks for a device; once one has one, it stays on. */
 static int metal_on = -2;
+static int metal_by_env;        /* FERRY_METAL decided, and nothing below changes it */
 
 static FerryMTLDevice *device_for(const void *caller)
 {
     if (metal_on == -2) {
         const char *e = getenv("FERRY_METAL");
-        if (e && *e) metal_on = strcmp(e, "0") != 0;
+        if (e && *e) { metal_on = strcmp(e, "0") != 0; metal_by_env = 1; }
         else if (program_links("/Metal.framework/") || program_links("/OpenGL.framework/"))
             /* one that links both draws with OpenGL, unless it links MetalKit
              * too, which only a program drawing with Metal does: Neovide links
@@ -194,6 +195,19 @@ static FerryMTLDevice *device_for(const void *caller)
              strstr(info.dli_fname, "/FlutterMacOS.framework/"))) {
             metal_on = 1;
             if (mtl_verbose) mtl_log("the Ferry Software Renderer is on, for %s", info.dli_fname);
+        }
+    }
+    if (metal_on == 0 && !metal_by_env && caller) {
+        Dl_info info;
+        /* Qt's Cocoa plugin asks only as it makes the layer of a window that
+         * is to be drawn with Metal, whatever else the program draws with.
+         * Kdenlive links OpenGL for its monitors and shows its welcome with
+         * Qt Quick on Metal: without a device it ended there, "Failed to
+         * initialize graphics backend for Metal" (freemac 1.446) */
+        const char *base = dladdr(caller, &info) && info.dli_fname ? strrchr(info.dli_fname, '/') : NULL;
+        if (base && !strncmp(base, "/libqcocoa", 10)) {
+            metal_on = 1;
+            if (mtl_verbose) mtl_log("the Ferry Software Renderer is on, for a Qt window drawn with Metal");
         }
     }
     return metal_on == 1 ? [FerryMTLDevice shared] : nil;
@@ -236,6 +250,7 @@ FerryMTLDevice *FerryMTLDeviceIfOn(void) { return device_for(NULL); }
 - (MTLReadWriteTextureTier)readWriteTextureSupport { return MTLReadWriteTextureTier2; }
 - (MTLArgumentBuffersTier)argumentBuffersSupport { return MTLArgumentBuffersTier2; }
 - (BOOL)areRasterOrderGroupsSupported { return NO; }
+- (BOOL)supportsRasterizationRateMapWithLayerCount:(NSUInteger)layers { return NO; }
 - (BOOL)supports32BitFloatFiltering { return YES; }
 - (BOOL)supports32BitMSAA { return NO; }
 - (BOOL)supportsQueryTextureLOD { return YES; }

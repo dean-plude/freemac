@@ -5,10 +5,16 @@
  * A QEventLoop that waits (a QDialog's exec, a menu, a drag) sends
  * [NSApp run] from inside the handler of the event that started it, and
  * takes its return to mean somebody sent stop:. So a run inside a run is
- * a loop of its own that handles events until its stop:, which ends that
- * loop only. From 1.396 to 1.444 Ferry returned from the second run at
- * once; Qt asked again and again without a pause, and Krita's New Image
- * dialog never came up.
+ * a loop of its own that handles events until a stop:. From 1.396 to 1.444
+ * Ferry returned from the second run at once; Qt asked again and again
+ * without a pause, and Krita's New Image dialog never came up.
+ *
+ * "Running" is one flag of the application: after the stop: the run
+ * around returns too, once the handler it was in is done, and Qt sends
+ * run again for a loop of its own that was not meant to end. In 1.445
+ * Ferry kept a flag for each run, and the outer run of Kdenlive's render
+ * helper, stopped once by QApplication's quit, never returned (freemac
+ * 1.446).
  *
  * As a Qt application closes it puts -[NSApplication sendEvent:] back with
  * method_setImplementation, from a copy it made only if it had replaced
@@ -18,7 +24,8 @@
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 
-static int handled, inner_handled, level;
+static int handled, inner_handled, level, runs;
+static BOOL quit;
 static NSTimeInterval inner_took;
 static BOOL running_after_inner;
 
@@ -64,6 +71,7 @@ static void post(short subtype)
         post(0);
         break;
     case 4:     /* and later the app is quit */
+        quit = YES;
         [NSApp stop:nil];
         post(0);
         break;
@@ -90,10 +98,14 @@ int main(void)
 
         [App sharedApplication];
         post(1);
-        [NSApp run];
+        while (!quit && runs < 5) {     /* as Qt's event loop does */
+            runs++;
+            [NSApp run];
+        }
+        printf("outer runs: %d (the first ended with the inner one)\n", runs);
         printf("events handled: %d, in the inner loop: %d\n", handled, inner_handled);
         printf("the inner run waited for its stop: %s\n", inner_took >= 0.25 ? "yes" : "no");
-        printf("the app was still running after it: %s\n", running_after_inner ? "yes" : "no");
+        printf("the app was still running after the inner run: %s\n", running_after_inner ? "yes" : "no");
         printf("running now: %s\n", [NSApp isRunning] ? "yes" : "no");
     }
     return 0;
