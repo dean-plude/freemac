@@ -1583,6 +1583,10 @@ run_one appkit_gtk_zoom "$here/appkit/gtk_zoom.m" "$here/appkit/gtk_zoom.out" -f
 # an event after windowDidResize: (Inkscape laid out again only at the next
 # click; freemac 1.443)
 run_one appkit_user_resize "$here/appkit/user_resize.m" "$here/appkit/user_resize.out" -fobjc-arc -framework Cocoa
+# Qt 5's event loop: a run inside a run is a loop of its own until its
+# stop:, and method_setImplementation with no implementation changes
+# nothing (Krita's New Image dialog never came up; freemac 1.445)
+run_one appkit_nested_run "$here/appkit/nested_run.m" "$here/appkit/nested_run.out" -fobjc-arc -framework Cocoa
 # what LibreOffice asks before its first window: a borderless box of one
 # pixel is all its fill colour, every font's descriptor says it is enabled,
 # a window's deviceDescription, a colour converted for a device (freemac 1.444)

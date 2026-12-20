@@ -3580,6 +3580,21 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Krita (freemac 1.445, Ferry 0.260.0)
+
+Krita 5.3.5, the painting app, now runs from its official Mac disk image. Before, it ended as it started.
+
+<img src="screenshots/ferry-krita.png" alt="Krita 5.3 running through Ferry: a white canvas with two black brush strokes, the toolbox on the left, and the colour selector, layers and brush presets on the right" width="600">
+
+- **Painting.** The start page, New Image with its templates and sizes, the canvas with brush strokes from the mouse, undo and redo, the toolbox, and the colour, layers and brush preset panels.
+- **Files.** Save and Save As to a .kra file, that file opened again by name, and export from the command line: `ferry krita.app/Contents/MacOS/krita --export --export-filename out.png drawing.kra`.
+- **Menus.** File, Edit, View, Image, Layer, Select, Filter, Tools, Settings, Window and Help are in the desktop's menu bar.
+- **Dialogs in Qt apps.** A dialog or menu that a Qt app waits on now gets the processor to itself only while it has something to do. Since 1.396 such a wait could spin, and in Krita the dialog never appeared.
+- **Windows without a title.** A window whose app gives it no title, like Krita's start page, is listed under the app's name rather than "Unnamed Window".
+- **Save panels fit the screen.** A panel whose format list has a very long entry (Krita's "All supported formats" names every extension) no longer opens wider than the screen.
+- **A typed extension.** With the format list on "Krita document", a name typed as `picture.png` is saved as `picture.png.kra`. Pick PNG in the list to save a PNG.
+- **Not tried.** A pressure tablet, filters, animation, the Python scripter and plugins, G'MIC, and the resource manager.
+
 ## LibreOffice (freemac 1.444, Ferry 0.259.0)
 
 LibreOffice 26.2, the office suite, now runs from its official Intel Mac disk image. Before, it printed a line about a tool called regview and ended.

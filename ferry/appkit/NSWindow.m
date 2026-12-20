@@ -357,7 +357,7 @@ static char subtitle_key;
 {
     objc_setAssociatedObject(self, &subtitle_key, [subtitle length] ? subtitle : nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
     if (_gtk)
-        gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+        gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
 }
 - (NSString *)_shownTitle
 {
@@ -365,13 +365,26 @@ static char subtitle_key;
     NSString *sub = objc_getAssociatedObject(self, &subtitle_key);
     return sub ? [NSString stringWithFormat:@"%@ · %@", t, sub] : t;
 }
+/* The title the window system gets. A window with a title bar and no
+ * title of its own goes by the app's name there: a Mac lists such a window
+ * under its app, and a desktop's window list would call it "Unnamed
+ * Window" (Krita's and LibreOffice's start windows; freemac 1.445). */
+- (NSString *)_systemTitle
+{
+    NSString *t = [self _shownTitle];
+    if ([t length] || !(_style & NSWindowStyleMaskTitled) || _sheetParent)
+        return t;
+    NSBundle *main = [NSBundle mainBundle];
+    return [main objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [main objectForInfoDictionaryKey:@"CFBundleName"]
+        ?: [[NSProcessInfo processInfo] processName] ?: t;
+}
 - (void)setTitle:(NSString *)title
 {
     NSString *old = _title;   /* (copied before the old one goes: they may be the same string) */
     _title = [title ?: @"" copy];
     [old release];
     if (_gtk)
-        gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+        gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
 }
 - (void)setTitleWithRepresentedFilename:(NSString *)path
 {
@@ -729,7 +742,7 @@ NSColor *ADarkText(NSColor *c)
         return;
     _edited = f;
     if (_gtk)
-        gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+        gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
 }
 
 /* The window's undo manager: its delegate's, else its document's, else
@@ -1555,7 +1568,7 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
         return;
     [self _constrainToScreen];
     _gtk = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+    gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
     if (![self _opaqueBackground]) {
         /* A window that isn't opaque shows what is behind it wherever it
          * draws nothing, as Kap's cropper does over the whole screen: it

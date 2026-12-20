@@ -1183,6 +1183,25 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.445 "Krita" (done)
+
+Krita 5.3.5, the painting app, crashed as it started, and once past that its New Image dialog never came up while the app used a whole processor. Both were Ferry answering differently from a Mac, and the second had been so for every Qt app since 1.396.
+
+Krita opens a first, short-lived Qt application to look at OpenGL. As Qt closes one it puts `-[NSApplication sendEvent:]` back with `method_setImplementation`, from a copy it made only if it had replaced the method; with no copy it passes no implementation at all, which a Mac ignores. Ferry stored it, and the next event went to address 0.
+
+Qt's waiting event loops (a dialog's `exec`, a menu, a drag) send `[NSApp run]` from inside the handler of the click that started them and take its return to mean `stop:` was sent. On a Mac a run inside a run is a loop of its own, and `stop:` ends the innermost. Since 1.396 Ferry returned from the second run at once (it was thought a Mac did; Java's AWT, which that was for, starts the same with the loop nested), so Qt asked again without a pause and nothing else got a turn. `run` now nests, and Freeplane, the Java app of 1.396, was started again to see it still does.
+
+Two smaller things showed in Krita and in LibreOffice: a window with a title bar and no title was "Unnamed Window" in the window list and now goes by the app's name; and Krita's Save panel opened 1969 points wide, as wide as the longest entry of its format list, which is now shortened in the list.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `method_setImplementation` with no implementation changes nothing | Ferry Objective-C runtime | done |
+| 2 | `[NSApp run]` inside a run is a loop of its own; `stop:` ends the innermost | Ferry AppKit | done |
+| 3 | A titled window with no title goes by the app's name in the window system | Ferry AppKit | done |
+| 4 | Long entries of a Save or Open panel's pop-up are shortened, so the panel fits the screen | Ferry AppKit | done |
+| 5 | Tests: appkit_nested_run; appkit_java_awt_start now expects the nested loop | Ferry tests | done |
+| 6 | Guide section, screenshot and Krita's row in the compatibility list | Docs | done |
+
 ## 1.444 "LibreOffice" (done)
 
 LibreOffice 26.2, the office suite, printed how to use a small tool and ended: Ferry had run the wrong program. Five faults stood between that and a document on the screen, each found by fixing the one before.

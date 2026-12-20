@@ -1591,20 +1591,26 @@ static void listen_for_open_requests(void)
         [front makeKeyAndOrderFront:nil];
 }
 
+/* The innermost -run's "keep going", NULL when none is running. */
+static BOOL *run_level;
+
 - (void)run
 {
-    /* Already running, it returns at once, as on a Mac: Java's AWT sends run
-     * again from a block it queues while starting, to bring the app to the
-     * front (freemac 1.396, Freeplane), and a second loop inside the first
-     * would never return. */
-    if (_running && _launched)
-        return;
-    /* Running from before the launch is finished, so that a stop: the
+    /* A run inside a run is a loop of its own, as on a Mac, and a stop:
+     * ends the innermost only. Qt's event loops are built on that: a QDialog
+     * or a QMenu that waits sends run from the handler of the click that
+     * opened it, and takes its return for "stopped" (freemac 1.445, Krita:
+     * from 1.396 to 1.444 a second run returned at once, and Qt asked again
+     * without a pause, the dialog never shown).
+     *
+     * Running from before the launch is finished, so that a stop: the
      * delegate sends from applicationDidFinishLaunching: (wxWidgets does, to
      * return to its own event loop) ends this run, as on a Mac. */
+    BOOL going = YES, *outer = run_level;
+    run_level = &going;
     _running = YES;
     [self finishLaunching];
-    while (_running) {
+    while (going) {
         @autoreleasepool {
             /* As on a Mac, an exception the app's code raises while handling
              * an event (or a timer) is reported, and the app carries on. */
@@ -1618,6 +1624,8 @@ static void listen_for_open_requests(void)
             }
         }
     }
+    run_level = outer;
+    _running = outer != NULL;
 }
 
 - (void)reportException:(NSException *)x
@@ -1641,6 +1649,8 @@ static void post_wakeup(void)
         [self stopModal];
         return;
     }
+    if (run_level)
+        *run_level = NO;
     _running = NO;
     post_wakeup();
 }
