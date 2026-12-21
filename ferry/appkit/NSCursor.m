@@ -95,6 +95,10 @@ STANDARD(ferry_se, "se-resize")
  * a missing one stops whatever showed the cursor: freemac 1.396, Freeplane's
  * wait cursor kept it from opening a map). */
 STANDARD(javaBusyButClickableCursor, "progress")
+/* The same cursor under the name AppKit keeps to itself, which Firefox and
+ * Thunderbird send for the CSS cursor "progress" (freemac 1.448:
+ * Thunderbird shows it while a calendar loads, and ended there). */
+STANDARD(busyButClickableCursor, "progress")
 STANDARD(javaMoveCursor, "move")
 STANDARD(_genericDragCursor, "default")
 + (NSCursor *)javaResizeNECursor { return [self ferry_ne]; }
