@@ -1,0 +1,9 @@
+libxslt 1.1 or later: yes
+parsed: yes
+stylesheet: yes
+applied: yes
+to a string 0, 115 bytes: <svg owner="Ferry" widest="40"><star w="7">star</star><ellipse w="25">elli</ellipse><rect w="40">rect</rect></svg>
+to a file: written, 115 bytes, the same: yes
+not a stylesheet: refused
+done
+exit=0

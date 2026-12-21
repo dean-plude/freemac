@@ -1,0 +1,6 @@
+the library: 2 8 15
+caught 42
+read settings
+caught Missing: no such element
+the library catches its own: 42
+exit=0

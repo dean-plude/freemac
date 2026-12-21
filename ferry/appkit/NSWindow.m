@@ -357,7 +357,7 @@ static char subtitle_key;
 {
     objc_setAssociatedObject(self, &subtitle_key, [subtitle length] ? subtitle : nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
     if (_gtk)
-        gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+        gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
 }
 - (NSString *)_shownTitle
 {
@@ -365,13 +365,26 @@ static char subtitle_key;
     NSString *sub = objc_getAssociatedObject(self, &subtitle_key);
     return sub ? [NSString stringWithFormat:@"%@ · %@", t, sub] : t;
 }
+/* The title the window system gets. A window with a title bar and no
+ * title of its own goes by the app's name there: a Mac lists such a window
+ * under its app, and a desktop's window list would call it "Unnamed
+ * Window" (Krita's and LibreOffice's start windows; freemac 1.445). */
+- (NSString *)_systemTitle
+{
+    NSString *t = [self _shownTitle];
+    if ([t length] || !(_style & NSWindowStyleMaskTitled) || _sheetParent)
+        return t;
+    NSBundle *main = [NSBundle mainBundle];
+    return [main objectForInfoDictionaryKey:@"CFBundleDisplayName"] ?: [main objectForInfoDictionaryKey:@"CFBundleName"]
+        ?: [[NSProcessInfo processInfo] processName] ?: t;
+}
 - (void)setTitle:(NSString *)title
 {
     NSString *old = _title;   /* (copied before the old one goes: they may be the same string) */
     _title = [title ?: @"" copy];
     [old release];
     if (_gtk)
-        gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+        gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
 }
 - (void)setTitleWithRepresentedFilename:(NSString *)path
 {
@@ -657,6 +670,16 @@ NSColor *ADarkText(NSColor *c)
 }
 - (CGFloat)backingScaleFactor { return _scale > 0 ? _scale : AScreenScale(); }
 - (NSScreen *)screen { return [NSScreen mainScreen]; }
+/* The window as a device, as a Mac describes it: its screen's resolution
+ * and colours, and its own size. LibreOffice reads the resolution of each
+ * window it makes (freemac 1.444). */
+- (NSDictionary *)deviceDescription
+{
+    NSMutableDictionary *d = [[[[self screen] deviceDescription] mutableCopy] autorelease] ?: [NSMutableDictionary dictionary];
+    [d removeObjectForKey:@"NSScreenNumber"];
+    d[NSDeviceSize] = [NSValue valueWithSize:_frame.size];
+    return d;
+}
 - (NSString *)frameAutosaveName { return _autosaveName; }
 - (BOOL)setFrameAutosaveName:(NSString *)name
 {
@@ -719,7 +742,7 @@ NSColor *ADarkText(NSColor *c)
         return;
     _edited = f;
     if (_gtk)
-        gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+        gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
 }
 
 /* The window's undo manager: its delegate's, else its document's, else
@@ -940,7 +963,26 @@ static char default_cell_key;
             return;
         }
     }
+    BOOL changed = !NSEqualSizes(size, _frame.size);
+    /* its top left corner stays where it is on the screen, so the frame's
+     * origin, which is its bottom left, moves by what the height changed:
+     * Inkscape, made taller by the user, wrote a window place far above
+     * the screen into its document */
+    if (changed)
+        _frame.origin.y -= size.height - _frame.size.height;
     [self _resizedTo:size];
+    /* The user or the compositor resized the window: on a Mac the resize
+     * ends with events for the program (the mouse coming up, AppKit's own
+     * notes), so an event loop waiting for the next event goes round and
+     * sees what its windowDidResize: left for it. GTK's Mac windows queue a
+     * configure event there and lay the window out again only when their
+     * loop next turns: Inkscape's window kept its old layout in a corner of
+     * the resized window until the next click (freemac 1.443). The event is
+     * the one AppKit sends for a window the user moved. */
+    if (changed)
+        AEnqueueEvent([NSEvent otherEventWithType:NSEventTypeAppKitDefined location:NSZeroPoint modifierFlags:0
+                                        timestamp:[[NSProcessInfo processInfo] systemUptime] windowNumber:_number
+                                          context:nil subtype:4 /* NSEventSubtypeWindowMoved */ data1:0 data2:0]);
 }
 
 /* Whether this program places its own windows: under X11, yes; Wayland
@@ -1526,7 +1568,7 @@ static void on_realize(GtkWidget *w, void *data) { AMainMenuBarAttach(gtk_widget
         return;
     [self _constrainToScreen];
     _gtk = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_title(_gtk, [[self _shownTitle] UTF8String]);
+    gtk_window_set_title(_gtk, [[self _systemTitle] UTF8String]);
     if (![self _opaqueBackground]) {
         /* A window that isn't opaque shows what is behind it wherever it
          * draws nothing, as Kap's cropper does over the whole screen: it

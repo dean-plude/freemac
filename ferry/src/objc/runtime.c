@@ -1467,7 +1467,12 @@ const char *method_getTypeEncoding(struct fmethod *m) { return m ? m->types : NU
 
 IMP method_setImplementation(struct fmethod *m, IMP imp)
 {
-    if (!m)
+    /* no implementation changes nothing, as on a Mac: Qt 5 puts
+     * -[NSApplication sendEvent:] back as it closes, from a copy it made
+     * only if it had replaced it; Krita opens a first, short-lived
+     * application to look at OpenGL, and the next event after it went to
+     * address 0 */
+    if (!m || !imp)
         return NULL;
     LOCK();
     IMP old = m->imp;

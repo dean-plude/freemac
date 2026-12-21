@@ -35,6 +35,10 @@ const CFStringRef kCTFontMatrixAttribute = (CFStringRef)@"NSFontMatrixAttribute"
 const CFStringRef kCTFontCascadeListAttribute = (CFStringRef)@"NSCTFontCascadeListAttribute";
 const CFStringRef kCTFontCharacterSetAttribute = (CFStringRef)@"NSCTFontCharacterSetAttribute";
 const CFStringRef kCTFontFormatAttribute = (CFStringRef)@"NSCTFontFormatAttribute";
+/* whether the font is turned on (a Mac's Font Book can turn one off): every
+ * font here is (LibreOffice's font list, freemac 1.444) */
+const CFStringRef kCTFontEnabledAttribute = (CFStringRef)@"NSCTFontEnabledAttribute";
+const CFStringRef kCTFontVariationAxesAttribute = (CFStringRef)@"NSCTFontVariationAxesAttribute";
 const CFStringRef kCTFontLanguagesAttribute = (CFStringRef)@"NSCTFontLanguagesAttribute";
 const CFStringRef kCTFontFixedAdvanceAttribute = (CFStringRef)@"NSCTFontFixedAdvanceAttribute";
 const CFStringRef kCTFontFeatureSettingsAttribute = (CFStringRef)@"NSCTFontFeatureSettingsAttribute";

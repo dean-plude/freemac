@@ -118,6 +118,7 @@ extern const CFStringRef kCTFontCascadeListAttribute;
 extern const CFStringRef kCTFontCharacterSetAttribute;
 /* a font's file format, a CFNumber of CTFontFormat (freemac 1.NEXT) */
 extern const CFStringRef kCTFontFormatAttribute;
+extern const CFStringRef kCTFontEnabledAttribute, kCTFontVariationAxesAttribute;
 typedef uint32_t CTFontFormat;
 enum {
     kCTFontFormatUnrecognized = 0,

@@ -293,6 +293,15 @@ int ferry_cxx_describe_image(uint64_t header, void (*add_fde)(const void *fde))
             } else {
                 break;
             }
+            /* No function runs past the image's code. The last one of a
+             * table ends at the table's closing entry, and a library linked
+             * at an address of its own can have that address added in
+             * there: LibreOffice's libfbclient, linked at 0x30000000, gave
+             * its last function 800 MB, which covered the libraries loaded
+             * above it, and an exception thrown in those found no handler
+             * (freemac 1.444). */
+            if (s.text_end && fn_end > s.text_end)
+                fn_end = (uint32_t)s.text_end;
             uint32_t mode = enc & MODE_MASK;
             if (!enc || mode == MODE_DWARF || fn_end <= fn)
                 continue;

@@ -17,6 +17,8 @@
 # (Blender, freemac 1.439).
 # libpcap captures packets for apps that use a Mac's libpcap (Wireshark,
 # freemac 1.440).
+# libxslt transforms XML for apps that use a Mac's libxslt (Inkscape's
+# XSLT import and export extensions, freemac 1.443).
 # Installed with Ferry's own package (FERRY_DEB);
 # Ferry carries on without any of them, so a missing one only turns off what
 # it does.
@@ -31,6 +33,7 @@ libfluidsynth3
 fluid-soundfont-gm
 libopenal1
 libpcap0.8t64
+libxslt1.1
 libheif-plugin-libde265
 ocl-icd-libopencl1
 pocl-opencl-icd

@@ -45,6 +45,8 @@ typedef NS_ENUM(NSInteger, NSGestureRecognizerState) {
 @property (getter=isEnabled) BOOL enabled;
 @property (readonly, weak) NSView *view;
 @property BOOL delaysPrimaryMouseButtonEvents, delaysSecondaryMouseButtonEvents;
+/* an NSTouchTypeMask: kept, as no touches arrive here */
+@property NSUInteger allowedTouchTypes;
 - (NSPoint)locationInView:(NSView *)view;
 - (BOOL)canPreventGestureRecognizer:(NSGestureRecognizer *)other;
 - (BOOL)canBePreventedByGestureRecognizer:(NSGestureRecognizer *)other;

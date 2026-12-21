@@ -90,6 +90,7 @@ struct ferry_unwind_sections {
     uint64_t base;                  /* the image's Mach-O header */
     const uint8_t *unwind_info, *eh_frame;
     size_t unwind_size, eh_size;
+    uint64_t text_end;              /* where the image's code segment ends, from base */
 };
 int ferry_find_unwind(uint64_t pc, struct ferry_unwind_sections *out);
 extern const struct ferry_ehtype { const void *vtable; const char *name; void *cls; } ferry_ehtype_missing;

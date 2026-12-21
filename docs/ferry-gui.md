@@ -3580,6 +3580,83 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## VLC (freemac 1.447, Ferry 0.262.0)
+
+VLC 3.0.21, the media player, runs from its official Intel Mac disk image.
+
+<img src="screenshots/ferry-vlc.png" alt="VLC running through Ferry: a test-pattern film playing in its window, with the play controls, the position slider at 12 seconds and the volume slider below" width="600">
+
+- **Playing.** A film opened from the Open File panel or by name plays with its picture and its sound, which goes to the system's sound server. Pause, the position and volume sliders, the playlist and Preferences work.
+- **Sliders that act while you drag.** A click or a drag on VLC's position slider now moves the film. In apps built with a recent Xcode, a slider set to act while it is dragged acted only when the mouse was let go; VLC's did nothing at all.
+- **Converting.** Without a window: `ferry VLC.app/Contents/MacOS/VLC -I dummy in.mp4 --sout '#transcode{vcodec=h264,acodec=mp4a}:std{access=file,mux=mp4,dst=out.mp4}' vlc://quit` wrote an MP4 and ended.
+- **Menus.** File, Edit, View, Playback, Audio, Video, Subtitles, Window and Help are in the desktop's menu bar.
+- **Installed apps keep their dates.** An app the Installer copies from a disk image now has the dates of the original files, as a copy made on a Mac has. VLC checks them: before, it read all 300 of its plugins again at every start and printed a line about each.
+- **Not as root.** VLC refuses to run for the root user, on a Mac as here. Run it as an ordinary user.
+- **Not tried.** Discs, network streams, capture devices, subtitles, the audio and video effects, full screen, and films larger than 640 by 360.
+
+## GIMP and Kdenlive (freemac 1.446, Ferry 0.261.0)
+
+GIMP 3.0.8, the image editor, and Kdenlive 26.12, the video editor, run from their official Intel Mac disk images. GIMP needed no change. Kdenlive ended before it showed a window.
+
+<img src="screenshots/ferry-gimp.png" alt="GIMP 3 running through Ferry: a white image with a black brush stroke, the toolbox and tool options on the left, and the brushes and layers panels on the right" width="600">
+
+- **GIMP: painting and files.** The welcome dialog, New Image, a paintbrush stroke with the mouse, undo and redo, Export As to PNG with the PNG plug-in's own dialog, Save to .xcf, a file opened by name, and the question about unsaved changes on quit.
+- **GIMP: scripts.** Both of its script languages run without a window: `ferry GIMP.app/Contents/MacOS/gimp-console -i --batch-interpreter=plug-in-script-fu-eval -b '…'` (an image inverted, scaled and saved as PNG) and the same with `python-fu-eval` (an image rotated and saved as JPEG).
+- **GIMP: menus.** Its menus, File to Help, are in the desktop's menu bar.
+- **GIMP: a warning you can ignore.** Each plug-in prints "Loading IM context type 'quartz' failed" as it starts. It is about the Mac's input methods for typing, and the plug-ins work.
+
+<img src="screenshots/ferry-kdenlive.png" alt="Kdenlive running through Ferry: a test-pattern clip in the project bin, the same clip on the timeline, and a frame of it in the project monitor" width="600">
+
+- **Kdenlive: editing.** The Quick Setup welcome, the main window, a clip added by name with its thumbnail, the clip dragged from the bin to the timeline, the frame under the playhead in the project monitor, playback with the play button, and Save to a .kdenlive project that opens again.
+- **Kdenlive: rendering.** Render to File made an MP4 (H.264 and AAC) from the timeline, and so does the command line: `ferry kdenlive.app/Contents/MacOS/kdenlive --render project.kdenlive out.mp4`. Both end when the file is written.
+- **Kdenlive: installing.** Its disk image is compressed in a way some Linux archive tools can't read. Ferry's Installer reads it.
+- **Qt windows drawn with Metal.** A Qt app that uses OpenGL for some windows and Metal for others (Kdenlive's welcome is one of the others) now gets both. Metal windows are drawn by Ferry's software renderer.
+- **Quitting Qt helpers.** A Qt program with one event loop inside another now ends when it quits. In 1.445 it could stay behind, idle, with no window: Kdenlive's render helper did after each render.
+- **Not tried.** In GIMP: a pressure tablet, filters with a preview, text layers and printing. In Kdenlive: sound, effects and transitions, titles, proxy clips, and long or high-resolution projects, which will be slow because the monitors are drawn in software.
+
+## Krita (freemac 1.445, Ferry 0.260.0)
+
+Krita 5.3.5, the painting app, now runs from its official Mac disk image. Before, it ended as it started.
+
+<img src="screenshots/ferry-krita.png" alt="Krita 5.3 running through Ferry: a white canvas with two black brush strokes, the toolbox on the left, and the colour selector, layers and brush presets on the right" width="600">
+
+- **Painting.** The start page, New Image with its templates and sizes, the canvas with brush strokes from the mouse, undo and redo, the toolbox, and the colour, layers and brush preset panels.
+- **Files.** Save and Save As to a .kra file, that file opened again by name, and export from the command line: `ferry krita.app/Contents/MacOS/krita --export --export-filename out.png drawing.kra`.
+- **Menus.** File, Edit, View, Image, Layer, Select, Filter, Tools, Settings, Window and Help are in the desktop's menu bar.
+- **Dialogs in Qt apps.** A dialog or menu that a Qt app waits on now uses the processor only while it has something to do. Since 1.396 such a wait could spin, and in Krita the dialog never appeared.
+- **Windows without a title.** A window whose app gives it no title, like Krita's start page, is listed under the app's name rather than "Unnamed Window".
+- **Save panels fit the screen.** A panel whose format list has a very long entry (Krita's "All supported formats" names every extension) no longer opens wider than the screen.
+- **A typed extension.** With the format list on "Krita document", a name typed as `picture.png` is saved as `picture.png.kra`. Pick PNG in the list to save a PNG.
+- **Not tried.** A pressure tablet, filters, animation, the Python scripter and plugins, G'MIC, and the resource manager.
+
+## LibreOffice (freemac 1.444, Ferry 0.259.0)
+
+LibreOffice 26.2, the office suite, now runs from its official Intel Mac disk image. Before, it printed a line about a tool called regview and ended.
+
+<img src="screenshots/ferry-libreoffice.png" alt="LibreOffice Writer running through Ferry: a Word document open with one plain line and one bold line, a misspelt word underlined in red, the toolbars above, the sidebar's buttons on the right and the word count in the status bar" width="600">
+
+- **Writer, Calc and Impress.** The Start Center, a new text document with typing, bold and the spelling underline, a spreadsheet whose `=SUM` adds up, and Impress's template picker. Cmd+S opens the Mac save panel with LibreOffice's own file type menu in it.
+- **Opening documents.** A document named on the command line opens in its window, and a second `soffice` hands what it was asked for to the one already running.
+- **Converting without a window.** `ferry LibreOffice.app/Contents/MacOS/soffice --headless --convert-to pdf report.odt` writes the PDF; the same goes for docx, xlsx and txt.
+- **Its colours.** The toolbars, sidebar and the grey round the page are the colours LibreOffice reads from the system. That it reads them right matters to other apps too: any app that draws a borderless box one pixel big to read a colour now gets that colour.
+- **Other apps.** An app whose `Info.plist` is bigger than 64 KB now runs the program it names, and a C++ exception thrown in an app that carries a library with an odd unwind table (Firebird's client) is caught where the app catches it.
+- **The update notice.** LibreOffice's own "update available" balloon appears, as on a Mac. Its update would be the Mac disk image; install that with Ferry as you did the first.
+- **Not tried.** Printing, Base, Draw, Math, macros and Python scripts, a slide show, and signing in to a remote file service.
+
+## Inkscape (freemac 1.443, Ferry 0.258.0)
+
+Inkscape 1.4, the vector drawing app, now runs from its official Intel Mac disk image. Before, it stopped as it started, because it uses the Mac's own libxslt and Ferry had none.
+
+<img src="screenshots/ferry-inkscape.png" alt="Inkscape 1.4 running through Ferry: a drawing with a black rectangle and a red ellipse on the canvas, the tool column on the left, the Fill and Stroke panel on the right and the colour palette along the bottom" width="600">
+
+- **Drawing.** The welcome screen with its three tabs, a new document, the rectangle, ellipse and text tools, colours from the palette, the Fill and Stroke panel, undo and redo.
+- **Files.** Save and Save As with GTK's file chooser, a drawing opened by name at launch, and export from the command line to PNG, PDF, XAML and FXG. The last uses one of Inkscape's XSLT extensions, as does opening an Adobe Illustrator SVG.
+- **Menus.** File, Edit, View, Layer, Object, Path, Text, Filters, Extensions and Help are in the desktop's menu bar.
+- **Its first window is small.** Inkscape asks GTK to maximize its window before showing it, which GTK for the Mac doesn't do, on a Mac either. Maximize it or drag it bigger once; Inkscape remembers the size in the drawing.
+- **A typed file name gets no .svg.** In Save As, Inkscape 1.4 adds the extension only when the file type is changed. That is Inkscape's doing, not Ferry's.
+- **Resizing a window.** A window resized by the user is laid out again at once, in Inkscape and in every app built on GTK for the Mac, and its place on the screen is kept right. Before, the old layout stayed in a corner of the window until the next click.
+- **Not tried.** Printing, the Extensions menu's Python extensions from the window, the Export dialog, pressure tablets and the online image import.
+
 ## Roblox starts (freemac 1.441, Ferry 0.257.0)
 
 Roblox's Mac app now opens to its start screen. Before, a notice said it couldn't open because Ferry lacked `pthread_cpu_number_np`.

@@ -101,6 +101,26 @@ run_one() {
             cp "$here/launch/env.plist" "$app/Contents/Info.plist"
             { FERRY_TEST_KEPT="set by hand" "$top/ferry" "$app" && echo "-" &&
                 env -u FERRY_TEST_KEPT "$top/ferry" "$app" | grep KEPT; } > "$build/$name.got" 2> "$build/$name.err" ;;
+        launch_big_plist)
+            # an Info.plist of 90 KB: document types first, then the program's
+            # name and LSEnvironment; the bundle's other program comes first
+            # in the folder by name
+            app="$build/BigPlist.app"
+            rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
+            cp "$exe" "$app/Contents/MacOS/soffice"
+            cp "$exe" "$app/Contents/MacOS/aatool"
+            { printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<plist version="1.0">' '<dict>' \
+                  '<key>CFBundleDocumentTypes</key>' '<array>'
+              i=0
+              while [ "$i" -lt 600 ]; do
+                  printf '<dict><key>CFBundleTypeName</key><string>Document type %d of an office suite</string>' "$i"
+                  printf '<key>CFBundleTypeExtensions</key><array><string>ext%d</string></array></dict>\n' "$i"
+                  i=$((i + 1))
+              done
+              printf '%s\n' '</array>' '<key>CFBundleExecutable</key>' '<string>soffice</string>' \
+                  '<key>LSEnvironment</key>' '<dict>' '<key>FERRY_TEST_BIG_PLIST</key>' \
+                  '<string>read to the end</string>' '</dict>' '</dict>' '</plist>'; } > "$app/Contents/Info.plist"
+            env -u FERRY_TEST_BIG_PLIST "$top/ferry" "$app" > "$build/$name.got" 2> "$build/$name.err" ;;
         launch_launchctl)
             # launchctl run by its plain name, as Espanso runs it: a job loaded,
             # listed, set to start at login, then unloaded and turned off
@@ -492,6 +512,9 @@ run_one libsystem_hugin "$here/libsystem_hugin.c" "$here/libsystem_hugin.out"
 run_one electron_args "$here/electron/args.c" "$here/electron/args.out"
 # the variables an app's Info.plist lists under LSEnvironment (Espanso, 1.324)
 run_one launch_env "$here/launch/env.c" "$here/launch/env.out"
+# an app whose Info.plist is bigger than 64 KB runs the program it names
+# (LibreOffice's is 74 KB; freemac 1.444)
+run_one launch_big_plist "$here/launch/big_plist.c" "$here/launch/big_plist.out"
 run_one launch_launchctl "$here/launch/launchctl.c" "$here/launch/launchctl.out"
 # osascript (freemac 1.326, Ferry 0.144.0): Ferry's own AppleScript, run by
 # a Mac program and by hand (launch/osascript_test.sh): the language,
@@ -939,6 +962,21 @@ if [ -s "$top/sdk/lib/libc++.tbd" ] &&
     # their type_info (picotool, which Arduino IDE runs to make a .uf2 file)
     run_one cxx_unnamed_streambuf "$here/cxx/unnamed_streambuf.cpp" "$here/cxx/unnamed_streambuf.out" -std=c++17 \
         -fvisibility=hidden -fvisibility-inlines-hidden -Wl,-x -lc++
+    # A library whose unwind table ends far past its code doesn't hide the
+    # libraries above it from the unwinder (LibreOffice's libfbclient,
+    # freemac 1.444): far_end.py makes libquirk such a library
+    mkdir -p "$build/far_end_lib"
+    if "$top/sdk/ferry-cc" -O1 -std=c++17 -dynamiclib -install_name @loader_path/libquirk.dylib \
+            -o "$build/far_end_lib/libquirk.dylib" "$here/cxx/far_end_lib.cpp" -lc++ 2> "$build/far_end_lib.cc.log" &&
+        python3 -I "$here/cxx/far_end.py" "$build/far_end_lib/libquirk.dylib" > /dev/null 2>> "$build/far_end_lib.cc.log" &&
+        "$top/sdk/ferry-cc" -O1 -std=c++17 -dynamiclib -install_name @loader_path/libouter.dylib \
+            -o "$build/far_end_lib/libouter.dylib" "$here/cxx/far_end_outer.cpp" -L"$build/far_end_lib" -lquirk -lc++ \
+            2>> "$build/far_end_lib.cc.log"; then
+        run_one cxx_far_end "$here/cxx/far_end.cpp" "$here/cxx/far_end.out" -std=c++17 -lc++
+    else
+        echo "FAIL cxx_far_end (its libraries did not build)"; sed 's/^/    /' "$build/far_end_lib.cc.log"
+        fail=$((fail + 1))
+    fi
     run_one objcxx_mixed "$here/cxx/objcxx_mixed.mm" "$here/cxx/objcxx_mixed.out" -std=c++17 -fobjc-arc \
         -framework Foundation -lc++
     run_one objcxx_cocoa "$here/cxx/objcxx_cocoa.mm" "$here/cxx/objcxx_cocoa.out" -std=c++17 \
@@ -1541,6 +1579,23 @@ run_one appkit_java_menu "$here/appkit/java_menu.m" "$here/appkit/java_menu.out"
 run_one appkit_qt_popups "$here/appkit/qt_popups.m" "$here/appkit/qt_popups.out" -fobjc-arc -framework Cocoa
 # a window with its own header bar zooms when it asks (GTK 3, Meld; 1.376)
 run_one appkit_gtk_zoom "$here/appkit/gtk_zoom.m" "$here/appkit/gtk_zoom.out" -fobjc-arc -framework Cocoa
+# a window the user resizes keeps its top left corner, and the program gets
+# an event after windowDidResize: (Inkscape laid out again only at the next
+# click; freemac 1.443)
+run_one appkit_user_resize "$here/appkit/user_resize.m" "$here/appkit/user_resize.out" -fobjc-arc -framework Cocoa
+# Qt 5's event loop: a run inside a run is a loop of its own until its
+# stop:, and method_setImplementation with no implementation changes
+# nothing (Krita's New Image dialog never came up; freemac 1.445)
+run_one appkit_nested_run "$here/appkit/nested_run.m" "$here/appkit/nested_run.out" -fobjc-arc -framework Cocoa
+# "continuous" kept on the control, as nibs from Xcode 9 and later have it
+# (freemac 1.447, VLC's position slider)
+run_one appkit_control_continuous "$here/appkit/control_continuous.m" "$here/appkit/control_continuous.out" \
+    -fobjc-arc -framework Cocoa
+# what LibreOffice asks before its first window: a borderless box of one
+# pixel is all its fill colour, every font's descriptor says it is enabled,
+# a window's deviceDescription, a colour converted for a device (freemac 1.444)
+run_one appkit_office_calls "$here/appkit/office_calls.m" "$here/appkit/office_calls.out" -fobjc-arc -framework Cocoa \
+    -framework CoreText
 # Auto Layout: constraints, anchors, the visual format and the solver
 run_one appkit_constraints "$here/appkit/constraints.m" "$here/appkit/constraints.out" -fobjc-arc -framework Cocoa
 run_one appkit_alignment_rects "$here/appkit/alignment_rects.m" "$here/appkit/alignment_rects.out" -fobjc-arc -framework Cocoa
@@ -1897,14 +1952,20 @@ else
     echo inside > "$links/src/Links.app/Contents/Resources/r.py"
     ln -s ../../../Resources/r.py "$links/src/Links.app/Contents/MacOS/lib/P/i.py"
     ln -s ../../../../../../etc/passwd "$links/src/Links.app/Contents/MacOS/out"
+    # each copy keeps the time its original was last changed (freemac 1.447)
+    touch -d '2021-03-04 05:06:07 UTC' "$links/src/Links.app/Contents/Resources/r.py" "$links/src/Links.app/Contents/Resources"
     (cd "$links/src" && tar cf ../Links.dmg Links.app)
     HOME="$links/home" XDG_CACHE_HOME= "$top/ferry" "$top/installer/Installer.app" --install --applications "$links/Apps" \
         "$links/Links.dmg" > /dev/null 2>&1
     if [ "$(cat "$links/Apps/Links.app/Contents/MacOS/lib/P/i.py" 2>/dev/null)" = inside ] &&
-            [ ! -L "$links/Apps/Links.app/Contents/MacOS/out" ]; then
+            [ ! -L "$links/Apps/Links.app/Contents/MacOS/out" ] &&
+            [ "$(stat -c %Y "$links/Apps/Links.app/Contents/Resources/r.py" 2>/dev/null)" = 1614834367 ] &&
+            [ "$(stat -c %Y "$links/Apps/Links.app/Contents/Resources" 2>/dev/null)" = 1614834367 ]; then
         echo "ok   installer links"; pass=$((pass + 1))
     else
-        echo "FAIL installer links"; find "$links/Apps" -type l -printf '    %p -> %l\n'; fail=$((fail + 1))
+        echo "FAIL installer links"; find "$links/Apps" -type l -printf '    %p -> %l\n'
+        stat -c '    %y %n' "$links/Apps/Links.app/Contents/Resources" "$links/Apps/Links.app/Contents/Resources/r.py"
+        fail=$((fail + 1))
     fi
 fi
 # An exception nobody catches ends the program with the Mac's message.
@@ -2721,6 +2782,17 @@ run_one media_frameworks "$here/media/frameworks.m" "$here/media/frameworks.out"
 # Metal when there is no OpenGL (freemac 1.NEXT)
 run_one metal_both "$here/metal/both.m" "$here/metal/both.out" -fobjc-arc -framework Foundation -framework Metal \
     -framework OpenGL
+# Qt's Cocoa plugin asking for the Metal device in such a program, for a
+# window drawn with Metal (freemac 1.446, Kdenlive)
+mkdir -p "$build/qt_plugin_lib"
+if "$top/sdk/ferry-cc" -O1 -dynamiclib -fobjc-arc -o "$build/qt_plugin_lib/libqcocoa.dylib" "$here/metal/qt_plugin_lib.m" \
+        -framework Foundation -framework Metal 2> "$build/qt_plugin_lib.cc.log"; then
+    run_one metal_qt_plugin "$here/metal/qt_plugin.m" "$here/metal/qt_plugin.out" -fobjc-arc -framework Cocoa \
+        -framework Metal -framework OpenGL
+else
+    echo "FAIL metal_qt_plugin (library did not compile)"; sed 's/^/    /' "$build/qt_plugin_lib.cc.log"
+    fail=$((fail + 1))
+fi
 # what Itsycal and Gas Mask need (freemac 1.232): layout, the predicate
 # editor, in code and from a nib the tool compiled (it says nothing of it),
 # older cell calls, Core Audio through AudioToolbox, newer names
@@ -2812,6 +2884,14 @@ if [ -s "$top/sdk/lib/libpcap.tbd" ]; then
     run_one pcap_twin "$here/pcap/pcap.c" "$here/pcap/pcap.out" -lpcap
 else
     echo "skip pcap_twin (needs libpcap: libpcap0.8t64)"
+fi
+# libxslt and libexslt, in /usr/lib on a Mac, served by this system's
+# (freemac 1.443, Inkscape's XSLT extensions): a stylesheet applied with a
+# parameter and EXSLT functions, the result saved to a string and a file
+if [ -s "$top/sdk/lib/libxslt.tbd" ] && [ -s "$top/sdk/lib/libexslt.tbd" ]; then
+    run_one xslt_twin "$here/xslt/xslt.c" "$here/xslt/xslt.out" -lxslt -lexslt -lxml2
+else
+    echo "skip xslt_twin (needs libxslt: libxslt1.1)"
 fi
 # What LMMS needed (freemac 1.308): the Component Manager calls, and two
 # libraries named by full paths that aren't there, linked against stand-ins

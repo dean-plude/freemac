@@ -301,7 +301,15 @@ static NSString *label_for(NSView *popup, NSArray *labels, NSView *root)
             if ([it isSeparatorItem] || ![it isEnabled] || [it isHidden] || ![[it title] length])
                 continue;
             [indexes addObject:@(i)];
-            [titles addObject:[it title]];
+            /* GTK's chooser grows as wide as its widest choice, and a list of
+             * every extension an app reads is wider than the screen (Krita's
+             * "All supported formats" names some sixty: its Save panel opened
+             * 1969 points wide; freemac 1.445) */
+            NSString *title = [it title];
+            if ([title length] > 72)
+                title = [[title substringToIndex:[title rangeOfComposedCharacterSequenceAtIndex:70].location]
+                    stringByAppendingString:@"…"];
+            [titles addObject:title];
         }
         if (![titles count])
             continue;

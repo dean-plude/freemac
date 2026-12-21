@@ -4,6 +4,6 @@ list and CoreText give one string: 1
 looked up again by that name: 1
 cursors AWT asks for: 16 of 16
 background cursor switch takes one argument: 1
-run again returned at once: 1
-blocks ran in order: 12
+the inner run ended at its stop, the app still running: 0
+blocks ran in order: 21
 exit=0

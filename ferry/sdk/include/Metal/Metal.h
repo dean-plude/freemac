@@ -798,6 +798,7 @@ typedef id<MTLResource> MTLAllocation_;
 @property (readonly) MTLReadWriteTextureTier readWriteTextureSupport;
 @property (readonly) MTLArgumentBuffersTier argumentBuffersSupport;
 @property (readonly, getter=areRasterOrderGroupsSupported) BOOL rasterOrderGroupsSupported;
+- (BOOL)supportsRasterizationRateMapWithLayerCount:(NSUInteger)layerCount;
 @property (readonly) BOOL supports32BitFloatFiltering;
 @property (readonly) BOOL supports32BitMSAA;
 @property (readonly) BOOL supportsQueryTextureLOD;

@@ -3,7 +3,11 @@
  * - blocks queued on the main run loop, one of which runs a loop of its own
  *   (AWT sends [NSApp run] from one): the blocks after it run inside that
  *   inner loop, not after it;
- * - [NSApp run] sent again while the app runs returns at once;
+ * - [NSApp run] sent again while the app runs is a loop of its own, which a
+ *   stop: ends; the app is then no longer running, and the first run
+ *   returns after the block it was in (until freemac 1.445 Ferry returned
+ *   from the second at once, which a Mac doesn't, and Qt's event loops
+ *   spun: see nested_run.m);
  * - the font names from the font list are the same strings CoreText gives
  *   back for a font's PostScript name, so a name kept only by an earlier
  *   list still works when the font is looked up again;
@@ -18,6 +22,15 @@
 static BOOL second_ran, inner_saw_second;
 static int order;
 
+static void stop_run(void)
+{
+    [NSApp stop:nil];
+    [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
+                                   modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0
+                                           data1:0 data2:0]
+             atStart:NO];
+}
+
 @interface Delegate : NSObject <NSApplicationDelegate>
 @end
 @implementation Delegate
@@ -26,16 +39,13 @@ static int order;
     /* AWT's start: a block that sends run again, then more blocks */
     [[NSRunLoop mainRunLoop] performBlock:^{
         [NSApp run];
-        printf("run again returned at once: %d\n", 1);
+        printf("the inner run ended at its stop, the app still running: %d\n", [NSApp isRunning]);
         order = order * 10 + 1;
+        stop_run();
     }];
     [[NSRunLoop mainRunLoop] performBlock:^{
         order = order * 10 + 2;
-        [NSApp stop:nil];
-        [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint
-                                       modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0
-                                               data1:0 data2:0]
-                 atStart:NO];
+        stop_run();
     }];
 }
 @end

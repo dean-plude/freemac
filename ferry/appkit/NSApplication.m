@@ -1593,13 +1593,22 @@ static void listen_for_open_requests(void)
 
 - (void)run
 {
-    /* Already running, it returns at once, as on a Mac: Java's AWT sends run
-     * again from a block it queues while starting, to bring the app to the
-     * front (freemac 1.396, Freeplane), and a second loop inside the first
-     * would never return. */
-    if (_running && _launched)
-        return;
-    /* Running from before the launch is finished, so that a stop: the
+    /* A run inside a run is a loop of its own that handles events, as on a
+     * Mac. Qt's event loops are built on that: a QDialog or a QMenu that
+     * waits sends run from the handler of the click that opened it, and
+     * takes its return for "stopped" (freemac 1.445, Krita: from 1.396 to
+     * 1.444 a second run returned at once, and Qt asked again without a
+     * pause, the dialog never shown).
+     *
+     * "Running" is one flag of the application, not one per run: a stop:
+     * ends the innermost run, and each run around it returns as soon as it
+     * gets to look, also as on a Mac. Qt counts on that too: it sends stop:
+     * once when a QApplication quits, then runs again any loop of its own
+     * that was not meant to end (freemac 1.446, Kdenlive's render helper:
+     * with a flag per run in 1.445 its outer run never returned, and the
+     * helper stayed behind after every render).
+     *
+     * Running from before the launch is finished, so that a stop: the
      * delegate sends from applicationDidFinishLaunching: (wxWidgets does, to
      * return to its own event loop) ends this run, as on a Mac. */
     _running = YES;

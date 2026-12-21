@@ -1,0 +1,8 @@
+resized by the user: 640 x 480
+its top left stayed: yes
+windowDidResize: 1, windowDidMove: 0
+an event for the window follows: yes
+made smaller: 300 x 200, top left stayed: yes, windowDidResize: 1, an event: yes
+the same size again: windowDidResize: 0, an event: no
+set by the program: 500 x 350 at +10,-400, windowDidResize: 1
+exit=0

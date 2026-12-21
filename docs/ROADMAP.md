@@ -1183,6 +1183,89 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.447 "VLC" (done)
+
+VLC 3.0.21, the media player, started and played as it was: its window, a film with sound, its preferences, its menus, and transcoding from the command line. Two things were wrong, one in the Installer and one in every slider that comes from a newer nib.
+
+An app copied from a disk image by Ferry's Installer had every file dated the moment of the copy. A copy made in the Finder keeps the dates of the originals, and programs go by them. VLC keeps a list of its 300 plugins with the date of each; with the dates changed it threw the list away at every start, printed a line of complaint for each plugin, and read them all again. The Installer now gives each file, folder and link the date of its original, and VLC starts from its list.
+
+A click on VLC's position slider did nothing, and neither did dragging it. Nibs compiled by Xcode 9 and later say on the control whether it is continuous (sends its action while the mouse moves it), and leave the cell's old flag clear. Ferry read the cell only, so such a slider sent its action once, as the mouse came up, and VLC ignores that one because a continuous slider has already told it everything. The control's own word is now read. This was so for the sliders of every app whose nibs are that new; VLC is the first seen to depend on it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | Files, folders and links copied from a disk image or package keep the time they were last changed | Ferry Installer | done |
+| 2 | `futimens` and `utimensat` declared in the SDK's `sys/stat.h` | Ferry SDK | done |
+| 3 | A control from a nib is continuous when the nib says so on the control (`NSControlContinuous`) | Ferry AppKit | done |
+| 4 | Tests: appkit_control_continuous; the installer links case also checks the times of a copied file and folder | Ferry tests | done |
+| 5 | Guide section, screenshot and VLC's row in the compatibility list | Docs | done |
+
+## 1.446 "GIMP and Kdenlive" (done)
+
+Two more of the large free Mac apps were tried. GIMP 3.0.8 needed nothing: it ran as it was. Kdenlive 26.12, the video editor, ended before any window, then stopped on an exception, and with those fixed left a helper behind after every render.
+
+Kdenlive links OpenGL for its monitors and Metal as well. Ferry gives a program like that OpenGL where the system has it, and tells it there is no Metal device. But Kdenlive's welcome window is Qt Quick drawn with Metal, and Qt ended the program: "Failed to initialize graphics backend for Metal". Qt's Cocoa plugin asks for the device only when it makes the layer of a window that is to be drawn with Metal, so the device is now given when that plugin asks, and the window is drawn by Ferry's software renderer. `FERRY_METAL=0` or `1` still decides for itself.
+
+Qt 6.8 also sets `allowedTouchTypes` on its gesture recognizers, which Ferry's `NSGestureRecognizer` did not have, and asks the Metal device about rasterization rate maps.
+
+The helper is `kdenlive_render`, which runs the renderer and reports progress. It has two Qt event loops, one inside the other, when it quits. Qt sends `stop:` once and counts on every `[NSApp run]` on the stack returning: "running" is one flag of the application on a Mac, and Qt sends `run` again for a loop of its own that was not meant to end. 1.445, which made `run` nest, gave each run a flag of its own, so the outer one never returned and the helper stayed, idle, after the render was done. `run` now keeps the one flag. Krita's dialogs and Freeplane (Java) were tried again with it.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | The Metal device is given to Qt's Cocoa plugin in a program that links both OpenGL and Metal | Ferry Metal | done |
+| 2 | `NSGestureRecognizer.allowedTouchTypes`; `supportsRasterizationRateMapWithLayerCount:` | Ferry AppKit, Metal | done |
+| 3 | `stop:` ends every `[NSApp run]` on the stack, innermost first | Ferry AppKit | done |
+| 4 | Tests: metal_qt_plugin; appkit_nested_run and appkit_java_awt_start expect the one flag | Ferry tests | done |
+| 5 | Guide sections, screenshots and the rows of GIMP and Kdenlive in the compatibility list | Docs | done |
+
+## 1.445 "Krita" (done)
+
+Krita 5.3.5, the painting app, crashed as it started, and once past that its New Image dialog never came up while the app used a whole processor. Both were Ferry answering differently from a Mac, and the second had been so for every Qt app since 1.396.
+
+Krita opens a first, short-lived Qt application to look at OpenGL. As Qt closes one it puts `-[NSApplication sendEvent:]` back with `method_setImplementation`, from a copy it made only if it had replaced the method; with no copy it passes no implementation at all, which a Mac ignores. Ferry stored it, and the next event went to address 0.
+
+Qt's waiting event loops (a dialog's `exec`, a menu, a drag) send `[NSApp run]` from inside the handler of the click that started them and take its return to mean `stop:` was sent. On a Mac a run inside a run is a loop of its own, and `stop:` ends the innermost. Since 1.396 Ferry returned from the second run at once (it was thought a Mac did; Java's AWT, which that was for, starts the same with the loop nested), so Qt asked again without a pause and nothing else got a turn. `run` now nests, and Freeplane, the Java app of 1.396, was started again to see it still does.
+
+Two smaller things showed in Krita and in LibreOffice: a window with a title bar and no title was "Unnamed Window" in the window list and now goes by the app's name; and Krita's Save panel opened 1969 points wide, as wide as the longest entry of its format list, which is now shortened in the list.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `method_setImplementation` with no implementation changes nothing | Ferry Objective-C runtime | done |
+| 2 | `[NSApp run]` inside a run is a loop of its own; `stop:` ends the innermost (and, from 1.446, the runs around it) | Ferry AppKit | done |
+| 3 | A titled window with no title goes by the app's name in the window system | Ferry AppKit | done |
+| 4 | Long entries of a Save or Open panel's pop-up are shortened, so the panel fits the screen | Ferry AppKit | done |
+| 5 | Tests: appkit_nested_run; appkit_java_awt_start now expects the nested loop | Ferry tests | done |
+| 6 | Guide section, screenshot and Krita's row in the compatibility list | Docs | done |
+
+## 1.444 "LibreOffice" (done)
+
+LibreOffice 26.2, the office suite, printed how to use a small tool and ended: Ferry had run the wrong program. Five faults stood between that and a document on the screen, each found by fixing the one before.
+
+Its `Info.plist` is 74 KB, every kind of document the suite opens listed before the name of its program, and Ferry read the first 64 KB only; it now reads the whole file. Then LibreOffice ended with an uncaught C++ exception that it catches on a Mac. One of its libraries (Firebird's client) has an unwind table whose closing entry lies 800 MB past its code, so the unwinder took every library loaded above it for part of that one and found no handlers there; Ferry now ends a library's last function where its code ends. Then "No fonts could be found on the system": LibreOffice keeps the fonts whose descriptor says they are enabled, and Ferry's descriptors didn't say. Then two calls AppKit lacked, a window's `deviceDescription` and `-[NSColor colorUsingColorSpaceName:device:]`. Last, the colours: LibreOffice reads the system's colours by drawing a borderless box into a bitmap of one pixel, and Ferry's box filled half of it, so the suite's toolbars and backgrounds were blends with whatever the pixel held.
+
+With those, Writer, Calc and Impress open, type, format, calculate and save, a document named on the command line opens, and `soffice --headless --convert-to` converts between ODF, Word, Excel, PDF and text.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | An app's `Info.plist` is read whole, whatever its size | Ferry launcher | done |
+| 2 | A library's last function ends where its code ends, for C++ exceptions | Ferry loader, C++ unwinding | done |
+| 3 | `kCTFontEnabledAttribute` (and `kCTFontVariationAxesAttribute`) on font descriptors | Ferry Core Text | done |
+| 4 | `-[NSWindow deviceDescription]`, `-[NSColor colorUsingColorSpaceName:device:]` | Ferry AppKit | done |
+| 5 | A custom `NSBox` without a border fills its whole rectangle | Ferry AppKit | done |
+| 6 | Tests: launch_big_plist, cxx_far_end, appkit_office_calls | Ferry tests | done |
+| 7 | Guide section, screenshot and LibreOffice's row in the compatibility list | Docs | done |
+
+## 1.443 "Inkscape" (done)
+
+Inkscape 1.4, the vector drawing app, stopped as it started: "this program uses xsltParseStylesheetDoc, which Ferry doesn't support yet". It brings nearly all its libraries with it but uses the Mac's own libxslt, which Ferry didn't have. Ferry now serves libxslt and libexslt with this system's copies, as it does libxml2, and Inkscape opens, draws, saves and exports. Trying it showed two faults in how Ferry tells a Mac app that the user resized its window. The app heard of the new size but got no event after it, so an app whose event loop waits for the next event (every app on GTK for the Mac) kept its old layout in a corner of the bigger window until the next click. And the window's place wasn't kept up: its top left corner stays put when the user drags its bottom edge, so its origin, the bottom left on a Mac, moves; Ferry left it where it was, and Inkscape wrote a window place far above the screen into the document.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | libxslt and libexslt served by this system's copies; `libxslt1.1` installed with Ferry | Ferry host libraries, image | done |
+| 2 | An event follows `windowDidResize:` when the user or the compositor resizes a window | Ferry AppKit | done |
+| 3 | A window resized by the user keeps its top left corner: the frame's origin moves with the height | Ferry AppKit | done |
+| 4 | Tests: xslt_twin, appkit_user_resize | Ferry tests | done |
+| 5 | Guide section, screenshot and Inkscape's row in the compatibility list | Docs | done |
+
 ## 1.442 "An interrupted installation finishes itself" (done)
 
 Harbor's Updates page listed 115 updates and then showed apt's own words: "E: dpkg was interrupted, you must manually run 'dpkg --configure -a' to correct the problem." That happens after a power cut or a shutdown while packages were being installed, and from then on nothing installs or updates until someone types the command in Terminal. Now nobody has to. A small helper finishes the earlier installation (keeping the person's own settings files where a package asks) and lets apt put right what is left. The computer runs it by itself at start-up whenever dpkg's note of an unfinished run is there, and Harbor and the package installer run it, after an administrator's password, when an install, removal or update meets that error, then do what was asked once more. If it can't be finished, the message says so in plain words and to restart.
