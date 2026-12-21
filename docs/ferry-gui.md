@@ -3580,6 +3580,18 @@ Sparkle's release notes were blank on the test machine, which can't reach the we
 - **Clipping to a mask image.** `CGContextClipToMask` now clips to the picture itself, not only to its rectangle: a grey image lets paint through where it is light, an image mask where its samples are 0, and an image with alpha where it is opaque. The mask follows the CTM, two masks together let paint through only where both do, and restoring the graphics state takes the mask away. TextMate's fold arrows in its gutter, drawn by tinting a picture through it, had come out as grey squares and now show as arrows.
 - **TextMate opens again.** The web view added in 1.287 lacked three class methods TextMate calls as it starts (marking a URL scheme as local, and reading a URL and its title from the pasteboard), so its official 2.0.23 download stopped at launch. They are in now.
 
+## Thunderbird (freemac 1.448, Ferry 0.263.0)
+
+Thunderbird 162, the mail program, runs from its official Mac disk image. Before, it ended when it asked for the mail password.
+
+<img src="screenshots/ferry-thunderbird.png" alt="Thunderbird running through Ferry: the Inbox of a test account with one message from Ada Example, the message open in the reading pane, and the Today pane on the right" width="600">
+
+- **Mail.** An account's new mail is fetched after its password is typed, a message opens in the reading pane, and a reply written in the compose window is sent. This was done with POP3 and SMTP on a test server without encryption.
+- **Address book and calendar.** A contact is added and is still there after a restart. In the calendar, a new event is saved and shown in the week.
+- **Menus.** File, Edit, View, Go, Message, Events and Tasks, Tools, Window and Help are in the desktop's menu bar.
+- **Passwords in Mozilla apps.** Typing into a password prompt or field no longer ends Thunderbird. Firefox uses the same code.
+- **Not tried.** IMAP, encrypted connections to a real mail provider, sign-in through a provider's web page (OAuth), OpenPGP, attachments, chat, feeds and add-ons.
+
 ## VLC (freemac 1.447, Ferry 0.262.0)
 
 VLC 3.0.21, the media player, runs from its official Intel Mac disk image.
