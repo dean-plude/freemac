@@ -216,6 +216,8 @@ OSStatus DisableSecureEventInput(void);
 Boolean IsSecureEventInputEnabled(void);
 OSStatus SetApplicationIsDaemon(Boolean isDaemon);
 OSStatus TSMSetDocumentProperty(void *document, OSType tag, UInt32 size, void *data);
+void *TSMGetActiveDocument(void);
+OSStatus TSMGetDocumentProperty(void *document, OSType tag, UInt32 size, UInt32 *actualSize, void *data);
 OSStatus TSMRemoveDocumentProperty(void *document, OSType tag);
 uint8_t LMGetKbdLast(void);
 Boolean UAZoomEnabled(void);

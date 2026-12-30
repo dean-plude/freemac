@@ -1183,6 +1183,23 @@ The menu bar's Bluetooth menu, as on a Mac.
 | 4 | Bluetooth Settings… opens Dials > Bluetooth, as a click did before; a computer with no Bluetooth still shows no symbol | bluetooth_menu.py, status.py | done |
 | 5 | Guide topic, README row and screenshots | Guide, Docs | done |
 
+## 1.448 "Thunderbird" (done)
+
+Thunderbird 162, the mail program, opened and showed its account setup, and ended twice once it was put to work: at the prompt for the mail password, and on opening the calendar.
+
+As a password field takes the keyboard, Mozilla's code asks the Mac's Text Services for the active text document and sets a property on it, the keyboard layouts allowed while a password is typed. Ferry had the calls that set and remove such a property and not `TSMGetActiveDocument`, which gives the document, and a program that calls something Ferry lacks ends. Ferry now has a document, keeps what is set on it, and gives it back with `TSMGetDocumentProperty`. Firefox has the same code, so a password typed into a page there would have ended it too.
+
+While a calendar loads Thunderbird shows the arrow-with-a-spinner cursor, CSS's "progress", which it asks `NSCursor` for under a name AppKit doesn't publish, `busyButClickableCursor`. Ferry had the cursor under Java's name for it only.
+
+Mail was tested against a small POP3 and SMTP server run for the purpose on the same machine: a message fetched and read, and a reply sent.
+
+| # | Item | Component | Status |
+| --- | --- | --- | --- |
+| 1 | `TSMGetActiveDocument` and `TSMGetDocumentProperty`; properties set on the document are kept | Ferry Carbon | done |
+| 2 | `+[NSCursor busyButClickableCursor]` | Ferry AppKit | done |
+| 3 | Test: appkit_mozilla_calls | Ferry tests | done |
+| 4 | Guide section, screenshot and Thunderbird's row in the compatibility list | Docs | done |
+
 ## 1.447 "VLC" (done)
 
 VLC 3.0.21, the media player, started and played as it was: its window, a film with sound, its preferences, its menus, and transcoding from the command line. Two things were wrong, one in the Installer and one in every slider that comes from a newer nib.

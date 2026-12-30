@@ -1,0 +1,10 @@
+an active text document: 1, the same one each time: 1
+a property not set is not found: 1
+set: 0
+read back: 0, 4 bytes, the value kept: 1
+set again replaces it: 1
+too small a buffer is refused: 1
+removed: 0, and then not found: 1, nor removable: 1
+secure input while a password is typed: 0 on 1 off 1
+the progress cursor: 1
+exit=0

@@ -418,13 +418,69 @@ Boolean IsSecureEventInputEnabled(void) { return secure_input > 0; }
 
 OSStatus SetApplicationIsDaemon(Boolean daemon) { (void)daemon; return noErr; }
 
-/* Text input documents' properties: input methods here don't read them. */
+/* Text input documents. An app has one active document, the text it is
+ * typing into; a program sets properties on it, such as the keyboard
+ * layouts allowed while a password is typed. Input methods here don't
+ * read them, but they are kept, so that one set can be read back and
+ * removed. Firefox and Thunderbird ask for the active document as a
+ * password field takes the keyboard, and ended when there was no such
+ * call (freemac 1.448). */
+#define TSM_PROPERTIES 16
+static struct { OSType tag; UInt32 size; void *data; } tsm_property[TSM_PROPERTIES];
+static char tsm_document;   /* its address is the document */
+
+void *TSMGetActiveDocument(void) { return &tsm_document; }
+
+static int tsm_find(OSType tag)
+{
+    for (int i = 0; i < TSM_PROPERTIES; i++)
+        if (tsm_property[i].data && tsm_property[i].tag == tag)
+            return i;
+    return -1;
+}
 OSStatus TSMSetDocumentProperty(void *doc, OSType tag, UInt32 size, void *data)
 {
-    (void)doc; (void)tag; (void)size; (void)data;
+    if (!doc || (size && !data))
+        return paramErr;
+    int i = tsm_find(tag);
+    for (int k = 0; i < 0 && k < TSM_PROPERTIES; k++)
+        if (!tsm_property[k].data)
+            i = k;
+    if (i < 0)
+        return memFullErr;
+    void *copy = malloc(size ? size : 1);
+    if (!copy)
+        return memFullErr;
+    if (size)
+        memcpy(copy, data, size);
+    free(tsm_property[i].data);
+    tsm_property[i].tag = tag;
+    tsm_property[i].size = size;
+    tsm_property[i].data = copy;
     return noErr;
 }
-OSStatus TSMRemoveDocumentProperty(void *doc, OSType tag) { (void)doc; (void)tag; return noErr; }
+OSStatus TSMGetDocumentProperty(void *doc, OSType tag, UInt32 size, UInt32 *actual, void *data)
+{
+    int i = doc ? tsm_find(tag) : -1;
+    if (i < 0)
+        return -2528;   /* tsmDocPropertyNotFoundErr */
+    if (actual)
+        *actual = tsm_property[i].size;
+    if (data && size < tsm_property[i].size)
+        return -2529;   /* tsmDocPropertyBufferTooSmallErr */
+    if (data)
+        memcpy(data, tsm_property[i].data, tsm_property[i].size);
+    return noErr;
+}
+OSStatus TSMRemoveDocumentProperty(void *doc, OSType tag)
+{
+    int i = doc ? tsm_find(tag) : -1;
+    if (i < 0)
+        return -2528;
+    free(tsm_property[i].data);
+    tsm_property[i].data = NULL;
+    return noErr;
+}
 
 /* The last keyboard used: the same kind LMGetKbdType gives. */
 uint8_t LMGetKbdLast(void) { return 40; }

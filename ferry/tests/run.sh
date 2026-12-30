@@ -1591,6 +1591,10 @@ run_one appkit_nested_run "$here/appkit/nested_run.m" "$here/appkit/nested_run.o
 # (freemac 1.447, VLC's position slider)
 run_one appkit_control_continuous "$here/appkit/control_continuous.m" "$here/appkit/control_continuous.out" \
     -fobjc-arc -framework Cocoa
+# the text document and the progress cursor Thunderbird and Firefox ask for
+# (freemac 1.448)
+run_one appkit_mozilla_calls "$here/appkit/mozilla_calls.m" "$here/appkit/mozilla_calls.out" -framework Cocoa \
+    -framework Carbon
 # what LibreOffice asks before its first window: a borderless box of one
 # pixel is all its fill colour, every font's descriptor says it is enabled,
 # a window's deviceDescription, a colour converted for a device (freemac 1.444)
